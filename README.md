@@ -100,7 +100,7 @@ docs/sources.md       공식 사이트·공지 확인 기록(2026-12-18)
 docs/deploy.md        배포·운영 체크리스트(확인한 것과 TODO 구분)
 docs/testing.md       규칙별 테스트·검증 추적표
 .github/workflows/ci.yml  GitHub Actions: install → audit → check → export:web → export:android (action 커밋 SHA 고정)
-.github/dependabot.yml  npm·GitHub Actions 주간 업데이트 PR
+.github/dependabot.yml  npm·GitHub Actions 주간 업데이트 PR (Expo SDK 고정 앱 패키지·메이저 제외)
 ```
 
 ## 실행 상세
@@ -149,7 +149,7 @@ CI와 같은 순서로 확인하려면 `pnpm install --frozen-lockfile` → `pnp
 - `pnpm test:db`는 Docker 없이 PGlite로 `supabase/migrations/*.sql`을 이름순으로 적용하고 `supabase/tests/check-migration.mts`의 검사를 실행합니다. Supabase의 `auth.users`, `auth.uid()`, `anon`·`authenticated`·`service_role` 역할만 최소로 흉내 냅니다.
 - `after-export-web.test.mts`는 정적 HTML 누락·접근성 표식 누락(`lang="ko"`, `referrer=no-referrer`, 건너뛰기 링크, `#main-content`, `tabindex="-1"` 포커스 대상, `h1` 1개와 텍스트만 담은 `h1`, 랜드마크(`banner`·`navigation`·`main`·`contentinfo`)·`aria-current="page"`·내비 접근성 이름)·`_headers` 누락·보안/캐시 헤더 내용 누락·CSP 인라인 스크립트 해시 불일치·`_redirects` 규칙 누락·매니페스트 `id`·`start_url` 누락·공식 링크 개수 이상·화면별 메타·`404.html` 복사·`_sitemap.html` 제거를 임시 폴더에서 검사합니다. `serve-web.test.mts`는 미리보기 서버가 확장자 없는 주소를 HTML로 연결하는지, 404·보안 헤더·CSP 전달·MIME·br/gzip 압축·캐시 헤더·`_redirects` 리디렉트·상위 폴더/널 문자 차단·GET 외 요청 405·잘못된 포트·빌드 누락 시 실패를 임시 폴더에서 검사합니다.
 - `apps/app/tests/theme.test.mts`는 토큰의 모든 텍스트 색 조합이 WCAG AA(4.5:1) 이상인지, 주요 본문 색이 AAA(7:1)를 넘는지, 터치 목표·레이아웃 토큰이 기준을 지키는지, 화면 코드의 모든 `fontSize`가 12px 이상인지 검사합니다.
-- `apps/app/tests/content.test.mts`는 화면 3개의 키·경로·단계, 경로에 맞는 라우트 파일과 오류 경계 export 존재, 공식 링크 8개의 중복·https·분류·확인일 형식을 검사합니다. `repo-hygiene.test.mts`는 `docs/sources.md`와 앱 링크·이름·설명·확인일 일치, `.env.example` 빈 값, `.gitignore` 패턴, `.gitattributes` 줄바꿈·바이너리 규칙, `app.json` 플랫폼(`android`·`web`만), 웹 매니페스트·`app.json`·`+html.tsx` 색과 테마 토큰 일치, 웹 매니페스트 아이콘 정의와 실제 PNG 크기(매니페스트·앱 아이콘·적응형·파비콘), CI 워크플로 단계·읽기 권한·action 커밋 SHA 고정, Dependabot 설정, 문서 상대 링크, 소스의 `any`·`console` 호출 부재, 저장소 안 비밀값 파일 부재를 검사합니다.
+- `apps/app/tests/content.test.mts`는 화면 3개의 키·경로·단계, 경로에 맞는 라우트 파일과 오류 경계 export 존재, 공식 링크 8개의 중복·https·분류·확인일 형식을 검사합니다. `repo-hygiene.test.mts`는 `docs/sources.md`와 앱 링크·이름·설명·확인일 일치, `.env.example` 빈 값, `.gitignore` 패턴, `.gitattributes` 줄바꿈·바이너리 규칙, `app.json` 플랫폼(`android`·`web`만), 웹 매니페스트·`app.json`·`+html.tsx` 색과 테마 토큰 일치, 웹 매니페스트 아이콘 정의와 실제 PNG 크기(매니페스트·앱 아이콘·적응형·파비콘), CI 워크플로 단계·읽기 권한·action 커밋 SHA 고정, Dependabot 설정(주간 일정, Expo SDK 고정 패키지·메이저 업데이트 제외), 문서 상대 링크, 소스의 `any`·`console` 호출 부재, 저장소 안 비밀값 파일 부재를 검사합니다.
 
 ### Supabase · DB 타입
 
@@ -215,7 +215,7 @@ pnpm gen:types:remote           # 연결된 프로젝트 → packages/shared/src
 | Expo 웹 개발 서버 | `pnpm dev:web` 실행 후 `http://127.0.0.1:8081/login`이 200과 `lang="ko"` HTML로 응답함을 확인 |
 | 정적 HTML | 화면별 `<title>`·description·OG, 건너뛰기 링크, `#main-content`, `h1` 1개(안쪽 태그 없는 제목 텍스트), 내비 접근성 이름, `_headers`(CSP 인라인 스크립트 sha256 포함), `_redirects`, `manifest.webmanifest`·아이콘. `calendar.html`에 공식 링크 `<a role="link">` 8개, `target="_blank"`, `rel="noopener noreferrer"`, `사이트 열기` 접근성 이름 |
 | Workers | `wrangler deploy --dry-run` 성공, `/health` 200·404·405와 보안 헤더, `--test-scheduled`로 빈 `scheduled()` 200 |
-| CI | `.github/workflows/ci.yml`에 읽기 권한(`contents: read`)·동시 실행 취소·20분 제한과 `pnpm install --frozen-lockfile` → `pnpm audit --audit-level=moderate` → `pnpm check` → `pnpm export:web` → `pnpm export:android` 단계 정의. 세 action은 모두 커밋 SHA로 고정했고 체크아웃 토큰을 저장하지 않습니다(`persist-credentials: false`). `.github/dependabot.yml`이 npm·GitHub Actions 업데이트를 매주 월요일 09:00(KST)에 묶어서 제안합니다. 로컬에서 같은 명령은 통과했고, GitHub Actions 실행은 원격 저장소가 필요해 확인하지 못했습니다 |
+| CI | GitHub `osh3772-star/Kgu` `main` 푸시마다 `.github/workflows/ci.yml`이 실행됩니다. 2026-12-18 실행(970153b)이 1분 4초에 통과했습니다: `pnpm install --frozen-lockfile` → `pnpm audit --audit-level=moderate` → `pnpm check` → `pnpm export:web` → `pnpm export:android`. 읽기 권한(`contents: read`)·동시 실행 취소·20분 제한, 체크아웃 토큰 미저장(`persist-credentials: false`). action은 `actions/checkout@v7.0.1`·`pnpm/action-setup@v6.1.1`·`actions/setup-node@v7.2.0`을 커밋 SHA로 고정해 Node 20 지원 종료 경고도 없습니다. `.github/dependabot.yml`은 npm·GitHub Actions 업데이트를 매주 월요일 09:00(KST)에 묶어 제안하되, Expo SDK와 함께 맞춰야 하는 앱 패키지와 메이저 업데이트는 제외합니다. 원격 CI가 리눅스에서 `..%5c` 역슬래시 경로 검사의 플랫폼 차이를 찾아 미리보기 서버를 고쳤고, 이후 CI가 통과했습니다 |
 | 정적 미리보기 | `pnpm preview:web`: `/login`·`/calendar` 200, `/nope` 404, `nosniff`·`DENY`·`no-referrer`·`Permissions-Policy`·`Content-Security-Policy` 헤더, `Accept-Encoding`에 따라 `br`/`gzip` 압축, `cache-control: no-cache`(bfcache 허용). `manifest.webmanifest`는 `application/manifest+json`. CSP 아래에서도 하이드레이션과 키보드 화면 이동(`/login` → `/calendar` `h1` 포커스) 정상 |
 | Lighthouse 12.6.0 | Chrome headless, 모바일 기본 설정, 미리보기 서버(br/gzip, `_headers` CSP 적용)로 `/login`·`/calendar`·`/profile` 감사: **성능 99·99·97(실행마다 97~99 변동) · 세 화면 모두 접근성 100 · 권장사항 100 · SEO 100**, FCP/LCP 0.9~1.0s, CLS 0, TBT 131~192ms, 전송 283~284 KiB. `label-content-name-mismatch`·`bf-cache`·`uses-text-compression`·`color-contrast`·`errors-in-console` 통과 |
 
