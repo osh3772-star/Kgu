@@ -67,6 +67,9 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
     SAMPLE_NOTICE_PRESETS[0]?.rawText ?? "",
   );
   const [extracting, setExtracting] = useState(false);
+  // 관리자 키는 이 화면 메모리에만 둔다(저장하지 않음).
+  const [adminToken, setAdminToken] = useState<string>("");
+  const hasApiServer = Boolean(process.env.EXPO_PUBLIC_API_URL?.trim());
   const [extractNotice, setExtractNotice] = useState<string | null>(null);
   const [approvedBanner, setApprovedBanner] = useState<string | null>(null);
 
@@ -110,17 +113,24 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
     }
     setExtracting(true);
     setExtractNotice(null);
-    const result = await requestNoticeExtraction({
-      title: noticeTitle,
-      sourceUrl: noticeUrl,
-      rawText: noticeText,
-    });
+    const result = await requestNoticeExtraction(
+      {
+        title: noticeTitle,
+        sourceUrl: noticeUrl,
+        rawText: noticeText,
+      },
+      adminToken,
+    );
     addDraft(result.draft);
     setExtracting(false);
     setExtractNotice(
-      result.engine === "gemini"
-        ? "Gemini AI가 초안을 만들었어요. 아래에서 원문과 대조해 승인해 주세요."
-        : "AI 초안을 생성했어요(데모 추출 엔진). 아래에서 원문과 대조해 승인해 주세요.",
+      result.serverError === "unauthorized"
+        ? "관리자 키가 없거나 맞지 않아 서버 대신 데모 추출 엔진으로 초안을 만들었어요."
+        : result.serverError === "not_configured"
+          ? "서버에 관리자 키가 설정되지 않아 데모 추출 엔진으로 초안을 만들었어요."
+          : result.engine === "gemini"
+            ? "Gemini AI가 초안을 만들었어요. 아래에서 원문과 대조해 승인해 주세요."
+            : "AI 초안을 생성했어요(데모 추출 엔진). 아래에서 원문과 대조해 승인해 주세요.",
     );
   };
 
@@ -390,6 +400,22 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
                 </Pressable>
               ))}
             </View>
+
+            {hasApiServer ? (
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>관리자 키 (서버 추출용)</Text>
+                <TextInput
+                  value={adminToken}
+                  onChangeText={setAdminToken}
+                  placeholder="서버에 설정한 관리자 키"
+                  placeholderTextColor={colors.muted}
+                  style={styles.input}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </View>
+            ) : null}
 
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>공지 제목 (선택)</Text>

@@ -160,6 +160,46 @@ function pickEvidenceQuote(rawText: string): string {
   return chosen.length > 160 ? `${chosen.slice(0, 157)}...` : chosen;
 }
 
+/**
+ * 공지 문장에서 대상 학년을 읽는다.
+ * - 범위: "1~4학년", "1학년~4학년", "2-3학년" → [1,2,3,4] 등
+ * - 나열: "1·2학년", "1, 2, 3학년" → [1,2] 등
+ * - 이상: "3학년 이상" → [3,4] (4년제 기준)
+ * - "2024학년도"처럼 연도로 쓴 숫자는 학년으로 보지 않는다.
+ */
+export function parseTargetGrades(text: string): number[] | undefined {
+  const grades = new Set<number>();
+  const addRange = (from: number, to: number): void => {
+    const low = Math.min(from, to);
+    const high = Math.max(from, to);
+    for (let grade = low; grade <= high; grade += 1) {
+      grades.add(grade);
+    }
+  };
+
+  for (const match of text.matchAll(
+    /(?<!\d)([1-6])\s*(?:학년\s*)?[~～\-–]\s*([1-6])\s*학년(?!도)/g,
+  )) {
+    addRange(Number(match[1]), Number(match[2]));
+  }
+  for (const match of text.matchAll(
+    /(?<!\d)([1-6](?:\s*(?:학년\s*)?[·ㆍ,，、/]\s*[1-6])+)\s*학년(?!도)/g,
+  )) {
+    for (const digit of match[1]?.match(/[1-6]/g) ?? []) {
+      grades.add(Number(digit));
+    }
+  }
+  for (const match of text.matchAll(/(?<!\d)([1-6])\s*학년\s*이상/g)) {
+    const from = Number(match[1]);
+    addRange(from, Math.max(4, from));
+  }
+  for (const match of text.matchAll(/(?<!\d)([1-6])\s*학년(?!도)/g)) {
+    grades.add(Number(match[1]));
+  }
+
+  return grades.size > 0 ? [...grades].sort((a, b) => a - b) : undefined;
+}
+
 export function extractHeuristically(input: ExtractRequest): ExtractedDraft {
   const combined = `${input.title ?? ""}\n${input.rawText}`;
   const kind = detectKind(combined);
@@ -170,11 +210,9 @@ export function extractHeuristically(input: ExtractRequest): ExtractedDraft {
   const amount = amountMatch ? amountMatch[0].trim() : null;
 
   const target: ScheduleTarget = {};
-  const gradeMatches = [...combined.matchAll(/([1-4])\s*학년/g)].map((m) =>
-    Number(m[1]),
-  );
-  if (gradeMatches.length > 0) {
-    target.grades = [...new Set(gradeMatches)].sort((a, b) => a - b);
+  const grades = parseTargetGrades(combined);
+  if (grades) {
+    target.grades = grades;
   }
   const incomeMatch = combined.match(
     /(?:소득분위|학자금\s*지원구간)\s*(\d{1,2})\s*구간\s*이하/,

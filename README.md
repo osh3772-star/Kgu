@@ -133,6 +133,8 @@ curl.exe http://127.0.0.1:8787/health
 
 시크릿은 `workers/api/.dev.vars`(로컬) 또는 `pnpm --filter @kgu/api exec wrangler secret put "<이름>"`(배포)에만 넣습니다. 루트 `.env.example`에는 이름만 있고, `.env`·`.dev.vars`는 `.gitignore`에 포함됩니다.
 
+관리자 API(`POST /api/extract`, `GET /api/admin/drafts`, `POST /api/admin/drafts/:id/approve`)는 `Authorization: Bearer <ADMIN_API_TOKEN>` 헤더가 맞아야 열립니다. `ADMIN_API_TOKEN`을 넣지 않으면 503, 키가 없거나 틀리면 401입니다. 앱 관리자 화면에서는 키를 직접 입력하고, 키는 저장하지 않습니다. 학생용 `GET /api/schedules`는 검수 완료 일정만 보여 주며 키가 필요 없습니다.
+
 ### 테스트
 
 ```powershell

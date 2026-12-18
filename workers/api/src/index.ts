@@ -11,6 +11,8 @@ export interface Env {
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   ALLOWED_ORIGIN?: string;
+  /** 관리자 API(추출·검수)용 비밀 키. wrangler secret으로만 넣는다. 없으면 관리자 API는 모두 막힌다. */
+  ADMIN_API_TOKEN?: string;
 }
 
 /** 모든 JSON 응답에 공통으로 붙이는 헤더. */
@@ -40,6 +42,56 @@ function jsonResponse(
     status,
     headers: { ...JSON_HEADERS, ...headers },
   });
+}
+
+async function sha256Bytes(value: string): Promise<Uint8Array> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return new Uint8Array(digest);
+}
+
+/** 길이와 내용에 따라 걸리는 시간이 달라지지 않게 두 문자열을 비교한다. */
+async function constantTimeEqual(a: string, b: string): Promise<boolean> {
+  const [left, right] = await Promise.all([sha256Bytes(a), sha256Bytes(b)]);
+  let diff = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    diff |= (left[index] ?? 0) ^ (right[index] ?? 0);
+  }
+  return diff === 0;
+}
+
+/**
+ * 관리자 API 요청을 확인한다. 통과하면 null, 막아야 하면 응답을 돌려준다.
+ * ADMIN_API_TOKEN이 없으면 열어 두지 않고 503으로 막는다(실수로 공개 배포되는 것을 막기 위해).
+ */
+async function requireAdmin(
+  request: Request,
+  env: Env,
+): Promise<Response | null> {
+  const expected = env.ADMIN_API_TOKEN?.trim();
+  if (!expected) {
+    return jsonResponse(
+      {
+        error: "admin_auth_not_configured",
+        message: "관리자 키(ADMIN_API_TOKEN)가 설정되지 않아 관리자 API를 쓸 수 없어요.",
+      },
+      503,
+      corsHeaders(env),
+    );
+  }
+  const header = request.headers.get("authorization") ?? "";
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  const provided = match?.[1]?.trim() ?? "";
+  if (!provided || !(await constantTimeEqual(provided, expected))) {
+    return jsonResponse(
+      { error: "unauthorized", message: "관리자 키가 필요해요." },
+      401,
+      { ...corsHeaders(env), "www-authenticate": 'Bearer realm="kgu-admin"' },
+    );
+  }
+  return null;
 }
 
 function isRobotsBlockedHost(url: string): boolean {
@@ -179,6 +231,11 @@ export default {
         });
       }
 
+      const denied = await requireAdmin(request, env);
+      if (denied) {
+        return denied;
+      }
+
       const rawBody = await readJsonBody(request);
       let candidateBody = rawBody;
 
@@ -272,6 +329,11 @@ export default {
         });
       }
 
+      const denied = await requireAdmin(request, env);
+      if (denied) {
+        return denied;
+      }
+
       const drafts = demoSchedules.filter((item) => item.status === "draft");
       return jsonResponse(
         { drafts, count: drafts.length },
@@ -287,6 +349,11 @@ export default {
           ...corsHeaders(env),
           allow: "POST",
         });
+      }
+
+      const denied = await requireAdmin(request, env);
+      if (denied) {
+        return denied;
       }
 
       const targetId = approveMatch[1];

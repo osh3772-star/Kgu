@@ -390,6 +390,46 @@ function buildKstIso(
   return Number.isNaN(Date.parse(iso)) ? null : iso;
 }
 
+/**
+ * 공지 문장에서 대상 학년을 읽는다.
+ * - 범위: "1~4학년", "1학년~4학년", "2-3학년" → [1,2,3,4] 등
+ * - 나열: "1·2학년", "1, 2, 3학년" → [1,2] 등
+ * - 이상: "3학년 이상" → [3,4] (4년제 기준)
+ * - "2024학년도"처럼 연도로 쓴 숫자는 학년으로 보지 않는다.
+ */
+export function parseTargetGrades(text: string): number[] | undefined {
+  const grades = new Set<number>();
+  const addRange = (from: number, to: number): void => {
+    const low = Math.min(from, to);
+    const high = Math.max(from, to);
+    for (let grade = low; grade <= high; grade += 1) {
+      grades.add(grade);
+    }
+  };
+
+  for (const match of text.matchAll(
+    /(?<!\d)([1-6])\s*(?:학년\s*)?[~～\-–]\s*([1-6])\s*학년(?!도)/g,
+  )) {
+    addRange(Number(match[1]), Number(match[2]));
+  }
+  for (const match of text.matchAll(
+    /(?<!\d)([1-6](?:\s*(?:학년\s*)?[·ㆍ,，、/]\s*[1-6])+)\s*학년(?!도)/g,
+  )) {
+    for (const digit of match[1]?.match(/[1-6]/g) ?? []) {
+      grades.add(Number(digit));
+    }
+  }
+  for (const match of text.matchAll(/(?<!\d)([1-6])\s*학년\s*이상/g)) {
+    const from = Number(match[1]);
+    addRange(from, Math.max(4, from));
+  }
+  for (const match of text.matchAll(/(?<!\d)([1-6])\s*학년(?!도)/g)) {
+    grades.add(Number(match[1]));
+  }
+
+  return grades.size > 0 ? [...grades].sort((a, b) => a - b) : undefined;
+}
+
 export function extractNoticeDraftLocally(input: {
   title: string;
   sourceUrl: string;
@@ -432,11 +472,9 @@ export function extractNoticeDraftLocally(input: {
   const amount = amountMatch ? amountMatch[0].trim() : null;
 
   const target: ScheduleTarget = {};
-  const grades = [...combined.matchAll(/([1-4])\s*학년/g)].map((m) =>
-    Number(m[1]),
-  );
-  if (grades.length > 0) {
-    target.grades = [...new Set(grades)].sort((a, b) => a - b);
+  const grades = parseTargetGrades(combined);
+  if (grades) {
+    target.grades = grades;
   }
   const incomeMatch = combined.match(
     /(?:소득분위|학자금\s*지원구간)\s*(\d{1,2})\s*구간\s*이하/,
@@ -503,19 +541,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * Workers API(EXPO_PUBLIC_API_URL)가 설정되어 있으면 POST /api/extract(Gemini API)를 호출하고,
  * 미설정·오프라인 정적 웹 환경에서는 내장 추출 엔진으로 매끄럽게 폴백한다.
  */
-export async function requestNoticeExtraction(input: {
-  title: string;
-  sourceUrl: string;
-  rawText: string;
-}): Promise<{ engine: "gemini" | "demo-fallback"; draft: CalendarScheduleItem }> {
+export async function requestNoticeExtraction(
+  input: {
+    title: string;
+    sourceUrl: string;
+    rawText: string;
+  },
+  adminToken?: string,
+): Promise<{
+  engine: "gemini" | "demo-fallback";
+  draft: CalendarScheduleItem;
+  serverError?: "unauthorized" | "not_configured";
+}> {
   const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
   if (apiBase) {
     try {
+      // 관리자 키는 앱 번들(EXPO_PUBLIC_*)에 넣지 않는다. 관리자가 화면에서 직접 입력한 값만 보낸다.
+      const token = adminToken?.trim();
       const response = await fetch(`${apiBase.replace(/\/$/, "")}/api/extract`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify(input),
       });
+      if (response.status === 401 || response.status === 503) {
+        return {
+          engine: "demo-fallback",
+          draft: extractNoticeDraftLocally(input),
+          serverError: response.status === 401 ? "unauthorized" : "not_configured",
+        };
+      }
       if (response.ok) {
         const data: unknown = await response.json();
         if (isRecord(data) && isRecord(data["draft"])) {

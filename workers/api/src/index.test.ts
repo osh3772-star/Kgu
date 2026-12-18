@@ -4,10 +4,17 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { extractWithGeminiOrFallback } from "./extract.ts";
+import {
+  extractHeuristically,
+  extractWithGeminiOrFallback,
+  parseTargetGrades,
+} from "./extract.ts";
 import worker, { resetDemoStoreForTests, type Env } from "./index.ts";
 
 const env: Env = {};
+const ADMIN_TOKEN = "test-admin-token";
+const adminEnv: Env = { ADMIN_API_TOKEN: ADMIN_TOKEN };
+const ADMIN_AUTH = { authorization: `Bearer ${ADMIN_TOKEN}` };
 const ctx = {} as ExecutionContext;
 
 function expectCommonHeaders(response: Response): void {
@@ -110,10 +117,10 @@ test("POST /api/extract는 원문 URL이 없으면 400을 돌려준다", async (
   const response = await worker.fetch(
     new Request("https://api.test/api/extract", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...ADMIN_AUTH },
       body: JSON.stringify({ rawText: "짧은 공지 테스트입니다." }),
     }),
-    env,
+    adminEnv,
     ctx,
   );
 
@@ -134,7 +141,7 @@ test("POST /api/extract는 draft를 만들고 승인 전에는 /api/schedules에
   const extractRes = await worker.fetch(
     new Request("https://api.test/api/extract", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...ADMIN_AUTH },
       body: JSON.stringify({
         title: "2027-1 경기대 성적향상 장학금",
         sourceUrl: "https://www.kyonggi.ac.kr/scholarship/index.do",
@@ -142,7 +149,7 @@ test("POST /api/extract는 draft를 만들고 승인 전에는 /api/schedules에
           "신청 기간: 2026.12.22 09:00 ~ 2027.01.05 17:00\n2학년, 3학년 재학생 중 소득분위 8구간 이하 최대 100만원 지급",
       }),
     }),
-    env,
+    adminEnv,
     ctx,
   );
 
@@ -168,9 +175,9 @@ test("POST /api/extract는 draft를 만들고 승인 전에는 /api/schedules에
   const approveRes = await worker.fetch(
     new Request(
       `https://api.test/api/admin/drafts/${extracted.draft.id}/approve`,
-      { method: "POST" },
+      { method: "POST", headers: ADMIN_AUTH },
     ),
-    env,
+    adminEnv,
     ctx,
   );
   assert.equal(approveRes.status, 200);
@@ -222,4 +229,104 @@ test("Gemini API 키가 있으면 응답 JSON을 파싱해 gemini 엔진으로 �
   assert.equal(result.engine, "gemini");
   assert.equal(result.draft.title, "경기대 미래역량 장학금");
   assert.deepEqual(result.draft.target.grades, [2, 3, 4]);
+});
+
+test("관리자 키가 설정되지 않으면 관리자 API는 모두 503으로 막힌다", async () => {
+  resetDemoStoreForTests();
+  const requests = [
+    new Request("https://api.test/api/extract", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...ADMIN_AUTH },
+      body: JSON.stringify({
+        sourceUrl: "https://www.kosaf.go.kr/ko/notice.do",
+        rawText: "신청 기간: 2026.12.22 09:00 ~ 2027.01.05 17:00",
+      }),
+    }),
+    new Request("https://api.test/api/admin/drafts", { headers: ADMIN_AUTH }),
+    new Request("https://api.test/api/admin/drafts/kosaf-national-2027-1/approve", {
+      method: "POST",
+      headers: ADMIN_AUTH,
+    }),
+  ];
+  for (const request of requests) {
+    const response = await worker.fetch(request, env, ctx);
+    assert.equal(response.status, 503, request.url);
+    expectCommonHeaders(response);
+  }
+});
+
+test("관리자 키가 없거나 틀리면 관리자 API는 401이고 아무것도 바뀌지 않는다", async () => {
+  resetDemoStoreForTests();
+  const before = (await (
+    await worker.fetch(new Request("https://api.test/api/schedules"), adminEnv, ctx)
+  ).json()) as { count: number };
+
+  for (const headers of [
+    {},
+    { authorization: "Bearer wrong-token" },
+    { authorization: ADMIN_TOKEN },
+  ] as Record<string, string>[]) {
+    const extractRes = await worker.fetch(
+      new Request("https://api.test/api/extract", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify({
+          sourceUrl: "https://www.kosaf.go.kr/ko/notice.do",
+          rawText: "신청 기간: 2026.12.22 09:00 ~ 2027.01.05 17:00",
+        }),
+      }),
+      adminEnv,
+      ctx,
+    );
+    assert.equal(extractRes.status, 401);
+    assert.match(extractRes.headers.get("www-authenticate") ?? "", /^Bearer/);
+
+    const draftsRes = await worker.fetch(
+      new Request("https://api.test/api/admin/drafts", { headers }),
+      adminEnv,
+      ctx,
+    );
+    assert.equal(draftsRes.status, 401);
+
+    const approveRes = await worker.fetch(
+      new Request("https://api.test/api/admin/drafts/any-id/approve", {
+        method: "POST",
+        headers,
+      }),
+      adminEnv,
+      ctx,
+    );
+    assert.equal(approveRes.status, 401);
+  }
+
+  const draftsRes = await worker.fetch(
+    new Request("https://api.test/api/admin/drafts", { headers: ADMIN_AUTH }),
+    adminEnv,
+    ctx,
+  );
+  assert.equal(((await draftsRes.json()) as { count: number }).count, 0);
+  const after = (await (
+    await worker.fetch(new Request("https://api.test/api/schedules"), adminEnv, ctx)
+  ).json()) as { count: number };
+  assert.equal(after.count, before.count);
+});
+
+test("학년 범위·나열·이상 표기를 모두 학년 목록으로 읽는다", () => {
+  assert.deepEqual(parseTargetGrades("대상: 1~4학년 재학생"), [1, 2, 3, 4]);
+  assert.deepEqual(parseTargetGrades("1학년~3학년"), [1, 2, 3]);
+  assert.deepEqual(parseTargetGrades("2-3학년"), [2, 3]);
+  assert.deepEqual(parseTargetGrades("대상: 1·2학년"), [1, 2]);
+  assert.deepEqual(parseTargetGrades("1, 2, 3학년"), [1, 2, 3]);
+  assert.deepEqual(parseTargetGrades("2학년, 3학년 재학생"), [2, 3]);
+  assert.deepEqual(parseTargetGrades("3학년 이상"), [3, 4]);
+  assert.deepEqual(parseTargetGrades("4학년"), [4]);
+  assert.equal(parseTargetGrades("2024학년도 2학기 장학금"), undefined);
+  assert.equal(parseTargetGrades("재학생 전체"), undefined);
+  assert.deepEqual(
+    extractHeuristically({
+      sourceUrl: "https://www.kosaf.go.kr/ko/notice.do",
+      rawText: "2024학년도 장학금\n대상: 1~4학년 재학생\n신청기간 2027.1.5 ~ 1.9",
+    }).target.grades,
+    [1, 2, 3, 4],
+  );
 });
