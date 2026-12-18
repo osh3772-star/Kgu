@@ -1,0 +1,31 @@
+{
+  "name": "kgu-student-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "경기대학교 학생 통합 앱 모노레포 (스켈레톤)",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r run typecheck && pnpm run typecheck:db",
+    "typecheck:db": "pnpm --filter @kgu/shared exec tsc --noEmit -p ../../supabase/tsconfig.json",
+    "test": "pnpm -r --if-present run test",
+    "test:db": "node supabase/tests/check-migration.mts",
+    "check": "pnpm typecheck && pnpm test && pnpm test:db",
+    "dev:app": "pnpm --filter @kgu/app start",
+    "dev:web": "pnpm --filter @kgu/app web",
+    "dev:android": "pnpm --filter @kgu/app android",
+    "dev:api": "pnpm --filter @kgu/api dev",
+    "export:web": "pnpm --filter @kgu/app export:web",
+    "export:android": "pnpm --filter @kgu/app export:android",
+    "preview:web": "pnpm --filter @kgu/app preview:web",
+    "gen:types": "pnpm --filter @kgu/shared gen:types",
+    "gen:types:remote": "pnpm --filter @kgu/shared gen:types:remote"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/node": "^26.6.12",
+    "supabase": "^3.6.0"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@kgu/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/schemas.test.ts",
+    "gen:types": "supabase gen types typescript --schema public > src/database.types.ts",
+    "gen:types:remote": "supabase gen types typescript --schema public --remote > src/database.types.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}

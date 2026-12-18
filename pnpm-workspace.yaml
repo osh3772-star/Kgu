@@ -1,0 +1,26 @@
+packages:
+  - "apps/*"
+  - "workers/*"
+  - "packages/*"
+allowBuilds:
+  esbuild: true
+  workerd: true
+# @expo/fingerprint가 쓰는 minimatch 10.x의 보안 권고(GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4)를
+# 피하도록 패치 버전으로 고정한다. 11.x도 CommonJS require와 Minimatch API를 유지한다.
+overrides:
+  "@expo/fingerprint>minimatch": 11.0.15
+minimumReleaseAgeExclude:
+  - "@cloudflare/workers-types@5.20261216.1"
+  - "@cloudflare/workers-utils@0.66.0"
+  - "@expo/cli@58.1.26"
+  - "@expo/metro-config@58.0.28"
+  - "@expo/router-server@58.0.28"
+  - babel-preset-expo@58.0.31
+  - expo-modules-core@58.2.3
+  - expo-router@58.1.1
+  - expo-server@58.1.2
+  - expo@58.1.4
+  - miniflare@5.20261210.1
+  - wrangler@4.175.0
+  - "@isaacs/nonrecursive-glob-match@1.1.4"
+  - minimatch@11.0.15

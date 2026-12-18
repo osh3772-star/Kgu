@@ -1,0 +1,47 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# env & secrets — never commit
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.local
+
+# Expo
+.expo/
+dist/
+dist-web/
+dist-android/
+web-build/
+expo-env.d.ts
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# Cloudflare / Wrangler
+.wrangler/
+
+# Supabase local CLI state
+supabase/.temp/
+
+# build & cache
+coverage/
+*.tsbuildinfo
+.turbo/
+.cache/
+
+# editors / OS
+.DS_Store
+Thumbs.db
+.idea/
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*

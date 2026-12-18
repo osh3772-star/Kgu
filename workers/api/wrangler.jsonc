@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kgu-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    // 매일 22:00 UTC = 다음 날 07:00 KST (한국 시간 오전 7시)
+    "crons": ["0 22 * * *"]
+  }
+}
