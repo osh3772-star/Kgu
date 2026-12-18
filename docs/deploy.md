@@ -28,8 +28,20 @@ pnpm dev:api                    # GET http://127.0.0.1:8787/health
 ```
 
 - 배포 시 `wrangler.jsonc`의 cron `0 22 * * *`(다음 날 07:00 KST)이 함께 등록됩니다.
-- 시크릿은 `pnpm --filter @kgu/api exec wrangler secret put "<이름>"`으로 넣습니다. 이름은 루트 `.env.example`의 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `FIRECRAWL_API_KEY`, `META_ACCESS_TOKEN`, `META_APP_SECRET`, `INSTAGRAM_BUSINESS_ACCOUNT_ID`, `AI_API_KEY`, `AI_MODEL_ID`입니다.
+- 시크릿은 `pnpm --filter @kgu/api exec wrangler secret put "<이름>"`으로 넣습니다. 이름은 루트 `.env.example`의 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `FIRECRAWL_API_KEY`, `META_ACCESS_TOKEN`, `META_APP_SECRET`, `INSTAGRAM_BUSINESS_ACCOUNT_ID`, `AI_API_KEY`, `AI_MODEL_ID`, `AI_FALLBACK_MODEL_ID`입니다.
 - TODO(확인 필요): Cloudflare 계정 로그인, 실제 배포, 커스텀 도메인, Workers 유료 플랜 한도는 이 환경에서 확인하지 못했습니다.
+
+### 공고 추출 AI(Gemini) 키 넣기
+
+1. [Google AI Studio](https://aistudio.google.com/)에서 Gemini API 키를 직접 발급합니다(계정·약관 동의는 본인이 합니다).
+2. 배포용: `pnpm --filter @kgu/api exec wrangler secret put AI_API_KEY` 를 실행하고 키를 붙여 넣습니다.
+3. 로컬용: `workers/api/.dev.vars`에 `AI_API_KEY=...` 한 줄을 넣습니다. 이 파일은 커밋하지 않습니다.
+4. 모델은 바꾸지 않으면 `gemini-4-hydrogen`(기본), 계속 실패할 때 `gemini-4-neon`(상위)을 씁니다. 바꾸려면 `AI_MODEL_ID`, `AI_FALLBACK_MODEL_ID`를 같은 방법으로 넣고, 상위 모델을 끄려면 `AI_FALLBACK_MODEL_ID=none`으로 둡니다.
+
+- 키가 없으면 AI 단계는 건너뛰고 규칙 기반 초안만 만듭니다. 앱은 그대로 돌아갑니다.
+- 흐름: 구조화 출력(JSON 스키마)으로 받기 → zod 검사(한국 시간 형식, 근거 문장이 원문에 있는지 포함) → 틀리면 고칠 점을 알려 주고 한 번 더 → 그래도 안 되면 상위 모델 한 번 → 그래도 안 되면 `engine: "needs_review"`(사람 확인 필요). 결과는 언제나 draft이고 원문 링크가 붙습니다.
+- 조건 판정(내 조건 일치·확인 필요·대상 외)은 AI가 아니라 `packages/shared/src/matching.ts`가 합니다.
+- TODO(확인 필요): 실제 키로 `gemini-4-hydrogen`을 불러 본 적은 없습니다. 요청 형식은 Google의 generateContent 구조화 출력 문서(REST 예시)를 따랐고, Google이 이 API를 "Legacy"로 표시하고 Interactions API를 안내하고 있어 나중에 옮길지 확인이 필요합니다. 생각 수준(thinking level)은 기본값(high)을 그대로 씁니다.
 
 ## Supabase
 

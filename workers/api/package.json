@@ -7,11 +7,14 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/index.test.ts"
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/index.test.ts src/gemini.test.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261216.1",
     "typescript": "~6.0.3",
     "wrangler": "^4.175.0"
+  },
+  "dependencies": {
+    "@kgu/shared": "workspace:*"
   }
 }

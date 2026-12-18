@@ -7,6 +7,8 @@ import {
 export interface Env {
   AI_API_KEY?: string;
   AI_MODEL_ID?: string;
+  /** 기본 모델이 계속 실패할 때 넘길 상위 모델. "none"이면 넘기지 않는다. */
+  AI_FALLBACK_MODEL_ID?: string;
   FIRECRAWL_API_KEY?: string;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
@@ -284,6 +286,7 @@ export default {
       const result = await extractWithGeminiOrFallback(validated.data, {
         apiKey: env.AI_API_KEY,
         modelId: env.AI_MODEL_ID,
+        fallbackModelId: env.AI_FALLBACK_MODEL_ID,
       });
 
       const created: StoredSchedule = {
@@ -298,6 +301,8 @@ export default {
       return jsonResponse(
         {
           engine: result.engine,
+          model: result.model,
+          needsReview: result.engine === "needs_review",
           draft: created,
         },
         200,
