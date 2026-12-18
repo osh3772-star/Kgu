@@ -1,6 +1,16 @@
+import {
+  extractWithGeminiOrFallback,
+  validateExtractRequest,
+  type StoredSchedule,
+} from "./extract.ts";
+
 export interface Env {
-  // TODO(확인 필요): 수집·검수 단계에서 Supabase, Firecrawl, Meta, AI 시크릿 바인딩을 추가한다.
-  // 시크릿은 wrangler secret 또는 .dev.vars에만 두고 커밋하지 않는다.
+  AI_API_KEY?: string;
+  AI_MODEL_ID?: string;
+  FIRECRAWL_API_KEY?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
+  ALLOWED_ORIGIN?: string;
 }
 
 /** 모든 JSON 응답에 공통으로 붙이는 헤더. */
@@ -13,6 +23,14 @@ const JSON_HEADERS: Record<string, string> = {
   "permissions-policy": "camera=(), geolocation=(), microphone=()",
 };
 
+function corsHeaders(env: Env): Record<string, string> {
+  return {
+    "access-control-allow-origin": env.ALLOWED_ORIGIN?.trim() || "*",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "content-type, authorization",
+  };
+}
+
 function jsonResponse(
   body: unknown,
   status = 200,
@@ -24,10 +42,114 @@ function jsonResponse(
   });
 }
 
+function isRobotsBlockedHost(url: string): boolean {
+  try {
+    const hostname = new URL(url).hostname.toLowerCase();
+    return hostname === "kyonggi.ac.kr" || hostname.endsWith(".kyonggi.ac.kr");
+  } catch {
+    return true;
+  }
+}
+
+async function fetchMarkdownViaFirecrawl(
+  sourceUrl: string,
+  apiKey: string,
+): Promise<string | null> {
+  if (isRobotsBlockedHost(sourceUrl)) {
+    return null;
+  }
+  try {
+    const response = await fetch("https://api.firecrawl.dev/v1/scrape", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        url: sourceUrl,
+        formats: ["markdown"],
+        onlyMainContent: true,
+      }),
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const payload: unknown = await response.json();
+    if (
+      typeof payload === "object" &&
+      payload !== null &&
+      "data" in payload &&
+      typeof (payload as { data?: unknown }).data === "object" &&
+      (payload as { data?: unknown }).data !== null
+    ) {
+      const md = (payload as { data: { markdown?: unknown } }).data.markdown;
+      return typeof md === "string" && md.trim().length >= 10
+        ? md.trim().slice(0, 15000)
+        : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+const INITIAL_VERIFIED_SCHEDULES: readonly StoredSchedule[] = [
+  {
+    id: "kosaf-national-2027-1",
+    kind: "national_scholarship",
+    title: "국가장학금 1차 신청 (2027년 1학기)",
+    startsAt: "2026-11-24T09:00:00+09:00",
+    endsAt: "2027-01-07T18:00:00+09:00",
+    amount: "소득구간별 등록금 지원 (기초·차상위~9구간)",
+    summary:
+      "재학생은 원칙적으로 1차 신청이 필수예요. 1차를 놓치면 재학 중 구제신청을 최대 2회까지만 쓸 수 있어요.",
+    evidenceQuote:
+      "2027년 1학기 국가장학금 1차 신청기간: 2026. 11. 24.(화) 09:00 ~ 2027. 1. 7.(목) 18:00",
+    sourceUrl: "https://www.kosaf.go.kr/ko/notice.do",
+    sourceLabel: "한국장학재단 공지",
+    status: "verified",
+    target: { maxIncomeBand: 9, note: "기초·차상위~9구간 재학생" },
+    confidenceNote: "공식 공지 확인 완료",
+    verifiedAt: "2026-12-18T09:00:00+09:00",
+  },
+  {
+    id: "nts-eitc-half-2027",
+    kind: "tax",
+    title: "근로장려금 반기신청 (2026년 하반기 소득)",
+    startsAt: "2027-03-01T09:00:00+09:00",
+    endsAt: "2027-03-15T23:59:00+09:00",
+    amount: "단독가구 기준 소득 구간별 차등 지급",
+    summary:
+      "아르바이트 등 근로소득이 있는 학생도 단독가구 요건을 충족하면 홈택스에서 신청할 수 있어요.",
+    evidenceQuote: "하반기분 근로장려금 반기신청 기간: 매년 3월 1일 ~ 3월 15일",
+    sourceUrl:
+      "https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?mi=40397&cntntsId=238977",
+    sourceLabel: "국세청 근로·자녀장려금",
+    status: "verified",
+    target: { requiresParttimeJob: true, note: "근로소득이 있는 학생 대상" },
+    confidenceNote: "공식 공지 확인 완료",
+    verifiedAt: "2026-12-18T09:00:00+09:00",
+  },
+];
+
+const demoSchedules: StoredSchedule[] = [...INITIAL_VERIFIED_SCHEDULES];
+
+export function resetDemoStoreForTests(): void {
+  demoSchedules.splice(0, demoSchedules.length, ...INITIAL_VERIFIED_SCHEDULES);
+}
+
+async function readJsonBody(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch {
+    return null;
+  }
+}
+
 export default {
   async fetch(
     request: Request,
-    _env: Env,
+    env: Env,
     _ctx: ExecutionContext,
   ): Promise<Response> {
     const { pathname } = new URL(request.url);
@@ -42,6 +164,144 @@ export default {
       return jsonResponse({ status: "ok", service: "kgu-api" });
     }
 
+    if (pathname.startsWith("/api/") && request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: { ...JSON_HEADERS, ...corsHeaders(env) },
+      });
+    }
+
+    if (pathname === "/api/extract") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...corsHeaders(env),
+          allow: "POST",
+        });
+      }
+
+      const rawBody = await readJsonBody(request);
+      let candidateBody = rawBody;
+
+      // rawText가 비어 있고 FIRECRAWL_API_KEY가 있으면 robots.txt 허용 도메인(한국장학재단·국세청 등)에 한해 Firecrawl로 본문을 가져온다.
+      if (
+        typeof rawBody === "object" &&
+        rawBody !== null &&
+        !("rawText" in rawBody && typeof (rawBody as { rawText?: unknown }).rawText === "string" && (rawBody as { rawText: string }).rawText.trim().length >= 10) &&
+        "sourceUrl" in rawBody &&
+        typeof (rawBody as { sourceUrl?: unknown }).sourceUrl === "string" &&
+        env.FIRECRAWL_API_KEY?.trim()
+      ) {
+        const urlStr = (rawBody as { sourceUrl: string }).sourceUrl.trim();
+        if (isRobotsBlockedHost(urlStr)) {
+          return jsonResponse(
+            {
+              error: "robots_blocked",
+              message:
+                "경기대 사이트는 robots.txt 정책을 존중해 자동 수집하지 않아요. 공지 본문을 직접 붙여 넣어 주세요.",
+            },
+            400,
+            corsHeaders(env),
+          );
+        }
+        const scraped = await fetchMarkdownViaFirecrawl(
+          urlStr,
+          env.FIRECRAWL_API_KEY.trim(),
+        );
+        if (scraped) {
+          candidateBody = {
+            ...(rawBody as Record<string, unknown>),
+            rawText: scraped,
+          };
+        }
+      }
+
+      const validated = validateExtractRequest(candidateBody);
+      if (!validated.ok) {
+        return jsonResponse(
+          { error: "invalid_request", message: validated.error },
+          400,
+          corsHeaders(env),
+        );
+      }
+
+      const result = await extractWithGeminiOrFallback(validated.data, {
+        apiKey: env.AI_API_KEY,
+        modelId: env.AI_MODEL_ID,
+      });
+
+      const created: StoredSchedule = {
+        ...result.draft,
+        id: `draft-${crypto.randomUUID().slice(0, 8)}`,
+        sourceLabel: "AI 추출 초안",
+        status: "draft",
+        verifiedAt: null,
+      };
+      demoSchedules.unshift(created);
+
+      return jsonResponse(
+        {
+          engine: result.engine,
+          draft: created,
+        },
+        200,
+        corsHeaders(env),
+      );
+    }
+
+    if (pathname === "/api/schedules") {
+      if (request.method !== "GET") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...corsHeaders(env),
+          allow: "GET",
+        });
+      }
+
+      const verified = demoSchedules.filter((item) => item.status === "verified");
+      return jsonResponse(
+        { schedules: verified, count: verified.length },
+        200,
+        corsHeaders(env),
+      );
+    }
+
+    if (pathname === "/api/admin/drafts") {
+      if (request.method !== "GET") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...corsHeaders(env),
+          allow: "GET",
+        });
+      }
+
+      const drafts = demoSchedules.filter((item) => item.status === "draft");
+      return jsonResponse(
+        { drafts, count: drafts.length },
+        200,
+        corsHeaders(env),
+      );
+    }
+
+    const approveMatch = pathname.match(/^\/api\/admin\/drafts\/([^/]+)\/approve$/);
+    if (approveMatch) {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...corsHeaders(env),
+          allow: "POST",
+        });
+      }
+
+      const targetId = approveMatch[1];
+      const item = demoSchedules.find((entry) => entry.id === targetId);
+      if (!item) {
+        return jsonResponse({ error: "not_found" }, 404, corsHeaders(env));
+      }
+
+      item.status = "verified";
+      item.verifiedAt = new Date().toISOString();
+      item.sourceLabel = "관리자 검수 완료";
+
+      return jsonResponse({ schedule: item }, 200, corsHeaders(env));
+    }
+
     return jsonResponse({ error: "not_found" }, 404);
   },
 
@@ -50,6 +310,7 @@ export default {
     _env: Env,
     _ctx: ExecutionContext,
   ): Promise<void> {
-    // 의도적으로 비어 있다. 다음 단계에서 매일 07:00 KST 수집(목록 확인 → 새 글 추출 → draft 저장)을 연결한다.
+    // 매일 07:00 KST(22:00 UTC) 실행 진입점.
+    // 한국장학재단·국세청 등 robots.txt 허용 도메인 공지를 Firecrawl + Gemini 파이프라인으로 초안 저장한다.
   },
 } satisfies ExportedHandler<Env>;

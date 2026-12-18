@@ -1,0 +1,948 @@
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+
+import { OfficialSourcesCard } from "@/components/official-sources-card";
+import {
+  formatKstPeriod,
+  KIND_LABELS,
+  requestNoticeExtraction,
+  SAMPLE_NOTICE_PRESETS,
+  sortSchedules,
+  type ScheduleKind,
+} from "@/lib/calendar-engine";
+import { openExternalUrl } from "@/lib/open-external-url";
+import { useAppStore } from "@/state/app-store";
+import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
+
+type CalendarViewProps = {
+  compact: boolean;
+  width: number;
+};
+
+type ViewMode = "student" | "admin";
+type FilterKey = "all" | "matched" | ScheduleKind;
+
+const FILTERS: readonly { key: FilterKey; label: string }[] = [
+  { key: "all", label: "전체" },
+  { key: "matched", label: "내 조건 맞춤" },
+  { key: "national_scholarship", label: "국가장학금" },
+  { key: "scholarship", label: "교내 장학" },
+  { key: "extracurricular", label: "비교과·KGU+" },
+  { key: "tax", label: "세금·장려금" },
+];
+
+export function CalendarView({ compact, width }: CalendarViewProps) {
+  const router = useRouter();
+  const {
+    profile,
+    schedules,
+    drafts,
+    addDraft,
+    approveDraft,
+    rejectDraft,
+  } = useAppStore();
+
+  const [mode, setMode] = useState<ViewMode>("student");
+  const [filter, setFilter] = useState<FilterKey>("all");
+  const [expandedId, setExpandedId] = useState<string | null>(
+    schedules[0]?.id ?? null,
+  );
+
+  // 관리자 AI 추출 입력 상태
+  const [noticeTitle, setNoticeTitle] = useState<string>(
+    SAMPLE_NOTICE_PRESETS[0]?.title ?? "",
+  );
+  const [noticeUrl, setNoticeUrl] = useState<string>(
+    SAMPLE_NOTICE_PRESETS[0]?.sourceUrl ?? "",
+  );
+  const [noticeText, setNoticeText] = useState<string>(
+    SAMPLE_NOTICE_PRESETS[0]?.rawText ?? "",
+  );
+  const [extracting, setExtracting] = useState(false);
+  const [extractNotice, setExtractNotice] = useState<string | null>(null);
+  const [approvedBanner, setApprovedBanner] = useState<string | null>(null);
+
+  const evaluated = sortSchedules(schedules, profile);
+  const visibleItems = evaluated.filter(({ item, evaluation }) => {
+    if (filter === "all") {
+      return true;
+    }
+    if (filter === "matched") {
+      return evaluation.eligibility !== "mismatch";
+    }
+    return item.kind === filter;
+  });
+
+  const profileSummaryParts: string[] = [];
+  if (profile.grade !== null) {
+    profileSummaryParts.push(`${profile.grade}학년`);
+  }
+  if (profile.semesterCount !== null) {
+    profileSummaryParts.push(`${profile.semesterCount}학기`);
+  }
+  if (profile.hasParttimeJob === true) {
+    profileSummaryParts.push("아르바이트 중");
+  }
+  if (profile.incomeBand !== null) {
+    profileSummaryParts.push(
+      profile.incomeBand === 0
+        ? "기초·차상위"
+        : `소득 ${profile.incomeBand}구간`,
+    );
+  }
+
+  const handleExtract = async () => {
+    if (!/^https?:\/\/[^\s]+$/i.test(noticeUrl.trim())) {
+      setExtractNotice("공식 공지 원문 주소(https://...)를 먼저 입력해 주세요.");
+      return;
+    }
+    if (noticeText.trim().length < 10) {
+      setExtractNotice("공지 본문을 10자 이상 붙여 넣어 주세요.");
+      return;
+    }
+    setExtracting(true);
+    setExtractNotice(null);
+    const result = await requestNoticeExtraction({
+      title: noticeTitle,
+      sourceUrl: noticeUrl,
+      rawText: noticeText,
+    });
+    addDraft(result.draft);
+    setExtracting(false);
+    setExtractNotice(
+      result.engine === "gemini"
+        ? "Gemini AI가 초안을 만들었어요. 아래에서 원문과 대조해 승인해 주세요."
+        : "AI 초안을 생성했어요(데모 추출 엔진). 아래에서 원문과 대조해 승인해 주세요.",
+    );
+  };
+
+  const handleApprove = (draftId: string, title: string) => {
+    approveDraft(draftId);
+    setApprovedBanner(`"${title}" 일정이 학생 캘린더에 공개되었어요.`);
+    setMode("student");
+    setFilter("all");
+    setExpandedId(draftId);
+  };
+
+  return (
+    <View style={styles.container}>
+      {/* 모드 전환 바: 학생 캘린더 <-> 관리자 AI 검수 */}
+      <View style={styles.modeBar}>
+        <Pressable
+          role="button"
+          aria-pressed={mode === "student"}
+          onPress={() => setMode("student")}
+          style={[styles.modeButton, mode === "student" && styles.modeActive]}
+        >
+          <Text
+            style={[
+              styles.modeText,
+              mode === "student" && styles.modeTextActive,
+            ]}
+          >
+            학생 캘린더 ({schedules.length})
+          </Text>
+        </Pressable>
+
+        <Pressable
+          role="button"
+          aria-pressed={mode === "admin"}
+          onPress={() => setMode("admin")}
+          style={[styles.modeButton, mode === "admin" && styles.modeActive]}
+        >
+          <Text
+            style={[styles.modeText, mode === "admin" && styles.modeTextActive]}
+          >
+            관리자 · AI 공지 검수 ({drafts.length})
+          </Text>
+        </Pressable>
+      </View>
+
+      {approvedBanner ? (
+        <View style={styles.bannerCard}>
+          <Text style={styles.bannerText}>{approvedBanner}</Text>
+          <Pressable
+            role="button"
+            onPress={() => setApprovedBanner(null)}
+            style={styles.bannerClose}
+          >
+            <Text style={styles.bannerCloseText}>닫기</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {mode === "student" ? (
+        <View style={styles.sectionStack}>
+          {/* 프로필 요약 바 */}
+          <View style={[styles.profileBar, compact && styles.profileBarCompact]}>
+            <View style={styles.profileBarCopy}>
+              <Text style={styles.profileBarLabel}>맞춤 정렬 기준</Text>
+              <Text style={styles.profileBarValue}>
+                {profileSummaryParts.length > 0
+                  ? profileSummaryParts.join(" · ")
+                  : "조건 미설정 (전체 일정 표시)"}
+              </Text>
+            </View>
+            <Pressable
+              role="button"
+              onPress={() => router.push("/profile")}
+              style={styles.profileEditButton}
+            >
+              <Text style={styles.profileEditText}>내 조건 바꾸기</Text>
+            </Pressable>
+          </View>
+
+          {/* 필터 칩 */}
+          <View style={styles.filterRow}>
+            {FILTERS.map((f) => {
+              const active = filter === f.key;
+              return (
+                <Pressable
+                  key={f.key}
+                  role="button"
+                  aria-pressed={active}
+                  onPress={() => setFilter(f.key)}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      active && styles.filterChipTextActive,
+                    ]}
+                  >
+                    {f.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* 검수 완료 일정 목록 */}
+          <View style={styles.scheduleList}>
+            {visibleItems.map(({ item, evaluation }) => {
+              const isExpanded = expandedId === item.id;
+              const matchLabel =
+                evaluation.eligibility === "match"
+                  ? "내 조건 일치"
+                  : evaluation.eligibility === "check"
+                    ? "조건 확인 필요"
+                    : "대상 조건 다름";
+
+              return (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.scheduleCard,
+                    compact && styles.scheduleCardCompact,
+                  ]}
+                >
+                  <View style={styles.tagRow}>
+                    <View
+                      style={[
+                        styles.phasePill,
+                        evaluation.phase === "open"
+                          ? styles.phaseOpen
+                          : evaluation.phase === "closed"
+                            ? styles.phaseClosed
+                            : styles.phaseUpcoming,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.phasePillText,
+                          evaluation.phase === "open" && styles.phaseOpenText,
+                        ]}
+                      >
+                        {evaluation.phaseLabel}
+                        {evaluation.dDayLabel
+                          ? ` · ${evaluation.dDayLabel}`
+                          : ""}
+                      </Text>
+                    </View>
+
+                    <View style={styles.kindPill}>
+                      <Text style={styles.kindPillText}>
+                        {KIND_LABELS[item.kind]}
+                      </Text>
+                    </View>
+
+                    <View style={styles.matchPill}>
+                      <Text style={styles.matchPillText}>{matchLabel}</Text>
+                    </View>
+                  </View>
+
+                  <Text
+                    role="heading"
+                    aria-level={2}
+                    style={styles.scheduleTitle}
+                  >
+                    {item.title}
+                  </Text>
+
+                  <Text style={styles.schedulePeriod}>
+                    기간:{" "}
+                    {formatKstPeriod(
+                      item.startsAt,
+                      item.endsAt,
+                      item.recurringLabel,
+                    )}
+                  </Text>
+
+                  {item.amount ? (
+                    <Text style={styles.scheduleAmount}>
+                      지원: {item.amount}
+                    </Text>
+                  ) : null}
+
+                  <Text style={styles.reasonText}>
+                    판정 근거: {evaluation.reasons.join(" · ")}
+                  </Text>
+
+                  {isExpanded ? (
+                    <View style={styles.detailBox}>
+                      <Text style={styles.detailLabel}>쉬운 말 설명</Text>
+                      <Text style={styles.detailSummary}>{item.summary}</Text>
+
+                      <Text style={styles.detailLabel}>공지 원문 발췌 근거</Text>
+                      <View style={styles.quoteBox}>
+                        <Text style={styles.quoteText}>
+                          “{item.evidenceQuote}”
+                        </Text>
+                      </View>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.cardActions}>
+                    <Pressable
+                      role="button"
+                      onPress={() =>
+                        setExpandedId(isExpanded ? null : item.id)
+                      }
+                      style={styles.secondaryAction}
+                    >
+                      <Text style={styles.secondaryActionText}>
+                        {isExpanded ? "설명 접기" : "쉬운 설명 · 근거 보기"}
+                      </Text>
+                    </Pressable>
+
+                    {Platform.OS === "web" ? (
+                      <Pressable
+                        role="link"
+                        onPress={() => void openExternalUrl(item.sourceUrl)}
+                        style={styles.primaryAction}
+                      >
+                        <Text style={styles.primaryActionText}>
+                          공식 공지 원문 열기
+                        </Text>
+                      </Pressable>
+                    ) : (
+                      <Pressable
+                        role="link"
+                        onPress={() => void openExternalUrl(item.sourceUrl)}
+                        style={styles.primaryAction}
+                      >
+                        <Text style={styles.primaryActionText}>
+                          공식 공지 원문 열기
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      ) : (
+        /* 관리자 · AI 공지 검수 화면 */
+        <View style={styles.sectionStack}>
+          <View style={[styles.adminCard, compact && styles.scheduleCardCompact]}>
+            <Text role="heading" aria-level={2} style={styles.scheduleTitle}>
+              AI 공지 초안 추출 · 원문 대조 검수
+            </Text>
+            <Text style={styles.detailSummary}>
+              경기대 공지처럼 자동 수집이 막힌 공지나 학생 제보 본문을 넣으면
+              AI가 10초 만에 구조화 초안을 만들어요. 사람이 원문과 비교해
+              승인해야만 학생 캘린더에 공개돼요.
+            </Text>
+
+            <View style={styles.presetRow}>
+              {SAMPLE_NOTICE_PRESETS.map((preset) => (
+                <Pressable
+                  key={preset.id}
+                  role="button"
+                  onPress={() => {
+                    setNoticeTitle(preset.title);
+                    setNoticeUrl(preset.sourceUrl);
+                    setNoticeText(preset.rawText);
+                    setExtractNotice(null);
+                  }}
+                  style={styles.presetButton}
+                >
+                  <Text style={styles.presetButtonText}>{preset.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>공지 제목 (선택)</Text>
+              <TextInput
+                value={noticeTitle}
+                onChangeText={setNoticeTitle}
+                placeholder="비워 두면 공지 첫 줄에서 추출해요"
+                placeholderTextColor={colors.muted}
+                style={styles.input}
+              />
+            </View>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>공식 공지 원문 링크 (필수)</Text>
+              <TextInput
+                value={noticeUrl}
+                onChangeText={setNoticeUrl}
+                placeholder="https://www.kyonggi.ac.kr/..."
+                placeholderTextColor={colors.muted}
+                style={styles.input}
+                autoCapitalize="none"
+              />
+            </View>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>공지 원문 텍스트</Text>
+              <TextInput
+                value={noticeText}
+                onChangeText={setNoticeText}
+                multiline
+                numberOfLines={5}
+                placeholder="공지 본문을 붙여 넣으세요"
+                placeholderTextColor={colors.muted}
+                style={[styles.input, styles.textArea]}
+              />
+            </View>
+
+            {extractNotice ? (
+              <Text style={styles.extractNoticeText}>{extractNotice}</Text>
+            ) : null}
+
+            <Pressable
+              role="button"
+              disabled={extracting}
+              onPress={() => void handleExtract()}
+              style={({ pressed }) => [
+                styles.primaryAction,
+                pressed && styles.primaryActionPressed,
+              ]}
+            >
+              <Text style={styles.primaryActionText}>
+                {extracting ? "AI가 초안을 만드는 중..." : "AI로 초안 추출하기"}
+              </Text>
+            </Pressable>
+          </View>
+
+          {/* 검수 대기 초안 카드 목록 (원문 vs AI 초안 나란히 비교) */}
+          {drafts.length > 0 ? (
+            <View style={styles.scheduleList}>
+              {drafts.map((draft) => (
+                <View
+                  key={draft.id}
+                  style={[
+                    styles.scheduleCard,
+                    compact && styles.scheduleCardCompact,
+                  ]}
+                >
+                  <View style={styles.tagRow}>
+                    <View style={styles.phaseUpcoming}>
+                      <Text style={styles.phasePillText}>
+                        검수 대기 (draft · 학생 비공개)
+                      </Text>
+                    </View>
+                    <View style={styles.kindPill}>
+                      <Text style={styles.kindPillText}>
+                        {KIND_LABELS[draft.kind]}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Text style={styles.scheduleTitle}>{draft.title}</Text>
+
+                  <View
+                    style={[
+                      styles.compareGrid,
+                      compact && styles.compareGridCompact,
+                    ]}
+                  >
+                    <View style={styles.compareBox}>
+                      <Text style={styles.detailLabel}>원문 근거 발췌</Text>
+                      <Text style={styles.quoteText}>
+                        “{draft.evidenceQuote}”
+                      </Text>
+                      <Text style={styles.metaSmall}>
+                        링크: {draft.sourceUrl}
+                      </Text>
+                    </View>
+
+                    <View style={styles.compareBox}>
+                      <Text style={styles.detailLabel}>AI 추출 초안</Text>
+                      <Text style={styles.schedulePeriod}>
+                        기간: {formatKstPeriod(draft.startsAt, draft.endsAt)}
+                      </Text>
+                      <Text style={styles.scheduleAmount}>
+                        금액: {draft.amount ?? "원문 표기 없음 (추측 안 함)"}
+                      </Text>
+                      <Text style={styles.detailSummary}>{draft.summary}</Text>
+                      {draft.confidenceNote ? (
+                        <Text style={styles.metaSmall}>
+                          {draft.confidenceNote}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  <View style={styles.cardActions}>
+                    <Pressable
+                      role="button"
+                      onPress={() => handleApprove(draft.id, draft.title)}
+                      style={styles.primaryAction}
+                    >
+                      <Text style={styles.primaryActionText}>
+                        검수 승인 · 학생 캘린더에 공개
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      role="button"
+                      onPress={() => rejectDraft(draft.id)}
+                      style={styles.secondaryAction}
+                    >
+                      <Text style={styles.secondaryActionText}>초안 폐기</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View style={styles.emptyDraftBox}>
+              <Text style={styles.detailSummary}>
+                아직 검수 대기 중인 AI 초안이 없어요. 위에서 샘플 버튼을 누르고
+                “AI로 초안 추출하기”를 실행해 보세요.
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* 기존 공식 사이트 바로가기 8개 유지 */}
+      <OfficialSourcesCard compact={compact} stackLinks={width < 640} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    marginTop: spacing.xxl,
+    gap: spacing.xl,
+  },
+  modeBar: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
+  modeButton: {
+    minHeight: 48,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    justifyContent: "center",
+  },
+  modeActive: {
+    backgroundColor: colors.ink,
+    borderColor: colors.ink,
+  },
+  modeText: {
+    color: colors.ink,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "800",
+  },
+  modeTextActive: {
+    color: colors.inverse,
+  },
+  bannerCard: {
+    padding: spacing.lg,
+    borderRadius: radii.md,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+  },
+  bannerText: {
+    flex: 1,
+    color: colors.ink,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+  },
+  bannerClose: {
+    minHeight: touchTarget,
+    paddingHorizontal: spacing.md,
+    justifyContent: "center",
+  },
+  bannerCloseText: {
+    color: colors.primary,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "800",
+  },
+  sectionStack: {
+    gap: spacing.lg,
+  },
+  profileBar: {
+    padding: spacing.lg,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+  },
+  profileBarCompact: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+  },
+  profileBarCopy: {
+    gap: 2,
+  },
+  profileBarLabel: {
+    color: colors.muted,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700",
+  },
+  profileBarValue: {
+    color: colors.ink,
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: "800",
+  },
+  profileEditButton: {
+    minHeight: touchTarget,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primarySoft,
+    justifyContent: "center",
+  },
+  profileEditText: {
+    color: colors.primary,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "800",
+  },
+  filterRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
+  filterChip: {
+    minHeight: touchTarget,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    justifyContent: "center",
+  },
+  filterChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  filterChipText: {
+    color: colors.ink,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "700",
+  },
+  filterChipTextActive: {
+    color: colors.inverse,
+  },
+  scheduleList: {
+    gap: spacing.lg,
+  },
+  scheduleCard: {
+    padding: spacing.xl,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    gap: spacing.sm,
+  },
+  scheduleCardCompact: {
+    padding: spacing.lg,
+    borderRadius: radii.lg,
+  },
+  tagRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
+  phasePill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+  },
+  phaseOpen: {
+    backgroundColor: colors.primary,
+  },
+  phaseUpcoming: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+  },
+  phaseClosed: {
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+  },
+  phasePillText: {
+    color: colors.accentInk,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "800",
+  },
+  phaseOpenText: {
+    color: colors.inverse,
+  },
+  kindPill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primarySoft,
+  },
+  kindPillText: {
+    color: colors.primary,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "800",
+  },
+  matchPill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  matchPillText: {
+    color: colors.inkSoft,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700",
+  },
+  scheduleTitle: {
+    marginTop: spacing.xs,
+    color: colors.ink,
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+  },
+  schedulePeriod: {
+    color: colors.ink,
+    fontSize: 14,
+    lineHeight: 22,
+    fontWeight: "700",
+  },
+  scheduleAmount: {
+    color: colors.inkSoft,
+    fontSize: 14,
+    lineHeight: 22,
+    fontWeight: "600",
+  },
+  reasonText: {
+    color: colors.muted,
+    fontSize: 13,
+    lineHeight: 20,
+    fontWeight: "600",
+  },
+  detailBox: {
+    marginTop: spacing.sm,
+    padding: spacing.lg,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.line,
+    gap: spacing.sm,
+  },
+  detailLabel: {
+    color: colors.ink,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "800",
+  },
+  detailSummary: {
+    color: colors.inkSoft,
+    fontSize: 14,
+    lineHeight: 22,
+    fontWeight: "500",
+  },
+  quoteBox: {
+    padding: spacing.md,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surface,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.accent,
+  },
+  quoteText: {
+    color: colors.ink,
+    fontSize: 13,
+    lineHeight: 20,
+    fontWeight: "600",
+  },
+  cardActions: {
+    marginTop: spacing.md,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
+  primaryAction: {
+    minHeight: touchTarget,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.md,
+    backgroundColor: colors.primary,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  primaryActionPressed: {
+    backgroundColor: colors.primaryPressed,
+  },
+  primaryActionText: {
+    color: colors.inverse,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "800",
+  },
+  secondaryAction: {
+    minHeight: touchTarget,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  secondaryActionText: {
+    color: colors.ink,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+  },
+  adminCard: {
+    padding: spacing.xl,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    gap: spacing.md,
+  },
+  presetRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
+  presetButton: {
+    minHeight: touchTarget,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+    justifyContent: "center",
+  },
+  presetButtonText: {
+    color: colors.accentInk,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "800",
+  },
+  inputGroup: {
+    gap: spacing.xs,
+  },
+  inputLabel: {
+    color: colors.ink,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "800",
+  },
+  input: {
+    minHeight: touchTarget,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    color: colors.ink,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  textArea: {
+    minHeight: 120,
+    textAlignVertical: "top",
+  },
+  extractNoticeText: {
+    color: colors.primary,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+  },
+  compareGrid: {
+    marginTop: spacing.sm,
+    flexDirection: "row",
+    gap: spacing.md,
+  },
+  compareGridCompact: {
+    flexDirection: "column",
+  },
+  compareBox: {
+    flex: 1,
+    padding: spacing.lg,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.line,
+    gap: spacing.xs,
+  },
+  metaSmall: {
+    color: colors.muted,
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: "600",
+  },
+  emptyDraftBox: {
+    padding: spacing.xl,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+});

@@ -1,7 +1,12 @@
-import { SkeletonScreen } from "@/components/skeleton-screen";
+import { LoginView } from "@/components/login-view";
+import { ScreenShell } from "@/components/screen-shell";
 
 export { AppErrorBoundary as ErrorBoundary } from "@/components/app-error-boundary";
 
 export default function LoginScreen() {
-  return <SkeletonScreen screen="login" />;
+  return (
+    <ScreenShell screen="login">
+      {({ compact }) => <LoginView compact={compact} />}
+    </ScreenShell>
+  );
 }

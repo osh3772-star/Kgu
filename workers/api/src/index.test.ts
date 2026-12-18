@@ -4,13 +4,17 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import worker, { type Env } from "./index.ts";
+import { extractWithGeminiOrFallback } from "./extract.ts";
+import worker, { resetDemoStoreForTests, type Env } from "./index.ts";
 
 const env: Env = {};
 const ctx = {} as ExecutionContext;
 
 function expectCommonHeaders(response: Response): void {
-  assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
+  assert.equal(
+    response.headers.get("content-type"),
+    "application/json; charset=utf-8",
+  );
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.equal(response.headers.get("x-frame-options"), "DENY");
@@ -22,7 +26,11 @@ function expectCommonHeaders(response: Response): void {
 }
 
 test("GET /health는 200과 서비스 상태를 돌려준다", async () => {
-  const response = await worker.fetch(new Request("https://api.test/health"), env, ctx);
+  const response = await worker.fetch(
+    new Request("https://api.test/health"),
+    env,
+    ctx,
+  );
 
   assert.equal(response.status, 200);
   expectCommonHeaders(response);
@@ -31,7 +39,11 @@ test("GET /health는 200과 서비스 상태를 돌려준다", async () => {
 });
 
 test("GET /health?check=1도 같은 경로로 처리한다", async () => {
-  const response = await worker.fetch(new Request("https://api.test/health?check=1"), env, ctx);
+  const response = await worker.fetch(
+    new Request("https://api.test/health?check=1"),
+    env,
+    ctx,
+  );
 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: "ok", service: "kgu-api" });
@@ -63,7 +75,11 @@ test("PUT·DELETE /health도 405로 막는다", async () => {
 });
 
 test("모르는 경로는 404를 돌려준다", async () => {
-  const response = await worker.fetch(new Request("https://api.test/nope"), env, ctx);
+  const response = await worker.fetch(
+    new Request("https://api.test/nope"),
+    env,
+    ctx,
+  );
 
   assert.equal(response.status, 404);
   expectCommonHeaders(response);
@@ -71,13 +87,139 @@ test("모르는 경로는 404를 돌려준다", async () => {
 });
 
 test("빈 scheduled()는 예외 없이 끝난다", async () => {
-  const controller = { scheduledTime: 0, cron: "0 22 * * *", noRetry: () => {} } as ScheduledController;
+  const controller = {
+    scheduledTime: 0,
+    cron: "0 22 * * *",
+    noRetry: () => {},
+  } as ScheduledController;
   await assert.doesNotReject(() => worker.scheduled(controller, env, ctx));
 });
 
 test("wrangler.jsonc 크론은 0 22 * * * (07:00 KST)다", () => {
-  const configPath = join(dirname(fileURLToPath(import.meta.url)), "../wrangler.jsonc");
+  const configPath = join(
+    dirname(fileURLToPath(import.meta.url)),
+    "../wrangler.jsonc",
+  );
   const raw = readFileSync(configPath, "utf8");
   assert.match(raw, /"main"\s*:\s*"src\/index\.ts"/);
   assert.match(raw, /"crons"\s*:\s*\[\s*"0 22 \* \* \*"\s*\]/);
+});
+
+test("POST /api/extract는 원문 URL이 없으면 400을 돌려준다", async () => {
+  resetDemoStoreForTests();
+  const response = await worker.fetch(
+    new Request("https://api.test/api/extract", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ rawText: "짧은 공지 테스트입니다." }),
+    }),
+    env,
+    ctx,
+  );
+
+  assert.equal(response.status, 400);
+  expectCommonHeaders(response);
+});
+
+test("POST /api/extract는 draft를 만들고 승인 전에는 /api/schedules에 노출하지 않는다", async () => {
+  resetDemoStoreForTests();
+
+  const beforeRes = await worker.fetch(
+    new Request("https://api.test/api/schedules"),
+    env,
+    ctx,
+  );
+  const beforeData = (await beforeRes.json()) as { count: number };
+
+  const extractRes = await worker.fetch(
+    new Request("https://api.test/api/extract", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "2027-1 경기대 성적향상 장학금",
+        sourceUrl: "https://www.kyonggi.ac.kr/scholarship/index.do",
+        rawText:
+          "신청 기간: 2026.12.22 09:00 ~ 2027.01.05 17:00\n2학년, 3학년 재학생 중 소득분위 8구간 이하 최대 100만원 지급",
+      }),
+    }),
+    env,
+    ctx,
+  );
+
+  assert.equal(extractRes.status, 200);
+  const extracted = (await extractRes.json()) as {
+    engine: string;
+    draft: { id: string; status: string; startsAt: string | null };
+  };
+  assert.equal(extracted.engine, "demo-fallback");
+  assert.equal(extracted.draft.status, "draft");
+  assert.equal(extracted.draft.startsAt, "2026-12-22T09:00:00+09:00");
+
+  // 승인 전 학생 캘린더에는 그대로여야 한다
+  const midRes = await worker.fetch(
+    new Request("https://api.test/api/schedules"),
+    env,
+    ctx,
+  );
+  const midData = (await midRes.json()) as { count: number };
+  assert.equal(midData.count, beforeData.count);
+
+  // 관리자 승인
+  const approveRes = await worker.fetch(
+    new Request(
+      `https://api.test/api/admin/drafts/${extracted.draft.id}/approve`,
+      { method: "POST" },
+    ),
+    env,
+    ctx,
+  );
+  assert.equal(approveRes.status, 200);
+
+  // 승인 후 학생 캘린더에 1건 늘어난다
+  const afterRes = await worker.fetch(
+    new Request("https://api.test/api/schedules"),
+    env,
+    ctx,
+  );
+  const afterData = (await afterRes.json()) as { count: number };
+  assert.equal(afterData.count, beforeData.count + 1);
+});
+
+test("Gemini API 키가 있으면 응답 JSON을 파싱해 gemini 엔진으로 반환한다", async () => {
+  const mockFetch: typeof fetch = async () =>
+    Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  kind: "scholarship",
+                  title: "경기대 미래역량 장학금",
+                  startsAt: "2026-12-22T09:00:00+09:00",
+                  endsAt: "2027-01-05T17:00:00+09:00",
+                  amount: "최대 100만원",
+                  summary: "2~4학년 소득분위 8구간 이하 재학생 대상 장학금이에요.",
+                  evidenceQuote: "신청 기간: 2026.12.22 09:00 ~ 2027.01.05 17:00",
+                  target: { grades: [2, 3, 4], maxIncomeBand: 8 },
+                  confidenceNote: "Gemini 추출 완료",
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+  const result = await extractWithGeminiOrFallback(
+    {
+      sourceUrl: "https://www.kyonggi.ac.kr/scholarship/index.do",
+      rawText: "신청 기간: 2026.12.22 09:00 ~ 2027.01.05 17:00 최대 100만원",
+    },
+    { apiKey: "fake-key-for-unit-test", fetchImpl: mockFetch },
+  );
+
+  assert.equal(result.engine, "gemini");
+  assert.equal(result.draft.title, "경기대 미래역량 장학금");
+  assert.deepEqual(result.draft.target.grades, [2, 3, 4]);
 });

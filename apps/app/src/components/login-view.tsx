@@ -1,0 +1,281 @@
+import { useRouter } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import { openExternalUrl } from "@/lib/open-external-url";
+import { useAppStore } from "@/state/app-store";
+import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
+
+type LoginViewProps = {
+  compact: boolean;
+};
+
+export function LoginView({ compact }: LoginViewProps) {
+  const router = useRouter();
+  const { user, signIn, signOut } = useAppStore();
+  const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
+
+  const handleOAuth = (provider: "google" | "kakao") => {
+    if (supabaseUrl) {
+      const redirectTo =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/calendar`
+          : "kgucalendar://calendar";
+      const authUrl = `${supabaseUrl.replace(/\/$/, "")}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(redirectTo)}`;
+      void openExternalUrl(authUrl);
+      return;
+    }
+    signIn(provider);
+    router.push("/calendar");
+  };
+
+  const handleDemoStart = () => {
+    signIn("demo");
+    router.push("/calendar");
+  };
+
+  return (
+    <View style={[styles.card, compact && styles.cardCompact]}>
+      <View style={styles.badgeRow}>
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>포털 계정 미수집</Text>
+        </View>
+        <Text style={styles.badgeHint}>
+          {supabaseUrl ? "Supabase OAuth 연결됨" : "데모 세션 즉시 체험 가능"}
+        </Text>
+      </View>
+
+      <Text role="heading" aria-level={2} style={styles.heading}>
+        {user
+          ? `${user.label}으로 로그인되어 있어요.`
+          : "학교 포털 비밀번호 없이 3초 만에 시작해요."}
+      </Text>
+      <Text style={styles.body}>
+        학번·주민번호·포털 계정은 받지 않아요. 로그인 후 내 학년과 아르바이트
+        여부만 선택하면 놓치기 쉬운 장학금과 세금 일정을 바로 골라 드려요.
+      </Text>
+
+      <View style={styles.actions}>
+        <Pressable
+          role="button"
+          accessibilityLabel="구글 계정으로 시작하기"
+          onPress={() => handleOAuth("google")}
+          style={({ pressed }) => [
+            styles.primaryButton,
+            pressed && styles.primaryButtonPressed,
+          ]}
+        >
+          <Text style={styles.primaryButtonText}>Google 계정으로 시작하기</Text>
+        </Pressable>
+
+        <Pressable
+          role="button"
+          accessibilityLabel="카카오 계정으로 시작하기"
+          onPress={() => handleOAuth("kakao")}
+          style={({ pressed }) => [
+            styles.secondaryButton,
+            pressed && styles.secondaryButtonPressed,
+          ]}
+        >
+          <Text style={styles.secondaryButtonText}>카카오 계정으로 시작하기</Text>
+        </Pressable>
+
+        <Pressable
+          role="button"
+          accessibilityLabel="데모 계정으로 바로 체험하기"
+          onPress={handleDemoStart}
+          style={({ pressed }) => [
+            styles.ghostButton,
+            pressed && styles.secondaryButtonPressed,
+          ]}
+        >
+          <Text style={styles.ghostButtonText}>
+            데모 계정으로 캘린더·AI 검수 바로 보기
+          </Text>
+        </Pressable>
+
+        {user ? (
+          <Pressable
+            role="button"
+            accessibilityLabel="로그아웃"
+            onPress={signOut}
+            style={({ pressed }) => [
+              styles.ghostButton,
+              pressed && styles.secondaryButtonPressed,
+            ]}
+          >
+            <Text style={styles.mutedButtonText}>로그아웃</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.trustGrid}>
+        <View style={styles.trustItem}>
+          <Text style={styles.trustTitle}>공식 원문 링크 필수</Text>
+          <Text style={styles.trustDetail}>
+            모든 일정은 공식 공지 주소가 있어야만 DB에 저장돼요.
+          </Text>
+        </View>
+        <View style={styles.trustItem}>
+          <Text style={styles.trustTitle}>AI 초안 + 사람 검수</Text>
+          <Text style={styles.trustDetail}>
+            AI가 뽑은 초안은 관리자가 원문과 대조해 승인해야 공개돼요.
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    marginTop: spacing.xxl,
+    padding: spacing.xxl,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  cardCompact: {
+    marginTop: spacing.xl,
+    padding: spacing.xl,
+    borderRadius: radii.lg,
+  },
+  badgeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  badge: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+  },
+  badgeText: {
+    color: colors.accentInk,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "800",
+  },
+  badgeHint: {
+    color: colors.muted,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600",
+  },
+  heading: {
+    marginTop: spacing.lg,
+    color: colors.ink,
+    fontSize: 24,
+    lineHeight: 34,
+    fontWeight: "800",
+    letterSpacing: -0.4,
+  },
+  body: {
+    marginTop: spacing.sm,
+    color: colors.inkSoft,
+    fontSize: 15,
+    lineHeight: 24,
+    fontWeight: "500",
+  },
+  actions: {
+    marginTop: spacing.xl,
+    gap: spacing.md,
+    maxWidth: 460,
+  },
+  primaryButton: {
+    minHeight: 48,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryButtonPressed: {
+    backgroundColor: colors.primaryPressed,
+  },
+  primaryButtonText: {
+    color: colors.inverse,
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: "800",
+  },
+  secondaryButton: {
+    minHeight: 48,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  secondaryButtonPressed: {
+    backgroundColor: colors.primarySoft,
+  },
+  secondaryButtonText: {
+    color: colors.ink,
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: "700",
+  },
+  ghostButton: {
+    minHeight: touchTarget,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ghostButtonText: {
+    color: colors.primary,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+  },
+  mutedButtonText: {
+    color: colors.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+  },
+  trustGrid: {
+    marginTop: spacing.xl,
+    paddingTop: spacing.xl,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.md,
+  },
+  trustItem: {
+    flex: 1,
+    minWidth: 220,
+    padding: spacing.lg,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  trustTitle: {
+    color: colors.ink,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "800",
+  },
+  trustDetail: {
+    marginTop: spacing.xs,
+    color: colors.inkSoft,
+    fontSize: 13,
+    lineHeight: 20,
+    fontWeight: "500",
+  },
+});
