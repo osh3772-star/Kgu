@@ -266,7 +266,7 @@ test("CI 워크플로가 읽기 권한으로 고정 설치·취약점 검사·�
   for (const line of usesLines) {
     assert.match(
       line,
-      /^uses: [\w.-]+\/[\w.-]+@[0-9a-f]{40}(?: # v\d+)?$/,
+      /^uses: [\w.-]+\/[\w.-]+@[0-9a-f]{40}(?: # v\d+(?:\.\d+){0,2})?$/,
       `action을 커밋 SHA로 고정해야 합니다: ${line}`,
     );
   }
@@ -280,10 +280,24 @@ test("Dependabot이 npm과 GitHub Actions를 매주 확인한다", () => {
     'package-ecosystem: "github-actions"',
     'interval: "weekly"',
     'timezone: "Asia/Seoul"',
+    '"version-update:semver-major"',
   ]) {
     assert.ok(
       dependabot.includes(snippet),
       `dependabot.yml에 "${snippet}" 설정이 없습니다.`,
+    );
+  }
+  const appPackage = JSON.parse(readRootFile("apps/app/package.json")) as {
+    dependencies: Record<string, string>;
+  };
+  for (const name of [
+    ...Object.keys(appPackage.dependencies),
+    "@react-native/metro-config",
+    "@types/react",
+  ]) {
+    assert.ok(
+      dependabot.includes(`dependency-name: "${name}"`),
+      `Expo SDK와 함께 맞춰야 하는 ${name}을 dependabot.yml에서 제외해야 합니다.`,
     );
   }
 });

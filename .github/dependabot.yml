@@ -8,6 +8,28 @@ updates:
       time: "09:00"
       timezone: "Asia/Seoul"
     open-pull-requests-limit: 5
+    # Expo SDK가 고정한 버전과 맞춰야 하는 패키지는 따로 올리지 않는다.
+    # (SDK를 올릴 때 `npx expo install --fix`로 한꺼번에 맞춘다.)
+    ignore:
+      - dependency-name: "expo"
+      - dependency-name: "expo-constants"
+      - dependency-name: "expo-linking"
+      - dependency-name: "expo-router"
+      - dependency-name: "expo-status-bar"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-reanimated"
+      - dependency-name: "react-native-safe-area-context"
+      - dependency-name: "react-native-screens"
+      - dependency-name: "react-native-web"
+      - dependency-name: "react-native-worklets"
+      - dependency-name: "@react-native/metro-config"
+      - dependency-name: "@types/react"
+      # 메이저 업그레이드는 사람이 릴리스 노트를 보고 따로 판단한다.
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
     groups:
       npm-minor-and-patch:
         update-types:
