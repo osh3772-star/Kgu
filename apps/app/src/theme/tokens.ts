@@ -1,29 +1,40 @@
 /**
- * 디자인 토큰.
+ * 디자인 토큰. 장학닷컴(장학금 AI 매니저) 디자인에서 가져온 연두·진초록 색이다.
  *
  * 색 대비는 WCAG AA(본문 4.5:1 이상)를 기준으로 잡았다.
- *   - ink / paper: 15.74:1, inkSoft / paper: 6.82:1, muted / paper: 5.45:1
- *   - inverse / primary: 6.50:1, accentInk / accentSoft: 6.53:1
- * 서체는 기기 기본 산세리프를 쓴다. 웹폰트 다운로드·깜빡임 없이 한글 가독성을 유지하기 위해서다.
+ *   - ink / paper: 8.99:1, inkSoft / paper: 7.22:1, muted / paper: 5.67:1
+ *   - inverse / primary: 8.52:1, accentInk / accentSoft: 6.21:1
+ * 서체는 받은 디자인 그대로 배스킨라빈스 R(굵기 한 가지)을 쓴다. 그래서 굵기 대신 크기·색으로 위계를 만든다.
  */
 export const colors = {
-  paper: "#F5F1E8",
-  surface: "#FFFDF8",
-  surfaceMuted: "#FAF7F0",
-  ink: "#101828",
-  inkSoft: "#475467",
-  muted: "#596273",
-  line: "#E7E1D5",
-  lineStrong: "#D5CCB9",
-  primary: "#1B4DE4",
-  primaryPressed: "#153BB3",
-  primarySoft: "#E9EEFF",
-  accent: "#F2B33D",
-  accentSoft: "#FFF3D6",
-  accentBorder: "#F0DBA8",
+  paper: "#D6F0A0",
+  surface: "#FBFFF0",
+  surfaceMuted: "#F1F9DE",
+  ink: "#0F4423",
+  inkSoft: "#1D5330",
+  muted: "#2C6340",
+  line: "#C9E2A0",
+  lineStrong: "#9CC46A",
+  primary: "#14532D",
+  primaryPressed: "#0E3F22",
+  primarySoft: "#E4F5C3",
+  accent: "#9FD35F",
+  accentSoft: "#FFEEB0",
+  accentBorder: "#D9A400",
   accentInk: "#7A4E00",
-  inverse: "#FFFFFF",
-  artCell: "#F0EBE1",
+  inverse: "#EAFFC9",
+  artCell: "#C2E57D",
+  ok: "#14703F",
+  okSoft: "#D2F2D8",
+  no: "#B42318",
+  noSoft: "#FDDCD8",
+} as const;
+
+/** 받은 디자인의 글꼴. public/fonts에 원본 OTF를 그대로 둔다. */
+export const fonts = {
+  family:
+    "'BRR', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif",
+  file: "/fonts/baskinrobbins-r.otf",
 } as const;
 
 export const radii = {

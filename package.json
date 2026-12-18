@@ -15,10 +15,8 @@
     "check": "pnpm typecheck && pnpm test && pnpm test:db",
     "dev:app": "pnpm --filter @kgu/app start",
     "dev:web": "pnpm --filter @kgu/app web",
-    "dev:android": "pnpm --filter @kgu/app android",
     "dev:api": "pnpm --filter @kgu/api dev",
     "export:web": "pnpm --filter @kgu/app export:web",
-    "export:android": "pnpm --filter @kgu/app export:android",
     "preview:web": "pnpm --filter @kgu/app preview:web",
     "gen:types": "pnpm --filter @kgu/shared gen:types",
     "gen:types:remote": "pnpm --filter @kgu/shared gen:types:remote"

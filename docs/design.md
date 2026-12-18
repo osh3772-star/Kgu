@@ -119,6 +119,6 @@
 
 - `apps/app/assets/brand/icon.svg` — 1024px 앱 아이콘 원본
 - `apps/app/assets/brand/favicon.svg` — 둥근 모서리 파비콘 원본
-- `apps/app/assets/images/icon.png`, `android-icon-foreground.png`, `android-icon-monochrome.png`, `favicon.png` — 위 SVG에서 만든 PNG
+- `apps/app/assets/images/icon.png`, `favicon.png` — 위 SVG에서 만든 PNG
 - `apps/app/public/manifest.webmanifest`, `icon-192.png`, `icon-512.png` — 웹 앱 매니페스트와 설치 아이콘(같은 `icon.svg`에서 생성)
 - 앱 안의 `BrandMark` 컴포넌트와 웹 파비콘은 같은 코발트 K + 앰버 점을 씁니다.

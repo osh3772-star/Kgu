@@ -10,14 +10,23 @@ import {
 } from "react-native";
 
 import { OfficialSourcesCard } from "@/components/official-sources-card";
+import { PublicScholarshipsCard } from "@/components/public-scholarships-card";
 import {
+  DEMO_NOW_ISO,
   formatKstPeriod,
   KIND_LABELS,
   requestNoticeExtraction,
   SAMPLE_NOTICE_PRESETS,
   sortSchedules,
+  type CalendarScheduleItem,
   type ScheduleKind,
 } from "@/lib/calendar-engine";
+import {
+  adminFailureMessage,
+  approveServerDraft,
+  fetchServerDrafts,
+  parseScheduleRow,
+} from "@/lib/live-data";
 import { openExternalUrl } from "@/lib/open-external-url";
 import { useAppStore } from "@/state/app-store";
 import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
@@ -43,9 +52,13 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
   const router = useRouter();
   const {
     profile,
+    scheduleSource,
     schedules,
     drafts,
+    serverDraftIds,
     addDraft,
+    replaceServerDrafts,
+    publishApproved,
     approveDraft,
     rejectDraft,
   } = useAppStore();
@@ -72,8 +85,13 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
   const hasApiServer = Boolean(process.env.EXPO_PUBLIC_API_URL?.trim());
   const [extractNotice, setExtractNotice] = useState<string | null>(null);
   const [approvedBanner, setApprovedBanner] = useState<string | null>(null);
+  // 서버에 승인을 보내는 동안 같은 버튼을 또 누르지 못하게 한다.
+  const [approvingId, setApprovingId] = useState<string | null>(null);
 
-  const evaluated = sortSchedules(schedules, profile);
+  // 서버 일정은 실제 오늘 날짜로, 내장 예시 일정은 예시 기준 시각(DEMO_NOW_ISO)으로 계산한다.
+  const nowIso =
+    scheduleSource === "live" ? new Date().toISOString() : DEMO_NOW_ISO;
+  const evaluated = sortSchedules(schedules, profile, nowIso);
   const visibleItems = evaluated.filter(({ item, evaluation }) => {
     if (filter === "all") {
       return true;
@@ -102,6 +120,8 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
     );
   }
 
+  const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
+
   const handleExtract = async () => {
     if (!/^https?:\/\/[^\s]+$/i.test(noticeUrl.trim())) {
       setExtractNotice("공식 공지 원문 주소(https://...)를 먼저 입력해 주세요.");
@@ -121,25 +141,74 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
       },
       adminToken,
     );
-    addDraft(result.draft);
+    // 서버가 저장한 초안 그대로를 보여 줘야 검수하는 내용과 공개될 내용이 같다.
+    const serverDraft = result.stored
+      ? parseScheduleRow(result.serverDraft, "draft")
+      : null;
+    addDraft(serverDraft ?? result.draft, { stored: result.stored });
     setExtracting(false);
     setExtractNotice(
       result.serverError === "unauthorized"
-        ? "관리자 키가 없거나 맞지 않아 서버 대신 데모 추출 엔진으로 초안을 만들었어요."
+        ? "관리자 키가 없거나 맞지 않아 데모 추출 엔진으로 초안을 만들었어요. 서버에 저장되지 않아 공개할 수 없어요."
         : result.serverError === "not_configured"
-          ? "서버에 관리자 키가 설정되지 않아 데모 추출 엔진으로 초안을 만들었어요."
+          ? "서버에 관리자 키가 설정되지 않아 데모 추출 엔진으로 초안을 만들었어요. 서버에 저장되지 않아 공개할 수 없어요."
           : result.engine === "gemini"
-            ? "Gemini AI가 초안을 만들었어요. 아래에서 원문과 대조해 승인해 주세요."
-            : "AI 초안을 생성했어요(데모 추출 엔진). 아래에서 원문과 대조해 승인해 주세요.",
+            ? "Gemini AI가 초안을 만들어 서버에 저장했어요. 아래에서 원문과 대조해 승인해 주세요."
+            : result.engine === "needs_review"
+              ? "AI 결과가 형식 검사를 통과하지 못했어요. 원문과 꼼꼼히 대조해 고쳐 쓸 초안이에요."
+              : result.stored
+                ? "Gemini를 쓰지 못해 규칙 기반으로 초안을 만들어 서버에 저장했어요. 원문과 대조해 주세요."
+                : "AI 초안을 생성했어요(데모 추출 엔진). 아래에서 원문과 대조해 승인해 주세요.",
     );
   };
 
-  const handleApprove = (draftId: string, title: string) => {
-    approveDraft(draftId);
-    setApprovedBanner(`"${title}" 일정이 학생 캘린더에 공개되었어요.`);
+  const handleLoadDrafts = async () => {
+    setExtractNotice(null);
+    const result = await fetchServerDrafts(apiBase, adminToken);
+    if (!result.ok) {
+      setExtractNotice(adminFailureMessage(result.reason));
+      return;
+    }
+    replaceServerDrafts(result.value);
+    setExtractNotice(
+      result.value.length > 0
+        ? `서버에 저장된 초안 ${result.value.length}건을 불러왔어요.`
+        : "서버에 검수 대기 중인 초안이 없어요.",
+    );
+  };
+
+  const showApproved = (itemId: string, message: string) => {
+    setApprovedBanner(message);
     setMode("student");
     setFilter("all");
-    setExpandedId(draftId);
+    setExpandedId(itemId);
+  };
+
+  const handleApprove = async (draft: CalendarScheduleItem) => {
+    // 서버가 없는 데모 모드: 이 화면 안에서만 공개된 것처럼 보인다.
+    if (!hasApiServer) {
+      approveDraft(draft.id);
+      showApproved(draft.id, `"${draft.title}" 일정이 학생 캘린더에 공개되었어요.`);
+      return;
+    }
+    if (!serverDraftIds.has(draft.id)) {
+      setExtractNotice(
+        "서버에 저장되지 않은 초안은 공개할 수 없어요. 관리자 키를 넣고 다시 추출해 주세요.",
+      );
+      return;
+    }
+    setApprovingId(draft.id);
+    const result = await approveServerDraft(apiBase, adminToken, draft.id);
+    setApprovingId(null);
+    if (!result.ok) {
+      setExtractNotice(adminFailureMessage(result.reason));
+      return;
+    }
+    publishApproved(result.value);
+    showApproved(
+      result.value.id,
+      `"${result.value.title}" 일정이 DB에 저장되고 학생 캘린더에 공개되었어요.`,
+    );
   };
 
   return (
@@ -235,8 +304,25 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
             })}
           </View>
 
+          <Text style={styles.metaSmall}>
+            {scheduleSource === "live"
+              ? "서버에 저장된 검수 완료 일정이에요. 모든 일정에 공식 원문 링크가 있어요."
+              : scheduleSource === "loading"
+                ? "일정을 불러오는 중이에요..."
+                : "서버에 연결하지 못해 예시 일정을 보여 줘요."}
+          </Text>
+
           {/* 검수 완료 일정 목록 */}
           <View style={styles.scheduleList}>
+            {scheduleSource !== "loading" && visibleItems.length === 0 ? (
+              <View style={styles.emptyDraftBox}>
+                <Text style={styles.detailSummary}>
+                  {filter === "all"
+                    ? "아직 검수 완료된 일정이 없어요."
+                    : "이 분류에는 아직 검수 완료된 일정이 없어요."}
+                </Text>
+              </View>
+            ) : null}
             {visibleItems.map(({ item, evaluation }) => {
               const isExpanded = expandedId === item.id;
               const matchLabel =
@@ -369,6 +455,9 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
               );
             })}
           </View>
+
+          {/* 한국장학재단 공공데이터: 조건 판정이 안 되는 참고 자료라 검수 완료 일정과 따로 둔다 */}
+          <PublicScholarshipsCard compact={compact} />
         </View>
       ) : (
         /* 관리자 · AI 공지 검수 화면 */
@@ -414,6 +503,15 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
                   autoCapitalize="none"
                   autoCorrect={false}
                 />
+                <Pressable
+                  role="button"
+                  onPress={() => void handleLoadDrafts()}
+                  style={styles.secondaryAction}
+                >
+                  <Text style={styles.secondaryActionText}>
+                    서버에 저장된 초안 불러오기
+                  </Text>
+                </Pressable>
               </View>
             ) : null}
 
@@ -487,6 +585,11 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
                     <View style={styles.phaseUpcoming}>
                       <Text style={styles.phasePillText}>
                         검수 대기 (draft · 학생 비공개)
+                        {serverDraftIds.has(draft.id)
+                          ? " · 서버에 저장됨"
+                          : hasApiServer
+                            ? " · 이 화면에만 있음"
+                            : ""}
                       </Text>
                     </View>
                     <View style={styles.kindPill}>
@@ -534,11 +637,16 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
                   <View style={styles.cardActions}>
                     <Pressable
                       role="button"
-                      onPress={() => handleApprove(draft.id, draft.title)}
+                      disabled={approvingId !== null}
+                      onPress={() => void handleApprove(draft)}
                       style={styles.primaryAction}
                     >
                       <Text style={styles.primaryActionText}>
-                        검수 승인 · 학생 캘린더에 공개
+                        {approvingId === draft.id
+                          ? "승인하는 중..."
+                          : hasApiServer
+                            ? "검수 승인 · DB에 저장하고 공개"
+                            : "검수 승인 · 학생 캘린더에 공개"}
                       </Text>
                     </Pressable>
 
@@ -547,7 +655,11 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
                       onPress={() => rejectDraft(draft.id)}
                       style={styles.secondaryAction}
                     >
-                      <Text style={styles.secondaryActionText}>초안 폐기</Text>
+                      <Text style={styles.secondaryActionText}>
+                        {serverDraftIds.has(draft.id)
+                          ? "목록에서 숨기기"
+                          : "초안 폐기"}
+                      </Text>
                     </Pressable>
                   </View>
                 </View>

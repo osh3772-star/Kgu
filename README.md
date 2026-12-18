@@ -31,11 +31,9 @@ pnpm dev:api      # Workers → http://127.0.0.1:8787/health
 | 하고 싶은 것 | 명령 |
 | --- | --- |
 | 웹 개발 | `pnpm dev:web` |
-| 안드로이드 개발 (기기·에뮬레이터) | `pnpm dev:android` |
 | Workers 개발 | `pnpm dev:api` |
 | 웹 정적 빌드 | `pnpm export:web` → `apps/app/dist-web` |
 | 정적 빌드 미리보기 | `pnpm preview:web` → http://127.0.0.1:4173 (`export:web` 뒤에 실행) |
-| 안드로이드 JS 번들 | `pnpm export:android` → `apps/app/dist-android` |
 | DB 타입 생성 (로컬 / 원격 연결) | `pnpm gen:types` / `pnpm gen:types:remote` |
 | 단위 테스트 (공유 스키마·Workers·앱) | `pnpm test` |
 | DB 마이그레이션·RLS 검사 (Docker 없이) | `pnpm test:db` |
@@ -46,7 +44,7 @@ pnpm dev:api      # Workers → http://127.0.0.1:8787/health
 
 | 영역 | 현재 상태 |
 | --- | --- |
-| 앱 `apps/app` | Expo SDK 58 + Expo Router 58, TypeScript strict, **웹·안드로이드만**. `/login`, `/calendar`, `/profile` 빈 화면 + 404. 캘린더 화면에 공식 사이트 링크 카드(8개). 라우트별 오류 경계(한국어 오류 화면·다시 시도). 로그인·데이터 연결 없음 |
+| 앱 `apps/app` | Expo SDK 58 + Expo Router 58, TypeScript strict, **웹만**. `/login`, `/calendar`, `/profile` 빈 화면 + 404. 캘린더 화면에 공식 사이트 링크 카드(8개). 라우트별 오류 경계(한국어 오류 화면·다시 시도). 로그인·데이터 연결 없음 |
 | API `workers/api` | Cloudflare Workers + Wrangler. `GET /health`, 빈 `scheduled()`, cron `0 22 * * *`(07:00 KST) |
 | DB `supabase/migrations` | 테이블 10개(`admins` 포함), 모든 테이블 RLS, 변경 감지 트리거, 제약·인덱스 |
 | 공유 `packages/shared` | zod enum·스키마(마이그레이션 제약과 같은 규칙), 공통 상수, 스키마 테스트, `supabase gen types` 스크립트 |
@@ -71,7 +69,7 @@ pnpm dev:api      # Workers → http://127.0.0.1:8787/health
 | 화면별 장식 | 로그인은 브랜드 포스터, 캘린더는 월간 격자, 프로필은 입력 항목 미리보기. 실제 데이터가 아닌 장식입니다 |
 | 공식 사이트 | 캘린더 화면 빈 상태 카드 아래에 공식 링크 8개. 넓으면 3열, 중간 2열, 좁으면 1열(실측 122px 높이). 확인일 `2026-12-18` 표시. 웹은 실제 `<a>` 링크(새 탭, Enter로 열기), 앱은 기본 브라우저로 엽니다. 접근성 이름에 화면에 보이는 분류·"사이트 열기"·제목·설명을 모두 넣어 음성 제어로도 찾을 수 있습니다 |
 | 웹 정적 출력 | 화면별 HTML을 미리 렌더링(`output: "static"`). `lang="ko"`·`referrer=no-referrer`·description·OG·테마 색·파비콘·`404.html` 포함. 정적 HTML의 `<title>`·description·OG도 화면마다 채웁니다(`장학금 일정 · KGU 캘린더`). 문서 제목은 화면 이동 때도 바뀝니다 |
-| 브랜드 자산 | `assets/images/`의 앱 아이콘·안드로이드 적응형/모노크롬 아이콘·파비콘. SVG 원본은 `assets/brand/` |
+| 브랜드 자산 | `assets/images/`의 앱 아이콘·파비콘. SVG 원본은 `assets/brand/` |
 | 오류 화면 | 라우트 `ErrorBoundary`가 "화면을 불러오지 못했어요." 오류 화면과 "다시 시도"·"로그인 화면으로" 버튼(48px)을 보여 줍니다. 오류 메시지·스택은 화면에 노출하지 않습니다. 임시 라우트로 실제 오류를 일으켜 표시·재시도·로그인 이동·포커스·axe 통과를 확인했습니다 |
 
 ## 프로젝트 구조
@@ -82,9 +80,9 @@ apps/app/
   src/components/     app-header, brand-mark, screen-nav, screen-artwork, empty-state-card, official-sources-card, screen-heading(.web), skip-link, app-error-boundary, skeleton-screen
   src/content/        screens.ts — 화면별 문구·다음 단계, official-sources.ts — 공식 사이트 8개
   src/hooks/          use-viewport-width, use-screen-title, use-focus-title-on-navigate (.web.ts는 웹 전용)
-  src/lib/            open-external-url — 앱(안드로이드)에서 기본 브라우저로 열기
+  src/lib/            open-external-url — 기본 브라우저로 열기
   src/theme/          tokens.ts — 색·간격·반경·레이아웃
-  assets/images/      icon, android-icon-foreground/monochrome, favicon
+  assets/images/      icon, favicon
   assets/brand/       icon.svg, favicon.svg (원본)
   public/             favicon.png, _headers(정적 호스트 보안·캐시 헤더), _redirects(루트 → /login), manifest.webmanifest, icon-192/512.png
   scripts/            after-export-web.mts + test(내보내기 뒤처리), serve-web.mts + test(정적 미리보기)
@@ -99,7 +97,7 @@ docs/design.md        디자인·읽기·접근성 기준
 docs/sources.md       공식 사이트·공지 확인 기록(2026-12-18)
 docs/deploy.md        배포·운영 체크리스트(확인한 것과 TODO 구분)
 docs/testing.md       규칙별 테스트·검증 추적표
-.github/workflows/ci.yml  GitHub Actions: install → audit → check → export:web → export:android (action 커밋 SHA 고정)
+.github/workflows/ci.yml  GitHub Actions: install → audit → check → export:web (action 커밋 SHA 고정)
 .github/dependabot.yml  npm·GitHub Actions 주간 업데이트 PR (Expo SDK 고정 앱 패키지·메이저 제외)
 ```
 
@@ -109,10 +107,8 @@ docs/testing.md       규칙별 테스트·검증 추적표
 
 ```powershell
 pnpm dev:web
-pnpm dev:android
 pnpm export:web      # apps/app/dist-web — 로그인·캘린더·프로필·404.html
 pnpm preview:web     # 정적 빌드 미리보기 → http://127.0.0.1:4173
-pnpm export:android  # apps/app/dist-android
 ```
 
 - 정적 웹은 화면별 HTML(`index.html`, `login.html`, `calendar.html`, `profile.html`, `+not-found.html`)로 나옵니다. 하나라도 없거나 비면 `export:web`이 실패합니다. `after-export-web.mts`가 화면별 `<title>`·description·OG를 채우고 `404.html`을 만들며, Expo Router가 함께 내보내는 내부 경로 안내 `_sitemap.html`은 배포물에서 지웁니다. 정적 호스트에서 `/login` 같은 확장자 없는 주소를 각 HTML로 연결(clean URL)해 주세요.
@@ -120,7 +116,6 @@ pnpm export:android  # apps/app/dist-android
 - `apps/app/public/_redirects`는 루트(`/`)를 `/login`으로 302 보내는 규칙입니다. Cloudflare Pages·Netlify처럼 `_redirects`를 읽는 호스트와 `pnpm preview:web` 미리보기 서버에서 바로 적용되고, 그 밖의 호스트에서는 `index.tsx`의 `<Redirect href="/login" />`가 대신합니다. `_redirects`가 없거나 규칙이 빠지면 `export:web`이 실패합니다.
 - `public/manifest.webmanifest`와 `icon-192.png`·`icon-512.png`·`favicon.ico`·`favicon.png`도 정적 출력에 포함됩니다. 웹 앱 매니페스트의 `id`는 `/`, `start_url`은 `/login`이고, 없거나 아이콘이 빠지면 `export:web`이 실패합니다.
 - 지금은 환경변수가 없어도 빈 화면이 뜹니다. 다음 단계에서 앱 환경변수는 `apps/app/.env`에 `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_API_URL`만 넣습니다. 루트 `.env`는 참고용이고 앱이 자동으로 읽지 않습니다.
-- 안드로이드 네이티브 폴더(`android/`)는 아직 만들지 않았습니다. `expo prebuild`/development build는 다음 단계입니다.
 
 ### Workers API
 
@@ -143,7 +138,7 @@ pnpm test:db    # PGlite 인메모리 PostgreSQL에서 마이그레이션·RLS·
 pnpm check      # typecheck + test + test:db
 ```
 
-CI와 같은 순서로 확인하려면 `pnpm install --frozen-lockfile` → `pnpm audit --audit-level=moderate` → `pnpm check` → `pnpm export:web` → `pnpm export:android`를 실행합니다. 검사 뒤에는 `apps/app/dist-web`·`apps/app/dist-android`·`apps/app/.expo`를 지우면 저장소가 깨끗하게 유지됩니다.
+CI와 같은 순서로 확인하려면 `pnpm install --frozen-lockfile` → `pnpm audit --audit-level=moderate` → `pnpm check` → `pnpm export:web`을 실행합니다. 검사 뒤에는 `apps/app/dist-web`·`apps/app/.expo`를 지우면 저장소가 깨끗하게 유지됩니다.
 
 - `pnpm --filter @kgu/shared test`, `pnpm --filter @kgu/api test`, `pnpm --filter @kgu/app test`로 패키지별 테스트도 실행할 수 있습니다.
 - `pnpm test`는 별도 테스트 라이브러리 없이 Node 내장 러너(`node --test`)와 Node의 TypeScript 타입 제거 실행을 씁니다. 그래서 `packages/shared` 안의 상대 import에는 `.ts` 확장자가 붙어 있고, 루트 `tsconfig.base.json`에 `allowImportingTsExtensions`가 켜져 있습니다. Node가 직접 실행하는 내보내기·검사 스크립트도 모두 `.mts`입니다.
@@ -151,7 +146,7 @@ CI와 같은 순서로 확인하려면 `pnpm install --frozen-lockfile` → `pnp
 - `pnpm test:db`는 Docker 없이 PGlite로 `supabase/migrations/*.sql`을 이름순으로 적용하고 `supabase/tests/check-migration.mts`의 검사를 실행합니다. Supabase의 `auth.users`, `auth.uid()`, `anon`·`authenticated`·`service_role` 역할만 최소로 흉내 냅니다.
 - `after-export-web.test.mts`는 정적 HTML 누락·접근성 표식 누락(`lang="ko"`, `referrer=no-referrer`, 건너뛰기 링크, `#main-content`, `tabindex="-1"` 포커스 대상, `h1` 1개와 텍스트만 담은 `h1`, 랜드마크(`banner`·`navigation`·`main`·`contentinfo`)·`aria-current="page"`·내비 접근성 이름)·`_headers` 누락·보안/캐시 헤더 내용 누락·CSP 인라인 스크립트 해시 불일치·`_redirects` 규칙 누락·매니페스트 `id`·`start_url` 누락·공식 링크 개수 이상·화면별 메타·`404.html` 복사·`_sitemap.html` 제거를 임시 폴더에서 검사합니다. `serve-web.test.mts`는 미리보기 서버가 확장자 없는 주소를 HTML로 연결하는지, 404·보안 헤더·CSP 전달·MIME·br/gzip 압축·캐시 헤더·`_redirects` 리디렉트·상위 폴더/널 문자 차단·GET 외 요청 405·잘못된 포트·빌드 누락 시 실패를 임시 폴더에서 검사합니다.
 - `apps/app/tests/theme.test.mts`는 토큰의 모든 텍스트 색 조합이 WCAG AA(4.5:1) 이상인지, 주요 본문 색이 AAA(7:1)를 넘는지, 터치 목표·레이아웃 토큰이 기준을 지키는지, 화면 코드의 모든 `fontSize`가 12px 이상인지 검사합니다.
-- `apps/app/tests/content.test.mts`는 화면 3개의 키·경로·단계, 경로에 맞는 라우트 파일과 오류 경계 export 존재, 공식 링크 8개의 중복·https·분류·확인일 형식을 검사합니다. `repo-hygiene.test.mts`는 `docs/sources.md`와 앱 링크·이름·설명·확인일 일치, `.env.example` 빈 값, `.gitignore` 패턴, `.gitattributes` 줄바꿈·바이너리 규칙, `app.json` 플랫폼(`android`·`web`만), 웹 매니페스트·`app.json`·`+html.tsx` 색과 테마 토큰 일치, 웹 매니페스트 아이콘 정의와 실제 PNG 크기(매니페스트·앱 아이콘·적응형·파비콘), CI 워크플로 단계·읽기 권한·action 커밋 SHA 고정, Dependabot 설정(주간 일정, Expo SDK 고정 패키지·메이저 업데이트 제외), 문서 상대 링크, 소스의 `any`·`console` 호출 부재, 저장소 안 비밀값 파일 부재를 검사합니다.
+- `apps/app/tests/content.test.mts`는 화면 3개의 키·경로·단계, 경로에 맞는 라우트 파일과 오류 경계 export 존재, 공식 링크 8개의 중복·https·분류·확인일 형식을 검사합니다. `repo-hygiene.test.mts`는 `docs/sources.md`와 앱 링크·이름·설명·확인일 일치, `.env.example` 빈 값, `.gitignore` 패턴, `.gitattributes` 줄바꿈·바이너리 규칙, `app.json` 플랫폼(`web`만), 웹 매니페스트·`app.json`·`+html.tsx` 색과 테마 토큰 일치, 웹 매니페스트 아이콘 정의와 실제 PNG 크기(매니페스트·앱 아이콘·적응형·파비콘), CI 워크플로 단계·읽기 권한·action 커밋 SHA 고정, Dependabot 설정(주간 일정, Expo SDK 고정 패키지·메이저 업데이트 제외), 문서 상대 링크, 소스의 `any`·`console` 호출 부재, 저장소 안 비밀값 파일 부재를 검사합니다.
 
 ### Supabase · DB 타입
 
@@ -210,14 +205,14 @@ pnpm gen:types:remote           # 연결된 프로젝트 → packages/shared/src
 | `pnpm peers check` (pnpm 내장 명령) | 문제 없음 |
 | `expo-doctor` | 20/20 통과 |
 | `pnpm audit` | 프로덕션·전체 의존성 모두 알려진 취약점 없음. `@expo/fingerprint`가 쓰는 `minimatch`는 패치 버전 11.0.15로 override |
-| `pnpm export:web`·`pnpm export:android` | Node 26.13.1과 CI와 같은 Node 22.19.0 모두에서 성공. 정적 HTML 5개 확인, 화면별 제목·description·OG 반영, `_headers`·`_redirects` 포함, `404.html` 생성, `_sitemap.html` 제거 |
+| `pnpm export:web` | Node 26.13.1과 CI와 같은 Node 22.19.0 모두에서 성공. 정적 HTML 5개 확인, 화면별 제목·description·OG 반영, `_headers`·`_redirects` 포함, `404.html` 생성, `_sitemap.html` 제거 |
 | axe-core 4.12.1 접근성 감사 | 최종 빌드에서 `/login`·`/calendar`·`/profile`·404, 320·390·768·1440px 모두 위반 0·미완료 0 (일반 화면 통과 36~37, 404 통과 31). 오류 화면도 1440·390px 위반 0·미완료 0(통과 31) |
 | 오류 경계 | 임시 라우트에서 클라이언트 렌더링 오류를 일으켜 확인: 오류 `h1`("화면을 불러오지 못했어요.", 안쪽 태그 없음)·48px 버튼, 오류 원문 비노출, "다시 시도" 후 다시 오류 화면, "로그인 화면으로" 후 `/login` `h1` 포커스. 임시 라우트는 삭제 |
 | 브라우저 확인 | 320·390·768·1440px 가로 넘침 없음, 화면 코드 최소 글자 크기 12px(실측). 첫 Tab은 건너뛰기 링크(`top: -100px` → 12px, 포커스 링 3px), Enter로 `#main-content` 포커스. 내비게이션으로 화면을 바꾸면 새 `h1`으로 포커스(로그인→캘린더, 캘린더→프로필, 404→로그인). 공식 링크 3·2·1열, hover `primarySoft`, Tab 5번째에 첫 공식 링크, Enter로 새 탭 열림. 화면별 제목, 모바일 내부 스크롤 |
 | Expo 웹 개발 서버 | `pnpm dev:web` 실행 후 `http://127.0.0.1:8081/login`이 200과 `lang="ko"` HTML로 응답함을 확인 |
 | 정적 HTML | 화면별 `<title>`·description·OG, 건너뛰기 링크, `#main-content`, `h1` 1개(안쪽 태그 없는 제목 텍스트), 내비 접근성 이름, `_headers`(CSP 인라인 스크립트 sha256 포함), `_redirects`, `manifest.webmanifest`·아이콘. `calendar.html`에 공식 링크 `<a role="link">` 8개, `target="_blank"`, `rel="noopener noreferrer"`, `사이트 열기` 접근성 이름 |
 | Workers | `wrangler deploy --dry-run` 성공, `/health` 200·404·405와 보안 헤더, `--test-scheduled`로 빈 `scheduled()` 200 |
-| CI | GitHub `osh3772-star/Kgu` `main` 푸시·PR마다 `.github/workflows/ci.yml`이 `ubuntu-latest`·`windows-latest` 매트릭스(`fail-fast: false`)로 실행됩니다. 2026-12-18 실행(d8f05db)에서 리눅스 1분 11초, 윈도우 2분 35초에 둘 다 통과했습니다: `pnpm install --frozen-lockfile` → `pnpm audit --audit-level=moderate` → `pnpm check` → `pnpm export:web` → `pnpm export:android`. 읽기 권한(`contents: read`)·동시 실행 취소·20분 제한, 체크아웃 토큰 미저장(`persist-credentials: false`). action은 `actions/checkout@v7.0.1`·`pnpm/action-setup@v6.1.1`·`actions/setup-node@v7.2.0`을 커밋 SHA로 고정해 Node 20 지원 종료 경고도 없습니다. `.github/dependabot.yml`은 npm·GitHub Actions 업데이트를 매주 월요일 09:00(KST)에 묶어 제안하되, Expo SDK와 함께 맞춰야 하는 앱 패키지와 메이저 업데이트는 제외합니다. 원격 CI가 리눅스에서 `..%5c` 역슬래시 경로 검사의 플랫폼 차이를 찾아 미리보기 서버를 고쳤고, 같은 종류의 차이를 다시 잡도록 윈도우·리눅스 매트릭스로 넓혔습니다 |
+| CI | GitHub `osh3772-star/Kgu` `main` 푸시·PR마다 `.github/workflows/ci.yml`이 `ubuntu-latest`·`windows-latest` 매트릭스(`fail-fast: false`)로 실행됩니다. 2026-12-18 실행(d8f05db)에서 리눅스 1분 11초, 윈도우 2분 35초에 둘 다 통과했습니다: `pnpm install --frozen-lockfile` → `pnpm audit --audit-level=moderate` → `pnpm check` → `pnpm export:web`. 읽기 권한(`contents: read`)·동시 실행 취소·20분 제한, 체크아웃 토큰 미저장(`persist-credentials: false`). action은 `actions/checkout@v7.0.1`·`pnpm/action-setup@v6.1.1`·`actions/setup-node@v7.2.0`을 커밋 SHA로 고정해 Node 20 지원 종료 경고도 없습니다. `.github/dependabot.yml`은 npm·GitHub Actions 업데이트를 매주 월요일 09:00(KST)에 묶어 제안하되, Expo SDK와 함께 맞춰야 하는 앱 패키지와 메이저 업데이트는 제외합니다. 원격 CI가 리눅스에서 `..%5c` 역슬래시 경로 검사의 플랫폼 차이를 찾아 미리보기 서버를 고쳤고, 같은 종류의 차이를 다시 잡도록 윈도우·리눅스 매트릭스로 넓혔습니다 |
 | 정적 미리보기 | `pnpm preview:web`: `/login`·`/calendar` 200, `/nope` 404, `nosniff`·`DENY`·`no-referrer`·`Permissions-Policy`·`Content-Security-Policy` 헤더, `Accept-Encoding`에 따라 `br`/`gzip` 압축, `cache-control: no-cache`(bfcache 허용). `manifest.webmanifest`는 `application/manifest+json`. CSP 아래에서도 하이드레이션과 키보드 화면 이동(`/login` → `/calendar` `h1` 포커스) 정상 |
 | Lighthouse 12.6.0 | Chrome headless, 모바일 기본 설정, 미리보기 서버(br/gzip, `_headers` CSP 적용)로 `/login`·`/calendar`·`/profile` 감사: **성능 99·99·97(실행마다 97~99 변동) · 세 화면 모두 접근성 100 · 권장사항 100 · SEO 100**, FCP/LCP 0.9~1.0s, CLS 0, TBT 131~192ms, 전송 283~284 KiB. `label-content-name-mismatch`·`bf-cache`·`uses-text-compression`·`color-contrast`·`errors-in-console` 통과 |
 
@@ -226,9 +221,6 @@ pnpm gen:types:remote           # 연결된 프로젝트 → packages/shared/src
 ## 확인하지 못한 것 · TODO(확인 필요)
 
 - TODO(확인 필요): 실제 Supabase 프로젝트(또는 로컬 Supabase)에 마이그레이션 적용과 `pnpm gen:types`. 이 환경에는 Docker와 Supabase 프로젝트가 없어 PGlite로만 검증했습니다.
-- TODO(확인 필요): 안드로이드 에뮬레이터/기기에서 실행과 네이티브 빌드. Android SDK·adb·emulator가 없어 JS 번들 export까지만 확인했습니다.
-- TODO(확인 필요): Android `applicationId`(패키지 이름)는 학교·배포 도메인에 맞춰 정한 뒤 `app.json`의 `android.package`에 넣어야 합니다. 아직 정하지 않아 비워 두었습니다.
-- TODO(확인 필요): Expo 안드로이드 앱에서 구글·카카오 OAuth 후 딥링크로 돌아오는 설정. `scheme`은 `kgucalendar`입니다.
 - TODO(확인 필요): Meta Standard 액세스에서 Instagram Business Discovery가 되는지, 학생회 계정이 비즈니스·크리에이터 계정인지. 검색에서 본 후보는 `@kgu_council_we`, `@kgu_kgrw`이며 공식 계정 여부는 확인하지 않았습니다.
 - TODO(확인 필요): 미래잡끼 유형Ⅱ 2학기 지급 시기(유형Ⅱ 안내 "차년도 2월 중" vs 대학일자리플러스센터 "1월 중"), 2027-1 미래잡끼 유형Ⅰ 공지·첨부 등급표·매뉴얼.
 - TODO(확인 필요): 2027-1 국가장학금 2차 신청 기간, 2026년 귀속 종합소득세(2027년 신고) 일정, 2027년 근로·자녀장려금 정기신청 일정. 2026-12-18 확인 시점의 공식 페이지에 아직 없습니다.

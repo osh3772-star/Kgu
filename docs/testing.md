@@ -7,7 +7,6 @@
 ```powershell
 pnpm check       # strict typecheck + 단위 테스트 69개 + PGlite DB 검사 144개
 pnpm export:web  # 정적 웹 내보내기 + HTML·헤더·CSP·매니페스트 검사
-pnpm export:android
 ```
 
 ## 규칙별 추적표
@@ -24,13 +23,12 @@ pnpm export:android
 | `any` 없는 공유 타입·zod 스키마 | `packages/shared/src/*` | `schemas.test.ts` 20개, `check-migration.mts`의 DB 행·컬럼 집합 계약 검사 |
 | 정적 웹 보안 헤더·CSP | `apps/app/public/_headers`, `after-export-web.mts` | `after-export-web.test.mts`, `serve-web.test.mts`, `pnpm export:web` |
 | 접근성·반응형 | `docs/design.md`, `apps/app/src/components/*` | `theme.test.mts`, `content.test.mts`, `pnpm export:web`의 정적 표식 검사, axe·Lighthouse(수동 확인 기록은 README) |
-| iOS 없음 | `app.json`의 `platforms: ["android", "web"]` | `repo-hygiene.test.mts`의 플랫폼·`ios` 부재 검사 |
+| iOS 없음 | `app.json`의 `platforms: ["web"]` | `repo-hygiene.test.mts`의 플랫폼·`ios` 부재 검사 |
 | 자동 신청·포털 로그인 없음 | 공식 사이트 링크 카드만 제공 | `official-sources.ts`·`content.test.mts`, `docs/sources.md` 링크 기록 |
 
 ## 의도적으로 자동화하지 않은 것
 
 - 실제 Supabase 프로젝트에 마이그레이션 적용·`database.types.ts` 생성(Docker·프로젝트 필요)
-- Android 에뮬레이터/기기 실행과 네이티브 빌드(Android SDK 필요)
 - 실제 도메인 배포 후 Lighthouse·헤더 확인(도메인·호스팅 계정 필요)
 - 외부 공식 사이트의 실시간 변경(수집하지 않고 `docs/sources.md` 스냅샷으로 관리)
 

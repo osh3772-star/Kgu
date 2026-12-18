@@ -549,8 +549,12 @@ export async function requestNoticeExtraction(
   },
   adminToken?: string,
 ): Promise<{
-  engine: "gemini" | "demo-fallback";
+  engine: "gemini" | "demo-fallback" | "needs_review";
   draft: CalendarScheduleItem;
+  /** true면 서버(DB)에 초안이 저장됐다. 학생에게 공개(승인)하려면 true여야 한다. */
+  stored: boolean;
+  /** stored일 때 서버가 돌려준 초안 원본. 모양 검사는 쓰는 쪽(live-data의 parseScheduleRow)에서 한다. */
+  serverDraft?: unknown;
   serverError?: "unauthorized" | "not_configured";
 }> {
   const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
@@ -570,6 +574,7 @@ export async function requestNoticeExtraction(
         return {
           engine: "demo-fallback",
           draft: extractNoticeDraftLocally(input),
+          stored: false,
           serverError: response.status === 401 ? "unauthorized" : "not_configured",
         };
       }
@@ -577,7 +582,11 @@ export async function requestNoticeExtraction(
         const data: unknown = await response.json();
         if (isRecord(data) && isRecord(data["draft"])) {
           const engine =
-            data["engine"] === "gemini" ? "gemini" : "demo-fallback";
+            data["engine"] === "gemini"
+              ? "gemini"
+              : data["engine"] === "needs_review"
+                ? "needs_review"
+                : "demo-fallback";
           const rawDraft = data["draft"];
           const local = extractNoticeDraftLocally(input);
           const draft: CalendarScheduleItem = {
@@ -614,7 +623,7 @@ export async function requestNoticeExtraction(
                 : local.confidenceNote,
             status: "draft",
           };
-          return { engine, draft };
+          return { engine, draft, stored: true, serverDraft: rawDraft };
         }
       }
     } catch {
@@ -625,5 +634,6 @@ export async function requestNoticeExtraction(
   return {
     engine: "demo-fallback",
     draft: extractNoticeDraftLocally(input),
+    stored: false,
   };
 }

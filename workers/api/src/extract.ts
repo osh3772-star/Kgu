@@ -1,3 +1,11 @@
+import type { AiNoticeDraft } from "@kgu/shared";
+
+import {
+  extractNoticeWithGemini,
+  readGeminiConfig,
+  type AttemptLog,
+} from "./gemini.ts";
+
 export type ScheduleKind =
   | "scholarship"
   | "extracurricular"
@@ -25,6 +33,12 @@ export type ExtractedDraft = {
   evidenceQuote: string;
   sourceUrl: string;
   target: ScheduleTarget;
+  /** 자격 조건 원문 요약(AI 추출 때만 채워짐). */
+  eligibility?: string[];
+  /** 제출 서류(AI 추출 때만 채워짐). */
+  requiredDocuments?: string[];
+  /** 신청 방법(AI 추출 때만 채워짐). */
+  howToApply?: string | null;
   confidenceNote: string;
 };
 
@@ -41,13 +55,6 @@ export type StoredSchedule = ExtractedDraft & {
   verifiedAt: string | null;
   recurringLabel?: string | null;
 };
-
-const VALID_KINDS: ReadonlySet<string> = new Set([
-  "scholarship",
-  "extracurricular",
-  "national_scholarship",
-  "tax",
-]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -276,156 +283,109 @@ export function extractHeuristically(input: ExtractRequest): ExtractedDraft {
   };
 }
 
-function sanitizeGeminiDraft(
-  parsed: unknown,
-  fallback: ExtractedDraft,
+function toExtractedDraft(
+  draft: AiNoticeDraft,
+  input: ExtractRequest,
+  model: string,
 ): ExtractedDraft {
-  if (!isRecord(parsed)) {
-    return fallback;
-  }
-  const rawKind = asOptionalString(parsed["kind"]);
-  const kind: ScheduleKind =
-    rawKind && VALID_KINDS.has(rawKind)
-      ? (rawKind as ScheduleKind)
-      : fallback.kind;
-
-  const title = asOptionalString(parsed["title"]) ?? fallback.title;
-  const startsAt = asOptionalString(parsed["startsAt"]);
-  const endsAt = asOptionalString(parsed["endsAt"]);
-  const validStarts =
-    startsAt && !Number.isNaN(Date.parse(startsAt)) ? startsAt : null;
-  const validEnds =
-    endsAt && !Number.isNaN(Date.parse(endsAt)) ? endsAt : null;
-
-  const orderedEnds =
-    validStarts && validEnds && Date.parse(validEnds) < Date.parse(validStarts)
-      ? null
-      : validEnds;
-
-  const rawTarget = parsed["target"];
   const target: ScheduleTarget = {};
-  if (isRecord(rawTarget)) {
-    if (Array.isArray(rawTarget["grades"])) {
-      const grades = rawTarget["grades"].filter(
-        (g): g is number =>
-          typeof g === "number" && Number.isInteger(g) && g >= 1 && g <= 6,
-      );
-      if (grades.length > 0) {
-        target.grades = [...new Set(grades)].sort((a, b) => a - b);
-      }
-    }
-    if (typeof rawTarget["requiresParttimeJob"] === "boolean") {
-      target.requiresParttimeJob = rawTarget["requiresParttimeJob"];
-    }
-    if (
-      typeof rawTarget["maxIncomeBand"] === "number" &&
-      Number.isInteger(rawTarget["maxIncomeBand"]) &&
-      rawTarget["maxIncomeBand"] >= 0 &&
-      rawTarget["maxIncomeBand"] <= 10
-    ) {
-      target.maxIncomeBand = rawTarget["maxIncomeBand"];
-    }
-    const note = asOptionalString(rawTarget["note"]);
-    if (note) {
-      target.note = note;
-    }
+  if (draft.target.grades.length > 0) {
+    target.grades = [...new Set(draft.target.grades)].sort((a, b) => a - b);
+  }
+  if (draft.target.minSemester !== null) {
+    target.minSemester = draft.target.minSemester;
+  }
+  if (draft.target.maxSemester !== null) {
+    target.maxSemester = draft.target.maxSemester;
+  }
+  if (draft.target.requiresParttimeJob !== null) {
+    target.requiresParttimeJob = draft.target.requiresParttimeJob;
+  }
+  if (draft.target.maxIncomeBand !== null) {
+    target.maxIncomeBand = draft.target.maxIncomeBand;
+  }
+  if (draft.target.note !== null) {
+    target.note = draft.target.note.trim();
   }
 
   return {
-    kind,
-    title,
-    startsAt: validStarts,
-    endsAt: orderedEnds,
-    amount: asOptionalString(parsed["amount"]),
-    summary: asOptionalString(parsed["summary"]) ?? fallback.summary,
-    evidenceQuote:
-      asOptionalString(parsed["evidenceQuote"]) ?? fallback.evidenceQuote,
-    sourceUrl: fallback.sourceUrl,
-    target: Object.keys(target).length > 0 ? target : fallback.target,
-    confidenceNote:
-      asOptionalString(parsed["confidenceNote"]) ??
-      "Gemini AI 초안 생성 완료 — 관리자 원문 대조 후 승인 필요",
+    kind: draft.kind,
+    title: draft.title.trim(),
+    startsAt: draft.startsAt,
+    endsAt: draft.endsAt,
+    amount: draft.amount?.trim() ?? null,
+    summary: draft.summary.trim(),
+    evidenceQuote: draft.evidenceQuote.trim(),
+    // 원문 링크는 모델 답이 아니라 요청에서 그대로 가져온다.
+    sourceUrl: input.sourceUrl,
+    target,
+    eligibility: draft.eligibility.map((line) => line.trim()),
+    requiredDocuments: draft.requiredDocuments.map((line) => line.trim()),
+    howToApply: draft.howToApply?.trim() ?? null,
+    confidenceNote: `AI(${model}) 초안 — 관리자 원문 대조 후 승인 필요`,
   };
 }
 
+export type ExtractEngine = "gemini" | "demo-fallback" | "needs_review";
+
+export type ExtractResult = {
+  engine: ExtractEngine;
+  draft: ExtractedDraft;
+  /** 성공한 모델 ID. AI를 안 썼거나 실패하면 null. */
+  model: string | null;
+  /** 모델 호출 기록(모델·성공 여부·실패 이유). 원문과 키는 담지 않는다. */
+  attempts: AttemptLog[];
+};
+
 /**
- * Gemini REST API로 공지 원문에서 구조화 초안을 추출한다.
- * API 키가 없거나 외부 호출이 실패하면 결정론적 폴백으로 안전하게 내려간다.
+ * 공지 원문에서 구조화 초안을 만든다.
+ *
+ * - AI 키가 없으면 AI 단계를 건너뛰고 규칙 기반 초안(demo-fallback)을 돌려준다.
+ * - 키가 있으면 Gemini 구조화 출력 → zod 검사 → 재시도 → 상위 모델 순서로 시도한다.
+ * - 그래도 실패하면 engine = "needs_review"로, 규칙 기반 값에 "사람 확인 필요" 표시를 붙인다.
+ * - 어느 경우든 결과는 draft(검수 전)이고 원문 링크가 붙는다.
  */
 export async function extractWithGeminiOrFallback(
   input: ExtractRequest,
   options: {
     apiKey?: string;
     modelId?: string;
+    fallbackModelId?: string;
     fetchImpl?: typeof fetch;
   },
-): Promise<{ engine: "gemini" | "demo-fallback"; draft: ExtractedDraft }> {
+): Promise<ExtractResult> {
   const fallback = extractHeuristically(input);
-  const apiKey = options.apiKey?.trim();
-  if (!apiKey) {
-    return { engine: "demo-fallback", draft: fallback };
+  const config = readGeminiConfig({
+    AI_API_KEY: options.apiKey,
+    AI_MODEL_ID: options.modelId,
+    AI_FALLBACK_MODEL_ID: options.fallbackModelId,
+  });
+  if (!config) {
+    return { engine: "demo-fallback", draft: fallback, model: null, attempts: [] };
   }
 
-  const modelId = options.modelId?.trim() || "gemini-2.5-flash";
-  const fetchFn = options.fetchImpl ?? fetch;
+  const result = await extractNoticeWithGemini(
+    input,
+    config,
+    options.fetchImpl ?? fetch,
+  );
 
-  const prompt = [
-    "너는 경기대학교 학생용 장학금·비교과·세금 캘린더의 공지 구조화 AI다.",
-    "절대 추측하지 마라. 원문에 없는 날짜·금액·대상 조건은 반드시 null 또는 생략으로 둔다.",
-    "모든 시각은 한국 시간(+09:00) ISO 8601 문자열(예: 2027-01-07T18:00:00+09:00)로 반환한다.",
-    "evidenceQuote에는 원문에서 그대로 발췌한 핵심 근거 문장 1줄을 넣는다.",
-    "summary는 대학생이 5초 만에 이해할 수 있는 쉬운 한국어 2문장으로 작성한다.",
-    "반드시 다음 JSON 스키마만 반환하라:",
-    '{"kind":"scholarship|extracurricular|national_scholarship|tax","title":"string","startsAt":"ISO8601|null","endsAt":"ISO8601|null","amount":"string|null","summary":"string","evidenceQuote":"string","target":{"grades":[1,2,3,4],"requiresParttimeJob":false,"maxIncomeBand":8,"note":"string"},"confidenceNote":"string"}',
-    "",
-    `[공지 제목] ${input.title ?? "(원문에서 추출)"}`,
-    `[공식 URL] ${input.sourceUrl}`,
-    `[공지 원문]\n${input.rawText}`,
-  ].join("\n");
-
-  try {
-    const response = await fetchFn(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json",
-          },
-        }),
-      },
-    );
-
-    if (!response.ok) {
-      return { engine: "demo-fallback", draft: fallback };
-    }
-
-    const payload: unknown = await response.json();
-    if (!isRecord(payload) || !Array.isArray(payload["candidates"])) {
-      return { engine: "demo-fallback", draft: fallback };
-    }
-    const firstCandidate = payload["candidates"][0];
-    if (!isRecord(firstCandidate) || !isRecord(firstCandidate["content"])) {
-      return { engine: "demo-fallback", draft: fallback };
-    }
-    const parts = firstCandidate["content"]["parts"];
-    if (!Array.isArray(parts) || !isRecord(parts[0])) {
-      return { engine: "demo-fallback", draft: fallback };
-    }
-    const rawJsonText = asOptionalString(parts[0]["text"]);
-    if (!rawJsonText) {
-      return { engine: "demo-fallback", draft: fallback };
-    }
-
-    const parsed: unknown = JSON.parse(rawJsonText);
+  if (result.status === "ok") {
     return {
       engine: "gemini",
-      draft: sanitizeGeminiDraft(parsed, fallback),
+      draft: toExtractedDraft(result.draft, input, result.model),
+      model: result.model,
+      attempts: result.attempts,
     };
-  } catch {
-    return { engine: "demo-fallback", draft: fallback };
   }
+
+  return {
+    engine: "needs_review",
+    draft: {
+      ...fallback,
+      confidenceNote: `사람 확인 필요 — AI 추출이 ${result.attempts.length}번 모두 실패해 규칙 기반 값만 넣었어요. 원문에서 날짜·대상을 직접 확인해 주세요.`,
+    },
+    model: null,
+    attempts: result.attempts,
+  };
 }
