@@ -179,6 +179,11 @@ const server = http.createServer((request, response) => {
     sendText(response, 400, "bad request");
     return;
   }
+  // 역슬래시는 Windows에서만 경로 구분자다. 다른 OS에서도 같은 요청을 똑같이 막는다.
+  if (urlPath.includes("\\")) {
+    sendText(response, 403, "forbidden");
+    return;
+  }
 
   const redirect = REDIRECTS.get(urlPath);
   if (redirect !== undefined) {
