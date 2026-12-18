@@ -38,6 +38,15 @@ pnpm dev:api                    # GET http://127.0.0.1:8787/health
 3. 로컬용: `workers/api/.dev.vars`에 `AI_API_KEY=...` 한 줄을 넣습니다. 이 파일은 커밋하지 않습니다.
 4. 모델은 바꾸지 않으면 `gemini-4-hydrogen`(기본), 계속 실패할 때 `gemini-4-neon`(상위)을 씁니다. 바꾸려면 `AI_MODEL_ID`, `AI_FALLBACK_MODEL_ID`를 같은 방법으로 넣고, 상위 모델을 끄려면 `AI_FALLBACK_MODEL_ID=none`으로 둡니다.
 
+배포 때 넣을 값(한 줄에 하나, 실행하면 값을 붙여 넣으라고 물어봅니다):
+
+```powershell
+pnpm --filter @kgu/api exec wrangler secret put AI_API_KEY        # Gemini 키 (필수)
+pnpm --filter @kgu/api exec wrangler secret put ADMIN_API_TOKEN   # 관리자 추출 API 키 (없으면 /api/extract가 503)
+pnpm --filter @kgu/api exec wrangler secret put AI_MODEL_ID       # 선택: 기본 gemini-4-hydrogen
+pnpm --filter @kgu/api exec wrangler secret put AI_FALLBACK_MODEL_ID  # 선택: 기본 gemini-4-neon, 끄려면 none
+```
+
 - 키가 없으면 AI 단계는 건너뛰고 규칙 기반 초안만 만듭니다. 앱은 그대로 돌아갑니다.
 - 흐름: 구조화 출력(JSON 스키마)으로 받기 → zod 검사(한국 시간 형식, 근거 문장이 원문에 있는지 포함) → 틀리면 고칠 점을 알려 주고 한 번 더 → 그래도 안 되면 상위 모델 한 번 → 그래도 안 되면 `engine: "needs_review"`(사람 확인 필요). 결과는 언제나 draft이고 원문 링크가 붙습니다.
 - 조건 판정(내 조건 일치·확인 필요·대상 외)은 AI가 아니라 `packages/shared/src/matching.ts`가 합니다.
