@@ -1,13 +1,14 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 
+import { AppStoreProvider } from "@/state/app-store";
 import { colors } from "@/theme/tokens";
 
 export { AppErrorBoundary as ErrorBoundary } from "@/components/app-error-boundary";
 
 export default function RootLayout() {
   return (
-    <>
+    <AppStoreProvider>
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
@@ -33,6 +34,6 @@ export default function RootLayout() {
           options={{ title: "페이지를 찾을 수 없어요 · KGU 캘린더" }}
         />
       </Stack>
-    </>
+    </AppStoreProvider>
   );
 }

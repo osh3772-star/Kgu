@@ -118,7 +118,7 @@ export const profileSchema = z.object({
   semester_count: z.number().int().min(0).max(20).nullable(),
   major: optionalNonEmptyTextSchema,
   has_parttime_job: z.boolean().nullable(),
-  income_band: z.number().int().min(1).max(10).nullable(),
+  income_band: z.number().int().min(0).max(10).nullable(),
   created_at: isoDateTimeSchema,
   updated_at: isoDateTimeSchema,
 });

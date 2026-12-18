@@ -1003,7 +1003,7 @@ await expectDenied("종료 시각이 시작보다 빠르면 거부된다", () =>
      values ('tax', '역전', '2027-01-08T00:00:00+09:00', '2027-01-07T00:00:00+09:00', 'https://example.test/x')`,
   ),
 );
-await expectDenied("소득분위는 1~10만 허용한다", () =>
+await expectDenied("소득분위는 0~10만 허용한다", () =>
   runQuery(
     `insert into public.profiles (user_id, income_band) values ($1, 11)`,
     [USERS.admin],

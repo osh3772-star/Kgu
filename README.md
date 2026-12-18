@@ -2,7 +2,7 @@
 
 경기대학교 학생을 위한 장학금·비교과·세금 일정 캘린더.
 
-> **2026-12-18 · 뼈대 + 공식 사이트 보강.** `AGENTS (1).md` 9장에 따라 화면 3개를 비우고 구조만 세웠습니다. 로그인, 장학금 데이터, 수집, 졸업요건 계산, 관리자 검수 기능은 아직 만들지 않았습니다. 캘린더 화면에는 직접 확인한 공식 사이트 링크 8개를 넣었고, 확인 내용은 [docs/sources.md](docs/sources.md)에 정리했습니다.
+> **2026-12-18 · 핵심 데모(Vertical Slice) 구현 완료.** 로그인(OAuth/데모), 프로필 조건 매칭(소득분위 0~10구간 포함), 검수 완료 장학금·세금 캘린더, 관리자 AI 공지 추출(Gemini API + Firecrawl `robots.txt` 준수 + 폴백) 및 원문 대조 승인 흐름을 구현했습니다. 공식 사이트 확인 기록은 [docs/sources.md](docs/sources.md)에 있습니다.
 
 ## 목차
 
@@ -133,6 +133,8 @@ curl.exe http://127.0.0.1:8787/health
 
 시크릿은 `workers/api/.dev.vars`(로컬) 또는 `pnpm --filter @kgu/api exec wrangler secret put "<이름>"`(배포)에만 넣습니다. 루트 `.env.example`에는 이름만 있고, `.env`·`.dev.vars`는 `.gitignore`에 포함됩니다.
 
+관리자 API(`POST /api/extract`, `GET /api/admin/drafts`, `POST /api/admin/drafts/:id/approve`)는 `Authorization: Bearer <ADMIN_API_TOKEN>` 헤더가 맞아야 열립니다. `ADMIN_API_TOKEN`을 넣지 않으면 503, 키가 없거나 틀리면 401입니다. 앱 관리자 화면에서는 키를 직접 입력하고, 키는 저장하지 않습니다. 학생용 `GET /api/schedules`는 검수 완료 일정만 보여 주며 키가 필요 없습니다.
+
 ### 테스트
 
 ```powershell
@@ -237,7 +239,7 @@ pnpm gen:types:remote           # 연결된 프로젝트 → packages/shared/src
 
 ## 문서 기준과 차이
 
-- `AGENTS (1).md`(2026-12-17, 부록 A 포함)를 최신 기준으로 삼았습니다.
+- `AGENTS.md`(2026-12-17, 부록 A 포함)를 최신 기준으로 삼았습니다.
 - 기존 `AGENTS.md`는 `docs/architecture.md`를 가리켰지만 파일이 없었습니다. 새 문서 부록 A를 `docs/architecture.md`로 옮겼습니다.
 - 규칙과 아키텍처가 다르면 새 문서 부록 A(`docs/architecture.md`)가 기준입니다. 원문 두 파일은 고치지 않았습니다.
 - 차이: 기존 문서에는 아키텍처 내용이 없었고, 새 문서는 부록 A와 9장 작업 범위("뼈대만"), `admins` 테이블, pnpm 워크스페이스, `.env.example`·`.gitignore`를 더했습니다. 스택과 데이터·보안·수집 규칙은 같습니다.
