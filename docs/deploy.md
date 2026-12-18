@@ -58,7 +58,7 @@ pnpm export:android             # apps/app/dist-android 에 JS 번들 생성
 
 - `.github/workflows/ci.yml`은 `pnpm install --frozen-lockfile` → `pnpm audit --audit-level=moderate` → `pnpm check` → `pnpm export:web` → `pnpm export:android`를 실행합니다. `actions/checkout@v7.0.1`·`pnpm/action-setup@v6.1.1`·`actions/setup-node@v7.2.0`을 커밋 SHA로 고정했습니다.
 - `.github/dependabot.yml`이 npm·GitHub Actions 업데이트를 매주 월요일 09:00(KST)에 묶어 제안합니다. Expo SDK와 버전을 맞춰야 하는 앱 패키지(`expo*`, `react`, `react-native*`, `@react-native/metro-config`, `@types/react`)와 메이저 업데이트는 제안에서 제외하므로, SDK를 올릴 때 `npx expo install --fix`로 직접 맞춥니다.
-- 2026-12-18 `main` 푸시 CI(970153b)가 원격 GitHub Actions에서 1분 4초에 통과했습니다. 첫 실행(a42a0d0)은 리눅스에서만 드러난 미리보기 서버의 역슬래시 경로 처리 차이로 실패해 `serve-web.mts`를 고친 뒤 통과했습니다.
+- 2026-12-18 `main` 푸시 CI가 원격 GitHub Actions의 `ubuntu-latest`(1분 11초)·`windows-latest`(2분 35초) 매트릭스(d8f05db)에서 모두 통과했습니다. 첫 실행(a42a0d0)은 리눅스에서만 드러난 미리보기 서버의 역슬래시 경로 처리 차이로 실패해 `serve-web.mts`를 고치고 윈도우·리눅스 매트릭스로 넓혔습니다.
 - TODO(확인 필요): 실제 호스팅·Workers·Supabase 배포는 아직 실행하지 않았습니다(아래 "배포 후 확인" 참고).
 
 ## 배포 후 확인
