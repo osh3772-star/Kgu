@@ -40,6 +40,8 @@ export type StoredSchedule = ExtractedDraft & {
   status: ScheduleStatus;
   verifiedAt: string | null;
   recurringLabel?: string | null;
+  /** 반려 사유. 반려된 초안에만 있다. */
+  reviewNote?: string | null;
 };
 
 const VALID_KINDS: ReadonlySet<string> = new Set([

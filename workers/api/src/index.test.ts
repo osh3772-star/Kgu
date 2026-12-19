@@ -330,3 +330,135 @@ test("학년 범위·나열·이상 표기를 모두 학년 목록으로 읽는�
     [1, 2, 3, 4],
   );
 });
+
+async function createDraft(): Promise<string> {
+  const response = await worker.fetch(
+    new Request("https://api.test/api/extract", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...ADMIN_AUTH },
+      body: JSON.stringify({
+        title: "가상 장학금 공지",
+        sourceUrl: "https://www.kosaf.go.kr/ko/notice.do",
+        rawText: "신청 기간: 2027.01.02 09:00 ~ 2027.01.10 18:00\n3학년 재학생",
+      }),
+    }),
+    adminEnv,
+    ctx,
+  );
+  assert.equal(response.status, 200);
+  const data = (await response.json()) as { draft: { id: string; sourceUrl: string } };
+  assert.equal(data.draft.sourceUrl, "https://www.kosaf.go.kr/ko/notice.do");
+  return data.draft.id;
+}
+
+test("반려는 사유가 있어야 하고, 반려된 초안은 학생에게도 검토 목록에도 안 보인다", async () => {
+  resetDemoStoreForTests();
+  const before = (await (
+    await worker.fetch(new Request("https://api.test/api/schedules"), env, ctx)
+  ).json()) as { count: number };
+  const draftId = await createDraft();
+
+  const noNote = await worker.fetch(
+    new Request(`https://api.test/api/admin/drafts/${draftId}/reject`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...ADMIN_AUTH },
+      body: JSON.stringify({ note: "   " }),
+    }),
+    adminEnv,
+    ctx,
+  );
+  assert.equal(noNote.status, 400);
+
+  const rejected = await worker.fetch(
+    new Request(`https://api.test/api/admin/drafts/${draftId}/reject`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...ADMIN_AUTH },
+      body: JSON.stringify({ note: "날짜가 원문과 달라요" }),
+    }),
+    adminEnv,
+    ctx,
+  );
+  assert.equal(rejected.status, 200);
+  const rejectedData = (await rejected.json()) as {
+    schedule: { status: string; reviewNote: string };
+  };
+  assert.equal(rejectedData.schedule.status, "hidden");
+  assert.equal(rejectedData.schedule.reviewNote, "날짜가 원문과 달라요");
+
+  const drafts = (await (
+    await worker.fetch(
+      new Request("https://api.test/api/admin/drafts", { headers: ADMIN_AUTH }),
+      adminEnv,
+      ctx,
+    )
+  ).json()) as { count: number };
+  assert.equal(drafts.count, 0);
+
+  const after = (await (
+    await worker.fetch(new Request("https://api.test/api/schedules"), env, ctx)
+  ).json()) as { count: number };
+  assert.equal(after.count, before.count);
+
+  const approveRejected = await worker.fetch(
+    new Request(`https://api.test/api/admin/drafts/${draftId}/approve`, {
+      method: "POST",
+      headers: ADMIN_AUTH,
+    }),
+    adminEnv,
+    ctx,
+  );
+  assert.equal(approveRejected.status, 409);
+});
+
+test("이미 검토한 초안이나 처음부터 공개된 일정은 다시 승인·반려할 수 없다", async () => {
+  resetDemoStoreForTests();
+  const draftId = await createDraft();
+  const first = await worker.fetch(
+    new Request(`https://api.test/api/admin/drafts/${draftId}/approve`, {
+      method: "POST",
+      headers: ADMIN_AUTH,
+    }),
+    adminEnv,
+    ctx,
+  );
+  assert.equal(first.status, 200);
+
+  for (const [id, action] of [
+    [draftId, "approve"],
+    [draftId, "reject"],
+    ["kosaf-national-2027-1", "reject"],
+  ] as const) {
+    const response = await worker.fetch(
+      new Request(`https://api.test/api/admin/drafts/${id}/${action}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...ADMIN_AUTH },
+        body: JSON.stringify({ note: "다시 검토" }),
+      }),
+      adminEnv,
+      ctx,
+    );
+    assert.equal(response.status, 409, `${id} ${action}`);
+  }
+
+  const missing = await worker.fetch(
+    new Request("https://api.test/api/admin/drafts/nope/reject", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...ADMIN_AUTH },
+      body: JSON.stringify({ note: "없음" }),
+    }),
+    adminEnv,
+    ctx,
+  );
+  assert.equal(missing.status, 404);
+
+  const unauthorized = await worker.fetch(
+    new Request(`https://api.test/api/admin/drafts/${draftId}/reject`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ note: "키 없음" }),
+    }),
+    adminEnv,
+    ctx,
+  );
+  assert.equal(unauthorized.status, 401);
+});

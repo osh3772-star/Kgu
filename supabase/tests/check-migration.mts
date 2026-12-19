@@ -6,9 +6,12 @@ import { PGlite } from "@electric-sql/pglite";
 
 import {
   adminSchema,
+  documentSchema,
+  fitRuleSetRowSchema,
   graduationCheckSchema,
   graduationRequirementSchema,
   interestSchema,
+  noticeExtractionSchema,
   noticeSchema,
   notificationSchema,
   profileSchema,
@@ -168,6 +171,11 @@ await db.exec(`
   grant usage on schema auth to anon, authenticated, service_role;
   grant execute on function auth.uid() to anon, authenticated, service_role;
 `);
+
+// Supabase Storage 흉내(서류 보관함 정책 검사용)
+await db.exec(
+  fs.readFileSync(path.join(path.dirname(migrationsDir), "tests/storage-mock.sql"), "utf8"),
+);
 
 for (const fileName of migrationFiles) {
   const sql = fs.readFileSync(path.join(migrationsDir, fileName), "utf8");
@@ -359,9 +367,12 @@ const tables = await runQuery<{ relname: string; relrowsecurity: boolean }>(
 );
 const expectedTables = [
   "admins",
+  "documents",
+  "fit_rule_sets",
   "graduation_checks",
   "graduation_requirements",
   "interests",
+  "notice_extractions",
   "notices",
   "notifications",
   "profiles",
@@ -370,13 +381,13 @@ const expectedTables = [
   "sources",
 ];
 check(
-  "테이블 10개가 모두 있다",
+  "테이블 13개가 모두 있다",
   tables.rows.length === expectedTables.length &&
     expectedTables.every((name) => tables.rows.some((row) => row.relname === name)),
   JSON.stringify(tables.rows.map((row) => row.relname)),
 );
 check(
-  "테이블 10개 모두 RLS가 켜져 있다",
+  "테이블 13개 모두 RLS가 켜져 있다",
   tables.rows.every((row) => row.relrowsecurity === true),
 );
 const policyCounts = await runQuery<{ tablename: string; policies: number }>(
@@ -407,6 +418,8 @@ const expectedEnums: Record<string, readonly string[]> = {
   source_kind: ["notice_board", "public_data", "tax_authority", "instagram"],
   schedule_kind: ["scholarship", "extracurricular", "national_scholarship", "tax"],
   schedule_status: ["draft", "verified", "hidden"],
+  document_category: ["self_intro", "transcript", "certificate", "language", "other"],
+  extraction_status: ["pending_review", "approved", "rejected"],
 };
 for (const [enumName, labels] of Object.entries(expectedEnums)) {
   const row = enumRows.rows.find((item) => item.typname === enumName);
@@ -1154,8 +1167,13 @@ const forbiddenColumns = [
   "file_path",
   "storage_path",
 ];
-const sensitiveFound = publicColumns.rows.filter((row) =>
-  forbiddenColumns.includes(String(row.column_name).toLowerCase()),
+// 서류 보관함(documents)은 학생 본인만 보는 파일 경로를 저장한다(2026-12-19 결정, RLS·Storage 정책으로 본인만 접근).
+// 그 밖의 테이블, 특히 남은 학점 확인(graduation_checks)에는 여전히 파일 경로를 두지 않는다.
+const DOCUMENT_VAULT_ALLOWED = new Set(["documents.storage_path"]);
+const sensitiveFound = publicColumns.rows.filter(
+  (row) =>
+    forbiddenColumns.includes(String(row.column_name).toLowerCase()) &&
+    !DOCUMENT_VAULT_ALLOWED.has(`${row.table_name}.${String(row.column_name).toLowerCase()}`),
 );
 check(
   "학번·주민번호·소득금액·성적표 원본 컬럼이 없다",
@@ -1233,6 +1251,351 @@ check(
     new Date(row0(oldProfile.rows).updated_at).getTime(),
   `${row0(oldProfile.rows).updated_at} -> ${row0(newProfile.rows).updated_at}`,
 );
+
+// ── 10. 서류 보관함 (documents + Storage) ────────────────────────────────────
+console.log("\n[10] 서류 보관함");
+const bucketRows = await runQuery<{ public: boolean; allowed_mime_types: string[] }>(
+  "select public, allowed_mime_types from storage.buckets where id = 'documents'",
+);
+check(
+  "documents 버킷은 비공개다",
+  bucketRows.rows.length === 1 && row0(bucketRows.rows).public === false,
+  JSON.stringify(bucketRows.rows),
+);
+const aliceDocId = await as("authenticated", USERS.alice, async () => {
+  const inserted = await runQuery<{ id: string; user_id: string }>(
+    `insert into public.documents (category, title, storage_path)
+     values ('certificate', '정보처리기사(가상)', $1)
+     returning id, user_id`,
+    [`${USERS.alice}/cert.pdf`],
+  );
+  check(
+    "학생은 본인 서류를 넣고 user_id가 자동으로 본인이 된다",
+    row0(inserted.rows).user_id === USERS.alice,
+  );
+  await expectDenied("학생은 남의 폴더 경로로 서류를 넣을 수 없다", () =>
+    runQuery(
+      `insert into public.documents (category, title, storage_path)
+       values ('certificate', '남의 폴더', $1)`,
+      [`${USERS.bob}/cert.pdf`],
+    ),
+  );
+  await expectDenied("서류 경로에 ..를 쓸 수 없다", () =>
+    runQuery(
+      `insert into public.documents (category, title, storage_path)
+       values ('other', '상위 폴더', $1)`,
+      [`${USERS.alice}/../x.pdf`],
+    ),
+  );
+  await expectDenied("학생은 남의 user_id로 서류를 넣을 수 없다", () =>
+    runQuery(
+      `insert into public.documents (user_id, category, title) values ($1, 'other', '남의 서류')`,
+      [USERS.bob],
+    ),
+  );
+  const uploaded = await runQuery(
+    `insert into storage.objects (bucket_id, name) values ('documents', $1)`,
+    [`${USERS.alice}/cert.pdf`],
+  );
+  check("학생은 본인 폴더에 파일을 올릴 수 있다", uploaded.affectedRows === 1);
+  await expectDenied("학생은 남의 폴더에 파일을 올릴 수 없다", () =>
+    runQuery(`insert into storage.objects (bucket_id, name) values ('documents', $1)`, [
+      `${USERS.bob}/hack.pdf`,
+    ]),
+  );
+  await expectDenied("폴더 없이 버킷 맨 위에 파일을 올릴 수 없다", () =>
+    runQuery(`insert into storage.objects (bucket_id, name) values ('documents', 'top.pdf')`),
+  );
+  return row0(inserted.rows).id;
+});
+await checkSchemaRow("document", "documents", "id = $1", [aliceDocId], documentSchema);
+await as("authenticated", USERS.bob, async () => {
+  const docs = await runQuery("select * from public.documents");
+  check("다른 학생은 남의 서류를 한 건도 못 본다", docs.rows.length === 0);
+  const files = await runQuery("select * from storage.objects where bucket_id = 'documents'");
+  check("다른 학생은 남의 파일을 한 건도 못 본다", files.rows.length === 0);
+  const edited = await runQuery("update public.documents set title = '변조'");
+  check("다른 학생은 남의 서류를 고칠 수 없다", edited.affectedRows === 0);
+  const removedFiles = await runQuery("delete from storage.objects where bucket_id = 'documents'");
+  check("다른 학생은 남의 파일을 지울 수 없다", removedFiles.affectedRows === 0);
+});
+await as("authenticated", USERS.admin, async () => {
+  const docs = await runQuery("select * from public.documents");
+  check("관리자도 학생 서류는 못 본다", docs.rows.length === 0);
+  const files = await runQuery("select * from storage.objects where bucket_id = 'documents'");
+  check("관리자도 학생 파일은 못 본다", files.rows.length === 0);
+});
+await as("anon", null, async () => {
+  await expectDenied("anon은 서류를 읽지 못한다", () =>
+    runQuery("select * from public.documents"),
+  );
+  const files = await runQuery("select * from storage.objects where bucket_id = 'documents'");
+  check("anon은 파일을 한 건도 못 본다", files.rows.length === 0);
+});
+await as("authenticated", USERS.alice, async () => {
+  const mine = await runQuery("select * from public.documents");
+  check("학생은 본인 서류를 본다", mine.rows.length === 1);
+  const myFiles = await runQuery("select * from storage.objects where bucket_id = 'documents'");
+  check("학생은 본인 파일을 본다", myFiles.rows.length === 1);
+  const removed = await runQuery("delete from public.documents where id = $1", [aliceDocId]);
+  check("학생은 본인 서류를 지울 수 있다", removed.affectedRows === 1);
+});
+
+// ── 11. AI 추출 검토 ─────────────────────────────────────────────────────────
+console.log("\n[11] AI 추출 검토");
+const extractionIds = await as("service_role", null, async () => {
+  const approveTarget = await runQuery<{ id: string; status: string }>(
+    `insert into public.notice_extractions (source_url, engine, model_id, extracted, evidence_quote)
+     values ('https://example.test/notices/ai-1', 'gemini', 'test-model',
+       '{"kind":"scholarship","title":"가상 장학 신청","startsAt":"2027-01-02T09:00:00+09:00","endsAt":"2027-01-10T18:00:00+09:00","target":{"grades":[2,3]}}'::jsonb,
+       '신청 기간: 2027. 1. 2. ~ 1. 10.')
+     returning id, status`,
+  );
+  const rejectTarget = await runQuery<{ id: string }>(
+    `insert into public.notice_extractions (source_url, engine, extracted)
+     values ('https://example.test/notices/ai-2', 'demo-fallback',
+       '{"kind":"tax","title":"반려할 초안"}'::jsonb)
+     returning id`,
+  );
+  check(
+    "AI 추출 결과는 기본으로 검토 대기 상태다",
+    row0(approveTarget.rows).status === "pending_review",
+  );
+  return { approve: row0(approveTarget.rows).id, reject: row0(rejectTarget.rows).id };
+});
+await checkSchemaRow(
+  "noticeExtraction",
+  "notice_extractions",
+  "id = $1",
+  [extractionIds.approve],
+  noticeExtractionSchema,
+);
+await expectDenied("원문 링크 없는 추출 결과는 저장되지 않는다", () =>
+  runQuery(
+    `insert into public.notice_extractions (source_url, engine, extracted)
+     values (null, 'gemini', '{}'::jsonb)`,
+  ),
+);
+await expectDenied("검토 시각 없이 승인 상태로 둘 수 없다", () =>
+  runQuery(
+    `insert into public.notice_extractions (source_url, engine, extracted, status)
+     values ('https://example.test/x', 'gemini', '{}'::jsonb, 'approved')`,
+  ),
+);
+await as("anon", null, async () => {
+  await expectDenied("anon은 검토 목록을 읽지 못한다", () =>
+    runQuery("select * from public.notice_extractions"),
+  );
+  await expectDenied("anon은 승인 함수를 실행할 수 없다", () =>
+    runQuery("select public.approve_extraction($1)", [extractionIds.approve]),
+  );
+});
+await as("authenticated", USERS.alice, async () => {
+  const rows = await runQuery("select * from public.notice_extractions");
+  check("학생은 검토 대기 기록을 한 건도 못 본다", rows.rows.length === 0);
+  await expectDenied("학생은 AI 초안을 승인할 수 없다", () =>
+    runQuery("select public.approve_extraction($1)", [extractionIds.approve]),
+  );
+  await expectDenied("학생은 AI 초안을 반려할 수 없다", () =>
+    runQuery("select public.reject_extraction($1, '학생 반려')", [extractionIds.reject]),
+  );
+  await expectDenied("학생은 AI 초안을 넣을 수 없다", () =>
+    runQuery(
+      `insert into public.notice_extractions (source_url, engine, extracted)
+       values ('https://example.test/s', 'student', '{}'::jsonb)`,
+    ),
+  );
+  const visible = await runQuery<{ n: number }>(
+    "select count(*)::int as n from public.schedules where source_url = 'https://example.test/notices/ai-1'",
+  );
+  check("승인 전에는 AI 초안 일정이 학생에게 안 보인다", row0(visible.rows).n === 0);
+});
+const approvedScheduleId = await as("authenticated", USERS.admin, async () => {
+  const pending = await runQuery<{ n: number }>(
+    "select count(*)::int as n from public.notice_extractions where status = 'pending_review'",
+  );
+  check("관리자는 검토 대기 목록을 본다", row0(pending.rows).n === 2);
+  await expectDenied("관리자도 검토 상태를 직접 바꿀 수 없다(함수로만)", () =>
+    runQuery("update public.notice_extractions set status = 'rejected' where id = $1", [
+      extractionIds.reject,
+    ]),
+  );
+  await expectDenied("관리자가 넣는 초안도 승인 상태로 시작할 수 없다", () =>
+    runQuery(
+      `insert into public.notice_extractions (source_url, engine, extracted, status, reviewed_at)
+       values ('https://example.test/a', 'gemini', '{}'::jsonb, 'approved', now())`,
+    ),
+  );
+  const approved = await runQuery<{ schedule_id: string }>(
+    `select public.approve_extraction($1, '{"title":"가상 장학 신청(검수)"}'::jsonb) as schedule_id`,
+    [extractionIds.approve],
+  );
+  await expectDenied("이미 승인한 초안은 다시 승인할 수 없다", () =>
+    runQuery("select public.approve_extraction($1)", [extractionIds.approve]),
+  );
+  await expectDenied("반려에는 사유가 필요하다", () =>
+    runQuery("select public.reject_extraction($1, '  ')", [extractionIds.reject]),
+  );
+  await runQuery("select public.reject_extraction($1, '날짜가 원문과 달라요')", [
+    extractionIds.reject,
+  ]);
+  return row0(approved.rows).schedule_id;
+});
+const approvedSchedule = await runQuery<{
+  title: string;
+  status: string;
+  source_url: string;
+  verified_by: string | null;
+  extraction_id: string | null;
+  starts_at: string | Date | null;
+}>(
+  "select title, status, source_url, verified_by, extraction_id, starts_at from public.schedules where id = $1",
+  [approvedScheduleId],
+);
+const approvedRow = row0(approvedSchedule.rows);
+check(
+  "승인하면 원문 링크가 붙은 verified 일정이 생기고 고친 제목이 반영된다",
+  approvedRow.status === "verified" &&
+    approvedRow.source_url === "https://example.test/notices/ai-1" &&
+    approvedRow.title === "가상 장학 신청(검수)" &&
+    approvedRow.verified_by === USERS.admin &&
+    approvedRow.extraction_id === extractionIds.approve &&
+    approvedRow.starts_at !== null &&
+    new Date(approvedRow.starts_at).toISOString() === "2027-01-02T00:00:00.000Z",
+  JSON.stringify(approvedRow),
+);
+const reviewRows = await runQuery<{
+  id: string;
+  status: string;
+  reviewed_by: string | null;
+  review_note: string | null;
+  schedule_id: string | null;
+}>(
+  "select id, status, reviewed_by, review_note, schedule_id from public.notice_extractions order by created_at",
+);
+const approvedReview = reviewRows.rows.find((row) => row.id === extractionIds.approve);
+const rejectedReview = reviewRows.rows.find((row) => row.id === extractionIds.reject);
+check(
+  "승인 기록에 검토자와 만든 일정이 남는다",
+  approvedReview?.status === "approved" &&
+    approvedReview.reviewed_by === USERS.admin &&
+    approvedReview.schedule_id === approvedScheduleId,
+  JSON.stringify(approvedReview),
+);
+check(
+  "반려 기록에 사유가 남고 일정은 만들어지지 않는다",
+  rejectedReview?.status === "rejected" &&
+    rejectedReview.review_note === "날짜가 원문과 달라요" &&
+    rejectedReview.schedule_id === null,
+  JSON.stringify(rejectedReview),
+);
+await as("authenticated", USERS.alice, async () => {
+  const visible = await runQuery<{ title: string }>(
+    "select title from public.schedules where id = $1",
+    [approvedScheduleId],
+  );
+  check(
+    "승인된 일정은 학생에게 보인다",
+    visible.rows.length === 1 && row0(visible.rows).title === "가상 장학 신청(검수)",
+  );
+});
+
+// ── 12. 판정 규칙 버전 ───────────────────────────────────────────────────────
+console.log("\n[12] 판정 규칙 버전");
+const SAMPLE_RULES = JSON.stringify({
+  required: [{ type: "gpa_min", value: 3.5 }],
+  preferred: [{ type: "volunteer_hours_min", value: 20 }],
+  levels: { high: 1, mid: 0 },
+});
+const ruleSetIds = await as("authenticated", USERS.admin, async () => {
+  const v1 = await runQuery<{ id: string; version: number; is_active: boolean }>(
+    `insert into public.fit_rule_sets (rule_id, rules, source_url, change_note)
+     values ($1, $2::jsonb, 'https://example.test/rule/1', '첫 버전')
+     returning id, version, is_active`,
+    [seed.ruleId, SAMPLE_RULES],
+  );
+  const v2 = await runQuery<{ id: string; version: number }>(
+    `insert into public.fit_rule_sets (rule_id, rules, source_url, change_note)
+     values ($1, $2::jsonb, 'https://example.test/rule/1', '학점 기준 확인')
+     returning id, version`,
+    [seed.ruleId, SAMPLE_RULES],
+  );
+  check(
+    "버전 번호가 1, 2로 자동으로 붙고 새 버전은 꺼진 상태다",
+    row0(v1.rows).version === 1 &&
+      row0(v2.rows).version === 2 &&
+      row0(v1.rows).is_active === false,
+    JSON.stringify([v1.rows, v2.rows]),
+  );
+  await expectDenied("켜진 상태로 새 버전을 넣을 수 없다", () =>
+    runQuery(
+      `insert into public.fit_rule_sets (rule_id, rules, source_url, is_active)
+       values ($1, $2::jsonb, 'https://example.test/rule/1', true)`,
+      [seed.ruleId, SAMPLE_RULES],
+    ),
+  );
+  await expectDenied("required·preferred·levels 모양이 아니면 저장되지 않는다", () =>
+    runQuery(
+      `insert into public.fit_rule_sets (rule_id, rules, source_url)
+       values ($1, '{"required":{}}'::jsonb, 'https://example.test/rule/1')`,
+      [seed.ruleId],
+    ),
+  );
+  await runQuery("select public.activate_fit_rule_set($1)", [row0(v1.rows).id]);
+  await runQuery("select public.activate_fit_rule_set($1)", [row0(v2.rows).id]);
+  const active = await runQuery<{ version: number }>(
+    "select version from public.fit_rule_sets where rule_id = $1 and is_active",
+    [seed.ruleId],
+  );
+  check(
+    "활성화하면 같은 장학금의 활성 버전은 하나만 남는다",
+    active.rows.length === 1 && row0(active.rows).version === 2,
+    JSON.stringify(active.rows),
+  );
+  await expectDenied("만든 버전의 규칙 내용은 고칠 수 없다", () =>
+    runQuery(
+      `update public.fit_rule_sets set rules = '{"required":[],"preferred":[],"levels":{"high":0,"mid":0}}'::jsonb
+       where id = $1`,
+      [row0(v1.rows).id],
+    ),
+  );
+  await expectDenied("판정 규칙 버전은 지울 수 없다", () =>
+    runQuery("delete from public.fit_rule_sets where id = $1", [row0(v1.rows).id]),
+  );
+  return { v1: row0(v1.rows).id, v2: row0(v2.rows).id };
+});
+await checkSchemaRow("fitRuleSet", "fit_rule_sets", "id = $1", [ruleSetIds.v2], fitRuleSetRowSchema);
+await as("authenticated", USERS.alice, async () => {
+  const visible = await runQuery<{ version: number }>(
+    "select version from public.fit_rule_sets",
+  );
+  check(
+    "학생은 활성 버전만 읽는다",
+    visible.rows.length === 1 && row0(visible.rows).version === 2,
+    JSON.stringify(visible.rows),
+  );
+  await expectDenied("학생은 규칙 버전을 넣을 수 없다", () =>
+    runQuery(
+      `insert into public.fit_rule_sets (rule_id, rules, source_url)
+       values ($1, $2::jsonb, 'https://example.test/rule/1')`,
+      [seed.ruleId, SAMPLE_RULES],
+    ),
+  );
+  await expectDenied("학생은 규칙 버전을 활성화할 수 없다", () =>
+    runQuery("select public.activate_fit_rule_set($1)", [ruleSetIds.v1]),
+  );
+  const flipped = await runQuery("update public.fit_rule_sets set is_active = false");
+  check("학생은 활성 여부를 바꿀 수 없다", flipped.affectedRows === 0);
+});
+await as("anon", null, async () => {
+  const visible = await runQuery<{ version: number }>(
+    "select version from public.fit_rule_sets",
+  );
+  check(
+    "anon도 활성 버전만 읽는다",
+    visible.rows.length === 1 && row0(visible.rows).version === 2,
+  );
+});
 
 await db.close();
 

@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import {
+  documentCategorySchema,
+  extractionStatusSchema,
   scheduleKindSchema,
   scheduleStatusSchema,
   sourceKindSchema,
@@ -103,6 +105,7 @@ export const scheduleSchema = z
     status: scheduleStatusSchema,
     verified_by: uuidSchema.nullable(),
     verified_at: isoDateTimeSchema.nullable(),
+    extraction_id: uuidSchema.nullable(),
     created_at: isoDateTimeSchema,
     updated_at: isoDateTimeSchema,
   })
@@ -173,6 +176,69 @@ export const graduationCheckSchema = z.object({
   created_at: isoDateTimeSchema,
 });
 
+export const documentSchema = z
+  .object({
+    id: uuidSchema,
+    user_id: uuidSchema,
+    category: documentCategorySchema,
+    title: nonEmptyTextSchema.max(100),
+    storage_path: z.string().nullable(),
+    memo: z.string().max(500).nullable(),
+    created_at: isoDateTimeSchema,
+    updated_at: isoDateTimeSchema,
+  })
+  .refine(
+    (value) =>
+      value.storage_path === null ||
+      (value.storage_path.split("/")[0] === value.user_id &&
+        (value.storage_path.split("/")[1] ?? "").length > 0 &&
+        !value.storage_path.includes("..")),
+    {
+      message: "파일 경로는 본인 폴더(<user_id>/파일)여야 합니다.",
+      path: ["storage_path"],
+    },
+  );
+
+export const noticeExtractionSchema = z
+  .object({
+    id: uuidSchema,
+    notice_id: uuidSchema.nullable(),
+    source_url: httpUrlSchema,
+    engine: nonEmptyTextSchema,
+    model_id: z.string().nullable(),
+    extracted: jsonObjectSchema,
+    evidence_quote: z.string().nullable(),
+    status: extractionStatusSchema,
+    schedule_id: uuidSchema.nullable(),
+    reviewed_by: uuidSchema.nullable(),
+    reviewed_at: isoDateTimeSchema.nullable(),
+    review_note: z.string().nullable(),
+    created_at: isoDateTimeSchema,
+    updated_at: isoDateTimeSchema,
+  })
+  .refine(
+    (value) => (value.status === "pending_review") === (value.reviewed_at === null),
+    { message: "검토 대기면 검토 시각이 없어야 하고, 검토가 끝났으면 있어야 합니다.", path: ["reviewed_at"] },
+  )
+  .refine(
+    (value) =>
+      value.status !== "rejected" ||
+      (value.review_note !== null && value.review_note.trim().length > 0),
+    { message: "반려에는 사유가 필요합니다.", path: ["review_note"] },
+  );
+
+export const fitRuleSetRowSchema = z.object({
+  id: uuidSchema,
+  rule_id: uuidSchema,
+  version: z.number().int().min(1),
+  rules: jsonObjectSchema,
+  is_active: z.boolean(),
+  source_url: httpUrlSchema,
+  change_note: z.string().nullable(),
+  created_by: uuidSchema.nullable(),
+  created_at: isoDateTimeSchema,
+});
+
 export type Admin = z.infer<typeof adminSchema>;
 export type Source = z.infer<typeof sourceSchema>;
 export type Notice = z.infer<typeof noticeSchema>;
@@ -183,3 +249,6 @@ export type Interest = z.infer<typeof interestSchema>;
 export type Notification = z.infer<typeof notificationSchema>;
 export type GraduationRequirement = z.infer<typeof graduationRequirementSchema>;
 export type GraduationCheck = z.infer<typeof graduationCheckSchema>;
+export type StoredDocument = z.infer<typeof documentSchema>;
+export type NoticeExtraction = z.infer<typeof noticeExtractionSchema>;
+export type FitRuleSetRow = z.infer<typeof fitRuleSetRowSchema>;

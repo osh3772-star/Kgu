@@ -24,3 +24,32 @@ export type ScheduleKind = z.infer<typeof scheduleKindSchema>;
 export const scheduleStatusSchema = z.enum(["draft", "verified", "hidden"]);
 
 export type ScheduleStatus = z.infer<typeof scheduleStatusSchema>;
+
+/** SQL enum `public.document_category`과 1:1로 맞춘다. 서류 보관함 카테고리. */
+export const documentCategorySchema = z.enum([
+  "self_intro",
+  "transcript",
+  "certificate",
+  "language",
+  "other",
+]);
+
+export type DocumentCategory = z.infer<typeof documentCategorySchema>;
+
+/** 서류 카테고리의 화면 표시 이름. */
+export const DOCUMENT_CATEGORY_LABELS: Readonly<Record<DocumentCategory, string>> = {
+  self_intro: "자기소개서",
+  transcript: "성적증명서",
+  certificate: "자격증",
+  language: "어학 성적",
+  other: "기타",
+};
+
+/** SQL enum `public.extraction_status`과 1:1로 맞춘다. 학생에게는 approved로 만들어진 일정만 보인다. */
+export const extractionStatusSchema = z.enum([
+  "pending_review",
+  "approved",
+  "rejected",
+]);
+
+export type ExtractionStatus = z.infer<typeof extractionStatusSchema>;

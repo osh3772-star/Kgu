@@ -3,12 +3,14 @@
 ## 마이그레이션
 
 - `migrations/20261217000000_init.sql` — 테이블 10개(`admins` 포함), 열거형, 인덱스, 트리거, RLS, 최소 권한 grant
+- `migrations/20261218000000_income_band_zero.sql` — 소득분위 0구간(기초·차상위) 허용
+- `migrations/20261219000000_documents_review_rules.sql` — 서류 보관함(`documents` + 비공개 버킷 `documents`), AI 추출 검토(`notice_extractions`, `approve_extraction`·`reject_extraction`), 판정 규칙 버전(`fit_rule_sets`, `activate_fit_rule_set`). 설명은 `docs/security-review-rules.md`
 - `tests/check-migration.mts` — Docker 없이 PGlite 인메모리 PostgreSQL에서 마이그레이션·RLS·제약·트리거·enum·함수 권한·security definer 검사, 공유 zod 스키마가 실제 DB 행을 통과하고 컬럼 집합이 정확히 같은지 검사
 
 ### 검사
 
 ```powershell
-pnpm test:db   # supabase/migrations/*.sql 적용 후 144개 검사
+pnpm test:db   # supabase/migrations/*.sql 적용 후 전체 검사
 ```
 
 ### 적용
@@ -40,6 +42,10 @@ pnpm exec supabase db push
 | `notifications` | 없음 | 본인 행만 SELECT | 본인 행만 SELECT(관리자 예외 없음) | 전체 |
 | `graduation_requirements` | SELECT 전체 | SELECT 전체 | SELECT + INSERT·UPDATE·DELETE | 전체 |
 | `graduation_checks` | 없음 | 본인 행만 SELECT·DELETE | 본인 행만 SELECT·DELETE(관리자 예외 없음) | 전체 |
+| `documents` | 없음 | 본인 행만 전체 | 본인 행만 전체(관리자 예외 없음) | 전체 |
+| `storage.objects` (버킷 `documents`) | 없음 | 본인 폴더(`<user_id>/`)만 전체 | 본인 폴더만(관리자 예외 없음) | 전체 |
+| `notice_extractions` | 없음 | 없음 | SELECT·INSERT(검토 대기로만)·DELETE, 승인·반려는 함수로만 | 전체 |
+| `fit_rule_sets` | SELECT 활성 버전만 | SELECT 활성 버전만 | SELECT 전체 + INSERT(꺼진 상태로) + 활성화, 내용 수정·삭제 불가 | 전체 |
 
 - `service_role`은 RLS를 우회하는 서버 전용 역할입니다. `notifications`·`graduation_checks` INSERT/UPDATE와 `admins` 쓰기는 `service_role`만 합니다.
 - `admins` 본인 행 SELECT는 관리자 여부를 확인하기 위한 최소 권한입니다. 비관리자는 자기 행이 없으므로 아무 행도 보지 못합니다.

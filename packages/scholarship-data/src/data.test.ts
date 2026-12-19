@@ -134,6 +134,7 @@ test("마이그레이션 뒤 seed.sql이 DB 제약을 통과하고 다시 돌려
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $$;
   `);
+  await db.exec(fs.readFileSync(path.join(repoRoot, "supabase/tests/storage-mock.sql"), "utf8"));
   const migrationsDir = path.join(repoRoot, "supabase/migrations");
   for (const fileName of fs.readdirSync(migrationsDir).filter((name) => name.endsWith(".sql")).sort()) {
     await db.exec(fs.readFileSync(path.join(migrationsDir, fileName), "utf8"));
