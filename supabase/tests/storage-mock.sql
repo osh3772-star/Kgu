@@ -30,6 +30,7 @@ $$;
 alter table storage.objects enable row level security;
 
 grant usage on schema storage to anon, authenticated, service_role;
-grant select, insert, update, delete on storage.objects to authenticated, service_role;
+-- 실제 Supabase처럼 anon에도 테이블 권한을 주고, 막는 일은 RLS 정책에 맡긴다.
+grant select, insert, update, delete on storage.objects to anon, authenticated, service_role;
 grant select on storage.buckets to anon, authenticated, service_role;
 grant execute on function storage.foldername(text) to anon, authenticated, service_role;
