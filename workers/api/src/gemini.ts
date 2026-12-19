@@ -191,7 +191,20 @@ async function requestGeminiJson(
     throw new AttemptError("auth", `API 키가 거부됨(HTTP ${response.status})`, true);
   }
   if (!response.ok) {
-    throw new AttemptError("http", `HTTP ${response.status}`);
+    // 구글 오류 메시지만 짧게 붙인다(키는 요청 헤더에만 있어 응답에 담기지 않는다).
+    let detail = "";
+    try {
+      const body: unknown = await response.json();
+      if (body && typeof body === "object" && "error" in body) {
+        const err = (body as { error?: { message?: unknown } }).error;
+        if (typeof err?.message === "string") {
+          detail = ` ${err.message.replace(/AIza[0-9A-Za-z_-]{20,}/g, "[key]").slice(0, 200)}`;
+        }
+      }
+    } catch {
+      detail = "";
+    }
+    throw new AttemptError("http", `HTTP ${response.status}${detail}`);
   }
 
   let payload: unknown;
