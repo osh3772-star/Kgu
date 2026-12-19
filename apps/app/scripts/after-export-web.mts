@@ -6,7 +6,15 @@ import {
   OFFICIAL_SOURCES,
   OFFICIAL_SOURCES_CHECKED_AT,
 } from "../src/content/official-sources.ts";
-import { SCREENS } from "../src/content/screens.ts";
+import {
+  HOME_META,
+  NOT_FOUND_META,
+  pageTitle,
+  SCREEN_ORDER,
+  SCREENS,
+  SITE_NAME,
+} from "../src/content/screens.ts";
+import { PRIVACY, TERMS } from "../src/content/legal.ts";
 
 /**
  * 정적 웹 내보내기 뒤처리.
@@ -17,13 +25,18 @@ import { SCREENS } from "../src/content/screens.ts";
  * 사용법: node scripts/after-export-web.mts [출력 폴더=dist-web]
  */
 const outDir = join(process.cwd(), process.argv[2] ?? "dist-web");
-const requiredFiles = [
-  "index.html",
-  "login.html",
-  "calendar.html",
-  "profile.html",
-  "+not-found.html",
-];
+const screenFiles = SCREEN_ORDER.map((key) => `${key}.html`);
+const LEGAL_DOCS = [PRIVACY, TERMS] as const;
+const legalFiles = LEGAL_DOCS.map((doc) => `${doc.key}.html`);
+/** 내비게이션에 없는 관리자 검수 화면(관리자 목록에 있는 사람에게만 내용을 그린다) */
+const ADMIN_META = {
+  file: "admin.html",
+  title: `관리자 검수 · ${SITE_NAME}`,
+  description: "장학닷컴 관리자 전용 화면이에요.",
+} as const;
+const requiredFiles = ["index.html", ...screenFiles, ...legalFiles, ADMIN_META.file, "+not-found.html"];
+const FONT_FILE = "fonts/baskinrobbins-r.otf";
+const LOGO_FILE = "brand/jangak-logo.png";
 
 type RouteMeta = {
   readonly file: string;
@@ -32,29 +45,19 @@ type RouteMeta = {
 };
 
 const routeMeta: readonly RouteMeta[] = [
-  {
-    file: "login.html",
-    title: `${SCREENS.login.title} · KGU 캘린더`,
-    description: SCREENS.login.description,
-  },
-  {
-    file: "calendar.html",
-    title: `${SCREENS.calendar.title} · KGU 캘린더`,
-    description:
-      "이번 학기 장학금·비교과·세금 신청 일정을 한눈에 보고 원문 링크로 확인해요.",
-  },
-  {
-    file: "profile.html",
-    title: `${SCREENS.profile.title} · KGU 캘린더`,
-    description:
-      "학년·학기 수·알바 여부로 맞는 장학금을 골라 드려요. 소득분위는 선택 입력이에요.",
-  },
-  {
-    file: "+not-found.html",
-    title: "페이지를 찾을 수 없어요 · KGU 캘린더",
-    description:
-      "주소가 바뀌었거나 아직 만들지 않은 화면이에요. 로그인 화면에서 다시 시작해 주세요.",
-  },
+  { file: "index.html", title: HOME_META.title, description: HOME_META.description },
+  ...SCREEN_ORDER.map((key) => ({
+    file: `${key}.html`,
+    title: pageTitle(key),
+    description: SCREENS[key].description,
+  })),
+  ...LEGAL_DOCS.map((doc) => ({
+    file: `${doc.key}.html`,
+    title: `${doc.title} · ${SITE_NAME}`,
+    description: doc.lead,
+  })),
+  ADMIN_META,
+  { file: "+not-found.html", title: NOT_FOUND_META.title, description: NOT_FOUND_META.description },
 ];
 
 function escapeHtml(value: string): string {
@@ -83,12 +86,7 @@ function applyRouteMeta(file: string, meta: RouteMeta): void {
   const title = escapeHtml(meta.title);
   const description = escapeHtml(meta.description);
 
-  html = replaceMeta(
-    html,
-    /<title>[^<]*<\/title>/,
-    `<title>${title}</title>`,
-    `${file} <title>`,
-  );
+  html = replaceMeta(html, /<title>[^<]*<\/title>/, `<title>${title}</title>`, `${file} <title>`);
   html = replaceMeta(
     html,
     /<meta name="description" content="[^"]*"\/>/,
@@ -131,44 +129,43 @@ for (const meta of routeMeta) {
   }
 }
 
+function requireFile(name: string, label: string): void {
+  const file = join(outDir, name);
+  if (!existsSync(file) || statSync(file).size === 0) {
+    throw new Error(`${label}(${name})이 정적 출력에 없습니다.`);
+  }
+}
+
 /** 정적 HTML에 꼭 있어야 하는 접근성·보안 표식을 확인한다. */
 function assertStaticMarkers() {
-  const files = ["login.html", "calendar.html", "profile.html", "+not-found.html"];
-  const navLabels = [
-    'aria-label="01로그인 화면으로 이동"',
-    'aria-label="02캘린더 화면으로 이동"',
-    'aria-label="03프로필 화면으로 이동"',
-  ];
-  for (const file of files) {
+  for (const file of requiredFiles) {
     const html = readFileSync(join(outDir, file), "utf8");
     for (const marker of [
       'lang="ko"',
       'name="referrer"',
-      'href="#main-content"',
+      "<main",
       'id="main-content"',
-      'role="main"',
       'tabindex="-1"',
       'id="screen-title-',
       'rel="manifest"',
+      `href="/${FONT_FILE}"`,
     ]) {
       if (!html.includes(marker)) {
         throw new Error(`${file}에 ${marker} 표식이 없습니다.`);
       }
     }
-    if (file !== "+not-found.html") {
-      for (const marker of [
-        'role="banner"',
-        'role="navigation"',
-        'aria-label="화면 이동"',
-        'role="contentinfo"',
-      ]) {
+    if (file !== "index.html" && !html.includes('href="#main-content"')) {
+      throw new Error(`${file}에 본문 건너뛰기 링크(href="#main-content")가 없습니다.`);
+    }
+    if (screenFiles.includes(file)) {
+      for (const marker of ["<header", '<nav aria-label="주요 화면"', "<footer"]) {
         if (!html.includes(marker)) {
-          throw new Error(`${file}에 내비게이션 랜드마크 ${marker}가 없습니다.`);
+          throw new Error(`${file}에 랜드마크 ${marker}가 없습니다.`);
         }
       }
-      for (const label of navLabels) {
-        if (!html.includes(label)) {
-          throw new Error(`${file}에 내비게이션 접근성 이름 ${label}이 없습니다.`);
+      for (const key of SCREEN_ORDER) {
+        if (!html.includes(`href="${SCREENS[key].path}"`)) {
+          throw new Error(`${file} 내비게이션에 ${SCREENS[key].path} 링크가 없습니다.`);
         }
       }
       const currentCount = (html.match(/aria-current="page"/g) ?? []).length;
@@ -200,8 +197,10 @@ function assertStaticMarkers() {
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
     "connect-src 'self'",
+    "frame-src blob:",
     "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
@@ -217,7 +216,7 @@ function assertStaticMarkers() {
 
   // 정적 HTML의 인라인 스크립트마다 CSP에 정확한 sha256 해시가 있어야 한다.
   // Expo가 인라인 스크립트를 바꾸면 빌드가 실패해 public/_headers의 CSP를 갱신하게 한다.
-  for (const file of files) {
+  for (const file of requiredFiles) {
     const html = readFileSync(join(outDir, file), "utf8");
     for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
       const attributes = match[1] ?? "";
@@ -239,8 +238,11 @@ function assertStaticMarkers() {
     throw new Error("_redirects 파일이 정적 출력에 없습니다.");
   }
   const redirects = readFileSync(redirectsFile, "utf8");
-  if (!redirects.includes("/ /login 302")) {
-    throw new Error("_redirects에 루트 → /login 리디렉트가 없습니다.");
+  if (!redirects.includes("/profile /info 301")) {
+    throw new Error("_redirects에 예전 /profile → /info 리디렉트가 없습니다.");
+  }
+  if (/^\/\s+\S+/m.test(redirects)) {
+    throw new Error("_redirects가 처음 화면(/)을 다른 곳으로 보내고 있습니다.");
   }
 
   const manifestFile = join(outDir, "manifest.webmanifest");
@@ -256,16 +258,27 @@ function assertStaticMarkers() {
   if (manifest.id !== "/") {
     throw new Error("manifest.webmanifest의 id가 /가 아닙니다.");
   }
-  if (manifest.start_url !== "/login") {
-    throw new Error("manifest.webmanifest의 start_url이 /login이 아닙니다.");
+  if (manifest.start_url !== "/") {
+    throw new Error("manifest.webmanifest의 start_url이 /가 아닙니다.");
   }
   if (!Array.isArray(manifest.icons) || manifest.icons.length < 2) {
     throw new Error("manifest.webmanifest에 아이콘이 2개 미만입니다.");
   }
   for (const iconFile of ["icon-192.png", "icon-512.png", "favicon.ico", "favicon.png"]) {
-    if (!existsSync(join(outDir, iconFile)) || statSync(join(outDir, iconFile)).size === 0) {
-      throw new Error(`${iconFile} 아이콘이 정적 출력에 없습니다.`);
+    requireFile(iconFile, "아이콘");
+  }
+  requireFile(FONT_FILE, "글꼴 파일");
+  requireFile(LOGO_FILE, "로고 이미지");
+
+  // 관리자 검수 화면은 정적 HTML에 검수 도구를 담지 않는다(권한 확인 뒤 브라우저에서만 그린다).
+  const admin = readFileSync(join(outDir, ADMIN_META.file), "utf8");
+  for (const marker of ["관리자 키", "AI로 초안 추출하기", "서버에 저장된 초안"]) {
+    if (admin.includes(marker)) {
+      throw new Error(`${ADMIN_META.file} 정적 HTML에 관리자 도구("${marker}")가 들어 있습니다.`);
     }
+  }
+  if (!headers.includes("/admin") || !headers.includes("X-Robots-Tag: noindex")) {
+    throw new Error("_headers에 관리자 화면 noindex(X-Robots-Tag) 설정이 없습니다.");
   }
 
   const calendar = readFileSync(join(outDir, "calendar.html"), "utf8");

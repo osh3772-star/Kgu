@@ -1,0 +1,464 @@
+import type {
+  CalendarScheduleItem,
+  ScheduleKind,
+  ScheduleTarget,
+} from "./calendar-engine.ts";
+
+/**
+ * 서버에서 받은 일정·공공데이터를 화면에 쓰기 전에 검사한다.
+ * 모르는 모양이거나 원문 주소(http/https)가 없는 항목은 버린다.
+ */
+
+const KIND_SET: Readonly<Record<ScheduleKind, true>> = {
+  scholarship: true,
+  extracurricular: true,
+  national_scholarship: true,
+  tax: true,
+};
+
+function isKind(value: unknown): value is ScheduleKind {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(KIND_SET, value)
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
+function httpUrl(value: unknown): string | null {
+  const candidate = text(value)?.trim();
+  return candidate && /^https?:\/\/\S+$/i.test(candidate) ? candidate : null;
+}
+
+function isoOrNull(value: unknown): string | null {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value))
+    ? value
+    : null;
+}
+
+function dateOnly(value: unknown): string | null {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? value
+    : null;
+}
+
+function trimBase(base: string | undefined): string | null {
+  const candidate = base?.trim();
+  return candidate ? candidate.replace(/\/+$/, "") : null;
+}
+
+function parseTarget(value: unknown): ScheduleTarget {
+  const target: ScheduleTarget = {};
+  if (!isRecord(value)) {
+    return target;
+  }
+  const grades = value["grades"];
+  if (Array.isArray(grades)) {
+    const list = grades.filter(
+      (grade): grade is number =>
+        typeof grade === "number" && Number.isInteger(grade),
+    );
+    if (list.length > 0) {
+      target.grades = list;
+    }
+  }
+  const minSemester = value["minSemester"];
+  if (typeof minSemester === "number") {
+    target.minSemester = minSemester;
+  }
+  const maxSemester = value["maxSemester"];
+  if (typeof maxSemester === "number") {
+    target.maxSemester = maxSemester;
+  }
+  const requiresParttimeJob = value["requiresParttimeJob"];
+  if (typeof requiresParttimeJob === "boolean") {
+    target.requiresParttimeJob = requiresParttimeJob;
+  }
+  const maxIncomeBand = value["maxIncomeBand"];
+  if (typeof maxIncomeBand === "number") {
+    target.maxIncomeBand = maxIncomeBand;
+  }
+  const note = text(value["note"]);
+  if (note) {
+    target.note = note;
+  }
+  return target;
+}
+
+/**
+ * 서버 일정 한 줄을 화면용 일정으로 바꾼다.
+ * 원문 주소(http/https)·종류·상태가 올바르지 않으면 null.
+ */
+export function parseScheduleRow(
+  raw: unknown,
+  status: "verified" | "draft",
+): CalendarScheduleItem | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const id = text(raw["id"]);
+  const title = text(raw["title"]);
+  const sourceUrl = httpUrl(raw["sourceUrl"]);
+  const kind = raw["kind"];
+  if (
+    !id ||
+    !title ||
+    !sourceUrl ||
+    !isKind(kind) ||
+    raw["status"] !== status
+  ) {
+    return null;
+  }
+  const item: CalendarScheduleItem = {
+    id,
+    kind,
+    title,
+    startsAt: isoOrNull(raw["startsAt"]),
+    endsAt: isoOrNull(raw["endsAt"]),
+    amount: text(raw["amount"]),
+    summary:
+      text(raw["summary"]) ?? "자세한 내용은 공식 공지 원문에서 확인해 주세요.",
+    evidenceQuote: text(raw["evidenceQuote"]) ?? "원문 발췌 없음",
+    sourceUrl,
+    sourceLabel:
+      text(raw["sourceLabel"]) ??
+      (status === "verified" ? "관리자 검수 완료" : "AI 추출 초안"),
+    status,
+    target: parseTarget(raw["target"]),
+    verifiedAt: status === "verified" ? isoOrNull(raw["verifiedAt"]) : null,
+  };
+  const confidenceNote = text(raw["confidenceNote"]);
+  if (confidenceNote) {
+    item.confidenceNote = confidenceNote;
+  }
+  const recurringLabel = text(raw["recurringLabel"]);
+  if (recurringLabel) {
+    item.recurringLabel = recurringLabel;
+  }
+  return item;
+}
+
+/** GET {API}/api/schedules 응답을 화면용 일정 목록으로 바꾼다. 형식이 다르면 null. */
+export function parseLiveSchedules(
+  data: unknown,
+): CalendarScheduleItem[] | null {
+  if (!isRecord(data) || !Array.isArray(data["schedules"])) {
+    return null;
+  }
+  const items: CalendarScheduleItem[] = [];
+  for (const raw of data["schedules"] as unknown[]) {
+    const item = parseScheduleRow(raw, "verified");
+    if (item) {
+      items.push(item);
+    }
+  }
+  return items;
+}
+
+/** Workers API의 검수 완료 일정을 가져온다. 주소가 없거나 실패하면 null(호출한 쪽이 예시 일정으로 돌아간다). */
+export async function fetchLiveSchedules(
+  baseUrl: string | undefined,
+  fetchImpl: typeof fetch = fetch,
+): Promise<CalendarScheduleItem[] | null> {
+  const base = trimBase(baseUrl);
+  if (!base) {
+    return null;
+  }
+  try {
+    const response = await fetchImpl(`${base}/api/schedules`, {
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) {
+      return null;
+    }
+    return parseLiveSchedules(await response.json());
+  } catch {
+    return null;
+  }
+}
+
+export type AdminFailure =
+  | "unauthorized"
+  | "not_configured"
+  | "not_found"
+  | "rejected"
+  | "reason_required"
+  | "unavailable";
+
+export type AdminResult<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly reason: AdminFailure };
+
+function adminFailureFromStatus(status: number): AdminFailure {
+  if (status === 401) {
+    return "unauthorized";
+  }
+  if (status === 503) {
+    return "not_configured";
+  }
+  if (status === 404) {
+    return "not_found";
+  }
+  if (status === 422) {
+    return "rejected";
+  }
+  if (status === 400) {
+    return "reason_required";
+  }
+  return "unavailable";
+}
+
+/** 관리자 키 실패 이유를 화면에 보일 짧은 문장으로 바꾼다. */
+export function adminFailureMessage(reason: AdminFailure): string {
+  switch (reason) {
+    case "unauthorized":
+      return "관리자 키가 없거나 맞지 않아요. 키를 다시 확인해 주세요.";
+    case "not_configured":
+      return "서버에 관리자 키가 설정되지 않아 관리자 기능을 쓸 수 없어요.";
+    case "not_found":
+      return "서버에서 이 초안을 찾지 못했어요. 목록을 다시 불러와 주세요.";
+    case "rejected":
+      return "DB가 이 일정을 받아들이지 않았어요. 날짜 순서와 원문 주소를 확인해 주세요.";
+    case "reason_required":
+      return "반려 사유를 1~500자로 적어 주세요.";
+    case "unavailable":
+      return "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+  }
+}
+
+/** 관리자 API를 부른다. 키는 헤더로만 보내고(주소에 넣지 않음) 어디에도 저장하지 않는다. */
+async function adminRequest(
+  baseUrl: string | undefined,
+  adminToken: string,
+  path: string,
+  method: "GET" | "POST",
+  fetchImpl: typeof fetch,
+  body?: unknown,
+): Promise<AdminResult<unknown>> {
+  const base = trimBase(baseUrl);
+  if (!base) {
+    return { ok: false, reason: "unavailable" };
+  }
+  const key = adminToken.trim();
+  // HTTP 헤더에는 보이는 ASCII 글자만 넣을 수 있다. 아니면 서버에 보내지 않고 "키가 맞지 않음"으로 본다.
+  if (!/^[\x21-\x7E]+$/.test(key)) {
+    return { ok: false, reason: "unauthorized" };
+  }
+  try {
+    const response = await fetchImpl(`${base}${path}`, {
+      method,
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${key}`,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    if (!response.ok) {
+      return { ok: false, reason: adminFailureFromStatus(response.status) };
+    }
+    return { ok: true, value: await response.json() };
+  } catch {
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
+/** 서버(DB)에 저장된 검수 대기 초안 목록. 관리자 키가 필요하다. */
+export async function fetchServerDrafts(
+  baseUrl: string | undefined,
+  adminToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AdminResult<CalendarScheduleItem[]>> {
+  const result = await adminRequest(
+    baseUrl,
+    adminToken,
+    "/api/admin/drafts",
+    "GET",
+    fetchImpl,
+  );
+  if (!result.ok) {
+    return result;
+  }
+  const data = result.value;
+  if (!isRecord(data) || !Array.isArray(data["drafts"])) {
+    return { ok: false, reason: "unavailable" };
+  }
+  const drafts: CalendarScheduleItem[] = [];
+  for (const raw of data["drafts"] as unknown[]) {
+    const draft = parseScheduleRow(raw, "draft");
+    if (draft) {
+      drafts.push(draft);
+    }
+  }
+  return { ok: true, value: drafts };
+}
+
+/** 서버(DB)의 초안을 승인해 학생에게 공개한다. 관리자 키가 필요하고, 성공하면 검수 완료 일정을 돌려준다. */
+export async function approveServerDraft(
+  baseUrl: string | undefined,
+  adminToken: string,
+  draftId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AdminResult<CalendarScheduleItem>> {
+  const result = await adminRequest(
+    baseUrl,
+    adminToken,
+    `/api/admin/drafts/${encodeURIComponent(draftId)}/approve`,
+    "POST",
+    fetchImpl,
+  );
+  if (!result.ok) {
+    return result;
+  }
+  const data = result.value;
+  const schedule = isRecord(data)
+    ? parseScheduleRow(data["schedule"], "verified")
+    : null;
+  return schedule
+    ? { ok: true, value: schedule }
+    : { ok: false, reason: "unavailable" };
+}
+
+/** 서버(DB)의 초안을 반려한다(사유 필수). 반려된 초안은 학생에게 보이지 않고 검수 목록에서도 빠진다. */
+export async function rejectServerDraft(
+  baseUrl: string | undefined,
+  adminToken: string,
+  draftId: string,
+  reason: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AdminResult<true>> {
+  const text = reason.trim();
+  if (!text || text.length > 500) {
+    return { ok: false, reason: "reason_required" };
+  }
+  const result = await adminRequest(
+    baseUrl,
+    adminToken,
+    `/api/admin/drafts/${encodeURIComponent(draftId)}/reject`,
+    "POST",
+    fetchImpl,
+    { reason: text },
+  );
+  return result.ok ? { ok: true, value: true } : result;
+}
+
+export type PublicScholarship = {
+  readonly name: string;
+  readonly org: string | null;
+  readonly orgType: string | null;
+  readonly kind: string | null;
+  /** YYYY-MM-DD (모르면 null) */
+  readonly start: string | null;
+  /** YYYY-MM-DD */
+  readonly end: string;
+  readonly support: string | null;
+  readonly income: string | null;
+  readonly grade: string | null;
+  readonly link: string | null;
+};
+
+export type PublicScholarshipList = {
+  readonly items: readonly PublicScholarship[];
+  readonly dataDate: string | null;
+  readonly truncated: boolean;
+};
+
+/** 한국장학재단 공공데이터 중계 응답({ items, dataDate, truncated })을 검사한다. */
+export function parsePublicScholarships(
+  data: unknown,
+): PublicScholarshipList | null {
+  if (!isRecord(data) || !Array.isArray(data["items"])) {
+    return null;
+  }
+  const items: PublicScholarship[] = [];
+  for (const raw of data["items"] as unknown[]) {
+    if (!isRecord(raw)) {
+      continue;
+    }
+    const name = text(raw["name"]);
+    const end = dateOnly(raw["end"]);
+    if (!name || !end) {
+      continue;
+    }
+    items.push({
+      name,
+      org: text(raw["org"]),
+      orgType: text(raw["orgType"]),
+      kind: text(raw["kind"]),
+      start: dateOnly(raw["start"]),
+      end,
+      support: text(raw["support"]),
+      income: text(raw["income"]),
+      grade: text(raw["grade"]),
+      link: httpUrl(raw["link"]),
+    });
+  }
+  return {
+    items,
+    dataDate: text(data["dataDate"]),
+    truncated: data["truncated"] === true,
+  };
+}
+
+export async function fetchPublicScholarships(
+  url: string | undefined,
+  fetchImpl: typeof fetch = fetch,
+): Promise<PublicScholarshipList | null> {
+  const target = url?.trim();
+  if (!target) {
+    return null;
+  }
+  try {
+    const response = await fetchImpl(target, {
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) {
+      return null;
+    }
+    return parsePublicScholarships(await response.json());
+  } catch {
+    return null;
+  }
+}
+
+/** 한국 시간 기준 오늘 날짜(YYYY-MM-DD). */
+export function kstDate(now: Date): string {
+  return new Date(now.getTime() + 9 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** 두 날짜(YYYY-MM-DD) 사이의 일 수. to가 뒤면 양수. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round(
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
+      (24 * 60 * 60 * 1000),
+  );
+}
+
+/** 공공데이터 항목의 상태 문구. 일정 카드의 "신청 중 · 마감 D-n"과 같은 모양이다. */
+export function publicScholarshipPhase(
+  item: Pick<PublicScholarship, "start" | "end">,
+  today: string,
+): { readonly label: string; readonly open: boolean } {
+  if (item.end < today) {
+    return { label: "마감", open: false };
+  }
+  if (item.start !== null && item.start > today) {
+    return {
+      label: `예정 · 시작 D-${daysBetween(today, item.start)}`,
+      open: false,
+    };
+  }
+  const left = daysBetween(today, item.end);
+  return {
+    label: left === 0 ? "신청 중 · 오늘 마감" : `신청 중 · 마감 D-${left}`,
+    open: true,
+  };
+}

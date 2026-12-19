@@ -5,15 +5,15 @@
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
     "web": "expo start --web",
     "export:web": "expo export --platform web --output-dir dist-web && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/after-export-web.mts dist-web",
-    "export:android": "expo export --platform android --output-dir dist-android",
     "preview:web": "node scripts/serve-web.mts dist-web 4173",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/calendar-engine.test.mts tests/content.test.mts tests/repo-hygiene.test.mts tests/theme.test.mts scripts/after-export-web.test.mts scripts/serve-web.test.mts"
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/ai-explain.test.mts tests/auth-user.test.mts tests/calendar-engine.test.mts tests/content.test.mts tests/live-data.test.mts tests/manager-engine.test.mts tests/month-grid.test.mts tests/repo-hygiene.test.mts tests/theme.test.mts tests/vault-remote.test.mts scripts/after-export-web.test.mts scripts/serve-web.test.mts"
   },
   "dependencies": {
+    "@kgu/scholarship-data": "workspace:*",
+    "@supabase/supabase-js": "^2.120.1",
     "expo": "~58.1.4",
     "expo-constants": "~58.0.16",
     "expo-linking": "~58.0.17",

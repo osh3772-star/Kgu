@@ -5,18 +5,8 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "kgucalendar",
     "userInterfaceStyle": "light",
-    "platforms": ["android", "web"],
-    "android": {
-      "versionCode": 1,
-      "adaptiveIcon": {
-        "backgroundColor": "#1B4DE4",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
-      },
-      "predictiveBackGestureEnabled": false
-    },
+    "platforms": ["web"],
     "web": {
       "bundler": "metro",
       "output": "static",
@@ -24,8 +14,8 @@
       "name": "KGU 캘린더",
       "shortName": "KGU 캘린더",
       "lang": "ko",
-      "themeColor": "#F5F1E8",
-      "backgroundColor": "#F5F1E8"
+      "themeColor": "#D6F0A0",
+      "backgroundColor": "#D6F0A0"
     },
     "plugins": ["expo-router"],
     "experiments": {

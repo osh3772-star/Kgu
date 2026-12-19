@@ -49,6 +49,9 @@ const scheduleRow: Schedule = {
   status: "draft",
   verified_by: null,
   verified_at: null,
+  reject_reason: null,
+  rejected_at: null,
+  extract_hash: null,
   created_at: moment,
   updated_at: moment,
 };

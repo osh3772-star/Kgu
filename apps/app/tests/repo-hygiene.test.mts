@@ -113,7 +113,6 @@ test(".gitignore가 비밀값·빌드 산출물을 무시한다", () => {
     ".dev.vars",
     ".expo/",
     "dist-web/",
-    "dist-android/",
     ".wrangler/",
     "supabase/.temp/",
   ]) {
@@ -134,12 +133,11 @@ test(".gitattributes가 LF 줄바꿈과 바이너리 자산을 고정한다", ()
   }
 });
 
-test("app.json은 웹·안드로이드만 대상으로 한다", () => {
+test("app.json은 웹만 대상으로 한다", () => {
   const config = JSON.parse(readRootFile("apps/app/app.json"));
-  assert.deepEqual(config.expo.platforms, ["android", "web"]);
+  assert.deepEqual(config.expo.platforms, ["web"]);
   assert.equal(config.expo.ios, undefined);
-  assert.equal(config.expo.scheme, "kgucalendar");
-  assert.equal(config.expo.android.versionCode, 1);
+  assert.equal(config.expo.android, undefined);
   assert.equal(config.expo.web.output, "static");
   assert.equal(config.expo.web.lang, "ko");
   assert.ok(config.expo.plugins.includes("expo-router"));
@@ -166,7 +164,7 @@ test("웹 매니페스트의 색과 아이콘이 테마 토큰·실제 PNG 크�
 
   assert.equal(manifest.id, "/");
   assert.equal(manifest.lang, "ko");
-  assert.equal(manifest.start_url, "/login");
+  assert.equal(manifest.start_url, "/");
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.theme_color, colors.paper);
   assert.equal(manifest.background_color, colors.paper);
@@ -192,35 +190,20 @@ test("웹 매니페스트의 색과 아이콘이 테마 토큰·실제 PNG 크�
   const appConfig = JSON.parse(readRootFile("apps/app/app.json")) as {
     expo: {
       icon: string;
-      android: {
-        adaptiveIcon: {
-          backgroundColor: string;
-          foregroundImage: string;
-          monochromeImage: string;
-        };
-      };
       web: { favicon: string; themeColor: string; backgroundColor: string };
     };
   };
   assert.equal(appConfig.expo.icon, "./assets/images/icon.png");
-  assert.equal(
-    appConfig.expo.android.adaptiveIcon.foregroundImage,
-    "./assets/images/android-icon-foreground.png",
-  );
-  assert.equal(
-    appConfig.expo.android.adaptiveIcon.monochromeImage,
-    "./assets/images/android-icon-monochrome.png",
-  );
   assert.equal(appConfig.expo.web.favicon, "./assets/images/favicon.png");
-  assert.equal(appConfig.expo.android.adaptiveIcon.backgroundColor, colors.primary);
   assert.equal(appConfig.expo.web.themeColor, colors.paper);
   assert.equal(appConfig.expo.web.backgroundColor, colors.paper);
 
   const htmlShell = readRootFile("apps/app/src/app/+html.tsx");
-  for (const color of [colors.paper, colors.accent, colors.ink, colors.primary]) {
+  // 색을 직접 쓰거나(#RRGGBB) 테마 토큰(colors.paper 등)을 그대로 불러 써야 한다.
+  for (const key of ["paper", "accent", "ink", "primary"] as const) {
     assert.ok(
-      htmlShell.includes(color),
-      `+html.tsx의 전역 스타일이 테마 색 ${color}와 어긋납니다.`,
+      htmlShell.includes(colors[key]) || htmlShell.includes(`colors.${key}`),
+      `+html.tsx의 전역 스타일이 테마 색 ${colors[key]}(colors.${key})와 어긋납니다.`,
     );
   }
   assert.ok(
@@ -230,8 +213,6 @@ test("웹 매니페스트의 색과 아이콘이 테마 토큰·실제 PNG 크�
 
   for (const [relativePath, size] of [
     ["assets/images/icon.png", 1024],
-    ["assets/images/android-icon-foreground.png", 1024],
-    ["assets/images/android-icon-monochrome.png", 1024],
     ["assets/images/favicon.png", 128],
   ] as const) {
     const png = readFileSync(join(root, "apps/app", relativePath));
@@ -257,7 +238,6 @@ test("CI 워크플로가 읽기 권한으로 고정 설치·취약점 검사·�
     "pnpm audit --audit-level=moderate",
     "pnpm check",
     "pnpm export:web",
-    "pnpm export:android",
   ]) {
     assert.ok(ci.includes(snippet), `ci.yml에 "${snippet}" 단계가 없습니다.`);
   }
@@ -294,8 +274,16 @@ test("Dependabot이 npm과 GitHub Actions를 매주 확인한다", () => {
   const appPackage = JSON.parse(readRootFile("apps/app/package.json")) as {
     dependencies: Record<string, string>;
   };
+  // @supabase/supabase-js는 Expo SDK와 묶이지 않아 Dependabot이 올려도 된다.
+  // workspace:* 패키지(@kgu/*)는 저장소 안 코드라 Dependabot 대상이 아니다.
+  const expoAligned = Object.entries(appPackage.dependencies)
+    .filter(
+      ([name, version]) =>
+        name !== "@supabase/supabase-js" && !version.startsWith("workspace:"),
+    )
+    .map(([name]) => name);
   for (const name of [
-    ...Object.keys(appPackage.dependencies),
+    ...expoAligned,
     "@react-native/metro-config",
     "@types/react",
   ]) {

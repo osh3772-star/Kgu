@@ -12,6 +12,9 @@ import {
   type CalendarScheduleItem,
   type StudentProfile,
 } from "@/lib/calendar-engine";
+import { toSessionUser } from "@/lib/auth-user";
+import { fetchLiveSchedules } from "@/lib/live-data";
+import { getSupabase } from "@/lib/supabase";
 
 export type DemoUser = {
   readonly provider: "google" | "kakao" | "demo";
@@ -19,15 +22,34 @@ export type DemoUser = {
   readonly label: string;
 };
 
+/**
+ * 일정 출처. live = Workers API(DB)의 검수 완료 일정, demo = 서버가 없거나 실패해서 내장 예시 일정,
+ * loading = 서버에서 불러오는 중(예시 일정을 잠깐이라도 보여 주지 않는다).
+ */
+export type ScheduleSource = "loading" | "live" | "demo";
+
 type AppStoreValue = {
   readonly user: DemoUser | null;
   readonly profile: StudentProfile;
+  readonly scheduleSource: ScheduleSource;
   readonly schedules: readonly CalendarScheduleItem[];
   readonly drafts: readonly CalendarScheduleItem[];
+  /** 서버(DB)에 저장돼 있는 초안의 id. 여기에 없는 초안은 이 화면에만 있는 것이라 공개할 수 없다. */
+  readonly serverDraftIds: ReadonlySet<string>;
   readonly signIn: (provider: DemoUser["provider"]) => void;
   readonly signOut: () => void;
   readonly updateProfile: (patch: Partial<StudentProfile>) => void;
-  readonly addDraft: (draft: CalendarScheduleItem) => void;
+  readonly addDraft: (
+    draft: CalendarScheduleItem,
+    options?: { readonly stored?: boolean },
+  ) => void;
+  /** 서버에서 불러온 초안으로 서버 초안 목록을 바꾼다(이 화면에만 있는 초안은 그대로 둔다). */
+  readonly replaceServerDrafts: (
+    serverDrafts: readonly CalendarScheduleItem[],
+  ) => void;
+  /** 서버에 저장된 승인 결과(검수 완료 일정)를 학생 캘린더에 반영하고 초안에서 뺀다. */
+  readonly publishApproved: (item: CalendarScheduleItem) => void;
+  /** 서버가 없는 데모 모드에서만 쓴다. 이 화면 안에서만 공개된 것처럼 보인다. */
   readonly approveDraft: (draftId: string) => void;
   readonly rejectDraft: (draftId: string) => void;
 };
@@ -80,10 +102,17 @@ function readPersistedProfile(): StudentProfile | null {
 export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<DemoUser | null>(null);
   const [profile, setProfile] = useState<StudentProfile>(DEFAULT_PROFILE);
+  const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+  const [scheduleSource, setScheduleSource] = useState<ScheduleSource>(
+    apiUrl ? "loading" : "demo",
+  );
   const [schedules, setSchedules] = useState<readonly CalendarScheduleItem[]>(
-    SEED_SCHEDULES,
+    apiUrl ? [] : SEED_SCHEDULES,
   );
   const [drafts, setDrafts] = useState<readonly CalendarScheduleItem[]>([]);
+  const [serverDraftIds, setServerDraftIds] = useState<ReadonlySet<string>>(
+    () => new Set<string>(),
+  );
 
   useEffect(() => {
     const saved = readPersistedProfile();
@@ -91,6 +120,57 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       setProfile(saved);
     }
   }, []);
+
+  // 구글·카카오 로그인이 끝나고 돌아오면 Supabase 세션을 받아 로그인 상태로 만든다.
+  useEffect(() => {
+    const supabase = getSupabase();
+    if (!supabase) {
+      return undefined;
+    }
+    let cancelled = false;
+    void supabase.auth.getSession().then(({ data }) => {
+      const found = data.session ? toSessionUser(data.session.user) : null;
+      if (!cancelled && found) {
+        setUser(found);
+      }
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) {
+        const found = toSessionUser(session.user);
+        if (found) {
+          setUser(found);
+        }
+      } else {
+        setUser((prev) => (prev?.provider === "demo" ? prev : null));
+      }
+    });
+    return () => {
+      cancelled = true;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!apiUrl) {
+      return undefined;
+    }
+    let cancelled = false;
+    void fetchLiveSchedules(apiUrl).then((live) => {
+      if (cancelled) {
+        return;
+      }
+      if (live === null) {
+        setSchedules(SEED_SCHEDULES);
+        setScheduleSource("demo");
+        return;
+      }
+      setSchedules(live);
+      setScheduleSource("live");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl]);
 
   const value = useMemo<AppStoreValue>(() => {
     const persistProfile = (next: StudentProfile): void => {
@@ -106,8 +186,10 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     return {
       user,
       profile,
+      scheduleSource,
       schedules,
       drafts,
+      serverDraftIds,
       signIn: (provider) => {
         const labels: Record<DemoUser["provider"], string> = {
           google: "Google 계정(데모)",
@@ -122,6 +204,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       },
       signOut: () => {
         setUser(null);
+        void getSupabase()?.auth.signOut();
       },
       updateProfile: (patch) => {
         setProfile((prev) => {
@@ -130,8 +213,31 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           return next;
         });
       },
-      addDraft: (draft) => {
-        setDrafts((prev) => [draft, ...prev]);
+      addDraft: (draft, options) => {
+        setDrafts((prev) => [draft, ...prev.filter((item) => item.id !== draft.id)]);
+        if (options?.stored) {
+          setServerDraftIds((prev) => new Set(prev).add(draft.id));
+        }
+      },
+      replaceServerDrafts: (serverDrafts) => {
+        const ids = new Set(serverDrafts.map((item) => item.id));
+        setServerDraftIds(ids);
+        setDrafts((prev) => [
+          ...serverDrafts,
+          ...prev.filter((item) => !ids.has(item.id) && !serverDraftIds.has(item.id)),
+        ]);
+      },
+      publishApproved: (item) => {
+        setDrafts((prev) => prev.filter((draft) => draft.id !== item.id));
+        setServerDraftIds((prev) => {
+          const next = new Set(prev);
+          next.delete(item.id);
+          return next;
+        });
+        setSchedules((prev) => [
+          item,
+          ...prev.filter((existing) => existing.id !== item.id),
+        ]);
       },
       approveDraft: (draftId) => {
         setDrafts((prevDrafts) => {
@@ -155,7 +261,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         setDrafts((prev) => prev.filter((item) => item.id !== draftId));
       },
     };
-  }, [user, profile, schedules, drafts]);
+  }, [user, profile, scheduleSource, schedules, drafts, serverDraftIds]);
 
   return (
     <AppStoreContext.Provider value={value}>

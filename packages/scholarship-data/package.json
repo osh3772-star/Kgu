@@ -5,7 +5,11 @@
   "type": "module",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./certificates": "./src/mirae-jobkki-certificates.ts",
+    "./language": "./src/mirae-jobkki-language.ts",
+    "./kgu-plus": "./src/kgu-plus.ts",
+    "./sources": "./src/sources.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

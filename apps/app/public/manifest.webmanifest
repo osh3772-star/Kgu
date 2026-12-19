@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "KGU 캘린더",
-  "short_name": "KGU 캘린더",
-  "description": "경기대학교 학생을 위한 장학금·비교과·세금 일정 캘린더",
+  "name": "장학닷컴 · 장학금 AI 매니저",
+  "short_name": "장학닷컴",
+  "description": "내 조건에 맞는 장학금을 찾고, 서류까지 한 번에 준비해요. 경기대학교 학생을 위한 장학금 매니저",
   "lang": "ko",
-  "start_url": "/login",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#F5F1E8",
-  "theme_color": "#F5F1E8",
+  "background_color": "#D6F0A0",
+  "theme_color": "#D6F0A0",
   "icons": [
     {
       "src": "/icon-192.png",

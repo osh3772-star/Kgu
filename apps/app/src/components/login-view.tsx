@@ -1,7 +1,12 @@
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { openExternalUrl } from "@/lib/open-external-url";
+import {
+  signInWithGoogle,
+  signInWithKakao,
+  type OAuthSignInResult,
+} from "@/lib/kakao-auth";
 import { useAppStore } from "@/state/app-store";
 import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
 
@@ -14,19 +19,34 @@ export function LoginView({ compact }: LoginViewProps) {
   const { user, signIn, signOut } = useAppStore();
   const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
 
-  const handleOAuth = (provider: "google" | "kakao") => {
-    if (supabaseUrl) {
-      const redirectTo =
-        typeof window !== "undefined"
-          ? `${window.location.origin}/calendar`
-          : "kgucalendar://calendar";
-      const authUrl = `${supabaseUrl.replace(/\/$/, "")}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(redirectTo)}`;
-      void openExternalUrl(authUrl);
+  const [pending, setPending] = useState<"kakao" | "google" | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const kakaoPending = pending === "kakao";
+  const googlePending = pending === "google";
+
+  const startOAuth = async (
+    provider: "kakao" | "google",
+    start: () => Promise<OAuthSignInResult>,
+  ) => {
+    setAuthError(null);
+    setPending(provider);
+    const result = await start();
+    if (result.status === "unavailable") {
+      // Supabase 설정이 없으면 데모 로그인으로 둘러본다.
+      setPending(null);
+      signIn(provider);
+      router.push("/calendar");
       return;
     }
-    signIn(provider);
-    router.push("/calendar");
+    if (result.status === "error") {
+      setPending(null);
+      setAuthError(result.message);
+    }
+    // redirecting: 제공자 화면으로 넘어가는 중이라 버튼을 그대로 잠가 둔다.
   };
+
+  const handleKakao = () => startOAuth("kakao", signInWithKakao);
+  const handleGoogle = () => startOAuth("google", signInWithGoogle);
 
   const handleDemoStart = () => {
     signIn("demo");
@@ -57,26 +77,39 @@ export function LoginView({ compact }: LoginViewProps) {
       <View style={styles.actions}>
         <Pressable
           role="button"
-          accessibilityLabel="구글 계정으로 시작하기"
-          onPress={() => handleOAuth("google")}
+          accessibilityLabel="카카오톡으로 시작하기"
+          accessibilityState={{ disabled: pending !== null, busy: kakaoPending }}
+          disabled={pending !== null}
+          onPress={() => void handleKakao()}
           style={({ pressed }) => [
-            styles.primaryButton,
-            pressed && styles.primaryButtonPressed,
+            styles.kakaoButton,
+            (pressed || kakaoPending) && styles.kakaoButtonPressed,
           ]}
         >
-          <Text style={styles.primaryButtonText}>Google 계정으로 시작하기</Text>
+          <Text style={styles.kakaoButtonText}>
+            {kakaoPending ? "카카오로 이동하는 중…" : "카카오톡으로 시작하기"}
+          </Text>
         </Pressable>
+        {authError ? (
+          <Text role="alert" style={styles.errorText}>
+            {authError}
+          </Text>
+        ) : null}
 
         <Pressable
           role="button"
-          accessibilityLabel="카카오 계정으로 시작하기"
-          onPress={() => handleOAuth("kakao")}
+          accessibilityLabel="구글 계정으로 시작하기"
+          accessibilityState={{ disabled: pending !== null, busy: googlePending }}
+          disabled={pending !== null}
+          onPress={() => void handleGoogle()}
           style={({ pressed }) => [
             styles.secondaryButton,
-            pressed && styles.secondaryButtonPressed,
+            (pressed || googlePending) && styles.secondaryButtonPressed,
           ]}
         >
-          <Text style={styles.secondaryButtonText}>카카오 계정으로 시작하기</Text>
+          <Text style={styles.secondaryButtonText}>
+            {googlePending ? "구글로 이동하는 중…" : "Google 계정으로 시작하기"}
+          </Text>
         </Pressable>
 
         <Pressable
@@ -186,23 +219,30 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     maxWidth: 460,
   },
-  primaryButton: {
+  // 카카오 로그인 버튼 디자인 가이드: 노란색 배경(#FEE500), 검정 85% 글자.
+  kakaoButton: {
     minHeight: 48,
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
     borderRadius: radii.md,
-    backgroundColor: colors.primary,
+    backgroundColor: "#FEE500",
     alignItems: "center",
     justifyContent: "center",
   },
-  primaryButtonPressed: {
-    backgroundColor: colors.primaryPressed,
+  kakaoButtonPressed: {
+    backgroundColor: "#F0D800",
   },
-  primaryButtonText: {
-    color: colors.inverse,
+  kakaoButtonText: {
+    color: "rgba(0, 0, 0, 0.85)",
     fontSize: 15,
     lineHeight: 22,
     fontWeight: "800",
+  },
+  errorText: {
+    color: colors.inkSoft,
+    fontSize: 13,
+    lineHeight: 20,
+    fontWeight: "600",
   },
   secondaryButton: {
     minHeight: 48,

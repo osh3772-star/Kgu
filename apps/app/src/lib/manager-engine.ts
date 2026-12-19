@@ -1,0 +1,947 @@
+/**
+ * 장학금 매니저(장학닷컴)의 규칙 엔진.
+ *
+ * 적합도는 AI가 아니라 이 규칙으로 정한다(docs: app-features 2026-12-18).
+ *   1) 필수 조건(학적·학점·소득분위 등)을 하나라도 못 채우면 추천에서 뺀다.
+ *   2) 남은 장학금은 "확인이 필요한 조건" 수로 상·중·하를 매긴다. 0개 상, 1개 중, 2개 이상 하.
+ *   3) 이유(충족·부족한 점)를 그대로 보여 준다. 합계 금액은 만들지 않는다.
+ *
+ * 브라우저·React에 기대지 않는 순수 함수만 둔다. node --test로 바로 검사한다.
+ */
+
+export type ScholarshipKind = "교내" | "교외";
+export type AcademicStatus = "재학" | "휴학" | "졸업예정";
+export type GpaScale = "4.5" | "4.3" | "4.0";
+export type FlagKey =
+  | "basic"
+  | "nearPoor"
+  | "disabled"
+  | "veteran"
+  | "singleParent"
+  | "sibling";
+
+export type ManagerProfile = {
+  school: string;
+  major: string;
+  field: string;
+  year: string;
+  /** 이번 학기까지 등록한 정규학기 수 */
+  semesters: string;
+  status: AcademicStatus;
+  firstSem: boolean;
+  gpa: string;
+  gpaMax: GpaScale;
+  credits: string;
+  volunteer: string;
+  hasCert: boolean;
+  hasLang: boolean;
+  /** 아르바이트 등 근로소득이 있다(일정 캘린더의 근로장려금 판단에 쓴다) */
+  hasJob: boolean;
+  bracket: string;
+  region: string;
+  children: string;
+  basic: boolean;
+  nearPoor: boolean;
+  disabled: boolean;
+  veteran: boolean;
+  singleParent: boolean;
+  sibling: boolean;
+};
+
+export const DEFAULT_PROFILE: ManagerProfile = {
+  school: "경기대학교",
+  major: "",
+  field: "",
+  year: "",
+  semesters: "",
+  status: "재학",
+  firstSem: false,
+  gpa: "",
+  gpaMax: "4.5",
+  credits: "",
+  volunteer: "",
+  hasCert: false,
+  hasLang: false,
+  hasJob: false,
+  bracket: "",
+  region: "",
+  children: "",
+  basic: false,
+  nearPoor: false,
+  disabled: false,
+  veteran: false,
+  singleParent: false,
+  sibling: false,
+};
+
+export const REGIONS: readonly string[] = [
+  "서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "경기",
+  "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주",
+];
+
+export const FIELDS: readonly string[] = [
+  "인문·사회", "이공·자연", "의약·보건", "예체능", "교육", "기타",
+];
+
+export const STATUSES: readonly AcademicStatus[] = ["재학", "휴학", "졸업예정"];
+export const GPA_SCALES: readonly GpaScale[] = ["4.5", "4.3", "4.0"];
+
+export const FLAG_LABELS: Readonly<Record<FlagKey, string>> = {
+  basic: "기초생활수급자",
+  nearPoor: "차상위계층",
+  disabled: "장애인 등록",
+  veteran: "국가보훈 대상자(본인·자녀)",
+  singleParent: "한부모 가정",
+  sibling: "형제·자매가 같은 학교 재학",
+};
+
+// ── 서류함 카테고리 ─────────────────────────────────────────────────────────
+
+export type DocCategory = {
+  readonly id: string;
+  readonly name: string;
+};
+
+/** 기본 카테고리. 기능 문서의 네 가지(자기소개서·성적증명서·자격증·어학 성적)를 맨 앞에 둔다. */
+export const DEFAULT_CATEGORIES: readonly DocCategory[] = [
+  { id: "essay", name: "자기소개서" },
+  { id: "transcript", name: "성적증명서" },
+  { id: "cert", name: "자격증" },
+  { id: "lang", name: "어학 성적" },
+  { id: "enrollment", name: "재학증명서" },
+  { id: "income", name: "소득·가족 서류" },
+  { id: "proof", name: "자격 증명서" },
+  { id: "activity", name: "활동 증빙" },
+  { id: "bank", name: "통장 사본" },
+  { id: "form", name: "신청서·추천서" },
+  { id: "etc", name: "기타" },
+];
+
+export const DOC_SUGGESTIONS: Readonly<Record<string, readonly string[]>> = {
+  essay: ["자기소개서", "학업계획서"],
+  transcript: ["성적증명서"],
+  cert: ["자격증 사본"],
+  lang: ["어학 성적표"],
+  enrollment: ["재학증명서"],
+  income: [
+    "소득분위(학자금지원구간) 통지서",
+    "가족관계증명서",
+    "주민등록등본",
+    "건강보험료 납부확인서",
+  ],
+  proof: [
+    "기초·차상위 증명서",
+    "장애인 증명서",
+    "국가유공자(보훈) 증명서",
+    "한부모가족 증명서",
+  ],
+  activity: ["봉사활동 확인서", "수상·활동 증빙"],
+  bank: ["통장 사본"],
+  form: ["장학금 신청서", "추천서"],
+  etc: ["기타 서류"],
+};
+
+/** 한 카테고리에 서류가 한 종류뿐이라 이름이 달라도 같은 서류로 보는 카테고리 */
+const SINGLE_DOC_CATEGORIES = new Set([
+  "transcript",
+  "enrollment",
+  "cert",
+  "lang",
+  "bank",
+]);
+
+/** 서류 이름으로 기본 카테고리를 고른다. 모르는 이름은 기타. */
+export function categoryForDocName(name: string): string {
+  for (const [id, names] of Object.entries(DOC_SUGGESTIONS)) {
+    if (names.includes(name)) {
+      return id;
+    }
+  }
+  return "etc";
+}
+
+export type RequiredDoc = {
+  readonly name: string;
+  /** 이 서류로 쓸 수 있는 서류함 카테고리. 신청 준비함 드롭다운은 이 카테고리의 파일만 보여 준다. */
+  readonly cats: readonly string[];
+};
+
+/** 이름만으로 필요 서류를 만든다(카테고리는 이름으로 고른다). */
+export function doc(name: string, cats?: readonly string[]): RequiredDoc {
+  return { name, cats: cats ?? [categoryForDocName(name)] };
+}
+
+export type VaultFileMeta = {
+  readonly id: string;
+  readonly name: string;
+  readonly size: number;
+  readonly type: string;
+  readonly cat: string;
+  /** 서류 종류(예: 성적증명서). 비어 있을 수 있다. */
+  readonly docType: string;
+  /** 발급일 YYYY-MM-DD. 비어 있을 수 있다. */
+  readonly issued: string;
+  readonly added: number;
+  /** 자격증 카테고리일 때 자격증 이름 */
+  readonly certName: string;
+  /** 발표용 가상 예시 파일 */
+  readonly sample: boolean;
+};
+
+/** 파일이 필요 서류에 쓸 수 있는지. 카테고리가 맞고, 서류 이름이 같거나 비어 있거나 한 종류뿐인 카테고리면 쓸 수 있다. */
+export function fileMatchesDoc(
+  file: Pick<VaultFileMeta, "cat" | "docType">,
+  required: RequiredDoc,
+): boolean {
+  if (!required.cats.includes(file.cat)) {
+    return false;
+  }
+  return (
+    file.docType === required.name ||
+    file.docType === "" ||
+    SINGLE_DOC_CATEGORIES.has(file.cat) ||
+    required.cats.length > 1
+  );
+}
+
+// ── 장학금 ──────────────────────────────────────────────────────────────────
+
+export type ScholarshipRules = {
+  readonly status?: readonly AcademicStatus[];
+  readonly years?: readonly number[];
+  readonly minSemesters?: number;
+  /** 평점 기준: 만점 대비 비율(예: 0.45 → 4.5 만점에서 약 2.03) */
+  readonly minGpaRatio?: number;
+  /** 평점 기준: 절대값(직접 추가한 장학금). 학생이 고른 만점 기준으로 비교한다. */
+  readonly minGpa?: number;
+  /** 입학 후 첫 학기는 성적·이수학점 기준 면제 */
+  readonly exemptFirst?: boolean;
+  readonly minCredits?: number;
+  readonly maxBracket?: number;
+  readonly minChildren?: number;
+  readonly needAny?: readonly FlagKey[];
+  readonly needCertOrLang?: boolean;
+  readonly minVolunteer?: number;
+  /** 거주지 지자체 공고 확인이 필요한 유형 */
+  readonly regionCheck?: boolean;
+};
+
+export type Scholarship = {
+  readonly id: string;
+  readonly kind: ScholarshipKind;
+  readonly org: string;
+  readonly name: string;
+  readonly amount: string;
+  readonly period: string;
+  /** 마감일 YYYY-MM-DD(KST). 모르면 null */
+  readonly deadline: string | null;
+  readonly desc: string;
+  readonly sourceUrl: string | null;
+  readonly sourceLabel: string;
+  /** 일반 유형 기준(참고용). 공고에서 최종 확인하라는 안내를 붙인다. */
+  readonly generic: boolean;
+  /** KGU+ 포인트로 받는 장학금. 포인트는 미래잡끼에서 확인하게 한다. */
+  readonly kguPlus?: boolean;
+  readonly custom?: boolean;
+  readonly rules: ScholarshipRules;
+  readonly docs: readonly RequiredDoc[];
+};
+
+export type CheckTone = "pass" | "need" | "fail" | "info";
+
+export type Check = {
+  readonly tone: CheckTone;
+  readonly text: string;
+  readonly link?: { readonly href: string; readonly label: string };
+};
+
+export type Fit = "상" | "중" | "하";
+
+export type Evaluation = {
+  readonly scholarship: Scholarship;
+  /** 필수 조건을 하나도 어기지 않았다 */
+  readonly eligible: boolean;
+  /** eligible일 때만 값이 있다 */
+  readonly fit: Fit | null;
+  readonly checks: readonly Check[];
+  /** 부족한 점: 못 채운 조건(fail)과 확인이 필요한 조건(need) */
+  readonly gaps: readonly Check[];
+  readonly score: number;
+};
+
+export const KGU_PLUS_URL = "https://www.kyonggi.ac.kr/CEP/index.do";
+
+function num(value: string): number | null {
+  const trimmed = value.trim();
+  if (trimmed === "") {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** 기초·차상위면 0구간으로 본다. */
+export function effectiveBracket(profile: ManagerProfile): number | null {
+  if (profile.basic || profile.nearPoor) {
+    return 0;
+  }
+  return num(profile.bracket);
+}
+
+function bracketLabel(value: number): string {
+  return value === 0 ? "기초·차상위(0구간)" : `${value}구간`;
+}
+
+function formatGpa(value: number): string {
+  return value.toFixed(2).replace(/0$/, "");
+}
+
+export function evaluateScholarship(
+  scholarship: Scholarship,
+  profile: ManagerProfile,
+): Evaluation {
+  const rules = scholarship.rules;
+  const checks: Check[] = [];
+  const add = (tone: CheckTone, text: string, link?: Check["link"]): void => {
+    checks.push(link ? { tone, text, link } : { tone, text });
+  };
+
+  if (rules.status) {
+    if (rules.status.includes(profile.status)) {
+      add("pass", `학적 상태 충족 (${profile.status})`);
+    } else {
+      add("fail", `${rules.status.join("·")} 학생만 신청할 수 있어요 (지금: ${profile.status})`);
+    }
+  }
+
+  if (rules.years) {
+    const year = num(profile.year);
+    if (year === null) {
+      add("need", "현재 학년을 입력해 주세요");
+    } else if (rules.years.includes(year)) {
+      add("pass", `${year}학년 대상`);
+    } else {
+      add("fail", `대상 학년: ${rules.years.join("·")}학년`);
+    }
+  }
+
+  if (rules.minSemesters !== undefined) {
+    const semesters = num(profile.semesters);
+    if (semesters === null) {
+      add("need", `정규학기 ${rules.minSemesters}학기 이상 대상 — 재학 학기 수를 입력해 주세요`);
+    } else if (semesters >= rules.minSemesters) {
+      add("pass", `${semesters}학기 재학 (기준 ${rules.minSemesters}학기 이상)`);
+    } else {
+      add("fail", `정규학기 ${rules.minSemesters}학기 이상 대상 (지금 ${semesters}학기)`);
+    }
+  }
+
+  if (rules.minGpaRatio !== undefined || rules.minGpa !== undefined) {
+    if (rules.exemptFirst && profile.firstSem) {
+      add("pass", "입학 후 첫 학기는 성적 기준 면제 (공고 확인)");
+    } else {
+      const gpa = num(profile.gpa);
+      const max = num(profile.gpaMax) ?? 4.5;
+      if (gpa === null) {
+        add("need", "직전학기 평점을 입력해 주세요");
+      } else if (rules.minGpa !== undefined) {
+        if (gpa >= rules.minGpa) {
+          add("pass", `성적 ${gpa} (기준 ${rules.minGpa} 이상)`);
+        } else {
+          add("fail", `성적 ${rules.minGpa} 이상 필요 (지금 ${gpa})`);
+        }
+      } else if (rules.minGpaRatio !== undefined) {
+        const need = rules.minGpaRatio * max;
+        if (gpa >= need - 1e-9) {
+          add("pass", `성적 ${gpa}/${max} (기준 약 ${formatGpa(need)} 이상)`);
+        } else {
+          add("fail", `성적 약 ${formatGpa(need)}/${max} 이상 필요 (지금 ${gpa})`);
+        }
+      }
+    }
+  }
+
+  if (rules.minCredits !== undefined) {
+    const credits = num(profile.credits);
+    if (rules.exemptFirst && profile.firstSem) {
+      add("pass", "첫 학기는 이수학점 기준 면제 (공고 확인)");
+    } else if (credits === null) {
+      add("need", "직전학기 이수학점을 입력해 주세요");
+    } else if (credits >= rules.minCredits) {
+      add("pass", `이수학점 ${credits} (기준 ${rules.minCredits} 이상)`);
+    } else {
+      add("fail", `직전학기 ${rules.minCredits}학점 이상 이수 필요 (지금 ${credits})`);
+    }
+  }
+
+  if (rules.maxBracket !== undefined) {
+    const bracket = effectiveBracket(profile);
+    if (bracket === null) {
+      add("need", "소득분위를 몰라요 — 한국장학재단에서 확인 후 입력");
+    } else if (bracket <= rules.maxBracket) {
+      add("pass", `소득 ${bracketLabel(bracket)} (기준 ${rules.maxBracket}구간 이하)`);
+    } else {
+      add("fail", `소득 ${rules.maxBracket}구간 이하 대상 (지금 ${bracket}구간)`);
+    }
+  }
+
+  if (rules.minChildren !== undefined) {
+    const children = num(profile.children);
+    if (children === null) {
+      add("need", "가구 내 자녀 수를 입력해 주세요");
+    } else if (children >= rules.minChildren) {
+      add("pass", `자녀 ${children}명 (기준 ${rules.minChildren}명 이상)`);
+    } else {
+      add("fail", `자녀 ${rules.minChildren}명 이상 가구 대상 (지금 ${children}명)`);
+    }
+  }
+
+  if (rules.needAny) {
+    const have = rules.needAny.filter((key) => profile[key]);
+    if (have.length > 0) {
+      add("pass", `해당 자격 있음: ${have.map((key) => FLAG_LABELS[key]).join(", ")}`);
+    } else {
+      add("fail", `필요한 자격: ${rules.needAny.map((key) => FLAG_LABELS[key]).join(" / ")}`);
+    }
+  }
+
+  if (rules.needCertOrLang) {
+    if (profile.hasCert || profile.hasLang) {
+      const what = [profile.hasCert ? "자격증" : "", profile.hasLang ? "어학 성적" : ""]
+        .filter(Boolean)
+        .join("·");
+      add("pass", `${what} 있음`);
+    } else {
+      add("fail", "공인 어학 성적이나 자격증이 필요해요");
+    }
+  }
+
+  if (rules.minVolunteer !== undefined) {
+    const hours = num(profile.volunteer);
+    if (hours === null) {
+      add("need", "누적 봉사활동 시간을 입력해 주세요");
+    } else if (hours >= rules.minVolunteer) {
+      add("pass", `봉사 ${hours}시간 (기준 ${rules.minVolunteer}시간 이상)`);
+    } else {
+      add("fail", `봉사 ${rules.minVolunteer}시간 이상 필요 (지금 ${hours}시간)`);
+    }
+  }
+
+  if (rules.regionCheck) {
+    if (profile.region) {
+      add("info", `거주지(${profile.region}) 지자체·장학재단 공고에서 세부 요건 확인`);
+    } else {
+      add("need", "거주지를 입력해 주세요");
+    }
+  }
+
+  if (scholarship.kguPlus) {
+    add("need", "KGU+ 포인트는 미래잡끼에서 확인하세요", {
+      href: KGU_PLUS_URL,
+      label: "미래잡끼 열기",
+    });
+  }
+
+  if (scholarship.generic) {
+    add(
+      "info",
+      scholarship.kind === "교내"
+        ? "학교 규정마다 기준이 달라요 — 학교 공지에서 최종 확인"
+        : "일반 유형 기준이에요 — 해당 공고에서 최종 확인",
+    );
+  }
+
+  const fails = checks.filter((check) => check.tone === "fail").length;
+  const needs = checks.filter((check) => check.tone === "need").length;
+  const passes = checks.filter((check) => check.tone === "pass").length;
+  const eligible = fails === 0;
+  const fit: Fit | null = !eligible ? null : needs === 0 ? "상" : needs === 1 ? "중" : "하";
+
+  return {
+    scholarship,
+    eligible,
+    fit,
+    checks,
+    gaps: checks.filter((check) => check.tone === "fail" || check.tone === "need"),
+    score: passes * 2 - needs,
+  };
+}
+
+const FIT_ORDER: Readonly<Record<Fit, number>> = { 상: 0, 중: 1, 하: 2 };
+
+/** 마감까지 남은 날(KST 기준). 마감일이 없으면 null. */
+export function daysUntil(deadline: string | null, nowMs: number): number | null {
+  if (!deadline || !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) {
+    return null;
+  }
+  const end = Date.parse(`${deadline}T23:59:59+09:00`);
+  if (Number.isNaN(end)) {
+    return null;
+  }
+  return Math.ceil((end - nowMs) / 86_400_000);
+}
+
+export function ddayLabel(deadline: string | null, nowMs: number): string | null {
+  const days = daysUntil(deadline, nowMs);
+  if (days === null) {
+    return null;
+  }
+  if (days < 0) {
+    return "마감 지남";
+  }
+  return days === 0 ? "오늘 마감" : `D-${days}`;
+}
+
+/** 추천 순서: 신청 가능 → 적합도 → 마감 안 지난 것 → 마감 가까운 것 → 충족 조건 많은 것 */
+export function analyze(
+  scholarships: readonly Scholarship[],
+  profile: ManagerProfile,
+  nowMs: number,
+): Evaluation[] {
+  return scholarships
+    .map((scholarship) => evaluateScholarship(scholarship, profile))
+    .sort((a, b) => {
+      if (a.eligible !== b.eligible) {
+        return a.eligible ? -1 : 1;
+      }
+      if (a.fit && b.fit && a.fit !== b.fit) {
+        return FIT_ORDER[a.fit] - FIT_ORDER[b.fit];
+      }
+      const aDays = daysUntil(a.scholarship.deadline, nowMs);
+      const bDays = daysUntil(b.scholarship.deadline, nowMs);
+      const aClosed = aDays !== null && aDays < 0;
+      const bClosed = bDays !== null && bDays < 0;
+      if (aClosed !== bClosed) {
+        return aClosed ? 1 : -1;
+      }
+      if (aDays !== null && bDays !== null && aDays !== bDays && !aClosed) {
+        return aDays - bDays;
+      }
+      return b.score - a.score;
+    });
+}
+
+export type FitSummary = { 상: number; 중: number; 하: number; 제외: number };
+
+export function summarize(evaluations: readonly Evaluation[]): FitSummary {
+  const summary: FitSummary = { 상: 0, 중: 0, 하: 0, 제외: 0 };
+  for (const evaluation of evaluations) {
+    if (evaluation.fit) {
+      summary[evaluation.fit] += 1;
+    } else {
+      summary.제외 += 1;
+    }
+  }
+  return summary;
+}
+
+/** 다음 단계(추천)를 열기 전에 꼭 필요한 항목. 첫 학기면 평점·이수학점은 건너뛴다. */
+export function missingFields(profile: ManagerProfile): string[] {
+  return INFO_SECTIONS.flatMap((section) => sectionMissing(profile, section));
+}
+
+/** 내 정보 화면의 탭. 탭마다 따로 채우고 저장할 수 있다(일부만 채워도 추천은 볼 수 있다). */
+export type InfoSection = "academic" | "grades" | "family";
+
+export const INFO_SECTIONS: readonly InfoSection[] = ["academic", "grades", "family"];
+
+/** 그 탭에서 추천 정확도에 꼭 필요한데 아직 비어 있는 항목 */
+export function sectionMissing(profile: ManagerProfile, section: InfoSection): string[] {
+  const missing: string[] = [];
+  if (section === "academic") {
+    if (!profile.school.trim()) missing.push("학교");
+    if (!profile.major.trim()) missing.push("학과·전공");
+    if (!profile.year) missing.push("현재 학년");
+  } else if (section === "grades") {
+    if (!profile.firstSem) {
+      if (profile.gpa.trim() === "") missing.push("직전학기 평점");
+      if (profile.credits.trim() === "") missing.push("직전학기 이수학점");
+    }
+  } else if (!profile.region) {
+    missing.push("거주지");
+  }
+  return missing;
+}
+
+/** 이미 받은 장학금은 추천·보고서에서 뺀다. */
+export function withoutReceived(
+  scholarships: readonly Scholarship[],
+  received: readonly string[],
+): Scholarship[] {
+  if (received.length === 0) return [...scholarships];
+  const ids = new Set(received);
+  return scholarships.filter((scholarship) => !ids.has(scholarship.id));
+}
+
+/** 입력 완성도(%) */
+export function completeness(profile: ManagerProfile): number {
+  const keys = [
+    "school", "major", "year", "semesters", "gpa", "credits", "region", "children",
+  ] as const;
+  let filled = keys.filter((key) => profile[key].trim() !== "").length;
+  if (profile.bracket !== "" || profile.basic || profile.nearPoor) {
+    filled += 1;
+  }
+  return Math.round((filled / (keys.length + 1)) * 100);
+}
+
+export type Report = {
+  readonly picks: readonly Evaluation[];
+  readonly missingInfo: readonly string[];
+  readonly missingDocs: readonly { readonly name: string; readonly count: number }[];
+};
+
+/** 규칙으로 만든 요약(합계 금액은 만들지 않는다). */
+export function buildReport(
+  evaluations: readonly Evaluation[],
+  profile: ManagerProfile,
+  files: readonly Pick<VaultFileMeta, "cat" | "docType">[],
+): Report {
+  const open = evaluations.filter((evaluation) => evaluation.eligible);
+  const picks = open.filter((evaluation) => evaluation.fit !== "하").slice(0, 4);
+
+  const missingInfo: string[] = [];
+  if (profile.bracket === "" && !profile.basic && !profile.nearPoor) {
+    missingInfo.push("소득분위(학자금지원구간)");
+  }
+  if (!profile.firstSem && profile.gpa.trim() === "") missingInfo.push("직전학기 평점");
+  if (!profile.firstSem && profile.credits.trim() === "") missingInfo.push("직전학기 이수학점");
+  if (profile.semesters.trim() === "") missingInfo.push("재학 학기 수");
+  if (profile.children.trim() === "") missingInfo.push("가구 내 자녀 수");
+  if (profile.volunteer.trim() === "") missingInfo.push("누적 봉사활동 시간");
+
+  const need = new Map<string, number>();
+  for (const evaluation of open) {
+    for (const required of evaluation.scholarship.docs) {
+      if (!files.some((file) => fileMatchesDoc(file, required))) {
+        need.set(required.name, (need.get(required.name) ?? 0) + 1);
+      }
+    }
+  }
+  const missingDocs = [...need]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ko"));
+
+  return { picks, missingInfo, missingDocs };
+}
+
+// ── 신청 준비함 ─────────────────────────────────────────────────────────────
+
+export type PrepStatus = "준비중" | "서류 완료" | "제출 완료";
+export const PREP_STATUSES: readonly PrepStatus[] = ["준비중", "서류 완료", "제출 완료"];
+
+export type PreparedDoc = {
+  readonly id: string;
+  readonly name: string;
+  readonly cats: readonly string[];
+  readonly fileId: string;
+};
+
+export type Prepared = {
+  readonly id: string;
+  readonly sid: string;
+  readonly status: PrepStatus;
+  readonly memo: string;
+  readonly deadline: string;
+  readonly docs: readonly PreparedDoc[];
+};
+
+/** 장학금을 준비함에 담을 때 서류 칸을 만들고, 서류함에서 가장 최근에 올린 맞는 파일을 미리 골라 둔다. */
+export function createPrepared(
+  scholarship: Scholarship,
+  files: readonly VaultFileMeta[],
+  makeId: () => string,
+): Prepared {
+  const docs = scholarship.docs.map((required) => {
+    const candidate = [...files]
+      .filter((file) => fileMatchesDoc(file, required))
+      .sort((a, b) => {
+        const exactA = a.docType === required.name ? 1 : 0;
+        const exactB = b.docType === required.name ? 1 : 0;
+        return exactB - exactA || b.added - a.added;
+      })[0];
+    return {
+      id: makeId(),
+      name: required.name,
+      cats: required.cats,
+      fileId: candidate?.id ?? "",
+    };
+  });
+  return {
+    id: makeId(),
+    sid: scholarship.id,
+    status: "준비중",
+    memo: "",
+    deadline: scholarship.deadline ?? "",
+    docs,
+  };
+}
+
+export function checklistText(
+  title: string,
+  deadline: string,
+  rows: readonly { readonly name: string; readonly fileName: string | null }[],
+): string {
+  const head = `[${title}] 제출 서류 체크리스트${deadline ? ` (마감 ${deadline})` : ""}`;
+  const lines = rows.map(
+    (row) => `${row.fileName ? "☑" : "☐"} ${row.name}${row.fileName ? ` — ${row.fileName}` : ""}`,
+  );
+  return [head, ...lines].join("\n");
+}
+
+/** 구글 캘린더 일정 추가 링크(로그인·OAuth 없이 구글 캘린더 화면을 미리 채워 연다). 종일 일정 하루. */
+export function googleCalendarUrl(title: string, date: string, details: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return null;
+  }
+  const start = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(start.getTime())) {
+    return null;
+  }
+  const end = new Date(start.getTime() + 86_400_000);
+  const ymd = (value: Date): string => value.toISOString().slice(0, 10).replaceAll("-", "");
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: `[마감] ${title}`,
+    dates: `${ymd(start)}/${ymd(end)}`,
+    details,
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+// ── 저장된 상태 읽기 ────────────────────────────────────────────────────────
+
+export type ManagerState = {
+  readonly profile: ManagerProfile;
+  readonly cats: readonly DocCategory[];
+  readonly custom: readonly Scholarship[];
+  readonly prepared: readonly Prepared[];
+  /** 이미 받은 장학금 id. 추천·보고서에서 뺀다. */
+  readonly received: readonly string[];
+};
+
+export const DEFAULT_STATE: ManagerState = {
+  profile: DEFAULT_PROFILE,
+  cats: DEFAULT_CATEGORIES,
+  custom: [],
+  prepared: [],
+  received: [],
+};
+
+/** 받은 장학금 목록의 최대 길이와 id 길이(저장 크기를 묶어 둔다) */
+export const RECEIVED_MAX = 200;
+const RECEIVED_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** 받은 장학금 id 목록을 검사한다. 형식이 틀린 값과 중복은 버린다. */
+export function parseReceived(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item === "string" && RECEIVED_ID_PATTERN.test(item)) seen.add(item);
+    if (seen.size >= RECEIVED_MAX) break;
+  }
+  return [...seen];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function str(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
+}
+
+function bool(value: unknown): boolean {
+  return value === true;
+}
+
+function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
+  return typeof value === "string" && (options as readonly string[]).includes(value)
+    ? (value as T)
+    : fallback;
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+export function parseProfile(raw: unknown): ManagerProfile {
+  const record = isRecord(raw) ? raw : {};
+  const base = DEFAULT_PROFILE;
+  return {
+    school: str(record["school"], base.school),
+    major: str(record["major"]),
+    field: str(record["field"]),
+    year: str(record["year"]),
+    semesters: str(record["semesters"]),
+    status: oneOf(record["status"], STATUSES, "재학"),
+    firstSem: bool(record["firstSem"]),
+    gpa: str(record["gpa"]),
+    gpaMax: oneOf(record["gpaMax"], GPA_SCALES, "4.5"),
+    credits: str(record["credits"]),
+    volunteer: str(record["volunteer"]),
+    hasCert: bool(record["hasCert"]),
+    hasLang: bool(record["hasLang"]),
+    hasJob: bool(record["hasJob"]),
+    bracket: str(record["bracket"]),
+    region: oneOf(record["region"], REGIONS, ""),
+    children: str(record["children"]),
+    basic: bool(record["basic"]),
+    nearPoor: bool(record["nearPoor"]),
+    disabled: bool(record["disabled"]),
+    veteran: bool(record["veteran"]),
+    singleParent: bool(record["singleParent"]),
+    sibling: bool(record["sibling"]),
+  };
+}
+
+function parseCustom(raw: unknown): Scholarship | null {
+  if (!isRecord(raw)) return null;
+  const id = str(raw["id"]);
+  const name = str(raw["name"]).trim();
+  if (!id.startsWith("c_") || !name) return null;
+  const rulesRaw = isRecord(raw["rules"]) ? raw["rules"] : {};
+  const rules: { -readonly [K in keyof ScholarshipRules]: ScholarshipRules[K] } = {
+    status: ["재학"],
+  };
+  for (const key of ["minGpa", "maxBracket", "minCredits"] as const) {
+    const value = rulesRaw[key];
+    if (typeof value === "number" && Number.isFinite(value)) {
+      rules[key] = value;
+    }
+  }
+  const docs = Array.isArray(raw["docs"])
+    ? raw["docs"].flatMap((item): RequiredDoc[] => {
+        if (!isRecord(item)) return [];
+        const docName = str(item["name"]).trim();
+        const cats = strings(item["cats"]);
+        return docName ? [{ name: docName, cats: cats.length > 0 ? cats : [categoryForDocName(docName)] }] : [];
+      })
+    : [];
+  const deadline = str(raw["deadline"]);
+  const sourceUrl = str(raw["sourceUrl"]);
+  return {
+    id,
+    kind: oneOf(raw["kind"], ["교내", "교외"] as const, "교내"),
+    org: str(raw["org"], "-") || "-",
+    name,
+    amount: str(raw["amount"]),
+    period: str(raw["period"]),
+    deadline: /^\d{4}-\d{2}-\d{2}$/.test(deadline) ? deadline : null,
+    desc: str(raw["desc"]),
+    sourceUrl: /^https?:\/\/\S+$/i.test(sourceUrl) ? sourceUrl : null,
+    sourceLabel: "직접 추가한 장학금",
+    generic: false,
+    custom: true,
+    rules,
+    docs,
+  };
+}
+
+function parsePrepared(raw: unknown): Prepared | null {
+  if (!isRecord(raw)) return null;
+  const id = str(raw["id"]);
+  const sid = str(raw["sid"]);
+  if (!id || !sid) return null;
+  const docs = Array.isArray(raw["docs"])
+    ? raw["docs"].flatMap((item): PreparedDoc[] => {
+        if (!isRecord(item)) return [];
+        const docId = str(item["id"]);
+        const name = str(item["name"]).trim();
+        if (!docId || !name) return [];
+        const cats = strings(item["cats"]);
+        return [{
+          id: docId,
+          name,
+          cats: cats.length > 0 ? cats : [categoryForDocName(name)],
+          fileId: str(item["fileId"]),
+        }];
+      })
+    : [];
+  const deadline = str(raw["deadline"]);
+  return {
+    id,
+    sid,
+    status: oneOf(raw["status"], PREP_STATUSES, "준비중"),
+    memo: str(raw["memo"]),
+    deadline: /^\d{4}-\d{2}-\d{2}$/.test(deadline) ? deadline : "",
+    docs,
+  };
+}
+
+/** localStorage·백업 파일에서 읽은 값을 검사해 안전한 상태로 만든다. 모르는 값은 버린다. */
+export function parseManagerState(raw: unknown): ManagerState {
+  if (!isRecord(raw)) {
+    return DEFAULT_STATE;
+  }
+  const extraCats = Array.isArray(raw["cats"])
+    ? raw["cats"].flatMap((item): DocCategory[] => {
+        if (!isRecord(item)) return [];
+        const id = str(item["id"]);
+        const name = str(item["name"]).trim();
+        return id.startsWith("u_") && name ? [{ id, name }] : [];
+      })
+    : [];
+  return {
+    profile: parseProfile(raw["profile"]),
+    cats: [...DEFAULT_CATEGORIES, ...extraCats],
+    custom: Array.isArray(raw["custom"])
+      ? raw["custom"].flatMap((item) => {
+          const parsed = parseCustom(item);
+          return parsed ? [parsed] : [];
+        })
+      : [],
+    prepared: Array.isArray(raw["prepared"])
+      ? raw["prepared"].flatMap((item) => {
+          const parsed = parsePrepared(item);
+          return parsed ? [parsed] : [];
+        })
+      : [],
+    received: parseReceived(raw["received"]),
+  };
+}
+
+export function parseFileMeta(raw: unknown): VaultFileMeta | null {
+  if (!isRecord(raw)) return null;
+  const id = str(raw["id"]);
+  const name = str(raw["name"]).trim();
+  if (!id || !name) return null;
+  const size = typeof raw["size"] === "number" && raw["size"] >= 0 ? raw["size"] : 0;
+  const added = typeof raw["added"] === "number" ? raw["added"] : 0;
+  const issued = str(raw["issued"]);
+  return {
+    id,
+    name,
+    size,
+    type: str(raw["type"]),
+    cat: str(raw["cat"], "etc") || "etc",
+    docType: str(raw["docType"]),
+    issued: /^\d{4}-\d{2}-\d{2}$/.test(issued) ? issued : "",
+    added,
+    certName: str(raw["certName"]),
+    sample: bool(raw["sample"]),
+  };
+}
+
+/** 교내 일정 캘린더의 학생 정보(학년·학기·소득분위·근로 여부)로 바꾼다. */
+export function toCalendarProfile(profile: ManagerProfile): {
+  grade: number | null;
+  semesterCount: number | null;
+  major: string;
+  hasParttimeJob: boolean | null;
+  incomeBand: number | null;
+} {
+  return {
+    grade: num(profile.year),
+    semesterCount: num(profile.semesters),
+    major: profile.major,
+    hasParttimeJob: profile.hasJob,
+    incomeBand: effectiveBracket(profile),
+  };
+}
+
+export function formatSize(bytes: number): string {
+  return bytes > 1_048_576
+    ? `${(bytes / 1_048_576).toFixed(1)}MB`
+    : `${Math.max(1, Math.round(bytes / 1024))}KB`;
+}

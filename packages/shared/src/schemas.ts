@@ -103,6 +103,10 @@ export const scheduleSchema = z
     status: scheduleStatusSchema,
     verified_by: uuidSchema.nullable(),
     verified_at: isoDateTimeSchema.nullable(),
+    // 20261219010000_schedule_review.sql: 반려 사유(1~500자)·반려 시각·원문 해시(sha256 16진수)
+    reject_reason: z.string().trim().min(1).max(500).nullable(),
+    rejected_at: isoDateTimeSchema.nullable(),
+    extract_hash: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
     created_at: isoDateTimeSchema,
     updated_at: isoDateTimeSchema,
   })

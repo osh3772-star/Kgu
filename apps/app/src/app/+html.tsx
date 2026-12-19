@@ -1,15 +1,16 @@
-import { ScrollViewStyleReset, useServerDocumentContext } from "expo-router/html";
+import { useServerDocumentContext } from "expo-router/html";
 import type { ReactNode } from "react";
+
+import { HOME_META, SITE_NAME } from "@/content/screens";
+import { SITE_CSS } from "@/theme/site-css";
+import { colors, fonts } from "@/theme/tokens";
 
 /**
  * 웹 정적 렌더링용 HTML 껍데기.
  * Expo Router의 headNodes·bodyNodes(CSS·하이드레이션 스크립트)를 그대로 넘겨야
  * 미리 그린 HTML과 앱이 정상적으로 이어진다.
+ * 웹 전용이라 RN ScrollView 리셋(본문 스크롤 막기)을 쓰지 않고 브라우저 기본 스크롤을 쓴다.
  */
-
-const APP_TITLE = "KGU 캘린더";
-const APP_DESCRIPTION =
-  "경기대학교 학생을 위한 장학금·비교과·세금 일정 캘린더. 지금은 화면 뼈대 단계입니다.";
 
 const GLOBAL_CSS = `
 :root {
@@ -17,10 +18,10 @@ const GLOBAL_CSS = `
 }
 html,
 body {
-  background-color: #F5F1E8;
+  margin: 0;
+  background-color: ${colors.paper};
 }
 body {
-  margin: 0;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -28,8 +29,8 @@ body {
   overflow-wrap: break-word;
 }
 ::selection {
-  background-color: #F2B33D;
-  color: #101828;
+  background-color: ${colors.accent};
+  color: ${colors.ink};
 }
 a,
 button,
@@ -42,7 +43,7 @@ a:focus-visible,
 [role="button"]:focus-visible,
 [role="link"]:focus-visible,
 [tabindex]:focus-visible {
-  outline: 3px solid #1B4DE4;
+  outline: 3px solid ${colors.primary};
   outline-offset: 3px;
 }
 @media (forced-colors: active) {
@@ -60,19 +61,9 @@ h3,
 [role="heading"] {
   text-wrap: balance;
 }
+h1[tabindex="-1"]:focus,
 [role="heading"][tabindex="-1"]:focus-visible {
   outline: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  a,
-  button,
-  [role="button"],
-  [role="link"] {
-    transition:
-      background-color 160ms ease,
-      border-color 160ms ease,
-      color 160ms ease;
-  }
 }
 `;
 
@@ -89,22 +80,23 @@ export default function Root({ children }: { children: ReactNode }) {
           name="viewport"
           content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover"
         />
-        <title>{APP_TITLE}</title>
-        <meta name="description" content={APP_DESCRIPTION} />
+        <title>{HOME_META.title}</title>
+        <meta name="description" content={HOME_META.description} />
         <meta name="color-scheme" content="light" />
-        <meta name="theme-color" content="#F5F1E8" />
+        <meta name="theme-color" content={colors.paper} />
         <meta name="referrer" content="no-referrer" />
-        <meta property="og:title" content={APP_TITLE} />
-        <meta property="og:description" content={APP_DESCRIPTION} />
+        <meta property="og:title" content={HOME_META.title} />
+        <meta property="og:description" content={HOME_META.description} />
         <meta property="og:type" content="website" />
-        <meta property="og:site_name" content={APP_TITLE} />
+        <meta property="og:site_name" content={SITE_NAME} />
         <meta property="og:locale" content="ko_KR" />
         <link rel="icon" type="image/png" href="/favicon.png" />
+        <link rel="apple-touch-icon" href="/brand/jangak-icon-180.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="preload" href={fonts.file} as="font" type="font/otf" crossOrigin="anonymous" />
 
-        <ScrollViewStyleReset />
         {headNodes}
-        <style dangerouslySetInnerHTML={{ __html: GLOBAL_CSS }} />
+        <style dangerouslySetInnerHTML={{ __html: GLOBAL_CSS + SITE_CSS }} />
       </head>
       <body {...bodyAttributes}>
         {children}

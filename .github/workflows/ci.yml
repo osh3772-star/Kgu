@@ -50,6 +50,3 @@ jobs:
 
       - name: Export static web build
         run: pnpm export:web
-
-      - name: Export Android JS bundle
-        run: pnpm export:android

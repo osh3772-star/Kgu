@@ -1,0 +1,234 @@
+import { usePathname } from "expo-router";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+
+import { NavLink, Shape } from "@/components/site/nav-link";
+import { SCREEN_ORDER, SCREENS, SITE_NAME, type ScreenKey } from "@/content/screens";
+import { useAdminAccess } from "@/hooks/use-admin-access";
+import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
+import { useScreenTitle } from "@/hooks/use-screen-title";
+import { missingFields } from "@/lib/manager-engine";
+import { animateScreenText, finishMorphIntoPage, morphToHome } from "@/lib/page-motion";
+import { useManager } from "@/state/manager-store";
+
+type Deco = { readonly cls: string; readonly style: CSSProperties };
+
+/** 배경 도형(받은 디자인의 원·삼각·사각). 화면 가장자리에만 둔다. */
+const DECO: readonly Deco[] = [
+  { cls: "c", style: { width: 260, height: 260, top: -90, right: -70 } },
+  { cls: "t w", style: { width: 170, height: 150, top: "42%", left: -60, transform: "rotate(-12deg)" } },
+  { cls: "s", style: { width: 120, height: 120, bottom: 90, right: "6%", transform: "rotate(14deg)" } },
+  { cls: "c w", style: { width: 96, height: 96, bottom: -24, left: "18%" } },
+];
+
+export function BackgroundShapes() {
+  return (
+    <div className="bgdeco" aria-hidden="true">
+      {DECO.map((item, index) => (
+        <i key={index} className={item.cls} style={item.style} />
+      ))}
+    </div>
+  );
+}
+
+export function Toast() {
+  const { toast } = useManager();
+  return (
+    <div className="toast" role="status" aria-live="polite">
+      {toast}
+    </div>
+  );
+}
+
+/** 지금 어디에 저장되는지. 정적 HTML(로그인 전)과 첫 화면이 같게, 로그인이 확인된 뒤에만 바뀐다. */
+export function StorageNote() {
+  const { signedIn } = useManager();
+  return <span>{signedIn ? "내 정보와 서류는 내 계정에 저장돼요" : "로그인 전에는 이 브라우저에만 저장돼요"}</span>;
+}
+
+export function SiteNav({ active }: { readonly active: ScreenKey | null }) {
+  const pathname = usePathname();
+  const { ready, files, state } = useManager();
+  // 관리자 화면 링크는 관리자 목록에 있는 사람에게만 보인다(정적 HTML에는 없다).
+  const isAdmin = useAdminAccess() === "admin";
+  const listRef = useRef<HTMLUListElement>(null);
+
+  // 좁은 화면에서는 메뉴가 가로로 넘친다. 지금 화면 탭이 보이도록 메뉴만 옆으로 민다(페이지는 그대로).
+  useEffect(() => {
+    const list = listRef.current;
+    const current = list?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!list || !current || list.scrollWidth <= list.clientWidth) return;
+    list.scrollLeft = Math.max(0, current.offsetLeft - (list.clientWidth - current.offsetWidth) / 2);
+  }, [active, pathname]);
+
+  return (
+    <nav aria-label="주요 화면">
+      <ul className="tabs" ref={listRef}>
+        {SCREEN_ORDER.map((key) => {
+          const spec = SCREENS[key];
+          const current = active === key || (active === null && pathname === spec.path);
+          const count =
+            !ready ? null : key === "prepare" ? state.prepared.length : key === "vault" ? files.length : null;
+          return (
+            <li key={key}>
+              <NavLink
+                href={spec.path}
+                className={`tab${key === "login" ? " side" : ""}`}
+                aria-current={current ? "page" : undefined}
+              >
+                {spec.step !== null ? (
+                  <span className="num" aria-hidden="true">
+                    {spec.step}
+                  </span>
+                ) : (
+                  <Shape kind={spec.shape} />
+                )}
+                {spec.navLabel}
+                {count !== null && count > 0 ? (
+                  <span className="count">
+                    <span className="sr-only">, </span>
+                    {count}
+                    <span className="sr-only">개</span>
+                  </span>
+                ) : null}
+              </NavLink>
+            </li>
+          );
+        })}
+        {isAdmin ? (
+          <li>
+            <NavLink href="/admin" className="tab" aria-current={pathname === "/admin" ? "page" : undefined}>
+              <Shape kind="s" />
+              관리자
+            </NavLink>
+          </li>
+        ) : null}
+      </ul>
+    </nav>
+  );
+}
+
+/**
+ * 장학닷컴 화면 공통 틀: 건너뛰기 링크 · 머리말(로고·내비게이션) · 단일 h1 · 본문 · 꼬리말.
+ */
+export function SiteFrame({
+  screen,
+  children,
+  lead,
+}: {
+  readonly screen: ScreenKey;
+  readonly children: ReactNode;
+  /** 기본 안내 문구 대신 쓸 문구 */
+  readonly lead?: ReactNode;
+}) {
+  const spec = SCREENS[screen];
+  const titleId = `screen-title-${screen}`;
+  useScreenTitle(spec.title);
+  useFocusTitleOnNavigate(titleId);
+  const mainRef = useRef<HTMLElement>(null);
+  const { ready, state } = useManager();
+
+  // 첫 그림 전에: 시작 화면에서 넘어왔으면 버튼을 첫 카드로 늘리고, 탭을 옮겼으면 글자를 차례로 보여 준다.
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    const morphed = finishMorphIntoPage(main);
+    animateScreenText(main, screen, morphed);
+  }, [screen]);
+
+  return (
+    <div className="site">
+      <BackgroundShapes />
+      <a className="skip" href="#main-content">
+        본문으로 건너뛰기
+      </a>
+      <header className="site-header wrap">
+        <div className="top">
+          <NavLink
+            href="/"
+            className="logo-link"
+            aria-label={`${SITE_NAME} 처음 화면`}
+            onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              const toVault = screen === "vault";
+              const filled = ready && missingFields(state.profile).length === 0;
+              morphToHome(mainRef.current, toVault ? "vault" : "start", toVault ? "서류함" : filled ? "이어서 하기" : "시작하기");
+            }}
+          >
+            <img className="logo" src="/brand/jangak-logo.png" alt={SITE_NAME} width={119} height={34} />
+          </NavLink>
+        </div>
+        <SiteNav active={screen} />
+      </header>
+      <main id="main-content" className="main wrap" tabIndex={-1} ref={mainRef}>
+        <div className="page-head">
+          <h1 id={titleId} tabIndex={-1}>
+            {spec.title}
+          </h1>
+          <p className="lead">{lead ?? spec.lead}</p>
+        </div>
+        {children}
+      </main>
+      <SiteFooter />
+      <Toast />
+    </div>
+  );
+}
+
+/** 모든 화면 공통 꼬리말: 사이트 이름 · 저장 위치 · 개인정보처리방침·이용약관 */
+export function SiteFooter() {
+  return (
+    <footer className="site-footer wrap">
+      <span>{SITE_NAME} · 경기대학교 학생을 위한 장학금 매니저</span>
+      <StorageNote />
+      <span className="legal-links">
+        <NavLink href="/privacy">개인정보처리방침</NavLink>
+        <span aria-hidden="true"> · </span>
+        <NavLink href="/terms">이용약관</NavLink>
+      </span>
+    </footer>
+  );
+}
+
+/** 화면 순서에 없는 안내 문서(개인정보처리방침·이용약관)용 틀. 머리말·꼬리말은 다른 화면과 같다. */
+export function DocFrame({
+  id,
+  title,
+  lead,
+  children,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly lead: string;
+  readonly children: ReactNode;
+}) {
+  const titleId = `screen-title-${id}`;
+  useScreenTitle(title);
+  useFocusTitleOnNavigate(titleId);
+  return (
+    <div className="site">
+      <BackgroundShapes />
+      <a className="skip" href="#main-content">
+        본문으로 건너뛰기
+      </a>
+      <header className="site-header wrap">
+        <div className="top">
+          <NavLink href="/" className="logo-link" aria-label={`${SITE_NAME} 처음 화면`}>
+            <img className="logo" src="/brand/jangak-logo.png" alt={SITE_NAME} width={119} height={34} />
+          </NavLink>
+        </div>
+        <SiteNav active={null} />
+      </header>
+      <main id="main-content" className="main wrap" tabIndex={-1}>
+        <div className="page-head">
+          <h1 id={titleId} tabIndex={-1}>
+            {title}
+          </h1>
+          <p className="lead">{lead}</p>
+        </div>
+        {children}
+      </main>
+      <SiteFooter />
+      <Toast />
+    </div>
+  );
+}
