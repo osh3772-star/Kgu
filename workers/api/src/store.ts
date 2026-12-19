@@ -13,10 +13,24 @@ import type {
 export interface ScheduleStore {
   readonly kind: "demo" | "supabase";
   list(status: ScheduleStatus): Promise<StoredSchedule[]>;
-  addDraft(draft: ExtractedDraft): Promise<StoredSchedule>;
+  /** extractHash: 추출 원문 sha256(같은 공고 재추출 방지용). */
+  addDraft(draft: ExtractedDraft, extractHash?: string): Promise<StoredSchedule>;
   /** 없는 id면 null. */
   approve(id: string): Promise<StoredSchedule | null>;
+  /** 초안을 반려한다(status = hidden, 사유 저장). 없는 id이거나 초안이 아니면 null. */
+  reject(id: string, reason: string): Promise<StoredSchedule | null>;
+  /** 같은 원문 해시로 만든 초안·공개 일정. 없으면 null(반려된 것은 다시 추출할 수 있게 뺀다). */
+  findByExtractHash(extractHash: string): Promise<StoredSchedule | null>;
 }
+
+/** 추출 원문(주소 + 공백 정리한 본문)의 sha256 16진수. */
+export async function extractHashOf(sourceUrl: string, rawText: string): Promise<string> {
+  const normalized = `${sourceUrl.trim()}\n${rawText.replace(/\s+/g, " ").trim()}`;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalized));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export const REJECT_REASON_MAX = 500;
 
 /** 저장소 호출이 실패했다. rejected면 DB가 값을 받아들이지 않은 것(날짜 순서 등)이다. */
 export class StoreError extends Error {
@@ -76,9 +90,11 @@ const INITIAL_VERIFIED_SCHEDULES: readonly StoredSchedule[] = [
 ];
 
 const demoSchedules: StoredSchedule[] = [...INITIAL_VERIFIED_SCHEDULES];
+const demoHashes = new Map<string, string>();
 
 export function resetDemoStoreForTests(): void {
   demoSchedules.splice(0, demoSchedules.length, ...INITIAL_VERIFIED_SCHEDULES);
+  demoHashes.clear();
 }
 
 const demoStore: ScheduleStore = {
@@ -86,7 +102,7 @@ const demoStore: ScheduleStore = {
   async list(status) {
     return demoSchedules.filter((item) => item.status === status);
   },
-  async addDraft(draft) {
+  async addDraft(draft, extractHash) {
     const created: StoredSchedule = {
       ...draft,
       id: `draft-${crypto.randomUUID().slice(0, 8)}`,
@@ -95,7 +111,25 @@ const demoStore: ScheduleStore = {
       verifiedAt: null,
     };
     demoSchedules.unshift(created);
+    if (extractHash) demoHashes.set(created.id, extractHash);
     return created;
+  },
+  async reject(id, reason) {
+    const item = demoSchedules.find((entry) => entry.id === id && entry.status === "draft");
+    if (!item || !reason.trim()) {
+      return null;
+    }
+    item.status = "hidden";
+    item.sourceLabel = "관리자 반려";
+    item.confidenceNote = `반려 사유: ${reason.trim()}`;
+    return item;
+  },
+  async findByExtractHash(extractHash) {
+    return (
+      demoSchedules.find(
+        (entry) => entry.status !== "hidden" && demoHashes.get(entry.id) === extractHash,
+      ) ?? null
+    );
   },
   async approve(id) {
     const item = demoSchedules.find((entry) => entry.id === id);
@@ -124,6 +158,7 @@ const VALID_STATUSES: ReadonlySet<string> = new Set([
 ]);
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HASH_PATTERN = /^[0-9a-f]{64}$/;
 const COLUMNS =
   "id,kind,title,starts_at,ends_at,target,source_url,status,verified_at";
 const LIST_LIMIT = 200;
@@ -290,7 +325,7 @@ function createSupabaseStore(baseUrl: string, serviceKey: string): ScheduleStore
       );
       return toSchedules(rows);
     },
-    async addDraft(draft) {
+    async addDraft(draft, extractHash) {
       const rows = await call("POST", `select=${COLUMNS}`, {
         kind: draft.kind,
         title: draft.title,
@@ -299,6 +334,7 @@ function createSupabaseStore(baseUrl: string, serviceKey: string): ScheduleStore
         target: buildTarget(draft),
         source_url: draft.sourceUrl,
         status: "draft",
+        ...(extractHash && HASH_PATTERN.test(extractHash) ? { extract_hash: extractHash } : {}),
       });
       const [created] = toSchedules(rows);
       if (!created) {
@@ -314,6 +350,29 @@ function createSupabaseStore(baseUrl: string, serviceKey: string): ScheduleStore
         "PATCH",
         `id=eq.${id}&select=${COLUMNS}`,
         { status: "verified", verified_at: new Date().toISOString() },
+      );
+      return toSchedules(rows)[0] ?? null;
+    },
+    async reject(id, reason) {
+      const text = reason.trim();
+      if (!UUID_PATTERN.test(id) || !text || text.length > REJECT_REASON_MAX) {
+        return null;
+      }
+      // 초안만 반려한다(이미 공개된 일정은 여기서 숨기지 않는다).
+      const rows = await call(
+        "PATCH",
+        `id=eq.${id}&status=eq.draft&select=${COLUMNS}`,
+        { status: "hidden", reject_reason: text, rejected_at: new Date().toISOString() },
+      );
+      return toSchedules(rows)[0] ?? null;
+    },
+    async findByExtractHash(extractHash) {
+      if (!HASH_PATTERN.test(extractHash)) {
+        return null;
+      }
+      const rows = await call(
+        "GET",
+        `select=${COLUMNS}&extract_hash=eq.${extractHash}&status=in.(draft,verified)&order=created_at.desc&limit=1`,
       );
       return toSchedules(rows)[0] ?? null;
     },

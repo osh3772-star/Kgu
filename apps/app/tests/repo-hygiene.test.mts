@@ -164,7 +164,7 @@ test("웹 매니페스트의 색과 아이콘이 테마 토큰·실제 PNG 크�
 
   assert.equal(manifest.id, "/");
   assert.equal(manifest.lang, "ko");
-  assert.equal(manifest.start_url, "/login");
+  assert.equal(manifest.start_url, "/");
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.theme_color, colors.paper);
   assert.equal(manifest.background_color, colors.paper);
@@ -199,10 +199,11 @@ test("웹 매니페스트의 색과 아이콘이 테마 토큰·실제 PNG 크�
   assert.equal(appConfig.expo.web.backgroundColor, colors.paper);
 
   const htmlShell = readRootFile("apps/app/src/app/+html.tsx");
-  for (const color of [colors.paper, colors.accent, colors.ink, colors.primary]) {
+  // 색을 직접 쓰거나(#RRGGBB) 테마 토큰(colors.paper 등)을 그대로 불러 써야 한다.
+  for (const key of ["paper", "accent", "ink", "primary"] as const) {
     assert.ok(
-      htmlShell.includes(color),
-      `+html.tsx의 전역 스타일이 테마 색 ${color}와 어긋납니다.`,
+      htmlShell.includes(colors[key]) || htmlShell.includes(`colors.${key}`),
+      `+html.tsx의 전역 스타일이 테마 색 ${colors[key]}(colors.${key})와 어긋납니다.`,
     );
   }
   assert.ok(

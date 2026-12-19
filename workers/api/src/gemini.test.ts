@@ -96,14 +96,20 @@ test("키가 없으면 설정은 null이고 AI 단계를 건너뛴다", async ()
   assert.equal(result.draft.sourceUrl, SOURCE_URL);
 });
 
-test("모델 이름 기본값은 gemini-4-hydrogen, 상위 모델은 gemini-4-neon이고 설정으로 바꿀 수 있다", () => {
+test("모델 기본값은 모두 Gemini Helium(gemini-helium)이고, 상위 모델 없이 Helium만 다시 시도한다", () => {
+  assert.equal(DEFAULT_AI_MODEL_ID, "gemini-helium");
+  assert.equal(DEFAULT_AI_FALLBACK_MODEL_ID, "gemini-helium");
   assert.deepEqual(readGeminiConfig({ AI_API_KEY: "k" }), {
     apiKey: "k",
-    modelId: DEFAULT_AI_MODEL_ID,
-    fallbackModelId: DEFAULT_AI_FALLBACK_MODEL_ID,
+    modelId: "gemini-helium",
+    fallbackModelId: null,
   });
-  assert.equal(DEFAULT_AI_MODEL_ID, "gemini-4-hydrogen");
-  assert.equal(DEFAULT_AI_FALLBACK_MODEL_ID, "gemini-4-neon");
+  // 상위 모델을 따로 넣으면 그 모델로 한 번 더 시도한다.
+  assert.deepEqual(readGeminiConfig({ AI_API_KEY: "k", AI_FALLBACK_MODEL_ID: "other-model" }), {
+    apiKey: "k",
+    modelId: "gemini-helium",
+    fallbackModelId: "other-model",
+  });
   assert.deepEqual(
     readGeminiConfig({ AI_API_KEY: "k", AI_MODEL_ID: "gemini-3.8-flash", AI_FALLBACK_MODEL_ID: "none" }),
     { apiKey: "k", modelId: "gemini-3.8-flash", fallbackModelId: null },
@@ -228,7 +234,7 @@ test("성공한 AI 초안은 앱 초안 모양으로 바뀌고 null 조건은 �
     fetchImpl: fetchFn,
   });
   assert.equal(result.engine, "gemini");
-  assert.equal(result.model, "gemini-4-hydrogen");
+  assert.equal(result.model, "gemini-helium");
   assert.deepEqual(result.draft.target, { grades: [2, 3, 4], maxIncomeBand: 8 });
   assert.deepEqual(result.draft.requiredDocuments, ["재학증명서", "성적증명서"]);
   assert.equal(result.draft.sourceUrl, SOURCE_URL);

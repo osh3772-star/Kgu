@@ -1,6 +1,13 @@
+import { explainRequestSchema } from "@kgu/shared";
+
+import { verifySupabaseUser } from "./explain.ts";
 import { extractWithGeminiOrFallback, validateExtractRequest } from "./extract.ts";
+import { explainScholarshipWithGemini, readGeminiConfig } from "./gemini.ts";
+import { fetchKosaf } from "./kosaf.ts";
 import {
   createScheduleStore,
+  extractHashOf,
+  REJECT_REASON_MAX,
   resetDemoStoreForTests,
   StoreError,
 } from "./store.ts";
@@ -18,6 +25,8 @@ export interface Env {
   ALLOWED_ORIGIN?: string;
   /** 관리자 API(추출·검수)용 비밀 키. wrangler secret으로만 넣는다. 없으면 관리자 API는 모두 막힌다. */
   ADMIN_API_TOKEN?: string;
+  /** 공공데이터포털 일반 인증키(한국장학재단 학자금지원정보). 없으면 GET /api/kosaf는 503. */
+  DATA_GO_KR_KEY?: string;
 }
 
 /** 모든 JSON 응답에 공통으로 붙이는 헤더. */
@@ -182,6 +191,60 @@ async function readJsonBody(request: Request): Promise<unknown> {
   }
 }
 
+/** AI 설명 요청 본문 최대 크기(장학금 정보 + 판정 문장이면 충분하다). */
+const MAX_EXPLAIN_BODY_BYTES = 32 * 1024;
+
+/** 로그인한 학생에게 장학금 하나를 쉬운 말로 설명해 준다(Gemini Helium). */
+async function handleExplain(
+  request: Request,
+  env: Env,
+  fetchFn: typeof fetch,
+): Promise<Response> {
+  const cors = corsHeaders(env);
+  const fail = (status: number, error: string, message: string) =>
+    jsonResponse({ status: "error", error, message }, status, cors);
+
+  const auth = await verifySupabaseUser(request, env, fetchFn);
+  if (!auth.ok) {
+    return fail(auth.status, auth.error, auth.message);
+  }
+
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > MAX_EXPLAIN_BODY_BYTES) {
+    return fail(413, "too_large", "보낸 내용이 너무 길어요.");
+  }
+  const raw = await request.text().catch(() => "");
+  if (raw.length > MAX_EXPLAIN_BODY_BYTES) {
+    return fail(413, "too_large", "보낸 내용이 너무 길어요.");
+  }
+  let body: unknown = null;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    body = null;
+  }
+  const parsed = explainRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return fail(400, "invalid_request", "장학금 정보 형식이 올바르지 않아요.");
+  }
+
+  const config = readGeminiConfig(env);
+  if (!config) {
+    return fail(503, "ai_not_configured", "AI 설명을 아직 쓸 수 없어요(관리자 설정 전).");
+  }
+
+  const result = await explainScholarshipWithGemini(parsed.data, config, fetchFn);
+  if (result.status === "failed") {
+    // 저장소 규칙상 console 로그는 남기지 않는다. 학생에게는 다시 해 보라고만 알린다.
+    return fail(502, "ai_failed", "AI 설명을 만들지 못했어요. 잠시 뒤 다시 해 주세요.");
+  }
+  return jsonResponse(
+    { status: "ok", model: result.model, explanation: result.explanation },
+    200,
+    cors,
+  );
+}
+
 export default {
   async fetch(
     request: Request,
@@ -265,6 +328,29 @@ export default {
         );
       }
 
+      // 같은 공고(주소 + 본문)를 이미 추출했으면 AI를 다시 부르지 않고 그 초안을 돌려준다.
+      const store = createScheduleStore(env);
+      const extractHash = await extractHashOf(validated.data.sourceUrl, validated.data.rawText);
+      let existing;
+      try {
+        existing = await store.findByExtractHash(extractHash);
+      } catch (error) {
+        return storeFailure(error, env);
+      }
+      if (existing) {
+        return jsonResponse(
+          {
+            engine: "duplicate",
+            model: null,
+            needsReview: existing.status === "draft",
+            duplicate: true,
+            draft: existing,
+          },
+          200,
+          corsHeaders(env),
+        );
+      }
+
       const result = await extractWithGeminiOrFallback(validated.data, {
         apiKey: env.AI_API_KEY,
         modelId: env.AI_MODEL_ID,
@@ -273,7 +359,7 @@ export default {
 
       let created;
       try {
-        created = await createScheduleStore(env).addDraft(result.draft);
+        created = await store.addDraft(result.draft, extractHash);
       } catch (error) {
         return storeFailure(error, env);
       }
@@ -288,6 +374,42 @@ export default {
         200,
         corsHeaders(env),
       );
+    }
+
+    if (pathname === "/api/explain") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...corsHeaders(env),
+          allow: "POST",
+        });
+      }
+      return handleExplain(request, env, fetch);
+    }
+
+    if (pathname === "/api/kosaf") {
+      if (request.method !== "GET") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...corsHeaders(env),
+          allow: "GET",
+        });
+      }
+      const outcome = await fetchKosaf(env.DATA_GO_KR_KEY, fetch, Date.now());
+      if (outcome.status === "not_configured") {
+        return jsonResponse(
+          { error: "kosaf_not_configured", message: "공공데이터 키가 아직 없어요(관리자 설정 전)." },
+          503,
+          corsHeaders(env),
+        );
+      }
+      if (outcome.status === "failed") {
+        return jsonResponse(
+          { error: "kosaf_failed", message: "한국장학재단 공공데이터를 불러오지 못했어요. 잠시 뒤 다시 해 주세요." },
+          502,
+          corsHeaders(env),
+        );
+      }
+      // 공개 자료라서 브라우저가 10분 동안 다시 쓰게 한다.
+      return jsonResponse(outcome.list, 200, { ...corsHeaders(env), "cache-control": "public, max-age=600" });
     }
 
     if (pathname === "/api/schedules") {
@@ -354,6 +476,51 @@ export default {
       let item;
       try {
         item = await createScheduleStore(env).approve(approveMatch[1] ?? "");
+      } catch (error) {
+        return storeFailure(error, env);
+      }
+      if (!item) {
+        return jsonResponse({ error: "not_found" }, 404, corsHeaders(env));
+      }
+
+      return jsonResponse({ schedule: item }, 200, corsHeaders(env));
+    }
+
+    const rejectMatch = pathname.match(/^\/api\/admin\/drafts\/([^/]+)\/reject$/);
+    if (rejectMatch) {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...corsHeaders(env),
+          allow: "POST",
+        });
+      }
+
+      const denied = await requireAdmin(request, env);
+      if (denied) {
+        return denied;
+      }
+
+      // 반려 사유는 꼭 받는다(시스템 설계 2장).
+      const body = await readJsonBody(request);
+      const rawReason =
+        typeof body === "object" && body !== null && "reason" in body
+          ? (body as { reason?: unknown }).reason
+          : undefined;
+      const reason = typeof rawReason === "string" ? rawReason.trim() : "";
+      if (!reason || reason.length > REJECT_REASON_MAX) {
+        return jsonResponse(
+          {
+            error: "reason_required",
+            message: `반려 사유를 1~${REJECT_REASON_MAX}자로 적어 주세요.`,
+          },
+          400,
+          corsHeaders(env),
+        );
+      }
+
+      let item;
+      try {
+        item = await createScheduleStore(env).reject(rejectMatch[1] ?? "", reason);
       } catch (error) {
         return storeFailure(error, env);
       }

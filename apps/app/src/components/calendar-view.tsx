@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import { useState } from "react";
 import {
   Platform,
@@ -11,6 +11,7 @@ import {
 
 import { OfficialSourcesCard } from "@/components/official-sources-card";
 import { PublicScholarshipsCard } from "@/components/public-scholarships-card";
+import { MonthCalendar } from "@/components/site/month-calendar";
 import {
   DEMO_NOW_ISO,
   formatKstPeriod,
@@ -26,17 +27,21 @@ import {
   approveServerDraft,
   fetchServerDrafts,
   parseScheduleRow,
+  rejectServerDraft,
 } from "@/lib/live-data";
+import { kstDay, type CalendarEvent } from "@/lib/month-grid";
 import { openExternalUrl } from "@/lib/open-external-url";
 import { useAppStore } from "@/state/app-store";
 import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
 
+export type ViewMode = "student" | "admin";
+
 type CalendarViewProps = {
   compact: boolean;
   width: number;
+  /** 학생 캘린더(/calendar) 또는 관리자 검수(/admin, 관리자 목록에 있는 사람만) */
+  mode: ViewMode;
 };
-
-type ViewMode = "student" | "admin";
 type FilterKey = "all" | "matched" | ScheduleKind;
 
 const FILTERS: readonly { key: FilterKey; label: string }[] = [
@@ -48,7 +53,19 @@ const FILTERS: readonly { key: FilterKey; label: string }[] = [
   { key: "tax", label: "세금·장려금" },
 ];
 
-export function CalendarView({ compact, width }: CalendarViewProps) {
+/** 달력에 올릴 일정. 날짜가 없는 일정(매년 반복 안내 등)은 목록에만 나온다. */
+function toCalendarEvent(item: CalendarScheduleItem): CalendarEvent {
+  return {
+    id: item.id,
+    title: item.title,
+    label: KIND_LABELS[item.kind],
+    start: kstDay(item.startsAt),
+    end: kstDay(item.endsAt),
+    href: item.sourceUrl || null,
+  };
+}
+
+export function CalendarView({ compact, width, mode }: CalendarViewProps) {
   const router = useRouter();
   const {
     profile,
@@ -63,7 +80,6 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
     rejectDraft,
   } = useAppStore();
 
-  const [mode, setMode] = useState<ViewMode>("student");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [expandedId, setExpandedId] = useState<string | null>(
     schedules[0]?.id ?? null,
@@ -87,6 +103,8 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
   const [approvedBanner, setApprovedBanner] = useState<string | null>(null);
   // 서버에 승인을 보내는 동안 같은 버튼을 또 누르지 못하게 한다.
   const [approvingId, setApprovingId] = useState<string | null>(null);
+  // 반려 사유(초안별). 서버 초안은 사유가 있어야 반려할 수 있다.
+  const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
 
   // 서버 일정은 실제 오늘 날짜로, 내장 예시 일정은 예시 기준 시각(DEMO_NOW_ISO)으로 계산한다.
   const nowIso =
@@ -152,7 +170,9 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
         ? "관리자 키가 없거나 맞지 않아 데모 추출 엔진으로 초안을 만들었어요. 서버에 저장되지 않아 공개할 수 없어요."
         : result.serverError === "not_configured"
           ? "서버에 관리자 키가 설정되지 않아 데모 추출 엔진으로 초안을 만들었어요. 서버에 저장되지 않아 공개할 수 없어요."
-          : result.engine === "gemini"
+          : result.engine === "duplicate"
+            ? "같은 공고(주소·본문)로 만든 초안이 이미 있어 AI를 다시 부르지 않았어요. 아래 초안을 검수해 주세요."
+            : result.engine === "gemini"
             ? "Gemini AI가 초안을 만들어 서버에 저장했어요. 아래에서 원문과 대조해 승인해 주세요."
             : result.engine === "needs_review"
               ? "AI 결과가 형식 검사를 통과하지 못했어요. 원문과 꼼꼼히 대조해 고쳐 쓸 초안이에요."
@@ -179,7 +199,6 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
 
   const showApproved = (itemId: string, message: string) => {
     setApprovedBanner(message);
-    setMode("student");
     setFilter("all");
     setExpandedId(itemId);
   };
@@ -211,43 +230,39 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
     );
   };
 
+  const handleReject = async (draft: CalendarScheduleItem) => {
+    if (!serverDraftIds.has(draft.id)) {
+      rejectDraft(draft.id);
+      return;
+    }
+    const reason = rejectReasons[draft.id]?.trim() ?? "";
+    if (!reason) {
+      setExtractNotice("반려 사유를 먼저 적어 주세요. 사유는 DB에 같이 남아요.");
+      return;
+    }
+    setApprovingId(draft.id);
+    const result = await rejectServerDraft(apiBase, adminToken, draft.id, reason);
+    setApprovingId(null);
+    if (!result.ok) {
+      setExtractNotice(adminFailureMessage(result.reason));
+      return;
+    }
+    rejectDraft(draft.id);
+    setExtractNotice(`"${draft.title}" 초안을 반려했어요. 학생에게는 보이지 않아요.`);
+  };
+
   return (
     <View style={styles.container}>
-      {/* 모드 전환 바: 학생 캘린더 <-> 관리자 AI 검수 */}
-      <View style={styles.modeBar}>
-        <Pressable
-          role="button"
-          aria-pressed={mode === "student"}
-          onPress={() => setMode("student")}
-          style={[styles.modeButton, mode === "student" && styles.modeActive]}
-        >
-          <Text
-            style={[
-              styles.modeText,
-              mode === "student" && styles.modeTextActive,
-            ]}
-          >
-            학생 캘린더 ({schedules.length})
-          </Text>
-        </Pressable>
-
-        <Pressable
-          role="button"
-          aria-pressed={mode === "admin"}
-          onPress={() => setMode("admin")}
-          style={[styles.modeButton, mode === "admin" && styles.modeActive]}
-        >
-          <Text
-            style={[styles.modeText, mode === "admin" && styles.modeTextActive]}
-          >
-            관리자 · AI 공지 검수 ({drafts.length})
-          </Text>
-        </Pressable>
-      </View>
-
       {approvedBanner ? (
         <View style={styles.bannerCard}>
           <Text style={styles.bannerText}>{approvedBanner}</Text>
+          <Pressable
+            role="link"
+            onPress={() => router.push("/calendar" as Href)}
+            style={styles.bannerClose}
+          >
+            <Text style={styles.bannerCloseText}>캘린더에서 보기</Text>
+          </Pressable>
           <Pressable
             role="button"
             onPress={() => setApprovedBanner(null)}
@@ -272,7 +287,7 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
             </View>
             <Pressable
               role="button"
-              onPress={() => router.push("/profile")}
+              onPress={() => router.push("/info" as Href)}
               style={styles.profileEditButton}
             >
               <Text style={styles.profileEditText}>내 조건 바꾸기</Text>
@@ -311,6 +326,9 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
                 ? "일정을 불러오는 중이에요..."
                 : "서버에 연결하지 못해 예시 일정을 보여 줘요."}
           </Text>
+
+          {/* 달력: 날짜를 누르면 그날 시작·마감·신청 중인 일정 (위 필터를 따른다) */}
+          <MonthCalendar events={visibleItems.map(({ item }) => toCalendarEvent(item))} />
 
           {/* 검수 완료 일정 목록 */}
           <View style={styles.scheduleList}>
@@ -406,13 +424,6 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
                     <View style={styles.detailBox}>
                       <Text style={styles.detailLabel}>쉬운 말 설명</Text>
                       <Text style={styles.detailSummary}>{item.summary}</Text>
-
-                      <Text style={styles.detailLabel}>공지 원문 발췌 근거</Text>
-                      <View style={styles.quoteBox}>
-                        <Text style={styles.quoteText}>
-                          “{item.evidenceQuote}”
-                        </Text>
-                      </View>
                     </View>
                   ) : null}
 
@@ -425,7 +436,7 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
                       style={styles.secondaryAction}
                     >
                       <Text style={styles.secondaryActionText}>
-                        {isExpanded ? "설명 접기" : "쉬운 설명 · 근거 보기"}
+                        {isExpanded ? "설명 접기" : "쉬운 설명 보기"}
                       </Text>
                     </Pressable>
 
@@ -608,13 +619,15 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
                     ]}
                   >
                     <View style={styles.compareBox}>
-                      <Text style={styles.detailLabel}>원문 근거 발췌</Text>
-                      <Text style={styles.quoteText}>
-                        “{draft.evidenceQuote}”
-                      </Text>
-                      <Text style={styles.metaSmall}>
-                        링크: {draft.sourceUrl}
-                      </Text>
+                      <Text style={styles.detailLabel}>공지 원문</Text>
+                      <Text style={styles.metaSmall}>{draft.sourceUrl}</Text>
+                      <Pressable
+                        role="link"
+                        onPress={() => void openExternalUrl(draft.sourceUrl)}
+                        style={styles.secondaryAction}
+                      >
+                        <Text style={styles.secondaryActionText}>원문 열어 대조하기</Text>
+                      </Pressable>
                     </View>
 
                     <View style={styles.compareBox}>
@@ -634,6 +647,19 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
                     </View>
                   </View>
 
+                  {serverDraftIds.has(draft.id) ? (
+                    <TextInput
+                      value={rejectReasons[draft.id] ?? ""}
+                      onChangeText={(value) =>
+                        setRejectReasons((prev) => ({ ...prev, [draft.id]: value }))
+                      }
+                      placeholder="반려할 때 사유(필수) 예: 마감일이 원문과 달라요"
+                      accessibilityLabel={`${draft.title} 반려 사유`}
+                      maxLength={500}
+                      style={styles.input}
+                    />
+                  ) : null}
+
                   <View style={styles.cardActions}>
                     <Pressable
                       role="button"
@@ -652,12 +678,13 @@ export function CalendarView({ compact, width }: CalendarViewProps) {
 
                     <Pressable
                       role="button"
-                      onPress={() => rejectDraft(draft.id)}
+                      disabled={approvingId !== null}
+                      onPress={() => void handleReject(draft)}
                       style={styles.secondaryAction}
                     >
                       <Text style={styles.secondaryActionText}>
                         {serverDraftIds.has(draft.id)
-                          ? "목록에서 숨기기"
+                          ? "반려 · 사유 남기기"
                           : "초안 폐기"}
                       </Text>
                     </Pressable>
@@ -687,34 +714,6 @@ const styles = StyleSheet.create({
     marginTop: spacing.xxl,
     gap: spacing.xl,
   },
-  modeBar: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-  },
-  modeButton: {
-    minHeight: 48,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    justifyContent: "center",
-  },
-  modeActive: {
-    backgroundColor: colors.ink,
-    borderColor: colors.ink,
-  },
-  modeText: {
-    color: colors.ink,
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: "800",
-  },
-  modeTextActive: {
-    color: colors.inverse,
-  },
   bannerCard: {
     padding: spacing.lg,
     borderRadius: radii.md,
@@ -722,6 +721,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.primary,
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: spacing.md,
@@ -939,19 +939,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 22,
     fontWeight: "500",
-  },
-  quoteBox: {
-    padding: spacing.md,
-    borderRadius: radii.sm,
-    backgroundColor: colors.surface,
-    borderLeftWidth: 3,
-    borderLeftColor: colors.accent,
-  },
-  quoteText: {
-    color: colors.ink,
-    fontSize: 13,
-    lineHeight: 20,
-    fontWeight: "600",
   },
   cardActions: {
     marginTop: spacing.md,

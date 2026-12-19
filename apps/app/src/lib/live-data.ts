@@ -188,6 +188,7 @@ export type AdminFailure =
   | "not_configured"
   | "not_found"
   | "rejected"
+  | "reason_required"
   | "unavailable";
 
 export type AdminResult<T> =
@@ -207,6 +208,9 @@ function adminFailureFromStatus(status: number): AdminFailure {
   if (status === 422) {
     return "rejected";
   }
+  if (status === 400) {
+    return "reason_required";
+  }
   return "unavailable";
 }
 
@@ -221,6 +225,8 @@ export function adminFailureMessage(reason: AdminFailure): string {
       return "서버에서 이 초안을 찾지 못했어요. 목록을 다시 불러와 주세요.";
     case "rejected":
       return "DB가 이 일정을 받아들이지 않았어요. 날짜 순서와 원문 주소를 확인해 주세요.";
+    case "reason_required":
+      return "반려 사유를 1~500자로 적어 주세요.";
     case "unavailable":
       return "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
   }
@@ -233,6 +239,7 @@ async function adminRequest(
   path: string,
   method: "GET" | "POST",
   fetchImpl: typeof fetch,
+  body?: unknown,
 ): Promise<AdminResult<unknown>> {
   const base = trimBase(baseUrl);
   if (!base) {
@@ -246,7 +253,12 @@ async function adminRequest(
   try {
     const response = await fetchImpl(`${base}${path}`, {
       method,
-      headers: { accept: "application/json", authorization: `Bearer ${key}` },
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${key}`,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (!response.ok) {
       return { ok: false, reason: adminFailureFromStatus(response.status) };
@@ -311,6 +323,29 @@ export async function approveServerDraft(
   return schedule
     ? { ok: true, value: schedule }
     : { ok: false, reason: "unavailable" };
+}
+
+/** 서버(DB)의 초안을 반려한다(사유 필수). 반려된 초안은 학생에게 보이지 않고 검수 목록에서도 빠진다. */
+export async function rejectServerDraft(
+  baseUrl: string | undefined,
+  adminToken: string,
+  draftId: string,
+  reason: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AdminResult<true>> {
+  const text = reason.trim();
+  if (!text || text.length > 500) {
+    return { ok: false, reason: "reason_required" };
+  }
+  const result = await adminRequest(
+    baseUrl,
+    adminToken,
+    `/api/admin/drafts/${encodeURIComponent(draftId)}/reject`,
+    "POST",
+    fetchImpl,
+    { reason: text },
+  );
+  return result.ok ? { ok: true, value: true } : result;
 }
 
 export type PublicScholarship = {

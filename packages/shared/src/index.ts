@@ -5,3 +5,5 @@ export * from "./matching.ts";
 export * from "./schemas.ts";
 export * from "./seed-schedules.ts";
 export * from "./ai-extraction.ts";
+export * from "./ai-explain.ts";
+export * from "./kosaf.ts";

@@ -1,2 +1,2 @@
-# 루트 주소는 로그인 화면으로 보낸다. (Cloudflare Pages·Netlify _redirects 형식)
-/ /login 302
+# 예전 프로필 화면 주소는 내 정보로 보낸다. (Cloudflare Pages _redirects 형식)
+/profile /info 301

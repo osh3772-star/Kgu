@@ -537,16 +537,40 @@ export function summarize(evaluations: readonly Evaluation[]): FitSummary {
 
 /** 다음 단계(추천)를 열기 전에 꼭 필요한 항목. 첫 학기면 평점·이수학점은 건너뛴다. */
 export function missingFields(profile: ManagerProfile): string[] {
+  return INFO_SECTIONS.flatMap((section) => sectionMissing(profile, section));
+}
+
+/** 내 정보 화면의 탭. 탭마다 따로 채우고 저장할 수 있다(일부만 채워도 추천은 볼 수 있다). */
+export type InfoSection = "academic" | "grades" | "family";
+
+export const INFO_SECTIONS: readonly InfoSection[] = ["academic", "grades", "family"];
+
+/** 그 탭에서 추천 정확도에 꼭 필요한데 아직 비어 있는 항목 */
+export function sectionMissing(profile: ManagerProfile, section: InfoSection): string[] {
   const missing: string[] = [];
-  if (!profile.school.trim()) missing.push("학교");
-  if (!profile.major.trim()) missing.push("학과·전공");
-  if (!profile.year) missing.push("현재 학년");
-  if (!profile.firstSem) {
-    if (profile.gpa.trim() === "") missing.push("직전학기 평점");
-    if (profile.credits.trim() === "") missing.push("직전학기 이수학점");
+  if (section === "academic") {
+    if (!profile.school.trim()) missing.push("학교");
+    if (!profile.major.trim()) missing.push("학과·전공");
+    if (!profile.year) missing.push("현재 학년");
+  } else if (section === "grades") {
+    if (!profile.firstSem) {
+      if (profile.gpa.trim() === "") missing.push("직전학기 평점");
+      if (profile.credits.trim() === "") missing.push("직전학기 이수학점");
+    }
+  } else if (!profile.region) {
+    missing.push("거주지");
   }
-  if (!profile.region) missing.push("거주지");
   return missing;
+}
+
+/** 이미 받은 장학금은 추천·보고서에서 뺀다. */
+export function withoutReceived(
+  scholarships: readonly Scholarship[],
+  received: readonly string[],
+): Scholarship[] {
+  if (received.length === 0) return [...scholarships];
+  const ids = new Set(received);
+  return scholarships.filter((scholarship) => !ids.has(scholarship.id));
 }
 
 /** 입력 완성도(%) */
@@ -692,6 +716,8 @@ export type ManagerState = {
   readonly cats: readonly DocCategory[];
   readonly custom: readonly Scholarship[];
   readonly prepared: readonly Prepared[];
+  /** 이미 받은 장학금 id. 추천·보고서에서 뺀다. */
+  readonly received: readonly string[];
 };
 
 export const DEFAULT_STATE: ManagerState = {
@@ -699,7 +725,23 @@ export const DEFAULT_STATE: ManagerState = {
   cats: DEFAULT_CATEGORIES,
   custom: [],
   prepared: [],
+  received: [],
 };
+
+/** 받은 장학금 목록의 최대 길이와 id 길이(저장 크기를 묶어 둔다) */
+export const RECEIVED_MAX = 200;
+const RECEIVED_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** 받은 장학금 id 목록을 검사한다. 형식이 틀린 값과 중복은 버린다. */
+export function parseReceived(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item === "string" && RECEIVED_ID_PATTERN.test(item)) seen.add(item);
+    if (seen.size >= RECEIVED_MAX) break;
+  }
+  return [...seen];
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -855,6 +897,7 @@ export function parseManagerState(raw: unknown): ManagerState {
           return parsed ? [parsed] : [];
         })
       : [],
+    received: parseReceived(raw["received"]),
   };
 }
 

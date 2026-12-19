@@ -549,7 +549,8 @@ export async function requestNoticeExtraction(
   },
   adminToken?: string,
 ): Promise<{
-  engine: "gemini" | "demo-fallback" | "needs_review";
+  /** duplicate: 같은 원문으로 이미 만든 초안이 있어 AI를 다시 부르지 않았다. */
+  engine: "gemini" | "demo-fallback" | "needs_review" | "duplicate";
   draft: CalendarScheduleItem;
   /** true면 서버(DB)에 초안이 저장됐다. 학생에게 공개(승인)하려면 true여야 한다. */
   stored: boolean;
@@ -586,7 +587,9 @@ export async function requestNoticeExtraction(
               ? "gemini"
               : data["engine"] === "needs_review"
                 ? "needs_review"
-                : "demo-fallback";
+                : data["engine"] === "duplicate"
+                  ? "duplicate"
+                  : "demo-fallback";
           const rawDraft = data["draft"];
           const local = extractNoticeDraftLocally(input);
           const draft: CalendarScheduleItem = {

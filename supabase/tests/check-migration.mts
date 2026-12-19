@@ -167,6 +167,30 @@ await db.exec(`
 
   grant usage on schema auth to anon, authenticated, service_role;
   grant execute on function auth.uid() to anon, authenticated, service_role;
+
+  -- Supabase Storage 흉내: 20261219000000_manager_storage.sql이 버킷과 objects 정책을 만든다.
+  create schema storage;
+  create table storage.buckets (
+    id text primary key,
+    name text not null,
+    public boolean not null default false,
+    file_size_limit bigint
+  );
+  create table storage.objects (
+    id uuid primary key default gen_random_uuid(),
+    bucket_id text references storage.buckets (id),
+    name text not null,
+    owner uuid
+  );
+  alter table storage.objects enable row level security;
+  create function storage.foldername(name text)
+  returns text[]
+  language sql
+  immutable
+  as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+  grant usage on schema storage to anon, authenticated, service_role;
+  grant select, insert, update, delete on storage.objects to authenticated, service_role;
+  grant execute on function storage.foldername(text) to anon, authenticated, service_role;
 `);
 
 for (const fileName of migrationFiles) {
@@ -362,21 +386,24 @@ const expectedTables = [
   "graduation_checks",
   "graduation_requirements",
   "interests",
+  // 20261219000000_manager_storage.sql: 장학닷컴 내 정보·준비함(manager_states), 서류함 파일 정보(vault_files)
+  "manager_states",
   "notices",
   "notifications",
   "profiles",
   "schedules",
   "scholarship_rules",
   "sources",
+  "vault_files",
 ];
 check(
-  "테이블 10개가 모두 있다",
+  `테이블 ${expectedTables.length}개가 모두 있다`,
   tables.rows.length === expectedTables.length &&
     expectedTables.every((name) => tables.rows.some((row) => row.relname === name)),
   JSON.stringify(tables.rows.map((row) => row.relname)),
 );
 check(
-  "테이블 10개 모두 RLS가 켜져 있다",
+  `테이블 ${expectedTables.length}개 모두 RLS가 켜져 있다`,
   tables.rows.every((row) => row.relrowsecurity === true),
 );
 const policyCounts = await runQuery<{ tablename: string; policies: number }>(
@@ -1133,6 +1160,49 @@ await expectDenied("출처 목록 URL은 http(s)만 허용한다", () =>
   ),
 );
 
+// ── 7-1. 받은 장학금(manager_states.received) ─────────────────────────────────
+console.log("\n[7-1] 받은 장학금 목록");
+const receivedRow = await as("authenticated", USERS.alice, async () => {
+  const inserted = await runQuery<{ received: unknown }>(
+    "insert into public.manager_states (user_id) values ($1) returning received",
+    [USERS.alice],
+  );
+  return row0(inserted.rows, "manager_states 삽입");
+});
+check(
+  "received는 비워 두면 빈 목록이다",
+  Array.isArray(receivedRow.received) && receivedRow.received.length === 0,
+  JSON.stringify(receivedRow.received),
+);
+await as("authenticated", USERS.alice, async () => {
+  const updated = await runQuery(
+    `update public.manager_states set received = '["nat1","mj1"]'::jsonb where user_id = $1`,
+    [USERS.alice],
+  );
+  check("학생은 내 받은 장학금 목록을 바꿀 수 있다", updated.affectedRows === 1);
+});
+await expectDenied("received는 배열만 받는다", () =>
+  as("authenticated", USERS.alice, () =>
+    runQuery(`update public.manager_states set received = '{"id":"nat1"}'::jsonb where user_id = $1`, [
+      USERS.alice,
+    ]),
+  ),
+);
+await expectDenied("received는 200개까지만 받는다", () =>
+  as("authenticated", USERS.alice, () =>
+    runQuery(
+      `update public.manager_states
+          set received = (select jsonb_agg('s' || g) from generate_series(1, 201) g)
+        where user_id = $1`,
+      [USERS.alice],
+    ),
+  ),
+);
+await as("authenticated", USERS.bob, async () => {
+  const seen = await runQuery("select received from public.manager_states");
+  check("다른 학생의 받은 장학금 목록은 보이지 않는다", seen.rows.length === 0);
+});
+
 // ── 8. 민감정보 컬럼 부재 ────────────────────────────────────────────────────
 console.log("\n[8] 민감정보 컬럼 부재");
 const publicColumns = await runQuery<{ table_name: string; column_name: string }>(
@@ -1154,8 +1224,13 @@ const forbiddenColumns = [
   "file_path",
   "storage_path",
 ];
-const sensitiveFound = publicColumns.rows.filter((row) =>
-  forbiddenColumns.includes(String(row.column_name).toLowerCase()),
+// 서류함(vault_files)은 사용자가 정한 기능이다(2026-12-19 "파일도 올려"): 학생이 직접 올린 서류를
+// 본인 전용 비공개 버킷에 두고, storage_path는 그 위치다. 졸업요건 확인용 성적표는 여전히 저장하지 않는다.
+const allowedColumns = new Set(["vault_files.storage_path"]);
+const sensitiveFound = publicColumns.rows.filter(
+  (row) =>
+    forbiddenColumns.includes(String(row.column_name).toLowerCase()) &&
+    !allowedColumns.has(`${row.table_name}.${String(row.column_name).toLowerCase()}`),
 );
 check(
   "학번·주민번호·소득금액·성적표 원본 컬럼이 없다",

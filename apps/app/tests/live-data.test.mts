@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   adminFailureMessage,
   approveServerDraft,
+  rejectServerDraft,
   daysBetween,
   fetchLiveSchedules,
   fetchPublicScholarships,
@@ -307,6 +308,35 @@ test("초안 승인: POST로 보내고 검수 완료 일정을 돌려받는다",
   assert.deepEqual(await approveServerDraft("https://api.test", "k", "id", missing), {
     ok: false,
     reason: "not_found",
+  });
+});
+
+test("초안 반려: 사유를 본문으로 보내고, 사유가 없으면 부르지 않는다", async () => {
+  const calls: { url: string; method: string | undefined; body: unknown }[] = [];
+  const ok: typeof fetch = async (input, init) => {
+    calls.push({
+      url: String(input),
+      method: init?.method,
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
+    });
+    return jsonResponse({ schedule: DRAFT_ROW });
+  };
+  assert.deepEqual(await rejectServerDraft("https://api.test", "k", "id", "   ", ok), {
+    ok: false,
+    reason: "reason_required",
+  });
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await rejectServerDraft("https://api.test", "k", "a/b", " 마감일이 달라요 ", ok), {
+    ok: true,
+    value: true,
+  });
+  assert.deepEqual(calls, [
+    { url: "https://api.test/api/admin/drafts/a%2Fb/reject", method: "POST", body: { reason: "마감일이 달라요" } },
+  ]);
+  const bad: typeof fetch = async () => jsonResponse({ error: "reason_required" }, 400);
+  assert.deepEqual(await rejectServerDraft("https://api.test", "k", "id", "사유", bad), {
+    ok: false,
+    reason: "reason_required",
   });
 });
 

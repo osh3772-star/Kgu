@@ -78,8 +78,8 @@ export function AppErrorBoundary({ retry }: ErrorBoundaryProps) {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="로그인 화면으로 이동"
-              onPress={() => router.replace("/login")}
+              accessibilityLabel="처음 화면으로 이동"
+              onPress={() => router.replace("/")}
               onHoverIn={() => setHovered("login")}
               onHoverOut={() =>
                 setHovered((current) => (current === "login" ? null : current))
@@ -91,7 +91,7 @@ export function AppErrorBoundary({ retry }: ErrorBoundaryProps) {
                 pressed && styles.secondaryButtonPressed,
               ]}
             >
-              <Text style={styles.secondaryButtonText}>로그인 화면으로</Text>
+              <Text style={styles.secondaryButtonText}>처음 화면으로</Text>
             </Pressable>
           </View>
         </View>
