@@ -263,3 +263,7 @@ export const type1GuideSchema = z.object({
   unknowns: z.array(nonEmptyText),
 });
 export type Type1Guide = z.infer<typeof type1GuideSchema>;
+
+/** 받는 법 안내의 공통 모양(유형Ⅰ과 같은 칸). */
+export const scholarshipGuideSchema = type1GuideSchema;
+export type ScholarshipGuide = Type1Guide;

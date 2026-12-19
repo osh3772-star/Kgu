@@ -412,6 +412,7 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 .mj-guide h5 { margin: 12px 0 4px; font-size: 15px; }
 .mj-guide ul, .mj-guide ol { margin: 0; padding-left: 20px; }
 .mj-unknown { margin-top: 10px !important; color: var(--warn); }
+.mj-ways { margin: 4px 0 6px; padding-left: 20px; }
 .sub-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
 .sub-copy .meta { flex: 0 0 64px; }
 .sub-copy code { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; padding: 6px 10px; border-radius: 10px; background: var(--surface, #fff); border: 2px solid var(--line); font-size: 14px; }

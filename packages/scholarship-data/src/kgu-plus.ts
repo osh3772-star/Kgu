@@ -1,4 +1,4 @@
-import type { KguPlusPointRules, KguPlusScholarship } from "./schema.ts";
+import type { KguPlusPointRules, KguPlusScholarship, ScholarshipGuide } from "./schema.ts";
 import { kguPlusPointSource, kguPlusScholarshipSources } from "./sources.ts";
 
 /**
@@ -48,3 +48,43 @@ export const kguPlusScholarship: KguPlusScholarship = {
     "TODO(확인 필요): 지급 시기 표기가 안내 페이지(2학기 차년도 2월 중)와 대학일자리플러스센터 페이지(2학기 1월 중)에서 다르다.",
   ],
 };
+
+/**
+ * 미래잡끼 유형Ⅱ 받는 법(docs/sources.md 3절에 기록한 공지 627153·안내 페이지 9890 내용).
+ * 포인트 조회 경로는 유형Ⅰ 신청 매뉴얼 9쪽에 적힌 BARUN 경로다.
+ */
+export const kguPlusType2Guide: ScholarshipGuide = {
+  title: "2026학년도 2학기 미래잡끼 장학금 유형Ⅱ 신청 안내",
+  source: kguPlusScholarshipSources[0] ?? kguPlusPointSource,
+  term: "2026-2",
+  windows: [
+    {
+      who: "정규학기 7학기 이상 재학생",
+      starts_at: "2026-12-09T10:00:00+09:00",
+      ends_at: "2026-12-11T23:59:00+09:00",
+    },
+  ],
+  steps: [
+    "BARUN 시스템 > 비교과활동 > 나의 비교과내역 > KGU+포인트에서 내 포인트를 확인해요.",
+    "KUTIS > 신청마당 > 미래잡끼장학금 신청 > 유형2(KGU+포인트) 신청으로 들어가요.",
+    "신청할 포인트를 고르고 신청해요. 신청서 출력과 이메일 제출은 필요 없어요.",
+  ],
+  eligibility: [
+    "정규학기 7학기 이상 재학생",
+    "휴학생·수료생·초과학기생·졸업유예생은 신청할 수 없고, 조기졸업예정자는 문의가 필요해요",
+    "신청 기간 이전에 지급된 KGU+ 포인트로만 신청할 수 있어요",
+  ],
+  rules: [
+    "등급마다 한 번만 받아요.",
+    "이미 받은 등급보다 높은 등급을 신청하면 차액만 받아요(예: C 30만원 받은 뒤 A 신청 시 40만원).",
+    "신청 화면의 통장 계좌는 KUTIS에 등록된 계좌와 같아야 해요.",
+  ],
+  documents: ["없음(시스템에서 포인트를 골라 신청)"],
+  payment: "확인 필요: 유형Ⅱ 안내 페이지는 '2학기 차년도 2월 중', 대학일자리플러스센터 페이지는 '2학기 1월 중'이라고 달라요",
+  contact: "전공설계융합지원센터(진리관 1층 1102호) 031-249-9543·9545",
+  unknowns: [
+    "교내 비교과 프로그램마다 주는 포인트는 프로그램별로 따로 정해져서, 한데 모은 공식 표를 찾지 못했어요.",
+    "지급 시기는 안내 페이지마다 달라 담당 부서 확인이 필요해요.",
+  ],
+};
+export type { ScholarshipGuide } from "./schema.ts";

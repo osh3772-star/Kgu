@@ -9,6 +9,7 @@
  * 브라우저·React에 기대지 않는 순수 함수만 둔다. node --test로 바로 검사한다.
  */
 
+import { kguPlusScholarship } from "@kgu/scholarship-data/kgu-plus";
 import { googleCalendarLink } from "@kgu/shared/ics";
 
 export type ScholarshipKind = "교내" | "교외";
@@ -48,6 +49,10 @@ export type ManagerProfile = {
   langScores: LangScore[];
   /** 어학 목록표 계열 그룹 번호("1"~"3", 모르면 빈 값) */
   langGroup: string;
+  /** 지금 가진 KGU+ 포인트(BARUN에서 확인한 값) */
+  kguPoints: string;
+  /** 미래잡끼 유형Ⅱ에서 이미 받은 가장 높은 등급(없으면 빈 값) */
+  type2Received: "" | "A" | "B" | "C";
   /** 제출 서류 준비용(선택, 본인만 봄): 이름·학번·연락처·캠퍼스 */
   realName: string;
   studentId: string;
@@ -95,6 +100,8 @@ export const DEFAULT_PROFILE: ManagerProfile = {
   certs: [],
   langScores: [],
   langGroup: "",
+  kguPoints: "",
+  type2Received: "",
   realName: "",
   studentId: "",
   phone: "",
@@ -475,10 +482,20 @@ export function evaluateScholarship(
   }
 
   if (scholarship.kguPlus) {
-    add("need", "KGU+ 포인트는 미래잡끼에서 확인하세요", {
-      href: KGU_PLUS_URL,
-      label: "미래잡끼 열기",
-    });
+    const points = /^\d+$/.test(profile.kguPoints) ? Number(profile.kguPoints) : null;
+    const rank = { "": 0, C: 1, B: 2, A: 3 } as const;
+    // 낮은 등급부터. 유형Ⅱ 등급표(공지)와 같다.
+    const tiers = [...kguPlusScholarship.tiers].sort((a, b) => a.min_points - b.min_points);
+    const reached = points === null ? undefined : [...tiers].reverse().find((tier) => points >= tier.min_points);
+    if (points === null) {
+      add("need", "KGU+ 포인트를 입력하거나 BARUN에서 확인하세요", { href: KGU_PLUS_URL, label: "미래잡끼 열기" });
+    } else if (!reached) {
+      add("fail", `KGU+ 포인트 ${points}점: C등급(${tiers[0]?.min_points ?? 300}점)까지 모자라요`);
+    } else if (rank[reached.grade] <= rank[profile.type2Received]) {
+      add("fail", `이미 ${profile.type2Received}등급을 받았어요. 더 높은 등급에 닿아야 해요`);
+    } else {
+      add("pass", `KGU+ 포인트 ${points}점: ${reached.grade}등급까지 닿아요`);
+    }
   }
 
   if (scholarship.generic) {
@@ -904,6 +921,8 @@ export function parseProfile(raw: unknown): ManagerProfile {
     ),
     langScores: parseLangScores(record["langScores"]),
     langGroup: oneOf(record["langGroup"], LANG_GROUPS, ""),
+    kguPoints: str(record["kguPoints"]).replace(/\D/g, "").slice(0, 5),
+    type2Received: oneOf(record["type2Received"], ["", "A", "B", "C"] as const, ""),
     realName: str(record["realName"]).trim().slice(0, 30),
     studentId: str(record["studentId"]).replace(/\D/g, "").slice(0, 12),
     phone: str(record["phone"]).replace(/[^0-9-]/g, "").slice(0, 15),

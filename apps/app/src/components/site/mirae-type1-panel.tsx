@@ -1,13 +1,12 @@
+import { GuideDetails } from "@/components/site/guide-details";
 import { MiraeSubmitHelper } from "@/components/site/mirae-submit-helper";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
-import { formatKstPeriod } from "@/lib/calendar-engine";
 import type { ManagerProfile, VaultFileMeta } from "@/lib/manager-engine";
 import {
   estimateType1,
   KGU_PLUS_POINT_GUIDE,
   languageResultText,
   TYPE1_GUIDE,
-  type1WindowState,
 } from "@/lib/mirae-jobkki";
 
 function man(won: number): string {
@@ -30,8 +29,6 @@ export function MiraeType1Panel({
   const vaultCerts = files.filter((file) => file.cat === "cert" && file.certName).map((file) => file.certName);
   const estimate = estimateType1(profile, vaultCerts);
   const hasInput = estimate.certs.length + estimate.unlisted.length + estimate.langs.length > 0;
-  const windowState = type1WindowState(nowMs);
-  const guide = TYPE1_GUIDE;
 
   return (
     <div className="mj-panel">
@@ -91,57 +88,7 @@ export function MiraeType1Panel({
 
       <MiraeSubmitHelper profile={profile} files={files} nowMs={nowMs} />
 
-      <details className="mj-guide">
-        <summary>받는 법 ({guide.term} 공지 기준)</summary>
-        <h5>신청 기간 {windowState === "open" ? "· 지금 신청 기간이에요" : windowState === "closed" ? "· 이번 학기는 끝났어요" : ""}</h5>
-        <ul>
-          {guide.windows.map((window) => (
-            <li key={window.who}>
-              {window.who}: {formatKstPeriod(window.starts_at, window.ends_at)}
-            </li>
-          ))}
-        </ul>
-        <h5>신청 순서</h5>
-        <ol>
-          {guide.steps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-        <h5>신청 자격</h5>
-        <ul>
-          {guide.eligibility.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-        <h5>금액·중복 규칙</h5>
-        <ul>
-          {guide.rules.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-        <h5>서류</h5>
-        <ul>
-          {guide.documents.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-        <p className="meta small">
-          지급: {guide.payment} · 문의: {guide.contact}
-        </p>
-        {guide.unknowns.length > 0 ? (
-          <ul className="mj-unknown">
-            {guide.unknowns.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        ) : null}
-        <p className="meta small">
-          <ExternalLink href={guide.source.url} label="미래잡끼 유형Ⅰ 신청 공지 원문 열기 (새 탭)">
-            공지 원문 보기
-          </ExternalLink>{" "}
-          · 공지 원문을 옮긴 내용이에요. 신청 전에 원문을 꼭 확인하세요.
-        </p>
-      </details>
+      <GuideDetails guide={TYPE1_GUIDE} nowMs={nowMs} name="미래잡끼 유형Ⅰ" />
     </div>
   );
 }

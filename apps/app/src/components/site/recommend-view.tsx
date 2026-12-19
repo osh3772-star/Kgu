@@ -5,6 +5,7 @@ import { Dialog } from "@/components/site/dialog";
 import { Dropdown } from "@/components/site/dropdown";
 import { EntryDialog, type EntryDraft } from "@/components/site/entry-dialog";
 import { MiraeType1Panel } from "@/components/site/mirae-type1-panel";
+import { MiraeType2Panel } from "@/components/site/mirae-type2-panel";
 import { ExternalLink, NavLink, Shape } from "@/components/site/nav-link";
 import { usePublicScholarships } from "@/hooks/use-public-scholarships";
 import { useViewportWidth } from "@/hooks/use-viewport-width";
@@ -195,6 +196,7 @@ function ScholarshipCard({
       ) : null}
       {item.desc ? <p className="desc">{item.desc}</p> : null}
       {item.id === "mj1" ? <MiraeType1Panel profile={state.profile} files={files} nowMs={nowMs} /> : null}
+      {item.id === "mj2" ? <MiraeType2Panel profile={state.profile} files={files} nowMs={nowMs} /> : null}
       <PublicMatches scholarshipId={item.id} onCalendar={onCalendar} />
 
       {evaluation.gaps.length > 0 ? (
