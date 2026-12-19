@@ -1203,6 +1203,45 @@ await as("authenticated", USERS.bob, async () => {
   check("다른 학생의 받은 장학금 목록은 보이지 않는다", seen.rows.length === 0);
 });
 
+// ── 7-2. 내 캘린더 일정·메모(manager_states.calendar_entries) ─────────────────
+console.log("\n[7-2] 내 캘린더 일정·메모");
+await as("authenticated", USERS.alice, async () => {
+  const row = await runQuery<{ calendar_entries: unknown }>(
+    "select calendar_entries from public.manager_states where user_id = $1",
+    [USERS.alice],
+  );
+  const value = row.rows[0]?.calendar_entries;
+  check("calendar_entries는 비워 두면 빈 목록이다", Array.isArray(value) && value.length === 0, JSON.stringify(value));
+  const updated = await runQuery(
+    `update public.manager_states
+        set calendar_entries = '[{"id":"e1","date":"2027-01-07","title":"국가장학금 마감","memo":"서류"}]'::jsonb
+      where user_id = $1`,
+    [USERS.alice],
+  );
+  check("학생은 내 캘린더 일정·메모를 바꿀 수 있다", updated.affectedRows === 1);
+});
+await expectDenied("calendar_entries는 배열만 받는다", () =>
+  as("authenticated", USERS.alice, () =>
+    runQuery(`update public.manager_states set calendar_entries = '{"id":"e1"}'::jsonb where user_id = $1`, [
+      USERS.alice,
+    ]),
+  ),
+);
+await expectDenied("calendar_entries는 300개까지만 받는다", () =>
+  as("authenticated", USERS.alice, () =>
+    runQuery(
+      `update public.manager_states
+          set calendar_entries = (select jsonb_agg(jsonb_build_object('id', 'e' || g)) from generate_series(1, 301) g)
+        where user_id = $1`,
+      [USERS.alice],
+    ),
+  ),
+);
+await as("authenticated", USERS.bob, async () => {
+  const seen = await runQuery("select calendar_entries from public.manager_states");
+  check("다른 학생의 캘린더 메모는 보이지 않는다", seen.rows.length === 0);
+});
+
 // ── 8. 민감정보 컬럼 부재 ────────────────────────────────────────────────────
 console.log("\n[8] 민감정보 컬럼 부재");
 const publicColumns = await runQuery<{ table_name: string; column_name: string }>(

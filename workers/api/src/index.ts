@@ -1,4 +1,4 @@
-import { explainRequestSchema } from "@kgu/shared";
+import { buildIcs, explainRequestSchema, type ExportEvent } from "@kgu/shared";
 
 import { verifySupabaseUser } from "./explain.ts";
 import { extractWithGeminiOrFallback, validateExtractRequest } from "./extract.ts";
@@ -45,6 +45,36 @@ function corsHeaders(env: Env): Record<string, string> {
     "access-control-allow-methods": "GET, POST, OPTIONS",
     "access-control-allow-headers": "content-type, authorization",
   };
+}
+
+/** ISO 시각을 한국 날짜(YYYY-MM-DD)로. 읽을 수 없으면 null */
+function kstDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return null;
+  return new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** 검수 완료 일정을 구독용 종일 일정으로 바꾼다. 날짜가 하나도 없는 일정(상시)은 뺀다. */
+export function schedulesToExportEvents(
+  schedules: readonly { id: string; title: string; startsAt: string | null; endsAt: string | null; sourceUrl: string }[],
+): ExportEvent[] {
+  return schedules.flatMap((schedule) => {
+    const start = kstDate(schedule.startsAt);
+    const end = kstDate(schedule.endsAt);
+    const first = start ?? end;
+    if (!first) return [];
+    return [
+      {
+        uid: `${schedule.id}@jangak`,
+        title: start ? schedule.title : `[마감] ${schedule.title}`,
+        start: first,
+        end,
+        description: "장학닷컴에서 검수한 일정이에요. 신청 전에 원문 공고를 꼭 확인하세요.",
+        url: schedule.sourceUrl,
+      },
+    ];
+  });
 }
 
 function jsonResponse(
@@ -410,6 +440,34 @@ export default {
       }
       // 공개 자료라서 브라우저가 10분 동안 다시 쓰게 한다.
       return jsonResponse(outcome.list, 200, { ...corsHeaders(env), "cache-control": "public, max-age=600" });
+    }
+
+    if (pathname === "/api/calendar.ics") {
+      if (request.method !== "GET") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...corsHeaders(env), allow: "GET" });
+      }
+      let verified;
+      try {
+        verified = await createScheduleStore(env).list("verified");
+      } catch (error) {
+        return storeFailure(error, env);
+      }
+      const ics = buildIcs({
+        name: "장학닷컴 장학금 일정",
+        events: schedulesToExportEvents(verified),
+        nowMs: Date.now(),
+      });
+      // 캘린더 앱이 몇 시간마다 다시 읽는다. 공개 자료(검수 완료 일정)만 담는다.
+      return new Response(ics, {
+        status: 200,
+        headers: {
+          ...corsHeaders(env),
+          "content-type": "text/calendar; charset=utf-8",
+          "content-disposition": 'inline; filename="jangak-calendar.ics"',
+          "cache-control": "public, max-age=1800",
+          "x-content-type-options": "nosniff",
+        },
+      });
     }
 
     if (pathname === "/api/schedules") {

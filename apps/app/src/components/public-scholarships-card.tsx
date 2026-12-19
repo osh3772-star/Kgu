@@ -1,23 +1,16 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import {
-  fetchPublicScholarships,
-  kstDate,
-  publicScholarshipPhase,
-  type PublicScholarshipList,
-} from "@/lib/live-data";
+import { usePublicScholarships } from "@/hooks/use-public-scholarships";
+import { kstDate, publicScholarshipPhase, type PublicScholarship } from "@/lib/live-data";
 import { openExternalUrl } from "@/lib/open-external-url";
 import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
 
 type PublicScholarshipsCardProps = {
   compact: boolean;
+  /** 있으면 항목마다 "캘린더에 넣기" 버튼을 보여 준다 */
+  onAddToCalendar?: (item: PublicScholarship) => void;
 };
-
-type LoadState =
-  | { readonly status: "loading" }
-  | { readonly status: "failed" }
-  | { readonly status: "ready"; readonly list: PublicScholarshipList };
 
 const INITIAL_COUNT = 6;
 const DATA_PORTAL_URL = "https://www.data.go.kr/data/15028252/fileData.do";
@@ -26,27 +19,11 @@ const DATA_PORTAL_URL = "https://www.data.go.kr/data/15028252/fileData.do";
  * 공공데이터포털의 한국장학재단 학자금지원정보 중 "지금 모집 중인" 항목.
  * 학교·소득·학년 조건을 판정할 수 없는 참고 자료라서 검수 완료 일정과 따로 보여 준다.
  */
-export function PublicScholarshipsCard({ compact }: PublicScholarshipsCardProps) {
-  const kosafUrl = process.env.EXPO_PUBLIC_KOSAF_URL?.trim();
-  const [state, setState] = useState<LoadState>({ status: "loading" });
+export function PublicScholarshipsCard({ compact, onAddToCalendar }: PublicScholarshipsCardProps) {
+  const state = usePublicScholarships();
   const [showAll, setShowAll] = useState(false);
 
-  useEffect(() => {
-    if (!kosafUrl) {
-      return undefined;
-    }
-    let cancelled = false;
-    void fetchPublicScholarships(kosafUrl).then((list) => {
-      if (!cancelled) {
-        setState(list ? { status: "ready", list } : { status: "failed" });
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [kosafUrl]);
-
-  if (!kosafUrl) {
+  if (state.status === "off") {
     return null;
   }
 
@@ -141,6 +118,16 @@ export function PublicScholarshipsCard({ compact }: PublicScholarshipsCardProps)
               ) : null}
 
               <View style={styles.actions}>
+                {onAddToCalendar ? (
+                  <Pressable
+                    role="button"
+                    aria-label={`${item.name} 마감일을 캘린더에 넣기`}
+                    onPress={() => onAddToCalendar(item)}
+                    style={styles.linkButton}
+                  >
+                    <Text style={styles.linkButtonText}>캘린더에 넣기</Text>
+                  </Pressable>
+                ) : null}
                 <Pressable
                   role="link"
                   onPress={() => void openExternalUrl(item.link ?? DATA_PORTAL_URL)}

@@ -12,6 +12,7 @@ import type { FileStore } from "./vault-store.ts";
  * 로그인한 학생의 장학닷컴 저장소(Supabase). 테이블·버킷은 supabase/migrations/20261219000000_manager_storage.sql.
  * - manager_states: 사용자당 한 줄(내 정보·카테고리·직접 추가 장학금·신청 준비함·받은 장학금)
  *   받은 장학금(received) 열은 20261219020000_manager_received.sql에서 더했다.
+ *   내 캘린더 일정·메모(calendar_entries) 열은 20261219030000_manager_calendar_entries.sql에서 더했다.
  * - vault_files: 서류함 파일 정보, 파일 본문은 비공개 버킷 vault의 {user_id}/{id}
  * RLS로 본인 행·본인 폴더만 읽고 쓴다. 공개(publishable) 키와 로그인 세션만 쓴다.
  */
@@ -93,6 +94,7 @@ export type ManagerStateRow = {
   readonly custom_scholarships: ManagerState["custom"];
   readonly prepared: ManagerState["prepared"];
   readonly received: ManagerState["received"];
+  readonly calendar_entries: ManagerState["entries"];
 };
 
 /** 기본 카테고리는 앱에 있으니, 학생이 만든 카테고리(u_)만 저장한다. */
@@ -104,6 +106,7 @@ export function stateToRow(state: ManagerState, userId: string): ManagerStateRow
     custom_scholarships: state.custom,
     prepared: state.prepared,
     received: state.received,
+    calendar_entries: state.entries,
   };
 }
 
@@ -116,6 +119,7 @@ export function rowToState(row: unknown): ManagerState {
     custom: record["custom_scholarships"],
     prepared: record["prepared"],
     received: record["received"],
+    entries: record["calendar_entries"],
   });
 }
 
@@ -123,7 +127,7 @@ export function rowToState(row: unknown): ManagerState {
 export async function loadRemoteState(client: SupabaseClient): Promise<ManagerState | null> {
   const { data, error } = await client
     .from("manager_states")
-    .select("profile,categories,custom_scholarships,prepared,received")
+    .select("profile,categories,custom_scholarships,prepared,received,calendar_entries")
     .maybeSingle();
   if (error) {
     throw new RemoteStoreError("상태를 불러오지 못했어요");

@@ -1,0 +1,143 @@
+/**
+ * 내 캘린더(직접 넣은 일정·메모)와 공공데이터 공고를 다루는 순수 함수.
+ * - entriesOn: 그날에 걸친 내 일정·메모
+ * - entryToExport / scheduleToExport: 구글 캘린더 링크·.ics 파일용 일정
+ * - publicMatchesFor: "재단마다 달라요" 같은 일반 유형 장학금에 맞는, 지금 모집 중인 실제 공고(금액·기간 있음)
+ */
+import type { ExportEvent } from "@kgu/shared/ics";
+
+import type { PublicScholarship } from "./live-data.ts";
+import type { CalendarEntry } from "./manager-engine.ts";
+import type { CalendarEvent } from "./month-grid.ts";
+
+/** 그날(YYYY-MM-DD)에 걸친 내 일정·메모. 날짜순, 같으면 제목순 */
+export function entriesOn(entries: readonly CalendarEntry[], date: string): CalendarEntry[] {
+  return entries
+    .filter((entry) => entry.date <= date && date <= (entry.end ?? entry.date))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+}
+
+/** 그 달(year, month)에 시작하는 내 일정·메모 수 */
+export function entriesInMonth(entries: readonly CalendarEntry[], year: number, month: number): number {
+  const prefix = `${year}-${String(month).padStart(2, "0")}-`;
+  return entries.filter((entry) => entry.date.startsWith(prefix)).length;
+}
+
+export function entryTitle(entry: CalendarEntry): string {
+  return entry.title || entry.memo.split("\n")[0]?.slice(0, 30) || "메모";
+}
+
+export function entryToExport(entry: CalendarEntry): ExportEvent {
+  return {
+    uid: `${entry.id}@jangak-mine`,
+    title: entryTitle(entry),
+    start: entry.date,
+    end: entry.end,
+    description: entry.memo,
+    url: entry.url,
+  };
+}
+
+/** 공식 일정(달력 칸)을 구글 캘린더용으로. 시작일이 없으면 마감일 하루짜리 */
+export function scheduleToExport(event: CalendarEvent): ExportEvent | null {
+  const first = event.start ?? event.end;
+  if (!first) return null;
+  return {
+    uid: `${event.id}@jangak`,
+    title: event.start ? event.title : `[마감] ${event.title}`,
+    start: first,
+    end: event.end,
+    description: `${event.label} · 장학닷컴에서 검수한 일정이에요. 신청 전에 원문을 확인하세요.`,
+    url: event.href,
+  };
+}
+
+// ── 공공데이터(한국장학재단 학자금지원정보) 맞추기 ─────────────────────────────
+
+function haystack(item: PublicScholarship): string {
+  return [item.name, item.support ?? "", item.income ?? "", item.grade ?? ""].join(" ");
+}
+
+function isLocalGov(item: PublicScholarship): boolean {
+  return /지자체|지방자치|시청|군청|구청|도청/.test(`${item.orgType ?? ""} ${item.org ?? ""}`);
+}
+
+/** 거주지("경기 수원시" 등)에서 비교할 낱말(2글자 이상, 시·군·구·도 뗀 것) */
+export function regionTokens(region: string): string[] {
+  return region
+    .split(/[\s,·/]+/)
+    .map((part) => part.trim().replace(/(특별자치시|특별자치도|광역시|특별시|시|군|구|도)$/, ""))
+    .filter((part) => part.length >= 2);
+}
+
+const KEYWORDS: Readonly<Record<string, RegExp>> = {
+  lowinc: /기초생활|기초수급|차상위|저소득|취약계층|소득\s*[1-3]\s*구간/,
+  dis: /장애/,
+  single: /한부모/,
+  vet: /보훈|유공자/,
+};
+
+/** 공공데이터 공고 중 이 장학금 유형에 맞는 것. 맞출 기준이 없는 유형이면 빈 목록 */
+export function publicMatchesFor(
+  scholarshipId: string,
+  items: readonly PublicScholarship[],
+  region: string,
+  limit = 3,
+): PublicScholarship[] {
+  const keyword = KEYWORDS[scholarshipId];
+  let found: PublicScholarship[];
+  if (keyword) {
+    found = items.filter((item) => keyword.test(haystack(item)));
+  } else if (scholarshipId === "local") {
+    const tokens = regionTokens(region);
+    found = items.filter(
+      (item) =>
+        isLocalGov(item) &&
+        (tokens.length === 0 || tokens.some((token) => `${item.org ?? ""} ${item.name}`.includes(token))),
+    );
+  } else if (scholarshipId === "corp") {
+    // 민간 기업·재단: 지자체·정부·한국장학재단 자체 사업은 빼고, 이름이나 기관에 '장학'이 들어간 것만
+    found = items.filter(
+      (item) =>
+        !isLocalGov(item) &&
+        !/한국장학재단|정부/.test(`${item.orgType ?? ""} ${item.org ?? ""}`) &&
+        /장학/.test(`${item.name} ${item.org ?? ""}`),
+    );
+  } else {
+    return [];
+  }
+  // 대출(학자금) 상품은 장학금 카드에 붙이지 않는다
+  found = found.filter((item) => !item.kind || /장학/.test(item.kind));
+  return [...found].sort((a, b) => a.end.localeCompare(b.end)).slice(0, limit);
+}
+
+/** 이 장학금 유형에 공공데이터 공고를 붙여 보여 주나 */
+export function hasPublicMatching(scholarshipId: string): boolean {
+  return scholarshipId in KEYWORDS || scholarshipId === "local" || scholarshipId === "corp";
+}
+
+/** 공공데이터 공고를 캘린더에 넣을 때 기본값(마감일) */
+export function publicToEntryDraft(item: PublicScholarship): {
+  readonly title: string;
+  readonly date: string;
+  readonly memo: string;
+  readonly url: string | null;
+  readonly ref: string;
+} {
+  const key = `${item.name}|${item.org ?? ""}|${item.end}`;
+  let hash = 0;
+  for (const char of key) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
+  return {
+    title: `${item.name} 마감`,
+    date: item.end,
+    memo: [
+      item.org ? `운영 기관: ${item.org}` : "",
+      item.start ? `모집 기간: ${item.start} ~ ${item.end}` : `마감: ${item.end}`,
+      item.support ? `지원 내용: ${item.support}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    url: item.link,
+    ref: `pub:${hash.toString(36)}`,
+  };
+}

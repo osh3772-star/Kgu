@@ -3,16 +3,21 @@ import { useState, type FormEvent } from "react";
 import { PublicScholarshipsCard } from "@/components/public-scholarships-card";
 import { Dialog } from "@/components/site/dialog";
 import { Dropdown } from "@/components/site/dropdown";
+import { EntryDialog, type EntryDraft } from "@/components/site/entry-dialog";
 import { ExternalLink, NavLink, Shape } from "@/components/site/nav-link";
+import { usePublicScholarships } from "@/hooks/use-public-scholarships";
 import { useViewportWidth } from "@/hooks/use-viewport-width";
 import { requestExplanation, toExplainRequest, type AiExplanation } from "@/lib/ai-explain";
+import { hasPublicMatching, publicMatchesFor, publicToEntryDraft } from "@/lib/calendar-mine";
 import { findCertificate } from "@/lib/certificates";
+import { kstDate, publicScholarshipPhase, type PublicScholarship } from "@/lib/live-data";
 import { getSupabase } from "@/lib/supabase";
 import {
   analyze,
   buildReport,
   ddayLabel,
   doc,
+  entryDraftFor,
   fileMatchesDoc,
   missingFields,
   summarize,
@@ -157,19 +162,86 @@ function AiExplainPanel({ evaluation }: { readonly evaluation: Evaluation }) {
   );
 }
 
+/** 일반 유형 장학금 아래에, 공공데이터에서 지금 모집 중인 실제 공고(금액·기간 있음)를 붙인다. */
+function PublicMatches({
+  scholarshipId,
+  onCalendar,
+}: {
+  readonly scholarshipId: string;
+  readonly onCalendar: (draft: EntryDraft) => void;
+}) {
+  const { state } = useManager();
+  const data = usePublicScholarships();
+  if (!hasPublicMatching(scholarshipId) || data.status === "off") return null;
+  if (data.status !== "ready") {
+    return (
+      <p className="meta small pub-wait">
+        {data.status === "loading" ? "지금 모집 중인 공고를 찾는 중이에요…" : "공공데이터를 불러오지 못했어요."}
+      </p>
+    );
+  }
+  const today = kstDate(new Date());
+  const matches = publicMatchesFor(scholarshipId, data.list.items, state.profile.region);
+  return (
+    <div className="pub-matches">
+      <h4>지금 모집 중인 실제 공고 {matches.length}개</h4>
+      {matches.length === 0 ? (
+        <p className="meta small">
+          한국장학재단 공공데이터{data.list.dataDate ? `(기준일 ${data.list.dataDate})` : ""}에 지금 모집 중인 맞는 공고가 없어요.
+          아래 전체 목록이나 운영 기관 공고를 확인하세요.
+        </p>
+      ) : (
+        <ul>
+          {matches.map((item: PublicScholarship) => {
+            const phase = publicScholarshipPhase(item, today);
+            return (
+              <li key={`${item.name}|${item.org ?? ""}|${item.end}`}>
+                <p className="t">
+                  <b>{item.name}</b>
+                  {item.org ? <span className="meta small"> · {item.org}</span> : null}
+                </p>
+                <p className="sch-amount">
+                  <span>금액</span>
+                  {item.support ?? "운영 기관 공고 확인"}
+                </p>
+                <p className="meta small">
+                  모집 {(item.start ?? "미정").replaceAll("-", ".")} ~ {item.end.replaceAll("-", ".")} · {phase.label}
+                </p>
+                <div className="row actions">
+                  <button type="button" className="btn sm" onClick={() => onCalendar(publicToEntryDraft(item))}>
+                    캘린더에 넣기
+                  </button>
+                  {item.link ? (
+                    <ExternalLink href={item.link} className="btn sm" label={`${item.name} 홈페이지 (새 탭)`}>
+                      홈페이지
+                    </ExternalLink>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function ScholarshipCard({
   evaluation,
   files,
   nowMs,
+  onCalendar,
 }: {
   readonly evaluation: Evaluation;
   readonly files: readonly VaultFileMeta[];
   readonly nowMs: number;
+  readonly onCalendar: (draft: EntryDraft) => void;
 }) {
   const { state, addPrepared, removeCustom, setReceived, notify } = useManager();
   const item = evaluation.scholarship;
   const dday = ddayLabel(item.deadline, nowMs);
   const inPrepared = state.prepared.some((prepared) => prepared.sid === item.id);
+  const inCalendar = state.entries.some((entry) => entry.ref === `sch:${item.id}`);
   const passes = evaluation.checks.filter((check) => check.tone === "pass" || check.tone === "info");
   const titleId = `sch-${item.id}`;
 
@@ -194,6 +266,7 @@ function ScholarshipCard({
       ) : null}
       {item.desc ? <p className="desc">{item.desc}</p> : null}
       {item.id === "mj1" ? <CertificateHint files={files} /> : null}
+      <PublicMatches scholarshipId={item.id} onCalendar={onCalendar} />
 
       {evaluation.gaps.length > 0 ? (
         <>
@@ -242,6 +315,20 @@ function ScholarshipCard({
             }}
           >
             준비함에 담기
+          </button>
+        )}
+        {inCalendar ? (
+          <NavLink href="/calendar" className="btn sm">
+            캘린더에 있어요
+          </NavLink>
+        ) : (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => onCalendar(entryDraftFor(item))}
+            aria-label={`${item.name}${item.deadline ? " 마감일" : ""}을 캘린더에 넣기`}
+          >
+            캘린더에 넣기
           </button>
         )}
         {item.sourceUrl ? (
@@ -447,6 +534,7 @@ export function RecommendView() {
   const [kind, setKind] = useState<KindFilter>("전체");
   const [showExcluded, setShowExcluded] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [entryDraft, setEntryDraft] = useState<EntryDraft | null>(null);
 
   if (!ready) {
     return <p className="meta">저장된 정보를 불러오는 중이에요…</p>;
@@ -562,15 +650,25 @@ export function RecommendView() {
         <p className="empty">이 조건에 맞는 장학금이 없어요. 필터를 바꾸거나 조건 미달도 보기를 켜 보세요.</p>
       ) : (
         visible.map((evaluation) => (
-          <ScholarshipCard key={evaluation.scholarship.id} evaluation={evaluation} files={files} nowMs={nowMs} />
+          <ScholarshipCard
+            key={evaluation.scholarship.id}
+            evaluation={evaluation}
+            files={files}
+            nowMs={nowMs}
+            onCalendar={setEntryDraft}
+          />
         ))
       )}
 
       <section aria-label="한국장학재단 공고" style={{ marginTop: 28 }}>
-        <PublicScholarshipsCard compact={width < layout.compactBreakpoint} />
+        <PublicScholarshipsCard
+          compact={width < layout.compactBreakpoint}
+          onAddToCalendar={(item) => setEntryDraft(publicToEntryDraft(item))}
+        />
       </section>
 
       <CustomScholarshipDialog open={adding} onClose={() => setAdding(false)} />
+      <EntryDialog draft={entryDraft} onClose={() => setEntryDraft(null)} />
     </>
   );
 }
