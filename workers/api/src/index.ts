@@ -271,7 +271,17 @@ async function handleExplain(
   const result = await explainScholarshipWithGemini(parsed.data, config, fetchFn);
   if (result.status === "failed") {
     // 저장소 규칙상 console 로그는 남기지 않는다. 학생에게는 다시 해 보라고만 알린다.
-    return fail(502, "ai_failed", "AI 설명을 만들지 못했어요. 잠시 뒤 다시 해 주세요.");
+    return jsonResponse(
+      {
+        status: "error",
+        error: "ai_failed",
+        message: "AI 설명을 만들지 못했어요. 잠시 뒤 다시 해 주세요.",
+        // 원인 코드만 싣는다(키·원문 없음). 예: "http: HTTP 429"
+        reason: result.reason,
+      },
+      502,
+      cors,
+    );
   }
   return jsonResponse(
     { status: "ok", model: result.model, explanation: result.explanation },

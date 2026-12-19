@@ -3,6 +3,16 @@
   "name": "kgu-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-17",
+  // Gemini API는 홍콩 등 일부 지역에서 막힌다(User location is not supported).
+  // 한국 접속이 홍콩(HKG) 엣지로 가는 경우가 있어서, 워커를 미국 리전에서 돌린다.
+  "placement": {
+    "region": "gcp:us-central1"
+  },
+  // 비밀이 아닌 설정. 여기 적어 두어야 배포할 때 빠지지 않는다.
+  "vars": {
+    "SUPABASE_URL": "https://uhzohngjekjalqamzodv.supabase.co",
+    "AI_MODEL_ID": "gemini-4-hydrogen"
+  },
   "observability": {
     "enabled": true
   },
