@@ -9,7 +9,7 @@
     "export:web": "expo export --platform web --output-dir dist-web && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/after-export-web.mts dist-web",
     "preview:web": "node scripts/serve-web.mts dist-web 4173",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/ai-explain.test.mts tests/auth-user.test.mts tests/calendar-engine.test.mts tests/calendar-mine.test.mts tests/content.test.mts tests/live-data.test.mts tests/manager-engine.test.mts tests/month-grid.test.mts tests/repo-hygiene.test.mts tests/theme.test.mts tests/vault-remote.test.mts scripts/after-export-web.test.mts scripts/serve-web.test.mts"
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/ai-explain.test.mts tests/auth-user.test.mts tests/calendar-engine.test.mts tests/calendar-mine.test.mts tests/content.test.mts tests/google-calendar.test.mts tests/live-data.test.mts tests/manager-engine.test.mts tests/month-grid.test.mts tests/repo-hygiene.test.mts tests/theme.test.mts tests/vault-remote.test.mts scripts/after-export-web.test.mts scripts/serve-web.test.mts"
   },
   "dependencies": {
     "@kgu/scholarship-data": "workspace:*",
