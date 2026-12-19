@@ -395,6 +395,23 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 .pub-matches li { padding: 10px 0; border-top: 2px solid var(--line); }
 .pub-matches li:first-child { border-top: 0; padding-top: 4px; }
 .pub-matches .t { margin: 0; }
+.mj-edit { margin-top: 18px; padding-top: 14px; border-top: 2px solid var(--line); }
+.mj-edit h3 { margin: 14px 0 8px; font-size: 17px; }
+.mj-add { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.mj-add .field { min-width: 0; }
+.mj-add .grow { flex: 1 1 200px; }
+.mj-list { list-style: none; margin: 8px 0; padding: 0; }
+.mj-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-top: 2px solid var(--line); }
+.mj-list li:first-child { border-top: 0; }
+.mj-list li > span:first-child { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.mj-list .tag { white-space: normal; }
+.mj-panel { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--card2); border: 2px solid var(--line); }
+.mj-panel h4 { margin: 0 0 6px; }
+.mj-total { margin: 8px 0 4px; }
+.mj-guide { margin-top: 10px; }
+.mj-guide h5 { margin: 12px 0 4px; font-size: 15px; }
+.mj-guide ul, .mj-guide ol { margin: 0; padding-left: 20px; }
+.mj-unknown { margin-top: 10px !important; color: var(--warn); }
 .pub-matches .sch-amount { margin: 4px 0 2px; }
 .pub-matches .actions { margin-top: 6px; }
 .pub-wait { margin-top: 10px; }

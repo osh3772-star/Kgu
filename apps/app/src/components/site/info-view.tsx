@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 
+import { CertLangEditor } from "@/components/site/cert-lang-editor";
 import { Dropdown } from "@/components/site/dropdown";
 import { ExternalLink, Shape } from "@/components/site/nav-link";
 import type { ShapeKind } from "@/content/screens";
@@ -34,6 +35,9 @@ const TABS: readonly { readonly key: TabKey; readonly label: string; readonly sh
   { key: "family", label: "가정·지역", shape: "s" },
   { key: "received", label: "받은 장학금", shape: "c" },
 ];
+
+/** 입학년도 선택지(최근 연도부터) */
+const ADMISSION_YEARS: readonly string[] = Array.from({ length: 19 }, (_, index) => String(2026 - index));
 
 const FLAG_KEYS: readonly FlagKey[] = ["basic", "nearPoor", "disabled", "veteran", "singleParent", "sibling"];
 
@@ -269,6 +273,16 @@ export function InfoView() {
                   ]}
                 />
               </Field>
+              <Field label="입학년도" hint="미래잡끼 어학 표가 학번마다 달라요">
+                <Dropdown
+                  value={profile.admissionYear}
+                  onChange={(value) => setProfile({ admissionYear: value, langGroup: "" })}
+                  options={[
+                    { value: "", label: "선택 안 함" },
+                    ...ADMISSION_YEARS.map((year) => ({ value: year, label: `${year}년(${year.slice(2)}학번)` })),
+                  ]}
+                />
+              </Field>
               <Field label="재학 학기 수" hint="이번 학기까지 등록한 정규학기">
                 <input type="number" inputMode="numeric" min={1} max={16} placeholder="예: 5" {...text("semesters")} />
               </Field>
@@ -317,6 +331,7 @@ export function InfoView() {
                 공인 어학 성적이 있어요
               </label>
             </div>
+            <CertLangEditor profile={profile} setProfile={setProfile} />
           </>
         ) : tab === "family" ? (
           <>
