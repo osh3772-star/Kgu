@@ -1,4 +1,5 @@
 import { buildAuthRedirectUrl } from "@/lib/auth-user";
+import { GOOGLE_CALENDAR_EVENTS_SCOPE } from "@/lib/google-calendar";
 import { getSupabase } from "@/lib/supabase";
 
 export type OAuthSignInResult =
@@ -13,6 +14,11 @@ const START_FAILED_MESSAGE: Record<OAuthProvider, string> = {
   google: "구글 로그인을 시작하지 못했어요. 잠시 뒤 다시 해 주세요.",
 };
 
+type OAuthStartOptions = {
+  readonly scopes?: string;
+  readonly queryParams?: Record<string, string>;
+};
+
 /**
  * 소셜 로그인(웹). 성공하면 제공자 로그인 화면으로 페이지가 넘어가고,
  * 끝나면 /calendar?code=...로 돌아온다(PKCE). 세션은 AppStoreProvider가 받아 간다.
@@ -22,6 +28,7 @@ const START_FAILED_MESSAGE: Record<OAuthProvider, string> = {
  */
 async function signInWithProvider(
   provider: OAuthProvider,
+  extra?: OAuthStartOptions,
 ): Promise<OAuthSignInResult> {
   const supabase = getSupabase();
   if (!supabase || typeof window === "undefined") {
@@ -31,7 +38,11 @@ async function signInWithProvider(
   // 카카오 앱에서 이 동의항목들이 모두 켜져 있어야 KOE205가 나지 않는다. docs/kakao-login.md 참고.
   const { error } = await supabase.auth.signInWithOAuth({
     provider,
-    options: { redirectTo: buildAuthRedirectUrl(window.location.origin) },
+    options: {
+      redirectTo: buildAuthRedirectUrl(window.location.origin),
+      ...(extra?.scopes ? { scopes: extra.scopes } : {}),
+      ...(extra?.queryParams ? { queryParams: extra.queryParams } : {}),
+    },
   });
   if (error) {
     return { status: "error", message: START_FAILED_MESSAGE[provider] };
@@ -45,4 +56,19 @@ export function signInWithKakao(): Promise<OAuthSignInResult> {
 
 export function signInWithGoogle(): Promise<OAuthSignInResult> {
   return signInWithProvider("google");
+}
+
+/**
+ * 구글 캘린더 직접 연동(증분 권한 요청).
+ * 일반 구글 로그인에는 민감 스코프를 붙이지 않고, 사용자가 캘린더 연동을 눌렀을 때만
+ * `calendar.events` 권한을 요청해 provider_token을 받는다.
+ */
+export function connectGoogleCalendar(): Promise<OAuthSignInResult> {
+  return signInWithProvider("google", {
+    scopes: GOOGLE_CALENDAR_EVENTS_SCOPE,
+    queryParams: {
+      include_granted_scopes: "true",
+      prompt: "consent",
+    },
+  });
 }

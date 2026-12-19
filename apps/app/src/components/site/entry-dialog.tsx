@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { Dialog } from "@/components/site/dialog";
 import { ExternalLink } from "@/components/site/nav-link";
+import { insertGoogleCalendarEvent } from "@/lib/google-calendar";
 import {
   ddayLabel,
   ENTRY_MEMO_MAX,
@@ -12,6 +13,7 @@ import {
   type Scholarship,
 } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
+import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
 
 /** 다이얼로그에 미리 채울 값. id가 있으면 고치기 */
@@ -35,11 +37,13 @@ export function entryToDraft(entry: CalendarEntry): EntryDraft {
  */
 export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | null; readonly onClose: () => void }) {
   const { addEntry, updateEntry, removeEntry, notify } = useManager();
+  const { googleCalendarToken, clearGoogleCalendarToken } = useAppStore();
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
   const [end, setEnd] = useState("");
   const [memo, setMemo] = useState("");
   const [error, setError] = useState("");
+  const [pushingGoogle, setPushingGoogle] = useState(false);
 
   useEffect(() => {
     if (!draft) return;
@@ -55,6 +59,35 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
   const google = draft
     ? googleCalendarLink({ title: title.trim() || "메모", start: date, end: endValue, description: memo, url: draft.url })
     : null;
+
+  const pushToGoogle = async () => {
+    if (!draft || !googleCalendarToken) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      setError("날짜를 골라 주세요");
+      return;
+    }
+    setError("");
+    setPushingGoogle(true);
+    const result = await insertGoogleCalendarEvent(googleCalendarToken, {
+      uid: `${draft.id ?? `${date}-${title.trim() || "memo"}`}@jangak-mine`,
+      title: title.trim() || "메모",
+      start: date,
+      end: endValue,
+      description: memo.trim(),
+      url: draft.url,
+    });
+    setPushingGoogle(false);
+    if (result.status === "auth_required") {
+      clearGoogleCalendarToken();
+      setError(result.message);
+      return;
+    }
+    if (result.status === "error") {
+      setError(result.message);
+      return;
+    }
+    notify("구글 캘린더에 바로 추가했어요");
+  };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -138,7 +171,11 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
             </button>
           ) : null}
           <span className="grow" />
-          {google ? (
+          {googleCalendarToken ? (
+            <button type="button" className="btn" disabled={pushingGoogle} onClick={() => void pushToGoogle()}>
+              {pushingGoogle ? "구글에 넣는 중…" : "구글 캘린더에 바로 추가"}
+            </button>
+          ) : google ? (
             <ExternalLink href={google} className="btn" label="구글 캘린더에도 넣기 (새 탭)">
               구글 캘린더에도 넣기
             </ExternalLink>

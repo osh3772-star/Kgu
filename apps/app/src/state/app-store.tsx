@@ -30,6 +30,8 @@ export type ScheduleSource = "loading" | "live" | "demo";
 
 type AppStoreValue = {
   readonly user: DemoUser | null;
+  /** 구글 OAuth 직후 세션 메모리에만 보관하는 Google API 액세스 토큰(DB 저장 안 함). */
+  readonly googleCalendarToken: string | null;
   readonly profile: StudentProfile;
   readonly scheduleSource: ScheduleSource;
   readonly schedules: readonly CalendarScheduleItem[];
@@ -38,6 +40,7 @@ type AppStoreValue = {
   readonly serverDraftIds: ReadonlySet<string>;
   readonly signIn: (provider: DemoUser["provider"]) => void;
   readonly signOut: () => void;
+  readonly clearGoogleCalendarToken: () => void;
   readonly updateProfile: (patch: Partial<StudentProfile>) => void;
   readonly addDraft: (
     draft: CalendarScheduleItem,
@@ -101,6 +104,7 @@ function readPersistedProfile(): StudentProfile | null {
 
 export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<DemoUser | null>(null);
+  const [googleCalendarToken, setGoogleCalendarToken] = useState<string | null>(null);
   const [profile, setProfile] = useState<StudentProfile>(DEFAULT_PROFILE);
   const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
   const [scheduleSource, setScheduleSource] = useState<ScheduleSource>(
@@ -128,10 +132,23 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       return undefined;
     }
     let cancelled = false;
+    const readGoogleToken = (session: { readonly provider_token?: string | null; readonly user: { readonly app_metadata?: Record<string, unknown> } } | null): string | null => {
+      if (!session || session.user.app_metadata?.["provider"] !== "google") {
+        return null;
+      }
+      const token = session.provider_token?.trim();
+      return token ? token : null;
+    };
     void supabase.auth.getSession().then(({ data }) => {
       const found = data.session ? toSessionUser(data.session.user) : null;
       if (!cancelled && found) {
         setUser(found);
+      }
+      if (!cancelled) {
+        const token = readGoogleToken(data.session);
+        if (token) {
+          setGoogleCalendarToken(token);
+        }
       }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -140,8 +157,13 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         if (found) {
           setUser(found);
         }
+        const token = readGoogleToken(session);
+        if (token) {
+          setGoogleCalendarToken(token);
+        }
       } else {
         setUser((prev) => (prev?.provider === "demo" ? prev : null));
+        setGoogleCalendarToken(null);
       }
     });
     return () => {
@@ -185,6 +207,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
     return {
       user,
+      googleCalendarToken,
       profile,
       scheduleSource,
       schedules,
@@ -204,7 +227,11 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       },
       signOut: () => {
         setUser(null);
+        setGoogleCalendarToken(null);
         void getSupabase()?.auth.signOut();
+      },
+      clearGoogleCalendarToken: () => {
+        setGoogleCalendarToken(null);
       },
       updateProfile: (patch) => {
         setProfile((prev) => {
@@ -261,7 +288,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         setDrafts((prev) => prev.filter((item) => item.id !== draftId));
       },
     };
-  }, [user, profile, scheduleSource, schedules, drafts, serverDraftIds]);
+  }, [user, googleCalendarToken, profile, scheduleSource, schedules, drafts, serverDraftIds]);
 
   return (
     <AppStoreContext.Provider value={value}>

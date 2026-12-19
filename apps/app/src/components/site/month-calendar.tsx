@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import { EntryDialog, entryToDraft, ScholarshipPicker, type EntryDraft } from "@/components/site/entry-dialog";
 import { ExternalLink } from "@/components/site/nav-link";
 import { entriesInMonth, entriesOn, entryTitle, entryToExport, scheduleToExport } from "@/lib/calendar-mine";
+import { insertGoogleCalendarEvents } from "@/lib/google-calendar";
+import { connectGoogleCalendar } from "@/lib/kakao-auth";
 import type { CalendarEntry } from "@/lib/manager-engine";
+import { useAppStore } from "@/state/app-store";
 import {
   buildMonth,
   countInMonth,
@@ -60,11 +63,78 @@ function feedUrl(): string | null {
 
 function CalendarSync({ entries }: { readonly entries: readonly CalendarEntry[] }) {
   const { notify } = useManager();
+  const { googleCalendarToken, clearGoogleCalendarToken } = useAppStore();
+  const [syncing, setSyncing] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const feed = feedUrl();
+
+  const handleConnect = async () => {
+    setConnecting(true);
+    const result = await connectGoogleCalendar();
+    if (result.status === "unavailable") {
+      setConnecting(false);
+      notify("Supabase 구글 로그인 설정이 있어야 바로 연동할 수 있어요. 지금은 아래 버튼으로 보내세요");
+      return;
+    }
+    if (result.status === "error") {
+      setConnecting(false);
+      notify(result.message);
+    }
+  };
+
+  const handleDirectSync = async () => {
+    if (!googleCalendarToken || entries.length === 0) return;
+    setSyncing(true);
+    const result = await insertGoogleCalendarEvents(googleCalendarToken, entries.map(entryToExport));
+    setSyncing(false);
+    if (result.authRequired) {
+      clearGoogleCalendarToken();
+      notify("구글 캘린더 권한이 만료되었거나 허용되지 않았어요. 다시 연결해 주세요");
+      return;
+    }
+    if (result.failed === 0) {
+      notify(`내 일정 ${result.created}개를 구글 캘린더에 바로 넣었어요`);
+      return;
+    }
+    notify(`구글 캘린더에 ${result.created}개를 넣었고, ${result.failed}개는 실패했어요`);
+  };
+
   return (
     <div className="mcal-sync">
       <h3>구글 캘린더로 보기</h3>
       <ul>
+        <li>
+          <span>
+            <b>구글 캘린더 바로 연동</b>
+            <span className="meta small">
+              {" "}
+              · 구글 계정으로 일정 권한(calendar.events)을 연결하면 내 일정·메모를 새 탭이나 파일 없이 기본 구글 캘린더에 바로 넣어요.
+            </span>
+          </span>
+          {googleCalendarToken ? (
+            <button
+              type="button"
+              className="btn sm primary"
+              disabled={syncing || entries.length === 0}
+              onClick={() => void handleDirectSync()}
+            >
+              {syncing
+                ? "보내는 중…"
+                : entries.length === 0
+                  ? "연결됨 (넣은 일정 없음)"
+                  : `구글 캘린더에 바로 보내기 (${entries.length}개)`}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn sm primary"
+              disabled={connecting}
+              onClick={() => void handleConnect()}
+            >
+              {connecting ? "구글로 이동하는 중…" : "구글 캘린더 권한 연결"}
+            </button>
+          )}
+        </li>
         {feed ? (
           <li>
             <span>
@@ -74,7 +144,7 @@ function CalendarSync({ entries }: { readonly entries: readonly CalendarEntry[] 
                 · 검수한 장학금·국가장학금 일정이 구글 캘린더에 들어가고, 새 일정이 생기면 따라 바뀌어요(구글이 몇 시간마다 다시 읽어요).
               </span>
             </span>
-            <ExternalLink href={googleSubscribeLink(feed)} className="btn sm primary" label="구글 캘린더에서 공식 일정 구독하기 (새 탭)">
+            <ExternalLink href={googleSubscribeLink(feed)} className="btn sm" label="구글 캘린더에서 공식 일정 구독하기 (새 탭)">
               구글 캘린더에서 구독
             </ExternalLink>
           </li>
@@ -84,7 +154,7 @@ function CalendarSync({ entries }: { readonly entries: readonly CalendarEntry[] 
             <b>내 일정·메모 보내기</b>
             <span className="meta small">
               {" "}
-              · 하나씩은 날짜를 눌러 나온 목록의 "구글 캘린더" 버튼으로, 한꺼번에는 파일로 받아 구글 캘린더 설정 → 가져오기에 올려요.
+              · 권한 연결 없이도 날짜를 눌러 나온 목록의 "구글 캘린더" 버튼이나 .ics 파일 가져오기로 옮길 수 있어요.
             </span>
           </span>
           <button

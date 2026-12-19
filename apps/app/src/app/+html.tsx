@@ -82,6 +82,10 @@ export default function Root({ children }: { children: ReactNode }) {
         />
         <title>{HOME_META.title}</title>
         <meta name="description" content={HOME_META.description} />
+        <meta
+          name="google-site-verification"
+          content="gQCr4YsD0z1tdSV2sA00CUxY20cKg0sgjgxn8AAZtPM"
+        />
         <meta name="color-scheme" content="light" />
         <meta name="theme-color" content={colors.paper} />
         <meta name="referrer" content="no-referrer" />
