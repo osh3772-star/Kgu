@@ -5,10 +5,12 @@ import { scheduleKindSchema, scheduleStatusSchema, sourceKindSchema } from "./en
 import { APP_TIME_ZONE, DEFAULT_SCHOOL } from "./index.ts";
 import {
   adminSchema,
+  documentSchema,
   graduationCheckSchema,
   graduationRequirementSchema,
   interestSchema,
   noticeSchema,
+  noticeExtractionSchema,
   notificationSchema,
   profileSchema,
   scheduleSchema,
@@ -49,6 +51,7 @@ const scheduleRow: Schedule = {
   status: "draft",
   verified_by: null,
   verified_at: null,
+  extraction_id: null,
   created_at: moment,
   updated_at: moment,
 };
@@ -296,4 +299,70 @@ test("graduationCheckSchema는 요약 result 객체를 요구한다", () => {
   assert.equal(graduationCheckSchema.safeParse(check).success, true);
   assert.equal(graduationCheckSchema.safeParse({ ...check, result: [] }).success, false);
   assert.equal(graduationCheckSchema.safeParse({ ...check, requirement_version: "" }).success, false);
+});
+
+test("documentSchema는 본인 폴더 경로만 받는다", () => {
+  const row = {
+    id: otherId,
+    user_id: id,
+    category: "certificate",
+    title: "정보처리기사(가상)",
+    storage_path: `${id}/cert.pdf`,
+    memo: null,
+    created_at: moment,
+    updated_at: moment,
+  };
+  assert.equal(documentSchema.safeParse(row).success, true);
+  assert.equal(documentSchema.safeParse({ ...row, storage_path: null }).success, true);
+  assert.equal(
+    documentSchema.safeParse({ ...row, storage_path: `${otherId}/cert.pdf` }).success,
+    false,
+  );
+  assert.equal(
+    documentSchema.safeParse({ ...row, storage_path: `${id}/../x.pdf` }).success,
+    false,
+  );
+  assert.equal(documentSchema.safeParse({ ...row, category: "passport" }).success, false);
+});
+
+test("noticeExtractionSchema는 검토 상태와 기록이 맞아야 한다", () => {
+  const pending = {
+    id,
+    notice_id: null,
+    source_url: "https://www.kosaf.go.kr/ko/notice.do",
+    engine: "gemini",
+    model_id: null,
+    extracted: { kind: "scholarship", title: "가상 장학" },
+    evidence_quote: null,
+    status: "pending_review",
+    schedule_id: null,
+    reviewed_by: null,
+    reviewed_at: null,
+    review_note: null,
+    created_at: moment,
+    updated_at: moment,
+  };
+  assert.equal(noticeExtractionSchema.safeParse(pending).success, true);
+  assert.equal(
+    noticeExtractionSchema.safeParse({ ...pending, status: "approved" }).success,
+    false,
+  );
+  assert.equal(
+    noticeExtractionSchema.safeParse({ ...pending, status: "rejected", reviewed_at: later })
+      .success,
+    false,
+  );
+  assert.equal(
+    noticeExtractionSchema.safeParse({
+      ...pending,
+      status: "rejected",
+      reviewed_at: later,
+      review_note: "날짜가 원문과 달라요",
+    }).success,
+    true,
+  );
+  assert.equal(
+    noticeExtractionSchema.safeParse({ ...pending, source_url: "ftp://x" }).success,
+    false,
+  );
 });

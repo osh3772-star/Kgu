@@ -361,10 +361,68 @@ export default {
       if (!item) {
         return jsonResponse({ error: "not_found" }, 404, corsHeaders(env));
       }
+      if (item.status !== "draft") {
+        return jsonResponse(
+          { error: "already_reviewed", message: "이미 검토가 끝난 초안이에요." },
+          409,
+          corsHeaders(env),
+        );
+      }
 
       item.status = "verified";
       item.verifiedAt = new Date().toISOString();
       item.sourceLabel = "관리자 검수 완료";
+
+      return jsonResponse({ schedule: item }, 200, corsHeaders(env));
+    }
+
+    // 반려: 사유를 꼭 받는다. 반려된 초안은 숨김(hidden)이 되어 학생에게 보이지 않고, 검토 대기 목록에서도 빠진다.
+    const rejectMatch = pathname.match(/^\/api\/admin\/drafts\/([^/]+)\/reject$/);
+    if (rejectMatch) {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...corsHeaders(env),
+          allow: "POST",
+        });
+      }
+
+      const denied = await requireAdmin(request, env);
+      if (denied) {
+        return denied;
+      }
+
+      const body = await readJsonBody(request);
+      const note =
+        typeof body === "object" &&
+        body !== null &&
+        "note" in body &&
+        typeof (body as { note?: unknown }).note === "string"
+          ? (body as { note: string }).note.trim()
+          : "";
+      if (note.length === 0 || note.length > 500) {
+        return jsonResponse(
+          { error: "invalid_request", message: "반려 사유를 500자 이내로 적어 주세요." },
+          400,
+          corsHeaders(env),
+        );
+      }
+
+      const targetId = rejectMatch[1];
+      const item = demoSchedules.find((entry) => entry.id === targetId);
+      if (!item) {
+        return jsonResponse({ error: "not_found" }, 404, corsHeaders(env));
+      }
+      if (item.status !== "draft") {
+        return jsonResponse(
+          { error: "already_reviewed", message: "이미 검토가 끝난 초안이에요." },
+          409,
+          corsHeaders(env),
+        );
+      }
+
+      item.status = "hidden";
+      item.reviewNote = note;
+      item.sourceLabel = "관리자 반려";
 
       return jsonResponse({ schedule: item }, 200, corsHeaders(env));
     }
