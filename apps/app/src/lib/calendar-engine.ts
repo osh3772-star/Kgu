@@ -1,3 +1,5 @@
+import type { AiCheck } from "@kgu/shared/ai-check";
+
 export type ScheduleKind =
   | "scholarship"
   | "extracurricular"
@@ -39,6 +41,8 @@ export type CalendarScheduleItem = {
   verifiedAt: string | null;
   confidenceNote?: string;
   recurringLabel?: string | null;
+  /** 판정형 AI(Jev)가 원문과 다시 대조한 결과(관리자 검수 화면에만 보임) */
+  aiCheck?: AiCheck | null;
 };
 
 export type MatchEligibility = "match" | "check" | "mismatch";

@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { parseAiCheck } from "./ai-check.ts";
+import { buildJevRequest, DEFAULT_JEV_MODEL, JEV_STATE_MAX_CHARS, kstDateText, summarizeJev } from "./jev.ts";
+
+const draft = {
+  title: "2027 희망 장학금",
+  startsAt: "2026-12-01T00:00:00+09:00",
+  endsAt: "2027-01-07T18:00:00+09:00",
+  amount: "100만원",
+  grades: [2, 3],
+  eligibility: ["직전학기 평점 3.0 이상", "소득 8구간 이하"],
+};
+
+test("kstDateText는 한국 날짜로 바꾼다", () => {
+  assert.equal(kstDateText("2027-01-06T15:00:00Z"), "2027년 1월 7일");
+  assert.equal(kstDateText(null), null);
+  assert.equal(kstDateText("bad"), null);
+});
+
+test("buildJevRequest는 공식 형식(model·state·questions)으로 공고 여부·분류·사실마다 질문을 만든다", () => {
+  const { request, facts } = buildJevRequest(draft, `  ${"가".repeat(JEV_STATE_MAX_CHARS + 50)}  `);
+  assert.equal(request.model, DEFAULT_JEV_MODEL);
+  assert.equal(request.state.length, JEV_STATE_MAX_CHARS);
+  assert.deepEqual(
+    facts.map((fact) => fact.key),
+    ["title", "startsAt", "endsAt", "amount", "grades", "eligibility_0", "eligibility_1"],
+  );
+  assert.equal(request.questions["notice"]?.type, "noul");
+  const scope = request.questions["scope"];
+  assert.ok(scope && scope.type === "choice" && "교외" in scope.criteria);
+  assert.match(request.questions["fact_endsAt"]?.instructions ?? "", /2027년 1월 7일/);
+  assert.equal(Object.keys(request.questions).length, 3 + facts.length);
+});
+
+test("buildJevRequest는 없는 값은 묻지 않는다", () => {
+  const { facts } = buildJevRequest({ title: "x", startsAt: null, endsAt: null, amount: null }, "본문");
+  assert.deepEqual(
+    facts.map((fact) => fact.key),
+    ["title"],
+  );
+});
+
+function answers(overrides: Record<string, unknown> = {}) {
+  return {
+    model: "jev-1.16.0",
+    answers: {
+      notice: { type: "noul", noul: 0.97 },
+      scope: { type: "choice", choice: "교외", confidence: 0.8, probabilities: { 교외: 0.8 } },
+      category: { type: "choice", choice: "소득", confidence: 0.6, probabilities: { 소득: 0.6 } },
+      fact_title: { type: "noul", noul: 0.95 },
+      fact_startsAt: { type: "noul", noul: 0.9 },
+      fact_endsAt: { type: "noul", noul: 0.92 },
+      fact_amount: { type: "noul", noul: 0.88 },
+      fact_grades: { type: "noul", noul: 0.7 },
+      fact_eligibility_0: { type: "noul", noul: 0.81 },
+      fact_eligibility_1: { type: "noul", noul: 0.77 },
+      ...overrides,
+    },
+    usage: { input_tokens: 900, output_tokens: 20 },
+  };
+}
+
+test("summarizeJev는 모두 높으면 표시하지 않고, 저장했다 읽어도 같다", () => {
+  const { facts } = buildJevRequest(draft, "본문");
+  const check = summarizeJev(answers(), facts, "2026-12-19T09:00:00Z");
+  assert.ok(check);
+  assert.equal(check.flagged, false);
+  assert.equal(check.scope?.choice, "교외");
+  assert.equal(check.category?.choice, "소득");
+  assert.equal(check.facts.length, facts.length);
+  assert.deepEqual(parseAiCheck(JSON.parse(JSON.stringify(check))), check);
+});
+
+test("summarizeJev는 공고가 아니거나 원문과 다른 값이 있으면 이유와 함께 표시한다", () => {
+  const { facts } = buildJevRequest(draft, "본문");
+  const check = summarizeJev(
+    answers({ notice: { type: "noul", noul: 0.2 }, fact_endsAt: { type: "noul", noul: 0.1 } }),
+    facts,
+    "2026-12-19T09:00:00Z",
+  );
+  assert.ok(check);
+  assert.equal(check.flagged, true);
+  assert.equal(check.reasons.length, 2);
+  assert.match(check.reasons[1] ?? "", /신청 마감 "2027년 1월 7일".*10%/);
+});
+
+test("summarizeJev는 형식이 틀리거나 답이 빠지면 null", () => {
+  const { facts } = buildJevRequest(draft, "본문");
+  assert.equal(summarizeJev({ answers: {} }, facts, "t"), null);
+  assert.equal(summarizeJev(answers({ fact_amount: undefined }), facts, "t"), null);
+  assert.equal(summarizeJev(answers({ notice: { type: "noul", noul: 1.4 } }), facts, "t"), null);
+  const odd = summarizeJev(answers({ scope: { type: "choice", choice: "우주", confidence: 0.9 } }), facts, "t");
+  assert.equal(odd?.scope, null, "모르는 보기는 버린다");
+});
+
+test("parseAiCheck는 모양이 틀리면 null이다", () => {
+  assert.equal(parseAiCheck(null), null);
+  assert.equal(parseAiCheck({ engine: "gemini" }), null);
+  assert.equal(parseAiCheck({ engine: "jev", model: "", checkedAt: "t" }), null);
+});

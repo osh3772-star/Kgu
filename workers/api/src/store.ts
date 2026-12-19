@@ -1,3 +1,4 @@
+import { parseAiCheck } from "@kgu/shared";
 import type {
   ExtractedDraft,
   ScheduleKind,
@@ -193,6 +194,7 @@ function buildTarget(draft: ExtractedDraft): Record<string, unknown> {
       summary: draft.summary,
       evidenceQuote: draft.evidenceQuote,
       confidenceNote: draft.confidenceNote,
+      ...(draft.aiCheck ? { aiCheck: draft.aiCheck } : {}),
     },
   };
 }
@@ -239,6 +241,7 @@ export function rowToSchedule(row: unknown): StoredSchedule | null {
     status: status as ScheduleStatus,
     target: rest as ScheduleTarget,
     confidenceNote: readText(reviewFields, "confidenceNote"),
+    aiCheck: parseAiCheck(reviewFields["aiCheck"]),
     verifiedAt: toKstIso(row.verified_at),
   };
 }

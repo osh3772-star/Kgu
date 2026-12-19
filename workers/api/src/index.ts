@@ -3,6 +3,7 @@ import { buildIcs, explainRequestSchema, type ExportEvent } from "@kgu/shared";
 import { verifySupabaseUser } from "./explain.ts";
 import { extractWithGeminiOrFallback, validateExtractRequest } from "./extract.ts";
 import { explainScholarshipWithGemini, readGeminiConfig } from "./gemini.ts";
+import { checkDraftWithJev, readJevConfig } from "./jev.ts";
 import { fetchKosaf } from "./kosaf.ts";
 import {
   createScheduleStore,
@@ -27,6 +28,10 @@ export interface Env {
   ADMIN_API_TOKEN?: string;
   /** 공공데이터포털 일반 인증키(한국장학재단 학자금지원정보). 없으면 GET /api/kosaf는 503. */
   DATA_GO_KR_KEY?: string;
+  /** TypeSafe Jev(판정형 AI) 키. 없으면 추출 초안 재확인(판정)을 건너뛴다. wrangler secret으로만 넣는다. */
+  JEV_API_KEY?: string;
+  /** Jev 모델 버전(기본 jev-1.16.0). jev-로 시작해야 한다. */
+  JEV_MODEL_ID?: string;
 }
 
 /** 모든 JSON 응답에 공통으로 붙이는 헤더. */
@@ -387,9 +392,24 @@ export default {
         fallbackModelId: env.AI_FALLBACK_MODEL_ID,
       });
 
+      // 판정형 AI(Jev)로 초안 값을 공고문과 다시 대조한다. 실패해도 초안은 저장한다(관리자가 원문과 대조).
+      const jev = await checkDraftWithJev(
+        {
+          title: result.draft.title,
+          startsAt: result.draft.startsAt,
+          endsAt: result.draft.endsAt,
+          amount: result.draft.amount,
+          grades: result.draft.target.grades,
+          eligibility: result.draft.eligibility,
+        },
+        validated.data.rawText,
+        readJevConfig(env),
+      );
+      const draftToSave = jev.status === "ok" ? { ...result.draft, aiCheck: jev.check } : result.draft;
+
       let created;
       try {
-        created = await store.addDraft(result.draft, extractHash);
+        created = await store.addDraft(draftToSave, extractHash);
       } catch (error) {
         return storeFailure(error, env);
       }
@@ -398,7 +418,8 @@ export default {
         {
           engine: result.engine,
           model: result.model,
-          needsReview: result.engine === "needs_review",
+          needsReview: result.engine === "needs_review" || (jev.status === "ok" && jev.check.flagged),
+          decision: jev.status === "ok" ? { status: "ok", flagged: jev.check.flagged } : jev,
           draft: created,
         },
         200,
@@ -510,6 +531,8 @@ export default {
       } catch (error) {
         return storeFailure(error, env);
       }
+      // 판정형 AI가 "원문과 다를 수 있음"으로 표시한 초안을 맨 위로(나머지 순서는 그대로).
+      drafts = [...drafts].sort((a, b) => Number(b.aiCheck?.flagged === true) - Number(a.aiCheck?.flagged === true));
       return jsonResponse(
         { drafts, count: drafts.length },
         200,
