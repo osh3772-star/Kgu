@@ -412,6 +412,14 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 .mj-guide h5 { margin: 12px 0 4px; font-size: 15px; }
 .mj-guide ul, .mj-guide ol { margin: 0; padding-left: 20px; }
 .mj-unknown { margin-top: 10px !important; color: var(--warn); }
+.sub-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.sub-copy .meta { flex: 0 0 64px; }
+.sub-copy code { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; padding: 6px 10px; border-radius: 10px; background: var(--surface, #fff); border: 2px solid var(--line); font-size: 14px; }
+.sub-uploads { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.sub-order li > :nth-child(2) { flex: 0 1 200px; min-width: 150px; }
+.sub-helper .btn.primary { margin-top: 10px; white-space: normal; }
+.id-box { margin-top: 16px; padding-top: 12px; border-top: 2px solid var(--line); }
+.id-box summary { cursor: pointer; font-weight: 700; }
 .pub-matches .sch-amount { margin: 4px 0 2px; }
 .pub-matches .actions { margin-top: 6px; }
 .pub-wait { margin-top: 10px; }

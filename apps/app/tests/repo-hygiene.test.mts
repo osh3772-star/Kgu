@@ -274,12 +274,12 @@ test("Dependabot이 npm과 GitHub Actions를 매주 확인한다", () => {
   const appPackage = JSON.parse(readRootFile("apps/app/package.json")) as {
     dependencies: Record<string, string>;
   };
-  // @supabase/supabase-js는 Expo SDK와 묶이지 않아 Dependabot이 올려도 된다.
+  // @supabase/supabase-js·pdf-lib은 Expo SDK와 묶이지 않아 Dependabot이 올려도 된다.
   // workspace:* 패키지(@kgu/*)는 저장소 안 코드라 Dependabot 대상이 아니다.
   const expoAligned = Object.entries(appPackage.dependencies)
     .filter(
       ([name, version]) =>
-        name !== "@supabase/supabase-js" && !version.startsWith("workspace:"),
+        name !== "@supabase/supabase-js" && name !== "pdf-lib" && !version.startsWith("workspace:"),
     )
     .map(([name]) => name);
   for (const name of [

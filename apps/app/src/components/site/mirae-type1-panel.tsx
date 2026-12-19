@@ -1,3 +1,4 @@
+import { MiraeSubmitHelper } from "@/components/site/mirae-submit-helper";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { formatKstPeriod } from "@/lib/calendar-engine";
 import type { ManagerProfile, VaultFileMeta } from "@/lib/manager-engine";
@@ -87,6 +88,8 @@ export function MiraeType1Panel({
           <NavLink href="/info?tab=grades">내 정보에서 넣기</NavLink>
         </p>
       )}
+
+      <MiraeSubmitHelper profile={profile} files={files} nowMs={nowMs} />
 
       <details className="mj-guide">
         <summary>받는 법 ({guide.term} 공지 기준)</summary>

@@ -45,6 +45,11 @@ export type ManagerProfile = {
   langScores: LangScore[];
   /** 어학 목록표 계열 그룹 번호("1"~"3", 모르면 빈 값) */
   langGroup: string;
+  /** 제출 서류 준비용(선택, 본인만 봄): 이름·학번·연락처·캠퍼스 */
+  realName: string;
+  studentId: string;
+  phone: string;
+  campus: "" | Campus;
   /** 아르바이트 등 근로소득이 있다(일정 캘린더의 근로장려금 판단에 쓴다) */
   hasJob: boolean;
   bracket: string;
@@ -59,6 +64,9 @@ export type ManagerProfile = {
 };
 
 export type LangScore = { test: string; score: string };
+
+export type Campus = "수원" | "서울";
+export const CAMPUSES: readonly Campus[] = ["수원", "서울"];
 
 export const CERTS_MAX = 30;
 export const LANG_SCORES_MAX = 10;
@@ -82,6 +90,10 @@ export const DEFAULT_PROFILE: ManagerProfile = {
   certs: [],
   langScores: [],
   langGroup: "",
+  realName: "",
+  studentId: "",
+  phone: "",
+  campus: "",
   hasJob: false,
   bracket: "",
   region: "",
@@ -885,6 +897,10 @@ export function parseProfile(raw: unknown): ManagerProfile {
     ),
     langScores: parseLangScores(record["langScores"]),
     langGroup: oneOf(record["langGroup"], LANG_GROUPS, ""),
+    realName: str(record["realName"]).trim().slice(0, 30),
+    studentId: str(record["studentId"]).replace(/\D/g, "").slice(0, 12),
+    phone: str(record["phone"]).replace(/[^0-9-]/g, "").slice(0, 15),
+    campus: oneOf(record["campus"], ["", ...CAMPUSES] as const, ""),
     hasJob: bool(record["hasJob"]),
     bracket: str(record["bracket"]),
     region: oneOf(record["region"], REGIONS, ""),

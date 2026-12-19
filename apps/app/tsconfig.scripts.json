@@ -8,6 +8,7 @@
     "scripts/**/*.mts",
     "tests/**/*.mts",
     "src/content/**/*.ts",
-    "src/theme/**/*.ts"
+    "src/theme/**/*.ts",
+    "src/types/**/*.d.ts"
   ]
 }

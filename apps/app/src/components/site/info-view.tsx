@@ -6,6 +6,7 @@ import { Dropdown } from "@/components/site/dropdown";
 import { ExternalLink, Shape } from "@/components/site/nav-link";
 import type { ShapeKind } from "@/content/screens";
 import {
+  CAMPUSES,
   completeness,
   FIELDS,
   FLAG_LABELS,
@@ -296,6 +297,45 @@ export function InfoView() {
                 입학 후 첫 학기예요(성적 없음)
               </label>
             </div>
+            <details className="id-box" open={Boolean(profile.realName || profile.studentId)}>
+              <summary>제출 서류용 정보 (선택)</summary>
+              <p className="meta small">
+                미래잡끼처럼 메일 제목·본문에 이름·학번을 꼭 적어야 하는 장학금의 제출 문구를 채울 때만 써요. 본인만 볼 수
+                있고, 비워 둬도 돼요.
+              </p>
+              <div className="grid">
+                <Field label="이름">
+                  <input type="text" autoComplete="name" maxLength={30} placeholder="예: 홍길동" {...text("realName")} />
+                </Field>
+                <Field label="학번">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={12}
+                    placeholder="예: 202312345"
+                    value={profile.studentId}
+                    onChange={(event) => setProfile({ studentId: event.target.value.replace(/\D/g, "") })}
+                  />
+                </Field>
+                <Field label="연락처">
+                  <input
+                    type="tel"
+                    autoComplete="tel"
+                    maxLength={15}
+                    placeholder="예: 010-1234-5678"
+                    value={profile.phone}
+                    onChange={(event) => setProfile({ phone: event.target.value.replace(/[^0-9-]/g, "") })}
+                  />
+                </Field>
+                <Field label="캠퍼스">
+                  <Dropdown
+                    value={profile.campus}
+                    onChange={(value) => setProfile({ campus: value === "수원" || value === "서울" ? value : "" })}
+                    options={[{ value: "", label: "선택 안 함" }, ...CAMPUSES.map((campus) => ({ value: campus, label: campus }))]}
+                  />
+                </Field>
+              </div>
+            </details>
           </>
         ) : tab === "grades" ? (
           <>
