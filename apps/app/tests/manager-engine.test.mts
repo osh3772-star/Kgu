@@ -243,3 +243,12 @@ test("자격증 이름으로 미래잡끼 목록표 등급을 찾는다(띄어�
   assert.equal(findCertificate("없는 자격증"), null);
   assert.equal(findCertificate("  "), null);
 });
+
+test("복수전공은 체크했을 때만 학과를 읽는다", async () => {
+  const { parseProfile } = await import("../src/lib/manager-engine.ts");
+  const on = parseProfile({ doubleMajor: true, major2: " 경영학과 " });
+  assert.equal(on.doubleMajor, true);
+  assert.equal(on.major2, "경영학과");
+  const off = parseProfile({ doubleMajor: false, major2: "경영학과" });
+  assert.equal(off.major2, "");
+});

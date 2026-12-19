@@ -8,10 +8,9 @@ import { MiraeType1Panel } from "@/components/site/mirae-type1-panel";
 import { ExternalLink, NavLink, Shape } from "@/components/site/nav-link";
 import { usePublicScholarships } from "@/hooks/use-public-scholarships";
 import { useViewportWidth } from "@/hooks/use-viewport-width";
-import { requestExplanation, toExplainRequest, type AiExplanation } from "@/lib/ai-explain";
+import { easyExplanationFor } from "@/content/easy-explanations";
 import { hasPublicMatching, publicMatchesFor, publicToEntryDraft } from "@/lib/calendar-mine";
 import { kstDate, publicScholarshipPhase, type PublicScholarship } from "@/lib/live-data";
-import { getSupabase } from "@/lib/supabase";
 import {
   analyze,
   buildReport,
@@ -71,77 +70,24 @@ function fitTag(evaluation: Evaluation) {
   return <span className={`tag ${tone[evaluation.fit]}`}>적합도 {evaluation.fit}</span>;
 }
 
-/** 한 번 받은 설명은 이 탭이 열려 있는 동안 다시 부르지 않는다. */
-const explanationCache = new Map<string, AiExplanation>();
-
-type ExplainState =
-  | { readonly kind: "idle" }
-  | { readonly kind: "loading" }
-  | { readonly kind: "login" }
-  | { readonly kind: "error"; readonly message: string }
-  | { readonly kind: "ok"; readonly explanation: AiExplanation };
-
-function AiExplainPanel({ evaluation }: { readonly evaluation: Evaluation }) {
-  const [view, setView] = useState<ExplainState>({ kind: "idle" });
-  const cacheKey = JSON.stringify(toExplainRequest(evaluation));
-  const cached = explanationCache.get(cacheKey);
-  const shown: ExplainState = cached ? { kind: "ok", explanation: cached } : view;
-  const panelId = `ai-${evaluation.scholarship.id}`;
-
-  const ask = async () => {
-    setView({ kind: "loading" });
-    const supabase = getSupabase();
-    const session = supabase ? (await supabase.auth.getSession().catch(() => null))?.data.session ?? null : null;
-    const outcome = await requestExplanation(evaluation, {
-      apiBase: process.env.EXPO_PUBLIC_API_URL,
-      accessToken: session?.access_token ?? null,
-    });
-    if (outcome.status === "ok") {
-      explanationCache.set(cacheKey, outcome.explanation);
-      setView({ kind: "ok", explanation: outcome.explanation });
-    } else if (outcome.status === "login") {
-      setView({ kind: "login" });
-    } else {
-      setView({ kind: "error", message: outcome.message });
-    }
-  };
-
+/** 미리 써 둔 쉬운 설명(content/easy-explanations.ts). 사람마다 다른 판단은 위 조건 확인이 한다. */
+function EasyExplainPanel({ scholarshipId }: { readonly scholarshipId: string }) {
+  const easy = easyExplanationFor(scholarshipId);
+  if (!easy) return null;
   return (
-    <div className="ai-box" id={panelId} aria-live="polite">
-      {shown.kind === "ok" ? (
-        <>
-          <p className="ai-title">
-            <Shape kind="c" /> AI로 쉽게 풀어 봤어요
-          </p>
-          <p>{shown.explanation.summary}</p>
-          <ol className="ai-steps">
-            {shown.explanation.steps.map((step, index) => (
-              <li key={`${index}-${step}`}>{step}</li>
-            ))}
-          </ol>
-          {shown.explanation.caution ? <p className="ai-caution">{shown.explanation.caution}</p> : null}
-          <p className="meta small">
-            Gemini가 쓴 설명이라 틀릴 수 있어요. 최종 자격과 일정은 공고 원문에서 확인하세요.
-          </p>
-        </>
-      ) : shown.kind === "loading" ? (
-        <p className="meta">AI가 설명을 쓰는 중이에요…</p>
-      ) : shown.kind === "login" ? (
-        <p className="meta">
-          <NavLink href="/login">로그인</NavLink>하면 AI 설명을 볼 수 있어요.
-        </p>
-      ) : (
-        <>
-          {shown.kind === "error" ? <p className="ai-caution">{shown.message}</p> : null}
-          <button type="button" className="btn sm" onClick={() => void ask()}>
-            AI로 쉽게 설명 듣기
-          </button>
-          <span className="meta small ai-privacy">
-            장학금 정보와 위 조건 확인 결과만 Google Gemini로 보내요. 이름·학번은 보내지 않아요.
-          </span>
-        </>
-      )}
-    </div>
+    <details className="ai-box">
+      <summary className="ai-title">
+        <Shape kind="c" /> 쉽게 보기
+      </summary>
+      <p>{easy.summary}</p>
+      <ol className="ai-steps">
+        {easy.steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      {easy.caution ? <p className="ai-caution">{easy.caution}</p> : null}
+      <p className="meta small">공고 내용을 쉬운 말로 옮긴 설명이에요. 최종 자격과 일정은 공고 원문에서 확인하세요.</p>
+    </details>
   );
 }
 
@@ -344,7 +290,7 @@ function ScholarshipCard({
           </button>
         ) : null}
       </div>
-      <AiExplainPanel evaluation={evaluation} />
+      <EasyExplainPanel scholarshipId={item.id} />
     </article>
   );
 }
