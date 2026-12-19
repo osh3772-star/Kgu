@@ -73,3 +73,54 @@ test("신청 기간 상태를 공지 시각으로 판단한다", () => {
   assert.equal(type1WindowState(Date.parse("2026-12-02T12:00:00+09:00")), "before");
   assert.equal(type1WindowState(Date.parse("2026-12-19T12:00:00+09:00")), "closed");
 });
+
+test("유형Ⅱ: 포인트로 닿는 등급과 다음 등급까지 남은 점수를 계산한다", async () => {
+  const { estimateType2 } = await import("../src/lib/mirae-jobkki.ts");
+  const none = estimateType2(profile({}));
+  assert.equal(none.points, null);
+  assert.equal(none.next?.tier.grade, "C");
+  assert.equal(none.next?.need, 300);
+
+  const low = estimateType2(profile({ kguPoints: "240" }));
+  assert.equal(low.reached, null);
+  assert.equal(low.payout, 0);
+  assert.equal(low.next?.need, 60);
+
+  const b = estimateType2(profile({ kguPoints: "430" }));
+  assert.equal(b.reached?.grade, "B");
+  assert.equal(b.payout, 500_000);
+  assert.deepEqual([b.next?.tier.grade, b.next?.need], ["A", 70]);
+});
+
+test("유형Ⅱ: 이미 받은 등급이 있으면 차액만, 같거나 낮으면 0원", async () => {
+  const { estimateType2 } = await import("../src/lib/mirae-jobkki.ts");
+  // 공지 예시: C 30만원 받은 뒤 A 신청 → 40만원
+  assert.equal(estimateType2(profile({ kguPoints: "520", type2Received: "C" })).payout, 400_000);
+  const same = estimateType2(profile({ kguPoints: "410", type2Received: "B" }));
+  assert.equal(same.payout, 0);
+  assert.deepEqual([same.next?.tier.grade, same.next?.need], ["A", 90]);
+  const top = estimateType2(profile({ kguPoints: "600", type2Received: "A" }));
+  assert.equal(top.payout, 0);
+  assert.equal(top.next, null);
+});
+
+test("KGU+ 포인트와 받은 등급은 걸러 읽는다", () => {
+  const parsed = parseProfile({ kguPoints: "4 2 0점", type2Received: "D" });
+  assert.equal(parsed.kguPoints, "420");
+  assert.equal(parsed.type2Received, "");
+});
+
+test("유형Ⅱ 판정: 포인트를 넣으면 '확인하세요' 대신 닿는 등급으로 판단한다", async () => {
+  const { evaluateScholarship } = await import("../src/lib/manager-engine.ts");
+  const { SCHOLARSHIP_CATALOG } = await import("../src/content/scholarship-catalog.ts");
+  const mj2 = SCHOLARSHIP_CATALOG.find((item) => item.id === "mj2");
+  assert.ok(mj2);
+  const base = { semesters: "7", status: "재학" as const };
+  const tones = (over: Partial<ManagerProfile>) =>
+    evaluateScholarship(mj2, profile({ ...base, ...over })).checks.map((check) => check.tone);
+  assert.ok(tones({}).includes("need"));
+  assert.ok(tones({ kguPoints: "250" }).includes("fail"));
+  assert.ok(!tones({ kguPoints: "420" }).includes("fail"));
+  assert.ok(tones({ kguPoints: "420", type2Received: "B" }).includes("fail"));
+  assert.equal(evaluateScholarship(mj2, profile({ ...base, kguPoints: "520", type2Received: "C" })).eligible, true);
+});

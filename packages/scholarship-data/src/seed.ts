@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { miraeJobkkiCertificates } from "./mirae-jobkki-certificates.ts";
 import { miraeJobkkiLanguage } from "./mirae-jobkki-language.ts";
-import { kguPlusPointRules, kguPlusScholarship } from "./kgu-plus.ts";
+import { kguPlusPointRules, kguPlusScholarship, kguPlusType2Guide } from "./kgu-plus.ts";
 import { nationalScholarshipType1 } from "./national.ts";
 import { miraeJobkkiType1Guide } from "./mirae-jobkki-type1.ts";
 
@@ -154,7 +154,24 @@ export function buildSeedRows(): ScholarshipRuleSeedRow[] {
     verified_at: null,
   };
 
-  return [certRow, ...langRows, guideRow, pointsRow, type2Row, nationalRow];
+  const guide2 = kguPlusType2Guide;
+  const guide2Row: ScholarshipRuleSeedRow = {
+    id: stableUuid(`mirae-jobkki/type2/guide/${guide2.term}`),
+    school: KGU,
+    program: "미래잡끼 장학금 유형Ⅱ",
+    title: `${guide2.term} 미래잡끼 유형Ⅱ 신청 방법`,
+    body_md: [
+      guide2.windows.map((window) => `- ${window.who}: ${window.starts_at} ~ ${window.ends_at}`).join("\n"),
+      guide2.steps.map((step, index) => `${index + 1}. ${step}`).join("\n"),
+      guide2.rules.map((rule) => `- ${rule}`).join("\n"),
+      DRAFT_LINE,
+    ].join("\n\n"),
+    conditions: { kind: "mirae_jobkki_type2_guide", ...guide2 },
+    source_url: guide2.source.url,
+    verified_at: null,
+  };
+
+  return [certRow, ...langRows, guideRow, pointsRow, type2Row, guide2Row, nationalRow];
 }
 
 function sqlText(value: string): string {

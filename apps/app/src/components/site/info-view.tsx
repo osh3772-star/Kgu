@@ -390,6 +390,32 @@ export function InfoView() {
               </label>
             </div>
             <CertLangEditor profile={profile} setProfile={setProfile} />
+            <div className="grid" style={{ marginTop: 14 }}>
+              <Field label="지금 KGU+ 포인트" hint="BARUN > 비교과활동 > 나의 비교과내역 > KGU+포인트에서 확인해요">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={5}
+                  placeholder="예: 240"
+                  value={profile.kguPoints}
+                  onChange={(event) => setProfile({ kguPoints: event.target.value.replace(/\D/g, "") })}
+                />
+              </Field>
+              <Field label="미래잡끼 유형Ⅱ로 이미 받은 등급" hint="등급마다 한 번만 받고, 더 높은 등급은 차액만 받아요">
+                <Dropdown
+                  value={profile.type2Received}
+                  onChange={(value) =>
+                    setProfile({ type2Received: value === "A" || value === "B" || value === "C" ? value : "" })
+                  }
+                  options={[
+                    { value: "", label: "받은 적 없음" },
+                    { value: "C", label: "C등급(300점) 받았어요" },
+                    { value: "B", label: "B등급(400점) 받았어요" },
+                    { value: "A", label: "A등급(500점) 받았어요" },
+                  ]}
+                />
+              </Field>
+            </div>
           </>
         ) : tab === "family" ? (
           <>

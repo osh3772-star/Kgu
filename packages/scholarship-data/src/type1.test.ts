@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  kguPlusType2Guide,
+  scholarshipGuideSchema,
   languageGroupsFor,
   matchLanguageScore,
   miraeJobkkiType1Guide,
@@ -52,4 +54,10 @@ test("표가 없거나 그룹·점수가 없으면 금액을 정하지 않는다
 test("~2017학번 표의 오타 칸(M2)은 기준으로 쓰지 않는다", () => {
   // 1쪽 이공/예체능 C줄 OPIC 칸이 'M2'라 C등급은 판정하지 않는다.
   assert.equal(matchLanguageScore(2015, 2, "opic", "IM2").status, "below");
+});
+
+test("유형Ⅱ 받는 법이 스키마를 통과하고 유형Ⅱ 공지를 출처로 쓴다", () => {
+  const parsed = scholarshipGuideSchema.safeParse(kguPlusType2Guide);
+  assert.equal(parsed.success, true, parsed.success ? "" : JSON.stringify(parsed.error.issues));
+  assert.match(kguPlusType2Guide.source.url, /nttNo=627153/);
 });
