@@ -284,10 +284,12 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, compact && styles.containerCompact]}>
       {approvedBanner ? (
         <View style={styles.bannerCard}>
-          <Text style={styles.bannerText}>{approvedBanner}</Text>
+          <Text style={[styles.bannerText, compact && styles.bannerTextCompact]}>
+            {approvedBanner}
+          </Text>
           <Pressable
             role="link"
             onPress={() => router.push("/calendar" as Href)}
@@ -309,7 +311,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
         <View style={styles.sectionStack}>
           {/* 프로필 요약 바 */}
           <View style={[styles.profileBar, compact && styles.profileBarCompact]}>
-            <View style={styles.profileBarCopy}>
+            <View style={[styles.profileBarCopy, compact && styles.profileBarCopyCompact]}>
               <Text style={styles.profileBarLabel}>맞춤 정렬 기준</Text>
               <Text style={styles.profileBarValue}>
                 {profileSummaryParts.length > 0
@@ -320,7 +322,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
             <Pressable
               role="button"
               onPress={() => router.push("/info" as Href)}
-              style={styles.profileEditButton}
+              style={[styles.profileEditButton, compact && styles.profileEditButtonCompact]}
             >
               <Text style={styles.profileEditText}>내 조건 바꾸기</Text>
             </Pressable>
@@ -336,7 +338,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                   role="button"
                   aria-pressed={active}
                   onPress={() => setFilter(f.key)}
-                  style={[styles.filterChip, active && styles.filterChipActive]}
+                  style={[styles.filterChip, compact && styles.filterChipCompact, active && styles.filterChipActive]}
                 >
                   <Text
                     style={[
@@ -465,7 +467,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                       onPress={() =>
                         setExpandedId(isExpanded ? null : item.id)
                       }
-                      style={styles.secondaryAction}
+                      style={[styles.secondaryAction, compact && styles.actionCompact]}
                     >
                       <Text style={styles.secondaryActionText}>
                         {isExpanded ? "설명 접기" : "쉬운 설명 보기"}
@@ -476,7 +478,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                       <Pressable
                         role="link"
                         onPress={() => void openExternalUrl(item.sourceUrl)}
-                        style={styles.primaryAction}
+                        style={[styles.primaryAction, compact && styles.actionCompact]}
                       >
                         <Text style={styles.primaryActionText}>
                           공식 공지 원문 열기
@@ -486,7 +488,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                       <Pressable
                         role="link"
                         onPress={() => void openExternalUrl(item.sourceUrl)}
-                        style={styles.primaryAction}
+                        style={[styles.primaryAction, compact && styles.actionCompact]}
                       >
                         <Text style={styles.primaryActionText}>
                           공식 공지 원문 열기
@@ -748,6 +750,10 @@ const styles = StyleSheet.create({
     marginTop: spacing.xxl,
     gap: spacing.xl,
   },
+  containerCompact: {
+    marginTop: spacing.md,
+    gap: spacing.lg,
+  },
   bannerCard: {
     padding: spacing.lg,
     borderRadius: radii.md,
@@ -762,10 +768,14 @@ const styles = StyleSheet.create({
   },
   bannerText: {
     flex: 1,
+    minWidth: 0,
     color: colors.ink,
     fontSize: 14,
     lineHeight: 20,
     fontWeight: "700",
+  },
+  bannerTextCompact: {
+    flexBasis: "100%",
   },
   bannerClose: {
     minHeight: touchTarget,
@@ -798,6 +808,11 @@ const styles = StyleSheet.create({
   },
   profileBarCopy: {
     gap: 2,
+    minWidth: 0,
+    flexShrink: 1,
+  },
+  profileBarCopyCompact: {
+    width: "100%",
   },
   profileBarLabel: {
     color: colors.muted,
@@ -817,6 +832,10 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: colors.primarySoft,
     justifyContent: "center",
+    alignItems: "center",
+  },
+  profileEditButtonCompact: {
+    alignSelf: "stretch",
   },
   profileEditText: {
     color: colors.primary,
@@ -837,6 +856,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.lineStrong,
     justifyContent: "center",
+  },
+  filterChipCompact: {
+    paddingHorizontal: spacing.md,
   },
   filterChipActive: {
     backgroundColor: colors.primary,
@@ -1015,6 +1037,9 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontWeight: "700",
   },
+  actionCompact: {
+    flexGrow: 1,
+  },
   adminCard: {
     padding: spacing.xl,
     borderRadius: radii.xl,
@@ -1061,8 +1086,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.lineStrong,
     color: colors.ink,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 22,
   },
   textArea: {
     minHeight: 120,
@@ -1084,6 +1109,7 @@ const styles = StyleSheet.create({
   },
   compareBox: {
     flex: 1,
+    minWidth: 0,
     padding: spacing.lg,
     borderRadius: radii.md,
     backgroundColor: colors.surfaceMuted,

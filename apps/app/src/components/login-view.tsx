@@ -64,7 +64,7 @@ export function LoginView({ compact }: LoginViewProps) {
         </Text>
       </View>
 
-      <Text role="heading" aria-level={2} style={styles.heading}>
+      <Text role="heading" aria-level={2} style={[styles.heading, compact && styles.headingCompact]}>
         {user
           ? `${user.label}으로 로그인되어 있어요.`
           : "학교 포털 비밀번호 없이 3초 만에 시작해요."}
@@ -141,14 +141,14 @@ export function LoginView({ compact }: LoginViewProps) {
         ) : null}
       </View>
 
-      <View style={styles.trustGrid}>
-        <View style={styles.trustItem}>
+      <View style={[styles.trustGrid, compact && styles.trustGridCompact]}>
+        <View style={[styles.trustItem, compact && styles.trustItemCompact]}>
           <Text style={styles.trustTitle}>공식 원문 링크 필수</Text>
           <Text style={styles.trustDetail}>
             모든 일정은 공식 공지 주소가 있어야만 DB에 저장돼요.
           </Text>
         </View>
-        <View style={styles.trustItem}>
+        <View style={[styles.trustItem, compact && styles.trustItemCompact]}>
           <Text style={styles.trustTitle}>AI 초안 + 사람 검수</Text>
           <Text style={styles.trustDetail}>
             AI가 뽑은 초안은 관리자가 원문과 대조해 승인해야 공개돼요.
@@ -169,8 +169,8 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   cardCompact: {
-    marginTop: spacing.xl,
-    padding: spacing.xl,
+    marginTop: spacing.md,
+    padding: spacing.lg,
     borderRadius: radii.lg,
   },
   badgeRow: {
@@ -206,6 +206,10 @@ const styles = StyleSheet.create({
     lineHeight: 34,
     fontWeight: "800",
     letterSpacing: -0.4,
+  },
+  headingCompact: {
+    fontSize: 20,
+    lineHeight: 28,
   },
   body: {
     marginTop: spacing.sm,
@@ -296,6 +300,11 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: spacing.md,
   },
+  trustGridCompact: {
+    marginTop: spacing.lg,
+    paddingTop: spacing.lg,
+    flexDirection: "column",
+  },
   trustItem: {
     flex: 1,
     minWidth: 220,
@@ -304,6 +313,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.line,
+  },
+  trustItemCompact: {
+    minWidth: 0,
+    width: "100%",
+    padding: spacing.md,
   },
   trustTitle: {
     color: colors.ink,

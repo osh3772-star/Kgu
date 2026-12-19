@@ -62,7 +62,7 @@ export function PublicScholarshipsCard({ compact, onAddToCalendar }: PublicSchol
           return (
             <View
               key={`${item.name}|${item.org ?? ""}|${item.end}`}
-              style={styles.item}
+              style={[styles.item, compact && styles.itemCompact]}
             >
               <View style={styles.tagRow}>
                 <View style={styles.sourcePill}>
@@ -123,7 +123,7 @@ export function PublicScholarshipsCard({ compact, onAddToCalendar }: PublicSchol
                     role="button"
                     aria-label={`${item.name} 마감일을 캘린더에 넣기`}
                     onPress={() => onAddToCalendar(item)}
-                    style={styles.linkButton}
+                    style={[styles.linkButton, compact && styles.linkButtonCompact]}
                   >
                     <Text style={styles.linkButtonText}>캘린더에 넣기</Text>
                   </Pressable>
@@ -131,7 +131,7 @@ export function PublicScholarshipsCard({ compact, onAddToCalendar }: PublicSchol
                 <Pressable
                   role="link"
                   onPress={() => void openExternalUrl(item.link ?? DATA_PORTAL_URL)}
-                  style={styles.linkButton}
+                  style={[styles.linkButton, compact && styles.linkButtonCompact]}
                 >
                   <Text style={styles.linkButtonText}>
                     {item.link ? "홈페이지 열기" : "공공데이터 원본 열기"}
@@ -201,6 +201,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
     gap: spacing.xs,
+  },
+  itemCompact: {
+    padding: 14,
   },
   tagRow: {
     flexDirection: "row",
@@ -292,6 +295,9 @@ const styles = StyleSheet.create({
     borderColor: colors.lineStrong,
     justifyContent: "center",
     alignItems: "center",
+  },
+  linkButtonCompact: {
+    flexGrow: 1,
   },
   linkButtonText: {
     color: colors.primary,

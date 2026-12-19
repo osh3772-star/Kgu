@@ -99,8 +99,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   cardCompact: {
-    marginTop: spacing.lg,
-    padding: 22,
+    marginTop: spacing.md,
+    padding: spacing.lg,
     borderRadius: radii.lg,
   },
   header: {
@@ -147,9 +147,9 @@ const styles = StyleSheet.create({
     letterSpacing: -0.6,
   },
   titleCompact: {
-    marginTop: 16,
-    fontSize: 22,
-    lineHeight: 32,
+    marginTop: 14,
+    fontSize: 20,
+    lineHeight: 28,
     letterSpacing: -0.4,
   },
   body: {
