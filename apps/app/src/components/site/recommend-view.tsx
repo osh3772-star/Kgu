@@ -4,12 +4,12 @@ import { PublicScholarshipsCard } from "@/components/public-scholarships-card";
 import { Dialog } from "@/components/site/dialog";
 import { Dropdown } from "@/components/site/dropdown";
 import { EntryDialog, type EntryDraft } from "@/components/site/entry-dialog";
+import { MiraeType1Panel } from "@/components/site/mirae-type1-panel";
 import { ExternalLink, NavLink, Shape } from "@/components/site/nav-link";
 import { usePublicScholarships } from "@/hooks/use-public-scholarships";
 import { useViewportWidth } from "@/hooks/use-viewport-width";
 import { requestExplanation, toExplainRequest, type AiExplanation } from "@/lib/ai-explain";
 import { hasPublicMatching, publicMatchesFor, publicToEntryDraft } from "@/lib/calendar-mine";
-import { findCertificate } from "@/lib/certificates";
 import { kstDate, publicScholarshipPhase, type PublicScholarship } from "@/lib/live-data";
 import { getSupabase } from "@/lib/supabase";
 import {
@@ -69,23 +69,6 @@ function fitTag(evaluation: Evaluation) {
   }
   const tone: Record<Fit, string> = { 상: "ok", 중: "warn", 하: "warn" };
   return <span className={`tag ${tone[evaluation.fit]}`}>적합도 {evaluation.fit}</span>;
-}
-
-function CertificateHint({ files }: { readonly files: readonly VaultFileMeta[] }) {
-  const hits = files
-    .filter((file) => file.cat === "cert" && file.certName)
-    .map((file) => findCertificate(file.certName))
-    .filter((hit): hit is NonNullable<typeof hit> => hit !== null);
-  if (hits.length === 0) {
-    return null;
-  }
-  const best = hits.reduce((top, hit) => (hit.amount > top.amount ? hit : top));
-  return (
-    <p className="cert-hit">
-      서류함 자격증 {best.name}: 미래잡끼 목록표 {best.grade}등급 · {best.amount / 10_000}만원
-      {best.needsCheck ? " (목록표 원문 확인 필요)" : ""}
-    </p>
-  );
 }
 
 /** 한 번 받은 설명은 이 탭이 열려 있는 동안 다시 부르지 않는다. */
@@ -265,7 +248,7 @@ function ScholarshipCard({
         </p>
       ) : null}
       {item.desc ? <p className="desc">{item.desc}</p> : null}
-      {item.id === "mj1" ? <CertificateHint files={files} /> : null}
+      {item.id === "mj1" ? <MiraeType1Panel profile={state.profile} files={files} nowMs={nowMs} /> : null}
       <PublicMatches scholarshipId={item.id} onCalendar={onCalendar} />
 
       {evaluation.gaps.length > 0 ? (

@@ -37,6 +37,14 @@ export type ManagerProfile = {
   volunteer: string;
   hasCert: boolean;
   hasLang: boolean;
+  /** 입학년도(어학 지급 목록표가 학번마다 달라서 쓴다), 예: "2023" */
+  admissionYear: string;
+  /** 보유 자격증 이름(미래잡끼 자격증 목록표 표기) */
+  certs: string[];
+  /** 공인 어학 성적. test는 어학 목록표 열 키(toeic 등) */
+  langScores: LangScore[];
+  /** 어학 목록표 계열 그룹 번호("1"~"3", 모르면 빈 값) */
+  langGroup: string;
   /** 아르바이트 등 근로소득이 있다(일정 캘린더의 근로장려금 판단에 쓴다) */
   hasJob: boolean;
   bracket: string;
@@ -49,6 +57,12 @@ export type ManagerProfile = {
   singleParent: boolean;
   sibling: boolean;
 };
+
+export type LangScore = { test: string; score: string };
+
+export const CERTS_MAX = 30;
+export const LANG_SCORES_MAX = 10;
+export const LANG_GROUPS: readonly string[] = ["1", "2", "3"];
 
 export const DEFAULT_PROFILE: ManagerProfile = {
   school: "경기대학교",
@@ -64,6 +78,10 @@ export const DEFAULT_PROFILE: ManagerProfile = {
   volunteer: "",
   hasCert: false,
   hasLang: false,
+  admissionYear: "",
+  certs: [],
+  langScores: [],
+  langGroup: "",
   hasJob: false,
   bracket: "",
   region: "",
@@ -408,8 +426,10 @@ export function evaluateScholarship(
   }
 
   if (rules.needCertOrLang) {
-    if (profile.hasCert || profile.hasLang) {
-      const what = [profile.hasCert ? "자격증" : "", profile.hasLang ? "어학 성적" : ""]
+    const hasCert = profile.hasCert || profile.certs.length > 0;
+    const hasLang = profile.hasLang || profile.langScores.length > 0;
+    if (hasCert || hasLang) {
+      const what = [hasCert ? "자격증" : "", hasLang ? "어학 성적" : ""]
         .filter(Boolean)
         .join("·");
       add("pass", `${what} 있음`);
@@ -858,6 +878,13 @@ export function parseProfile(raw: unknown): ManagerProfile {
     volunteer: str(record["volunteer"]),
     hasCert: bool(record["hasCert"]),
     hasLang: bool(record["hasLang"]),
+    admissionYear: /^\d{4}$/.test(str(record["admissionYear"])) ? str(record["admissionYear"]) : "",
+    certs: [...new Set(strings(record["certs"]).map((name) => name.trim().slice(0, 80)).filter(Boolean))].slice(
+      0,
+      CERTS_MAX,
+    ),
+    langScores: parseLangScores(record["langScores"]),
+    langGroup: oneOf(record["langGroup"], LANG_GROUPS, ""),
     hasJob: bool(record["hasJob"]),
     bracket: str(record["bracket"]),
     region: oneOf(record["region"], REGIONS, ""),
@@ -869,6 +896,18 @@ export function parseProfile(raw: unknown): ManagerProfile {
     singleParent: bool(record["singleParent"]),
     sibling: bool(record["sibling"]),
   };
+}
+
+function parseLangScores(raw: unknown): LangScore[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .flatMap((item): LangScore[] => {
+      if (!isRecord(item)) return [];
+      const test = str(item["test"]).trim().slice(0, 40);
+      const score = str(item["score"]).trim().slice(0, 20);
+      return test && score ? [{ test, score }] : [];
+    })
+    .slice(0, LANG_SCORES_MAX);
 }
 
 function parseCustom(raw: unknown): Scholarship | null {
