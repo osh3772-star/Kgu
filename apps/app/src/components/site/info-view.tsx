@@ -259,6 +259,24 @@ export function InfoView() {
               <Field label="학과·전공" important>
                 <input type="text" placeholder="예: 컴퓨터공학부" {...text("major")} />
               </Field>
+              <div className="field">
+                <span>복수전공</span>
+                <label className="chk">
+                  <input
+                    type="checkbox"
+                    checked={profile.doubleMajor}
+                    onChange={(event) =>
+                      setProfile(event.target.checked ? { doubleMajor: true } : { doubleMajor: false, major2: "" })
+                    }
+                  />
+                  복수전공을 하고 있어요
+                </label>
+              </div>
+              {profile.doubleMajor ? (
+                <Field label="복수전공 학과">
+                  <input type="text" maxLength={60} placeholder="예: 경영학과" {...text("major2")} />
+                </Field>
+              ) : null}
               <Field label="계열">
                 <Dropdown
                   {...choose("field")}

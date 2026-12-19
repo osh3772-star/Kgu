@@ -25,6 +25,9 @@ export type FlagKey =
 export type ManagerProfile = {
   school: string;
   major: string;
+  /** 복수전공 여부와 복수전공 학과 */
+  doubleMajor: boolean;
+  major2: string;
   field: string;
   year: string;
   /** 이번 학기까지 등록한 정규학기 수 */
@@ -75,6 +78,8 @@ export const LANG_GROUPS: readonly string[] = ["1", "2", "3"];
 export const DEFAULT_PROFILE: ManagerProfile = {
   school: "경기대학교",
   major: "",
+  doubleMajor: false,
+  major2: "",
   field: "",
   year: "",
   semesters: "",
@@ -879,6 +884,8 @@ export function parseProfile(raw: unknown): ManagerProfile {
   return {
     school: str(record["school"], base.school),
     major: str(record["major"]),
+    doubleMajor: bool(record["doubleMajor"]),
+    major2: bool(record["doubleMajor"]) ? str(record["major2"]).trim().slice(0, 60) : "",
     field: str(record["field"]),
     year: str(record["year"]),
     semesters: str(record["semesters"]),
