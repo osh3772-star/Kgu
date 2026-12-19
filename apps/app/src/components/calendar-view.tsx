@@ -31,6 +31,7 @@ import {
 } from "@/lib/live-data";
 import { kstDay, type CalendarEvent } from "@/lib/month-grid";
 import { openExternalUrl } from "@/lib/open-external-url";
+import { AI_CHECK_LOW, percent, type AiCheck } from "@kgu/shared/ai-check";
 import { useAppStore } from "@/state/app-store";
 import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
 
@@ -63,6 +64,37 @@ function toCalendarEvent(item: CalendarScheduleItem): CalendarEvent {
     end: kstDay(item.endsAt),
     href: item.sourceUrl || null,
   };
+}
+
+/** 판정형 AI(Jev)가 초안을 공고문과 다시 대조한 결과. 원문과 다를 수 있는 값은 빨갛게 보여 준다. */
+function AiCheckBox({ check }: { readonly check: AiCheck }) {
+  return (
+    <View style={[styles.aiCheckBox, check.flagged && styles.aiCheckFlagged]}>
+      <Text style={[styles.detailLabel, check.flagged && styles.aiCheckFlagText]}>
+        {check.flagged ? "판정 AI: 원문과 다를 수 있어요 · 먼저 확인하세요" : "판정 AI: 원문과 맞아 보여요"}
+      </Text>
+      <Text style={styles.metaSmall}>
+        {[
+          check.notice !== null ? `장학 공고일 확률 ${percent(check.notice)}` : null,
+          check.scope ? `${check.scope.choice} (${percent(check.scope.confidence)})` : null,
+          check.category ? `${check.category.choice} (${percent(check.category.confidence)})` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </Text>
+      {check.facts.map((fact) => {
+        const low = fact.yes < AI_CHECK_LOW;
+        return (
+          <Text key={fact.key} style={[styles.aiCheckFact, low && styles.aiCheckFlagText]}>
+            {low ? "✕" : "✓"} {fact.label}: {fact.claim} · 원문에 있을 확률 {percent(fact.yes)}
+          </Text>
+        );
+      })}
+      <Text style={styles.metaSmall}>
+        {check.model} · Jev가 답한 확률이라 틀릴 수 있어요. 최종 판단은 원문 대조로 해요.
+      </Text>
+    </View>
+  );
 }
 
 export function CalendarView({ compact, width, mode }: CalendarViewProps) {
@@ -647,6 +679,8 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                     </View>
                   </View>
 
+                  {draft.aiCheck ? <AiCheckBox check={draft.aiCheck} /> : null}
+
                   {serverDraftIds.has(draft.id) ? (
                     <TextInput
                       value={rejectReasons[draft.id] ?? ""}
@@ -1056,6 +1090,27 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
     gap: spacing.xs,
+  },
+  aiCheckBox: {
+    padding: spacing.lg,
+    borderRadius: radii.md,
+    backgroundColor: colors.okSoft,
+    borderWidth: 1,
+    borderColor: colors.ok,
+    gap: 4,
+  },
+  aiCheckFlagged: {
+    backgroundColor: colors.noSoft,
+    borderColor: colors.no,
+    borderWidth: 2,
+  },
+  aiCheckFlagText: {
+    color: colors.no,
+  },
+  aiCheckFact: {
+    color: colors.ink,
+    fontSize: 13,
+    lineHeight: 19,
   },
   metaSmall: {
     color: colors.muted,

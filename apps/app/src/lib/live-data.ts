@@ -1,3 +1,4 @@
+import { parseAiCheck } from "@kgu/shared/ai-check";
 import type {
   CalendarScheduleItem,
   ScheduleKind,
@@ -140,6 +141,10 @@ export function parseScheduleRow(
   const recurringLabel = text(raw["recurringLabel"]);
   if (recurringLabel) {
     item.recurringLabel = recurringLabel;
+  }
+  const aiCheck = parseAiCheck(raw["aiCheck"]);
+  if (aiCheck) {
+    item.aiCheck = aiCheck;
   }
   return item;
 }

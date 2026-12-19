@@ -30,7 +30,7 @@ pnpm dev:api                    # GET http://127.0.0.1:8787/health
 ```
 
 - 배포 시 `wrangler.jsonc`의 cron `0 22 * * *`(다음 날 07:00 KST)이 함께 등록됩니다.
-- 시크릿은 `pnpm --filter @kgu/api exec wrangler secret put "<이름>"`으로 넣습니다. 이름은 루트 `.env.example`의 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `FIRECRAWL_API_KEY`, `META_ACCESS_TOKEN`, `META_APP_SECRET`, `INSTAGRAM_BUSINESS_ACCOUNT_ID`, `AI_API_KEY`, `AI_MODEL_ID`, `AI_FALLBACK_MODEL_ID`, `ADMIN_API_TOKEN`, `DATA_GO_KR_KEY`(공공데이터포털 일반 인증키, `GET /api/kosaf`용)입니다.
+- 시크릿은 `pnpm --filter @kgu/api exec wrangler secret put "<이름>"`으로 넣습니다. 이름은 루트 `.env.example`의 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `FIRECRAWL_API_KEY`, `META_ACCESS_TOKEN`, `META_APP_SECRET`, `INSTAGRAM_BUSINESS_ACCOUNT_ID`, `AI_API_KEY`, `AI_MODEL_ID`, `AI_FALLBACK_MODEL_ID`, `ADMIN_API_TOKEN`, `DATA_GO_KR_KEY`(공공데이터포털 일반 인증키, `GET /api/kosaf`용), `JEV_API_KEY`(TypeSafe Jev 판정형 AI, 추출 초안 재확인용), `JEV_MODEL_ID`(선택, 기본 `jev-1.16.0`)입니다.
 - TODO(확인 필요): Cloudflare 계정 로그인, 실제 배포, 커스텀 도메인, Workers 유료 플랜 한도는 이 환경에서 확인하지 못했습니다.
 
 ### 공고 추출 AI(Gemini) 키 넣기
@@ -46,6 +46,7 @@ pnpm dev:api                    # GET http://127.0.0.1:8787/health
 pnpm --filter @kgu/api exec wrangler secret put AI_API_KEY        # Gemini 키 (필수)
 pnpm --filter @kgu/api exec wrangler secret put ADMIN_API_TOKEN   # 관리자 추출 API 키 (없으면 /api/extract가 503)
 pnpm --filter @kgu/api exec wrangler secret put DATA_GO_KR_KEY    # 공공데이터포털 일반 인증키 (없으면 /api/kosaf가 503)
+pnpm --filter @kgu/api exec wrangler secret put JEV_API_KEY       # TypeSafe Jev 키 (없으면 판정 AI 재확인을 건너뜀)
 pnpm --filter @kgu/api exec wrangler secret put AI_MODEL_ID       # 선택: 기본 gemini-helium (보통 넣지 않음)
 ```
 

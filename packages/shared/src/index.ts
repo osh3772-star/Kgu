@@ -8,3 +8,5 @@ export * from "./ai-extraction.ts";
 export * from "./ai-explain.ts";
 export * from "./kosaf.ts";
 export * from "./ics.ts";
+export * from "./ai-check.ts";
+export * from "./jev.ts";

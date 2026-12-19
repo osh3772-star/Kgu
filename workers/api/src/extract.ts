@@ -1,4 +1,4 @@
-import type { AiNoticeDraft } from "@kgu/shared";
+import type { AiCheck, AiNoticeDraft } from "@kgu/shared";
 
 import {
   extractNoticeWithGemini,
@@ -40,6 +40,8 @@ export type ExtractedDraft = {
   /** 신청 방법(AI 추출 때만 채워짐). */
   howToApply?: string | null;
   confidenceNote: string;
+  /** 판정형 AI(Jev)가 원문과 다시 대조한 결과. 키가 없거나 실패하면 없음 */
+  aiCheck?: AiCheck | null;
 };
 
 export type ExtractRequest = {

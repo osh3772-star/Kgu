@@ -348,3 +348,29 @@ test("관리자 실패 문구: 이유마다 다른 한국어 안내", () => {
     assert.match(message, /[가-힣]/);
   }
 });
+
+test("parseScheduleRow는 판정 AI(Jev) 결과를 읽고, 모양이 틀리면 버린다", () => {
+  const base = {
+    id: "d1",
+    kind: "scholarship",
+    title: "희망 장학금",
+    startsAt: null,
+    endsAt: "2027-01-07T18:00:00+09:00",
+    sourceUrl: "https://example.test",
+    status: "draft",
+  };
+  const aiCheck = {
+    engine: "jev",
+    model: "jev-1.16.0",
+    checkedAt: "2026-12-19T09:00:00Z",
+    notice: 0.95,
+    scope: { choice: "교외", confidence: 0.8 },
+    category: null,
+    facts: [{ key: "endsAt", label: "신청 마감", claim: "2027년 1월 7일", yes: 0.2 }],
+    flagged: true,
+    reasons: ["신청 마감이 원문과 다를 수 있어요"],
+  };
+  assert.equal(parseScheduleRow({ ...base, aiCheck }, "draft")?.aiCheck?.flagged, true);
+  assert.equal(parseScheduleRow({ ...base, aiCheck: { engine: "x" } }, "draft")?.aiCheck, undefined);
+  assert.equal(parseScheduleRow(base, "draft")?.aiCheck, undefined);
+});
