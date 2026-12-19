@@ -2,9 +2,11 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { buildAuthRedirectUrl } from "@/lib/auth-user";
-import { signInWithKakao } from "@/lib/kakao-auth";
-import { openExternalUrl } from "@/lib/open-external-url";
+import {
+  signInWithGoogle,
+  signInWithKakao,
+  type OAuthSignInResult,
+} from "@/lib/kakao-auth";
 import { useAppStore } from "@/state/app-store";
 import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
 
@@ -17,37 +19,34 @@ export function LoginView({ compact }: LoginViewProps) {
   const { user, signIn, signOut } = useAppStore();
   const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
 
-  const [kakaoPending, setKakaoPending] = useState(false);
-  const [kakaoError, setKakaoError] = useState<string | null>(null);
+  const [pending, setPending] = useState<"kakao" | "google" | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const kakaoPending = pending === "kakao";
+  const googlePending = pending === "google";
 
-  const handleGoogle = () => {
-    if (supabaseUrl) {
-      const redirectTo = buildAuthRedirectUrl(window.location.origin);
-      const authUrl = `${supabaseUrl.replace(/\/$/, "")}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
-      void openExternalUrl(authUrl);
-      return;
-    }
-    signIn("google");
-    router.push("/calendar");
-  };
-
-  const handleKakao = async () => {
-    setKakaoError(null);
-    setKakaoPending(true);
-    const result = await signInWithKakao();
+  const startOAuth = async (
+    provider: "kakao" | "google",
+    start: () => Promise<OAuthSignInResult>,
+  ) => {
+    setAuthError(null);
+    setPending(provider);
+    const result = await start();
     if (result.status === "unavailable") {
       // Supabase 설정이 없으면 데모 로그인으로 둘러본다.
-      setKakaoPending(false);
-      signIn("kakao");
+      setPending(null);
+      signIn(provider);
       router.push("/calendar");
       return;
     }
     if (result.status === "error") {
-      setKakaoPending(false);
-      setKakaoError(result.message);
+      setPending(null);
+      setAuthError(result.message);
     }
-    // redirecting: 카카오 화면으로 넘어가는 중이라 버튼을 그대로 잠가 둔다.
+    // redirecting: 제공자 화면으로 넘어가는 중이라 버튼을 그대로 잠가 둔다.
   };
+
+  const handleKakao = () => startOAuth("kakao", signInWithKakao);
+  const handleGoogle = () => startOAuth("google", signInWithGoogle);
 
   const handleDemoStart = () => {
     signIn("demo");
@@ -79,8 +78,8 @@ export function LoginView({ compact }: LoginViewProps) {
         <Pressable
           role="button"
           accessibilityLabel="카카오톡으로 시작하기"
-          accessibilityState={{ disabled: kakaoPending, busy: kakaoPending }}
-          disabled={kakaoPending}
+          accessibilityState={{ disabled: pending !== null, busy: kakaoPending }}
+          disabled={pending !== null}
           onPress={() => void handleKakao()}
           style={({ pressed }) => [
             styles.kakaoButton,
@@ -91,22 +90,26 @@ export function LoginView({ compact }: LoginViewProps) {
             {kakaoPending ? "카카오로 이동하는 중…" : "카카오톡으로 시작하기"}
           </Text>
         </Pressable>
-        {kakaoError ? (
+        {authError ? (
           <Text role="alert" style={styles.errorText}>
-            {kakaoError}
+            {authError}
           </Text>
         ) : null}
 
         <Pressable
           role="button"
           accessibilityLabel="구글 계정으로 시작하기"
-          onPress={handleGoogle}
+          accessibilityState={{ disabled: pending !== null, busy: googlePending }}
+          disabled={pending !== null}
+          onPress={() => void handleGoogle()}
           style={({ pressed }) => [
             styles.secondaryButton,
-            pressed && styles.secondaryButtonPressed,
+            (pressed || googlePending) && styles.secondaryButtonPressed,
           ]}
         >
-          <Text style={styles.secondaryButtonText}>Google 계정으로 시작하기</Text>
+          <Text style={styles.secondaryButtonText}>
+            {googlePending ? "구글로 이동하는 중…" : "Google 계정으로 시작하기"}
+          </Text>
         </Pressable>
 
         <Pressable
