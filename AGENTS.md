@@ -17,7 +17,7 @@
 
 | 층 | 쓰는 것 |
 |---|---|
-| 앱 | Expo + Expo Router, TypeScript. **웹과 안드로이드만.** iOS 없음 |
+| 앱 | Expo + Expo Router, TypeScript, **웹 전용**(정적 웹 export → Cloudflare Pages). 안드로이드·iOS 앱 없음 |
 | 로그인 | Supabase Auth, 구글 + 카카오. 애플 로그인 없음 |
 | DB | Supabase Postgres, 모든 테이블 RLS 켬 |
 | API | Cloudflare Workers, TypeScript |
@@ -32,7 +32,7 @@
 ## 3. 폴더 구조
 
 ```
-apps/app/              Expo 앱 (웹 + 안드로이드)
+apps/app/              Expo Router 웹 사이트 (웹 전용)
 workers/api/           Cloudflare Workers (API + cron)
 supabase/migrations/   SQL 마이그레이션 (테이블, RLS 정책)
 packages/shared/       공유 타입, zod 스키마, 졸업요건 계산 로직
@@ -73,13 +73,13 @@ docs/                  (선택) 문서
 - **typecheck 게이트:** 한 단계를 끝낼 때마다 루트에서 `pnpm typecheck`(각 패키지 `tsc --noEmit`)를 실행한다. **에러가 0개일 때만 다음 단계로 넘어간다.** 에러가 있으면 고치고 다시 돌린다. 보고할 때 마지막 typecheck 결과를 붙인다.
 - 졸업요건 계산과 추출 결과 파싱에는 테스트를 쓰고, 테스트도 통과해야 넘어간다.
 - 외부 API 응답(Firecrawl, AI 모델, Meta)은 zod로 검증하고, 실패하면 저장하지 말고 에러를 남긴다.
-- 모르는 건 지어내지 말고 `TODO(확인 필요): ...`로 남긴다. 특히 Expo OAuth 딥링크, Meta Standard 액세스 범위.
+- 모르는 건 지어내지 말고 `TODO(확인 필요): ...`로 남긴다. 특히 Meta Standard 액세스 범위.
 - 기존 코드를 크게 갈아엎기 전에 먼저 물어본다.
 - UI 문구는 한국어, 짧고 쉬운 말.
 
 ## 8. 하지 않는 것
 
-- iOS 빌드, 애플 로그인
+- 안드로이드·iOS 앱 빌드, 애플 로그인
 - 로컬 LLM
 - 학교 포털 로그인, 자동 신청
 - robots.txt 우회, 인스타 스크래핑
@@ -95,7 +95,7 @@ docs/                  (선택) 문서
 이번 작업은 **뼈대만** 세우는 거야. 기능은 아직 만들지 마.
 
 1. pnpm 워크스페이스 모노레포를 만들어: apps/app, workers/api, supabase, packages/shared. TypeScript strict, 루트에 typecheck 스크립트.
-2. apps/app: Expo + Expo Router 앱(웹·안드로이드). 빈 화면 3개: 로그인, 캘린더, 프로필.
+2. apps/app: Expo + Expo Router 웹(웹 전용). 빈 화면 3개: 로그인, 캘린더, 프로필.
 3. workers/api: Cloudflare Workers(wrangler). GET /health 하나와 빈 scheduled() 핸들러, cron `0 22 * * *`.
 4. supabase/migrations: 부록 A의 테이블 9개(sources, notices, scholarship_rules, schedules, profiles, interests, notifications, graduation_requirements, graduation_checks)와 admins를 만들고, 모든 테이블에 RLS 정책을 문서대로 넣어.
 5. packages/shared: zod 스키마와 공통 타입 자리만. DB 타입은 supabase gen types로 만들 수 있게 스크립트만 둬.
@@ -112,18 +112,18 @@ docs/                  (선택) 문서
 
 ### 한눈에 보기
 
-앱은 Expo 하나로 웹과 안드로이드를 만들고, 데이터와 로그인은 Supabase, API와 하루 한 번 공지 수집은 Cloudflare Workers, 웹 수집은 Firecrawl이 맡는다. 코드는 전부 TypeScript로 쓰고 타입을 앱과 서버가 같이 쓴다. 1번 아이디어(AI 통화 에이전트) 서버와는 연동하지 않는 새 시스템이다. 기획 내용은 [장학금·세금 통합 앱 기획안](https://claude.ai/artifact/9YcowVjkXMWiS3HoaYEe2C)에 있다.
+화면은 Expo Router로 만든 웹 사이트 하나이고(모바일 앱은 만들지 않음), 데이터와 로그인은 Supabase, API와 하루 한 번 공지 수집은 Cloudflare Workers, 웹 수집은 Firecrawl이 맡는다. 코드는 전부 TypeScript로 쓰고 타입을 앱과 서버가 같이 쓴다. 1번 아이디어(AI 통화 에이전트) 서버와는 연동하지 않는 새 시스템이다. 기획 내용은 [장학금·세금 통합 앱 기획안](https://claude.ai/artifact/9YcowVjkXMWiS3HoaYEe2C)에 있다.
 
 | 층 | 쓰는 것 | 맡는 일 |
 | --- | --- | --- |
-| 앱 | Expo + Expo Router (TypeScript) | 웹과 안드로이드 화면. iOS는 만들지 않음 |
+| 웹 | Expo + Expo Router (TypeScript, 정적 웹 export) | 웹 화면. 안드로이드·iOS 앱은 만들지 않음 |
 | 로그인 | Supabase Auth (구글, 카카오) | 회원가입·로그인, 사용자별 데이터 접근 제어 |
 | 데이터 | Supabase Postgres | 공지, 장학금 규칙, 일정, 사용자 관심 항목 |
 | API | Cloudflare Workers (TypeScript) | 앱이 부르는 API, 관리자 검수 API |
 | 수집 | Workers Cron Trigger + Firecrawl | 하루 한 번 공지 목록 확인, 새 공지만 읽기 |
 | 추출 | Firecrawl JSON 추출 또는 저렴한 API 모델 | 공지에서 대상·기간·금액을 뽑아 초안으로 저장 |
 
-- **정해진 것:** 로컬 LLM은 쓰지 않는다. 애플 로그인은 iOS를 안 하므로 필요 없다.
+- **정해진 것:** 로컬 LLM은 쓰지 않는다. 모바일 앱을 만들지 않으므로 애플 로그인과 앱 딥링크는 필요 없다.
 - **지금 안 하는 것:** 경진대회 요강 확인과 학생 설문은 뒤로 미뤘다.
 - **2026-12-17 추가:** 남은 학점 확인(성적표 업로드)과 학생회 인스타그램 공지 수집. 흐름은 아래 두 섹션에 있고, 구성도에는 Workers가 맡는 일로 들어간다.
 
@@ -141,7 +141,7 @@ docs/                  (선택) 문서
 4. **초안 저장:** 추출 결과를 원문 링크, 수집 시각, 원문 해시와 함께 `schedules`에 `status = 'draft'`로 저장한다.
 5. **사람 검수:** 관리자 화면에서 초안과 원문을 나란히 보고 고치거나 승인한다. 승인하면 `status = 'verified'`가 된다.
 6. **학생 화면:** 앱은 `verified` 일정만 캘린더에 보여주고, 학생의 학년·관심에 맞는 것을 위로 올린다.
-7. **알림:** 마감 며칠 전에 푸시나 메일로 알린다(데모 이후).
+7. **알림:** 마감 며칠 전에 메일 등으로 알린다(데모 이후, 앱 푸시는 없음).
 
 - **경기대 사이트 주의:** Firecrawl 크롤은 기본으로 robots.txt를 따르고, 무시 옵션은 Enterprise 전용이다([Firecrawl Crawl 문서](https://docs.firecrawl.dev/features/crawl)). 경기대 안내 페이지는 다른 수집 도구가 robots.txt를 이유로 거절했다. 그래서 Firecrawl이 경기대 공지를 못 가져올 수 있다. 단일 페이지 스크레이프에도 같은지는 확인하지 못했다.
 - **대안:** 막히면 관리자가 공지 주소를 붙여넣거나 내용을 직접 입력하는 수동 등록으로 간다. 파이프라인의 4\~6단계는 그대로 쓴다. 한국장학재단 공공데이터 CSV는 크롤링 없이 월 1회 내려받아 넣는다.
@@ -231,7 +231,7 @@ docs/                  (선택) 문서
 로그인은 구글과 카카오 두 가지다. Supabase는 카카오 로그인을 공식 지원한다([Supabase 문서](https://supabase.com/docs/guides/auth/social-login/auth-kakao)). 학교 포털(KUTIS) 계정은 받지 않는다.
 
 - **카카오 설정:** 카카오 개발자 포털에서 앱을 만들고 REST API 키와 Client Secret을 Supabase에 넣는다. 이메일 동의 항목은 비즈 앱에서만 쓸 수 있어서, 처음에는 "이메일 없는 사용자 허용"을 켜는 게 간단하다(같은 문서).
-- **앱 로그인 흐름:** Expo 안드로이드 앱에서 OAuth를 마친 뒤 앱으로 돌아오는 딥링크 설정은 위 문서에 없어서 구현 때 따로 확인해야 한다.
+- **로그인 흐름:** 웹에서 OAuth를 마치면 Supabase가 허용된 돌아올 주소(`/calendar`)로 보낸다. 배포 주소는 Supabase Redirect URLs에 넣어 둔다.
 - **RLS:** 모든 테이블에 RLS를 켠다. `profiles`·`interests`·`notifications`는 `user_id = auth.uid()`인 행만 읽고 쓸 수 있다. `schedules`는 학생에게 `status = 'verified'`인 행만 보인다. 관리자 여부는 별도 `admins` 목록이나 JWT 클레임으로 판단한다.
 - **서비스 키:** Supabase 서비스 키와 Firecrawl 키는 Workers 시크릿에만 둔다. 앱에는 공개(anon) 키만 들어간다.
 - **민감정보 최소 수집:** 소득분위는 본인이 고를 때만 저장하고, 비워 두어도 앱이 돌아간다. 고를 때 목적을 설명하고 동의를 받는다. 성적표는 남은 학점 확인을 쓸 때만 받는다(아래). 학번, 주민번호, 실제 소득 금액은 받지 않는다.
@@ -253,9 +253,8 @@ docs/                  (선택) 문서
 
 - [ ] Firecrawl 단일 스크레이프가 경기대 페이지를 robots.txt 때문에 거절하는지, 공지 목록 1페이지로 시험해 보기.
 - [ ] 추출을 Firecrawl JSON(5크레딧)으로 할지, 마크다운 + 저렴한 API 모델로 할지. 어느 모델을 쓸지도.
-- [ ] Expo 안드로이드 앱에서 구글·카카오 OAuth 후 딥링크로 돌아오는 설정.
 - [ ] 관리자(검수자)를 누가 맡을지. 학교 제휴 전에는 사장님 혼자다.
-- [ ] 푸시 알림을 Expo 알림 서비스로 할지, 메일로 할지(데모 이후).
+- [ ] 마감 알림을 메일로 할지, 웹 알림으로 할지(데모 이후).
 - [ ] 학교가 늘 때 Firecrawl 유료 플랜 어느 단계가 필요한지.
 - [ ] 학생회 인스타그램 계정 이름과, 비즈니스·크리에이터 계정인지 확인.
 - [ ] Meta 앱을 만들어 Standard 액세스에서 Business Discovery가 되는지 시험.
@@ -269,7 +268,7 @@ docs/                  (선택) 문서
 - [Firecrawl Crawl 문서](https://docs.firecrawl.dev/features/crawl): robots.txt 기본 준수
 - [Supabase 카카오 로그인](https://supabase.com/docs/guides/auth/social-login/auth-kakao)
 - [Cloudflare Workers Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/): UTC 기준, `scheduled` 핸들러
-- [Expo Router 소개](https://docs.expo.dev/router/introduction/): Android·iOS·웹에서 같은 컴포넌트와 내비게이션 구조 공유
+- [Expo Router 소개](https://docs.expo.dev/router/introduction/): 파일 기반 라우팅, 웹 정적 export
 - [경기대 졸업요건](https://www.kyonggi.ac.kr/www/contents.do?key=8418): 졸업학점, 졸업논문, 인권과 성평등교육, 졸업인증제
 - [경기대 교육과정 구성](https://www.kyonggi.ac.kr/www/contents.do?key=7773): 2026 학과별 최소 이수학점, 연도별 교육과정 파일
 - [Instagram Business Discovery](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/business_discovery): 대상 계정 조건, 권한, 읽기 전용
