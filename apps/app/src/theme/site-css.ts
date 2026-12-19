@@ -373,6 +373,32 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 .mcal-day li:first-child { border-top: 0; }
 .mcal-day .t { flex: 1 1 220px; color: var(--ink); }
 .mcal-day .when { color: var(--muted); font-size: 14px; }
+.mcal-ev.is-mine { border-left-color: var(--warn); background: var(--warn-bg); }
+.mcal-dots i.is-mine { background: var(--warn); }
+.mcal-key.is-mine { background: var(--warn); }
+.mcal-day-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mcal-mine li .tag.mine { background: var(--warn-bg); color: var(--warn); }
+.mcal-day .memo { display: block; color: var(--muted); font-size: 14px; white-space: pre-line; }
+.mcal-sync { margin-top: 16px; padding: 14px 16px; border-radius: 16px; background: var(--card2); border: 2px solid var(--line); }
+.mcal-sync h3 { font-size: 17px; }
+.mcal-sync ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.mcal-sync li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; }
+.mcal-sync li > span { flex: 1 1 260px; }
+.mcal-sync code { word-break: break-all; font-size: 13px; }
+.pick-list { list-style: none; margin: 12px 0 0; padding: 0; max-height: min(52vh, 460px); overflow: auto; }
+.pick-list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 2px solid var(--line); }
+.pick-list li:first-child { border-top: 0; }
+.pick-list .t { flex: 1; min-width: 0; }
+.pub-matches { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--card2); border: 2px solid var(--line); }
+.pub-matches h4 { margin: 0 0 6px; }
+.pub-matches ul { list-style: none; margin: 0; padding: 0; }
+.pub-matches li { padding: 10px 0; border-top: 2px solid var(--line); }
+.pub-matches li:first-child { border-top: 0; padding-top: 4px; }
+.pub-matches .t { margin: 0; }
+.pub-matches .sch-amount { margin: 4px 0 2px; }
+.pub-matches .actions { margin-top: 6px; }
+.pub-wait { margin-top: 10px; }
+.modal-actions .grow { flex: 1; }
 
 /* 움직임: 바뀐 내용만 짧게 */
 @media (prefers-reduced-motion: no-preference) {

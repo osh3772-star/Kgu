@@ -15,8 +15,11 @@ import {
   createPrepared,
   DEFAULT_STATE,
   parseManagerState,
+  ENTRY_MAX,
+  parseEntries,
   parseReceived,
   toCalendarProfile,
+  type CalendarEntry,
   type ManagerProfile,
   type ManagerState,
   type Prepared,
@@ -81,6 +84,11 @@ type ManagerStoreValue = {
   readonly removeCustom: (id: string) => void;
   /** 이미 받은 장학금으로 표시하거나(true) 표시를 푼다(false). 받은 장학금은 추천에서 빠진다. */
   readonly setReceived: (scholarshipId: string, received: boolean) => void;
+  /** 내 캘린더에 일정·메모를 넣는다(id는 새로 만든다). 형식이 틀리면 null */
+  readonly addEntry: (entry: Omit<CalendarEntry, "id">) => CalendarEntry | null;
+  /** 넣은 일정·메모를 고친다. 형식이 틀리면 false */
+  readonly updateEntry: (entry: CalendarEntry) => boolean;
+  readonly removeEntry: (id: string) => void;
   /** 준비함에 담는다. 이미 담겨 있으면 false */
   readonly addPrepared: (scholarship: Scholarship) => boolean;
   readonly updatePrepared: (id: string, patch: Partial<Pick<Prepared, "status" | "memo" | "deadline">>) => void;
@@ -410,6 +418,24 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
               : prev.received.filter((item) => item !== scholarshipId),
           };
         });
+      },
+      addEntry: (draft) => {
+        const entry = parseEntries([{ ...draft, id: makeId("e") }])[0] ?? null;
+        if (!entry || state.entries.length >= ENTRY_MAX) return null;
+        setState((prev) => ({ ...prev, entries: parseEntries([...prev.entries, entry]) }));
+        return entry;
+      },
+      updateEntry: (entry) => {
+        const parsed = parseEntries([entry])[0];
+        if (!parsed) return false;
+        setState((prev) => ({
+          ...prev,
+          entries: parseEntries(prev.entries.map((item) => (item.id === parsed.id ? parsed : item))),
+        }));
+        return true;
+      },
+      removeEntry: (id) => {
+        setState((prev) => ({ ...prev, entries: prev.entries.filter((item) => item.id !== id) }));
       },
       addPrepared: (scholarship) => {
         if (state.prepared.some((item) => item.sid === scholarship.id)) {

@@ -9,6 +9,8 @@
  * 브라우저·React에 기대지 않는 순수 함수만 둔다. node --test로 바로 검사한다.
  */
 
+import { googleCalendarLink } from "@kgu/shared/ics";
+
 export type ScholarshipKind = "교내" | "교외";
 export type AcademicStatus = "재학" | "휴학" | "졸업예정";
 export type GpaScale = "4.5" | "4.3" | "4.0";
@@ -691,22 +693,7 @@ export function checklistText(
 
 /** 구글 캘린더 일정 추가 링크(로그인·OAuth 없이 구글 캘린더 화면을 미리 채워 연다). 종일 일정 하루. */
 export function googleCalendarUrl(title: string, date: string, details: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return null;
-  }
-  const start = new Date(`${date}T00:00:00Z`);
-  if (Number.isNaN(start.getTime())) {
-    return null;
-  }
-  const end = new Date(start.getTime() + 86_400_000);
-  const ymd = (value: Date): string => value.toISOString().slice(0, 10).replaceAll("-", "");
-  const params = new URLSearchParams({
-    action: "TEMPLATE",
-    text: `[마감] ${title}`,
-    dates: `${ymd(start)}/${ymd(end)}`,
-    details,
-  });
-  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+  return googleCalendarLink({ title: `[마감] ${title}`, start: date, end: null, description: details, url: null });
 }
 
 // ── 저장된 상태 읽기 ────────────────────────────────────────────────────────
@@ -718,6 +705,8 @@ export type ManagerState = {
   readonly prepared: readonly Prepared[];
   /** 이미 받은 장학금 id. 추천·보고서에서 뺀다. */
   readonly received: readonly string[];
+  /** 내가 캘린더에 넣은 일정과 메모 */
+  readonly entries: readonly CalendarEntry[];
 };
 
 export const DEFAULT_STATE: ManagerState = {
@@ -726,6 +715,7 @@ export const DEFAULT_STATE: ManagerState = {
   custom: [],
   prepared: [],
   received: [],
+  entries: [],
 };
 
 /** 받은 장학금 목록의 최대 길이와 id 길이(저장 크기를 묶어 둔다) */
@@ -741,6 +731,92 @@ export function parseReceived(raw: unknown): string[] {
     if (seen.size >= RECEIVED_MAX) break;
   }
   return [...seen];
+}
+
+// ── 내 캘린더(직접 넣은 일정·메모) ─────────────────────────────────────────
+
+/**
+ * 캘린더에 직접 넣은 일정이나 메모. 장학금 카드의 "캘린더에 넣기", 달력 날짜의 "메모 추가"로 만든다.
+ * ref는 무엇에서 왔는지 적어 같은 장학금을 두 번 넣지 않게 한다(예: sch:nat1, sched:<일정 id>).
+ */
+export type CalendarEntry = {
+  readonly id: string;
+  /** 날짜(시작일) YYYY-MM-DD, 한국 시간 */
+  readonly date: string;
+  /** 끝나는 날 YYYY-MM-DD(포함). 하루짜리면 null */
+  readonly end: string | null;
+  readonly title: string;
+  readonly memo: string;
+  readonly url: string | null;
+  readonly ref: string | null;
+};
+
+export const ENTRY_MAX = 300;
+export const ENTRY_TITLE_MAX = 80;
+export const ENTRY_MEMO_MAX = 500;
+const ENTRY_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const ENTRY_REF_PATTERN = /^[a-z]+:[A-Za-z0-9_.:-]{1,80}$/;
+const ENTRY_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function validDate(value: unknown): value is string {
+  return typeof value === "string" && ENTRY_DATE_PATTERN.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+}
+
+/** 저장된 일정 하나를 검사한다. 날짜가 틀리거나 제목·메모가 모두 비면 null */
+export function parseEntry(raw: unknown): CalendarEntry | null {
+  if (!isRecord(raw)) return null;
+  const id = raw["id"];
+  if (typeof id !== "string" || !ENTRY_ID_PATTERN.test(id) || !validDate(raw["date"])) return null;
+  const date = raw["date"];
+  const title = str(raw["title"]).trim().slice(0, ENTRY_TITLE_MAX);
+  const memo = str(raw["memo"]).trim().slice(0, ENTRY_MEMO_MAX);
+  if (!title && !memo) return null;
+  const end = validDate(raw["end"]) && raw["end"] > date ? raw["end"] : null;
+  const url = str(raw["url"]).trim();
+  const ref = str(raw["ref"]);
+  return {
+    id,
+    date,
+    end,
+    title,
+    memo,
+    url: /^https?:\/\/\S+$/i.test(url) ? url.slice(0, 500) : null,
+    ref: ENTRY_REF_PATTERN.test(ref) ? ref : null,
+  };
+}
+
+/** 저장된 일정 목록. 틀린 값과 같은 id는 버리고 날짜순으로 둔다. */
+export function parseEntries(raw: unknown): CalendarEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const entries: CalendarEntry[] = [];
+  for (const item of raw) {
+    const entry = parseEntry(item);
+    if (!entry || seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    entries.push(entry);
+    if (entries.length >= ENTRY_MAX) break;
+  }
+  return entries.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+}
+
+/** 장학금을 캘린더에 넣을 때 기본값: 마감일이 있으면 그날, 없으면 null(사용자가 날짜를 고른다) */
+export function entryDraftFor(scholarship: Scholarship): {
+  readonly title: string;
+  readonly date: string | null;
+  readonly memo: string;
+  readonly url: string | null;
+  readonly ref: string;
+} {
+  return {
+    title: scholarship.deadline ? `${scholarship.name} 마감` : scholarship.name,
+    date: scholarship.deadline,
+    memo: [scholarship.amount ? `금액: ${scholarship.amount}` : "", scholarship.period ? `기간: ${scholarship.period}` : ""]
+      .filter(Boolean)
+      .join("\n"),
+    url: scholarship.sourceUrl,
+    ref: `sch:${scholarship.id}`,
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -898,6 +974,7 @@ export function parseManagerState(raw: unknown): ManagerState {
         })
       : [],
     received: parseReceived(raw["received"]),
+    entries: parseEntries(raw["entries"]),
   };
 }
 

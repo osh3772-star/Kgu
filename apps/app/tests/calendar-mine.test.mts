@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
+import {
+  entriesOn,
+  hasPublicMatching,
+  publicMatchesFor,
+  publicToEntryDraft,
+  regionTokens,
+  scheduleToExport,
+} from "../src/lib/calendar-mine.ts";
+import type { PublicScholarship } from "../src/lib/live-data.ts";
+import { ENTRY_MAX, entryDraftFor, parseEntries, parseManagerState } from "../src/lib/manager-engine.ts";
+
+const entry = (over: Record<string, unknown>) => ({
+  id: "e1",
+  date: "2027-01-07",
+  end: null,
+  title: "국가장학금 마감",
+  memo: "",
+  url: null,
+  ref: "sch:nat1",
+  ...over,
+});
+
+test("parseEntries는 틀린 일정을 버리고 날짜순으로 둔다", () => {
+  const parsed = parseEntries([
+    entry({ id: "b", date: "2027-02-01" }),
+    entry({ id: "a", date: "2027-01-07", memo: "  서류 챙기기  " }),
+    entry({ id: "a", date: "2027-03-01" }), // 같은 id
+    entry({ id: "bad date", date: "2027-01-07" }),
+    entry({ id: "c", date: "2027-13-01" }),
+    entry({ id: "d", title: "", memo: "" }),
+    entry({ id: "e", end: "2027-01-01", url: "javascript:alert(1)", ref: "<script>" }),
+    "nope",
+  ]);
+  assert.deepEqual(
+    parsed.map((item) => item.id),
+    ["a", "e", "b"],
+  );
+  assert.equal(parsed[0]?.memo, "서류 챙기기");
+  const e = parsed.find((item) => item.id === "e");
+  assert.equal(e?.end, null, "끝이 시작보다 앞이면 버린다");
+  assert.equal(e?.url, null);
+  assert.equal(e?.ref, null);
+  assert.equal(parseEntries("x").length, 0);
+});
+
+test("parseEntries는 제목·메모 길이와 개수를 묶는다", () => {
+  const [long] = parseEntries([entry({ title: "가".repeat(200), memo: "나".repeat(900) })]);
+  assert.equal(long?.title.length, 80);
+  assert.equal(long?.memo.length, 500);
+  const many = parseEntries(Array.from({ length: ENTRY_MAX + 20 }, (_, i) => entry({ id: `e${i}` })));
+  assert.equal(many.length, ENTRY_MAX);
+});
+
+test("저장된 상태에 entries가 없으면 빈 목록이다", () => {
+  assert.deepEqual(parseManagerState({}).entries, []);
+  assert.equal(parseManagerState({ entries: [entry({})] }).entries.length, 1);
+});
+
+test("entryDraftFor는 마감일이 있으면 그날로, 금액·기간을 메모에 넣는다", () => {
+  const nat1 = SCHOLARSHIP_CATALOG.find((item) => item.id === "nat1");
+  assert.ok(nat1);
+  const draft = entryDraftFor(nat1);
+  assert.equal(draft.date, "2027-01-07");
+  assert.equal(draft.ref, "sch:nat1");
+  assert.match(draft.title, /마감$/);
+  assert.match(draft.memo, /금액: .*600만/);
+  const cmerit = SCHOLARSHIP_CATALOG.find((item) => item.id === "cmerit");
+  assert.ok(cmerit);
+  assert.equal(entryDraftFor(cmerit).date, null);
+});
+
+test("목록의 금액은 출처 있는 숫자로 채웠다", () => {
+  for (const id of ["nat1", "nat3", "natwork", "natbest", "vet", "cmerit", "cneed", "cwork", "cserve"]) {
+    const item = SCHOLARSHIP_CATALOG.find((candidate) => candidate.id === id);
+    assert.ok(item, id);
+    assert.match(item.amount, /\d/, `${id} 금액에 숫자가 있어야 한다: ${item.amount}`);
+  }
+  const nat3 = SCHOLARSHIP_CATALOG.find((item) => item.id === "nat3");
+  assert.equal(nat3?.deadline, "2027-01-07", "다자녀는 국가장학금과 같은 날 마감");
+});
+
+test("entriesOn은 기간에 걸친 날까지 고른다", () => {
+  const entries = parseEntries([
+    entry({ id: "one", date: "2027-01-07" }),
+    entry({ id: "range", date: "2027-01-05", end: "2027-01-09", title: "서류 모으기" }),
+  ]);
+  assert.deepEqual(
+    entriesOn(entries, "2027-01-07").map((item) => item.id),
+    ["range", "one"],
+  );
+  assert.deepEqual(
+    entriesOn(entries, "2027-01-09").map((item) => item.id),
+    ["range"],
+  );
+  assert.equal(entriesOn(entries, "2027-01-10").length, 0);
+});
+
+const pub = (over: Partial<PublicScholarship>): PublicScholarship => ({
+  name: "장학금",
+  org: "어느재단",
+  orgType: "기타",
+  kind: "장학금",
+  start: "2026-12-01",
+  end: "2026-12-31",
+  support: "100만원",
+  income: null,
+  grade: null,
+  link: null,
+  ...over,
+});
+
+test("publicMatchesFor는 유형에 맞는 공고만 마감 빠른 순으로 고른다", () => {
+  const items = [
+    pub({ name: "한부모 가정 장학금", end: "2027-01-10" }),
+    pub({ name: "장애 대학생 지원", support: "200만원" }),
+    pub({ name: "SOS 장학금", org: "영천시장학회", orgType: "지자체(출자출연기관)" }),
+    pub({ name: "수원 인재 장학금", org: "수원시청", orgType: "지자체(출자출연기관)", end: "2026-12-20" }),
+    pub({ name: "희망 장학금", income: "기초생활수급자, 차상위계층" }),
+  ];
+  assert.deepEqual(
+    publicMatchesFor("single", items, "").map((item) => item.name),
+    ["한부모 가정 장학금"],
+  );
+  assert.deepEqual(
+    publicMatchesFor("dis", items, "").map((item) => item.name),
+    ["장애 대학생 지원"],
+  );
+  assert.deepEqual(
+    publicMatchesFor("lowinc", items, "").map((item) => item.name),
+    ["희망 장학금"],
+  );
+  assert.deepEqual(
+    publicMatchesFor("local", items, "경기 수원시").map((item) => item.name),
+    ["수원 인재 장학금"],
+  );
+  assert.equal(publicMatchesFor("local", items, "").length, 2, "거주지를 비우면 지자체 공고 전부");
+  const corpItems = [
+    ...items,
+    pub({ name: "교통사고 생계지원금", org: "화물복지재단" }),
+    pub({ name: "장학생", org: "박신양FUN장학회" }),
+    pub({ name: "국가근로장학금", org: "(재)한국장학재단", orgType: "한국장학재단" }),
+    pub({ name: "대부지원", org: "국가보훈부 장학", orgType: "정부", kind: "학자금" }),
+  ];
+  const corp = publicMatchesFor("corp", corpItems, "", 10).map((item) => item.name);
+  assert.ok(corp.includes("장학생"));
+  for (const excluded of ["교통사고 생계지원금", "국가근로장학금", "대부지원", "SOS 장학금", "수원 인재 장학금"]) {
+    assert.ok(!corp.includes(excluded), excluded);
+  }
+  assert.deepEqual(publicMatchesFor("nat1", items, ""), []);
+  assert.equal(hasPublicMatching("local"), true);
+  assert.equal(hasPublicMatching("nat1"), false);
+});
+
+test("regionTokens는 시·군·구를 떼고 2글자 이상만 남긴다", () => {
+  assert.deepEqual(regionTokens("경기 수원시 영통구"), ["경기", "수원", "영통"]);
+  assert.deepEqual(regionTokens("서울특별시"), ["서울"]);
+  assert.deepEqual(regionTokens(""), []);
+});
+
+test("publicToEntryDraft는 마감일로, 지원 내용을 메모에 넣고 저장 형식에 맞는다", () => {
+  const draft = publicToEntryDraft(pub({ name: "SOS 장학금", org: "영천시장학회", link: "https://example.test" }));
+  assert.equal(draft.date, "2026-12-31");
+  assert.match(draft.memo, /지원 내용: 100만원/);
+  assert.match(draft.ref, /^pub:[0-9a-z]+$/);
+  const saved = parseEntries([{ ...draft, id: "x1", end: null }]);
+  assert.equal(saved[0]?.ref, draft.ref);
+  assert.equal(saved[0]?.url, "https://example.test");
+});
+
+test("scheduleToExport는 마감만 있는 일정에 [마감]을 붙이고 날짜가 없으면 null", () => {
+  const base = { id: "s1", title: "근로장려금", label: "근로장려금", href: "https://www.nts.go.kr" };
+  assert.equal(scheduleToExport({ ...base, start: null, end: "2026-12-31" })?.title, "[마감] 근로장려금");
+  assert.equal(scheduleToExport({ ...base, start: "2026-12-01", end: "2026-12-31" })?.start, "2026-12-01");
+  assert.equal(scheduleToExport({ ...base, start: null, end: null }), null);
+});
