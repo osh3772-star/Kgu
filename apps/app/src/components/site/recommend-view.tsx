@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import { PublicScholarshipsCard } from "@/components/public-scholarships-card";
+import { AiExplainPanel } from "@/components/site/ai-explain-panel";
 import { Dialog } from "@/components/site/dialog";
 import { Dropdown } from "@/components/site/dropdown";
 import { EntryDialog, entryToDraft, type EntryDraft } from "@/components/site/entry-dialog";
@@ -12,6 +13,10 @@ import { usePublicScholarships } from "@/hooks/use-public-scholarships";
 import { useViewportWidth } from "@/hooks/use-viewport-width";
 import { easyExplanationFor } from "@/content/easy-explanations";
 import { hasPublicMatching, publicMatchesFor, publicToEntryDraft } from "@/lib/calendar-mine";
+import {
+  buildExplainRequestFromEvaluation,
+  buildExplainRequestFromPublic,
+} from "@/lib/explain-client";
 import { kstDate, publicScholarshipPhase, type PublicScholarship } from "@/lib/live-data";
 import {
   activeEntries,
@@ -81,24 +86,41 @@ function fitTag(evaluation: Evaluation) {
   return <span className="tag no">제외</span>;
 }
 
-/** 미리 써 둔 쉬운 설명(content/easy-explanations.ts). 사람마다 다른 판단은 위 조건 확인이 한다. */
-function EasyExplainPanel({ scholarshipId }: { readonly scholarshipId: string }) {
-  const easy = easyExplanationFor(scholarshipId);
-  if (!easy) return null;
+/**
+ * 고정 카탈로그 18종은 0원 정적 설명(easy-explanations.ts)을 보여 주고,
+ * 정적 설명이 없는 신규 DB 공고·직접 추가 장학금은 온디맨드 AI(Gemini+Jev) 패널을 띄운다.
+ */
+function ScholarshipExplainSection({
+  evaluation,
+  onCloseDialog,
+}: {
+  readonly evaluation: Evaluation;
+  readonly onCloseDialog: () => void;
+}) {
+  const easy = easyExplanationFor(evaluation.scholarship.id);
+  if (easy) {
+    return (
+      <details className="ai-box">
+        <summary className="ai-title">
+          <Shape kind="c" /> 쉽게 보기
+        </summary>
+        <p>{easy.summary}</p>
+        <ol className="ai-steps">
+          {easy.steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+        {easy.caution ? <p className="ai-caution">{easy.caution}</p> : null}
+        <p className="meta small">공고 내용을 쉬운 말로 옮긴 설명이에요. 최종 자격과 일정은 공고 원문에서 확인하세요.</p>
+      </details>
+    );
+  }
   return (
-    <details className="ai-box">
-      <summary className="ai-title">
-        <Shape kind="c" /> 쉽게 보기
-      </summary>
-      <p>{easy.summary}</p>
-      <ol className="ai-steps">
-        {easy.steps.map((step) => (
-          <li key={step}>{step}</li>
-        ))}
-      </ol>
-      {easy.caution ? <p className="ai-caution">{easy.caution}</p> : null}
-      <p className="meta small">공고 내용을 쉬운 말로 옮긴 설명이에요. 최종 자격과 일정은 공고 원문에서 확인하세요.</p>
-    </details>
+    <AiExplainPanel
+      cacheKey={`sch:${evaluation.scholarship.id}`}
+      payload={buildExplainRequestFromEvaluation(evaluation)}
+      onCloseDialog={onCloseDialog}
+    />
   );
 }
 
@@ -106,9 +128,11 @@ function EasyExplainPanel({ scholarshipId }: { readonly scholarshipId: string })
 function PublicMatches({
   scholarshipId,
   onCalendar,
+  onExplain,
 }: {
   readonly scholarshipId: string;
   readonly onCalendar: (draft: EntryDraft) => void;
+  readonly onExplain: (item: PublicScholarship) => void;
 }) {
   const { state } = useManager();
   const data = usePublicScholarships();
@@ -158,6 +182,13 @@ function PublicMatches({
                     }}
                   >
                     {findEntryByRef(state.entries, publicToEntryDraft(item).ref) ? "일정 수정" : "캘린더에 넣기"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => onExplain(item)}
+                  >
+                    AI 쉽게 보기
                   </button>
                   {item.link ? (
                     <ExternalLink href={item.link} className="btn sm" label={`${item.name} 홈페이지 (새 탭)`}>
@@ -274,6 +305,7 @@ function ScholarshipDetailDialog({
   onClose,
   onCalendar,
   onReport,
+  onExplainPublic,
 }: {
   readonly evaluation: Evaluation | null;
   readonly files: readonly VaultFileMeta[];
@@ -281,6 +313,7 @@ function ScholarshipDetailDialog({
   readonly onClose: () => void;
   readonly onCalendar: (draft: EntryDraft) => void;
   readonly onReport: (target: ReportDialogTarget) => void;
+  readonly onExplainPublic: (item: PublicScholarship) => void;
 }) {
   const { state, addPrepared, removeCustom, setReceived, notify } = useManager();
   if (!evaluation) {
@@ -323,7 +356,14 @@ function ScholarshipDetailDialog({
       {item.desc ? <p className="desc" style={{ marginTop: 8 }}>{item.desc}</p> : null}
       {item.id === "mj1" ? <MiraeType1Panel profile={state.profile} files={files} nowMs={nowMs} /> : null}
       {item.id === "mj2" ? <MiraeType2Panel profile={state.profile} files={files} nowMs={nowMs} /> : null}
-      <PublicMatches scholarshipId={item.id} onCalendar={(draft) => onCalendar(draft)} />
+      <PublicMatches
+        scholarshipId={item.id}
+        onCalendar={(draft) => onCalendar(draft)}
+        onExplain={(pub) => {
+          onClose();
+          onExplainPublic(pub);
+        }}
+      />
 
       {evaluation.gaps.length > 0 ? (
         <div style={{ marginTop: 14 }}>
@@ -411,7 +451,7 @@ function ScholarshipDetailDialog({
           </button>
         ) : null}
       </div>
-      <EasyExplainPanel scholarshipId={item.id} />
+      <ScholarshipExplainSection evaluation={evaluation} onCloseDialog={onClose} />
 
       <div className="modal-actions">
         {!item.custom ? (
@@ -611,6 +651,7 @@ export function RecommendView() {
   const [detailEval, setDetailEval] = useState<Evaluation | null>(null);
   const [entryDraft, setEntryDraft] = useState<EntryDraft | null>(null);
   const [reportTarget, setReportTarget] = useState<ReportDialogTarget | null>(null);
+  const [explainPublic, setExplainPublic] = useState<PublicScholarship | null>(null);
 
   if (!ready) {
     return <p className="meta">저장된 정보를 불러오는 중이에요…</p>;
@@ -879,6 +920,7 @@ export function RecommendView() {
             const existing = findEntryByRef(state.entries, draft.ref);
             setEntryDraft(existing ? entryToDraft(existing) : draft);
           }}
+          onExplain={setExplainPublic}
         />
       </section>
 
@@ -892,7 +934,56 @@ export function RecommendView() {
           setDetailEval(null);
           setReportTarget(next);
         }}
+        onExplainPublic={setExplainPublic}
       />
+      <Dialog
+        open={explainPublic !== null}
+        title={explainPublic?.name ?? "공고 AI 쉽게 보기"}
+        onClose={() => setExplainPublic(null)}
+        wide
+      >
+        {explainPublic ? (
+          <div>
+            <p className="meta">
+              {explainPublic.org ?? "운영 기관 확인"} · 모집{" "}
+              {(explainPublic.start ?? "미정").replaceAll("-", ".")} ~{" "}
+              {explainPublic.end.replaceAll("-", ".")}
+            </p>
+            {explainPublic.support ? (
+              <p className="sch-amount">
+                <span>금액</span>
+                {explainPublic.support}
+              </p>
+            ) : null}
+            {explainPublic.income ? (
+              <p className="meta small">소득 기준: {explainPublic.income}</p>
+            ) : null}
+            {explainPublic.grade ? (
+              <p className="meta small">성적 기준: {explainPublic.grade}</p>
+            ) : null}
+            <AiExplainPanel
+              cacheKey={`pub:${explainPublic.name}|${explainPublic.org ?? ""}|${explainPublic.end}`}
+              payload={buildExplainRequestFromPublic(explainPublic, state.profile)}
+              onCloseDialog={() => setExplainPublic(null)}
+            />
+            <div className="modal-actions">
+              {explainPublic.link ? (
+                <ExternalLink
+                  href={explainPublic.link}
+                  className="btn sm"
+                  label={`${explainPublic.name} 홈페이지 (새 탭)`}
+                >
+                  홈페이지 열기
+                </ExternalLink>
+              ) : null}
+              <span className="grow" />
+              <button type="button" className="btn" onClick={() => setExplainPublic(null)}>
+                닫기
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
       <ReportDialog
         target={reportTarget}
         onClose={() => setReportTarget(null)}

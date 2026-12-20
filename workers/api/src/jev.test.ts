@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { JEV_API_URL } from "@kgu/shared";
 
-import { checkDraftWithJev, readJevConfig } from "./jev.ts";
+import { checkDraftWithJev, checkStudentExplainWithJev, readJevConfig } from "./jev.ts";
+import worker, { resetCachesForTests, resetRateLimitsForTests, type Env } from "./index.ts";
 import { rowToSchedule } from "./store.ts";
 
 const draft = {
@@ -129,4 +130,163 @@ test("rowToSchedule은 target.review.aiCheck를 읽고, 모양이 틀리면 null
   };
   assert.deepEqual(rowToSchedule(row(check))?.aiCheck, check);
   assert.equal(rowToSchedule(row({ engine: "other" }))?.aiCheck, null);
+});
+
+test("checkStudentExplainWithJev는 키 없으면 off, 성공/실패를 안전하게 반환한다", async () => {
+  const explainInput = {
+    scholarship: {
+      name: "신규 교외 장학금",
+      org: "OO재단",
+      kind: "교외" as const,
+      amount: "100만원",
+      period: "2027-01-01 ~ 2027-01-10",
+      desc: "대학생 지원",
+      sourceUrl: "https://example.org",
+      docs: ["재학증명서"],
+    },
+    eligible: true,
+    fit: "상" as const,
+    checks: [{ tone: "pass" as const, text: "재학 중" }],
+    gaps: [],
+  };
+
+  assert.deepEqual(await checkStudentExplainWithJev(explainInput, null), { status: "off" });
+
+  const okOutcome = await checkStudentExplainWithJev(
+    explainInput,
+    config,
+    fakeFetch(
+      [
+        json({
+          model: "jev-1.16.0",
+          answers: {
+            worth_applying: { type: "noul", noul: 0.91 },
+            needs_extra_check: { type: "noul", noul: 0.25 },
+            priority: { type: "choice", choice: "바로신청", confidence: 0.85 },
+          },
+        }),
+      ],
+      [],
+    ),
+    () => new Date("2026-12-20T05:00:00Z"),
+  );
+  assert.equal(okOutcome.status, "ok");
+  if (okOutcome.status === "ok") {
+    assert.equal(okOutcome.check.priority?.choice, "바로신청");
+    assert.equal(okOutcome.check.verdictLabel, "지금 조건으로 도전해 볼 만해요");
+  }
+
+  const failOutcome = await checkStudentExplainWithJev(
+    explainInput,
+    config,
+    fakeFetch([json({ err: "down" }, 500)], []),
+  );
+  assert.deepEqual(failOutcome, { status: "failed", reason: "http_500" });
+});
+
+test("POST /api/explain은 Gemini와 Jev를 병렬 호출하고 24시간 캐시로 재호출을 막는다", async () => {
+  resetCachesForTests();
+  resetRateLimitsForTests();
+  const realFetch = globalThis.fetch;
+  let geminiCalls = 0;
+  let jevCalls = 0;
+  const env: Env = {
+    SUPABASE_URL: "https://proj.supabase.test",
+    SUPABASE_SERVICE_ROLE_KEY: "service-key",
+    AI_API_KEY: "ai-key",
+    JEV_API_KEY: "jev-key",
+  };
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) {
+      return json({ id: "22222222-2222-4222-8222-222222222222" });
+    }
+    if (url === JEV_API_URL) {
+      jevCalls += 1;
+      return json({
+        model: "jev-1.16.0",
+        answers: {
+          worth_applying: { type: "noul", noul: 0.84 },
+          needs_extra_check: { type: "noul", noul: 0.65 },
+          priority: { type: "choice", choice: "조건확인", confidence: 0.72 },
+        },
+      });
+    }
+    geminiCalls += 1;
+    return json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  summary: "쉬운 요약입니다.",
+                  steps: ["공고 원문을 확인해요."],
+                  caution: "마감 시각을 꼭 확인해요.",
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+  }) as typeof fetch;
+
+  try {
+    const payload = {
+      scholarship: {
+        name: "통합 테스트 장학금",
+        org: "OO재단",
+        kind: "교외",
+        amount: "150만원",
+        period: "2027-02-01까지",
+        desc: "신규 공고",
+        sourceUrl: "https://example.org/1",
+        docs: ["재학증명서"],
+      },
+      eligible: true,
+      fit: "중",
+      checks: [],
+      gaps: [],
+    };
+    const r1 = await worker.fetch(
+      new Request("https://api.test/api/explain", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer s-jwt" },
+        body: JSON.stringify(payload),
+      }),
+      env,
+      {} as ExecutionContext,
+    );
+    assert.equal(r1.status, 200);
+    const d1 = (await r1.json()) as {
+      status: string;
+      explanation: { summary: string };
+      jevCheck?: { priority?: { choice: string }; verdictLabel: string };
+    };
+    assert.equal(d1.status, "ok");
+    assert.equal(d1.explanation.summary, "쉬운 요약입니다.");
+    assert.equal(d1.jevCheck?.priority?.choice, "조건확인");
+    assert.equal(d1.jevCheck?.verdictLabel, "도전해 볼 만해요 · 원문 조건 재확인 권장");
+
+    const r2 = await worker.fetch(
+      new Request("https://api.test/api/explain", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer s-jwt" },
+        body: JSON.stringify(payload),
+      }),
+      env,
+      {} as ExecutionContext,
+    );
+    assert.equal(r2.status, 200);
+    const d2 = (await r2.json()) as { cached?: boolean; jevCheck?: { priority?: { choice: string } } };
+    assert.equal(d2.cached, true);
+    assert.equal(d2.jevCheck?.priority?.choice, "조건확인");
+    assert.equal(geminiCalls, 1);
+    assert.equal(jevCalls, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+    resetCachesForTests();
+    resetRateLimitsForTests();
+  }
 });

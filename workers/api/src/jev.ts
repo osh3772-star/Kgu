@@ -1,4 +1,15 @@
-import { buildJevRequest, DEFAULT_JEV_MODEL, JEV_API_URL, summarizeJev, type AiCheck, type JevDraftInput } from "@kgu/shared";
+import {
+  buildJevRequest,
+  buildStudentJevRequest,
+  DEFAULT_JEV_MODEL,
+  JEV_API_URL,
+  summarizeJev,
+  summarizeStudentJev,
+  type AiCheck,
+  type ExplainRequest,
+  type JevDraftInput,
+  type StudentJevCheck,
+} from "@kgu/shared";
 
 /**
  * TypeSafe Jev(판정형 AI) 호출. AI 추출 초안을 공고문과 다시 대조하고(예/아니오), 공고 여부·교내외·유형을 고른다.
@@ -66,5 +77,39 @@ export async function checkDraftWithJev(
     return check ? { status: "ok", check } : { status: "failed", reason: "bad_response" };
   } catch (error) {
     return { status: "failed", reason: error instanceof Error && error.name === "AbortError" ? "timeout" : "network" };
+  }
+}
+
+export type StudentJevOutcome =
+  | { readonly status: "ok"; readonly check: StudentJevCheck }
+  | { readonly status: "off" }
+  | { readonly status: "failed"; readonly reason: string };
+
+/** 학생용 공고 설명에 덧붙일 Jev 판정. 실패해도 예외를 던지지 않고 Gemini 설명 응답을 막지 않는다. */
+export async function checkStudentExplainWithJev(
+  input: ExplainRequest,
+  config: JevConfig | null,
+  fetchFn: typeof fetch = fetch,
+  now: () => Date = () => new Date(),
+  retryDelayMs: number = RETRY_DELAY_MS,
+): Promise<StudentJevOutcome> {
+  if (!config) return { status: "off" };
+  const body = JSON.stringify(buildStudentJevRequest(input, config.model));
+  try {
+    let response = await post(body, config.apiKey, fetchFn);
+    if (RETRY_STATUSES.has(response.status)) {
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      response = await post(body, config.apiKey, fetchFn);
+    }
+    if (!response.ok) {
+      return { status: "failed", reason: `http_${response.status}` };
+    }
+    const check = summarizeStudentJev(await response.json(), now().toISOString());
+    return check ? { status: "ok", check } : { status: "failed", reason: "bad_response" };
+  } catch (error) {
+    return {
+      status: "failed",
+      reason: error instanceof Error && error.name === "AbortError" ? "timeout" : "network",
+    };
   }
 }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { AI_CHECK_LOW, percent, type AiCheck, type AiCheckFact } from "./ai-check.ts";
+import type { ExplainRequest } from "./ai-explain.ts";
 
 /**
  * TypeSafe Jev(판정형 AI, System One) 요청을 만들고 응답을 검사하는 순수 함수.
@@ -182,4 +183,133 @@ export function summarizeJev(raw: unknown, facts: readonly JevFactPlan[], nowIso
     flagged: reasons.length > 0,
     reasons,
   };
+}
+
+// ── 학생용 공고 재확인 (Gemini 쉽게 보기와 병렬 실행) ─────────────────────────
+
+export const STUDENT_PRIORITY_CRITERIA = {
+  바로신청: "핵심 자격과 기간이 잘 맞아 바로 신청 준비를 시작하는 것이 좋음",
+  서류준비: "지원 가능성이 높지만 제출 서류나 증빙을 먼저 챙겨야 함",
+  조건확인: "금액·기간·세부 자격 중 공고 원문이나 기관에 먼저 확인할 항목이 있음",
+  다음기회: "현재 주어진 조건으로는 대상이 맞지 않을 가능성이 높음",
+} as const;
+
+export const studentJevCheckSchema = z.object({
+  engine: z.literal("jev"),
+  model: z.string().min(1).max(80),
+  checkedAt: z.string().min(1).max(40),
+  worthApplying: probability,
+  needsExtraCheck: probability,
+  priority: z.object({ choice: z.string().min(1), confidence: probability }).nullable(),
+  verdictLabel: z.string().min(1).max(120),
+  cautionNote: z.string().min(1).max(240).nullable(),
+});
+
+export type StudentJevCheck = z.infer<typeof studentJevCheckSchema>;
+
+const EXPLAIN_TONE_LABELS: Readonly<Record<ExplainRequest["checks"][number]["tone"], string>> = {
+  pass: "충족",
+  need: "확인 필요",
+  fail: "미충족",
+  info: "참고",
+};
+
+/** 학생용 Jev 요청. 개인 식별 정보 없이 공고 정보와 규칙 확인 결과만 담는다. */
+export function buildStudentJevRequest(
+  input: ExplainRequest,
+  model: string = DEFAULT_JEV_MODEL,
+): JevRequest {
+  const { scholarship } = input;
+  const lines = [
+    `장학금명: ${scholarship.name}`,
+    `기관: ${scholarship.org || "-"} (${scholarship.kind})`,
+    `금액: ${scholarship.amount || "표기 없음"}`,
+    `기간: ${scholarship.period || "표기 없음"}`,
+    `설명: ${scholarship.desc || "표기 없음"}`,
+    `필요 서류: ${scholarship.docs.length > 0 ? scholarship.docs.join(", ") : "표기 없음"}`,
+    `규칙 판정: ${input.eligible ? `신청 가능(적합도 ${input.fit ?? "-"})` : "현재 조건으로 어려움"}`,
+  ];
+  if (input.checks.length > 0) {
+    lines.push("확인 결과:");
+    for (const item of input.checks) {
+      lines.push(`- [${EXPLAIN_TONE_LABELS[item.tone]}] ${item.text}`);
+    }
+  }
+  if (input.gaps.length > 0) {
+    lines.push("부족·확인 필요:");
+    for (const item of input.gaps) {
+      lines.push(`- [${EXPLAIN_TONE_LABELS[item.tone]}] ${item.text}`);
+    }
+  }
+  return {
+    model,
+    state: lines.join("\n").slice(0, JEV_STATE_MAX_CHARS),
+    questions: {
+      worth_applying: {
+        type: "noul",
+        instructions:
+          "주어진 장학금 정보와 학생의 조건 확인 결과를 볼 때, 이 학생이 신청을 검토·도전해 볼 만한가?",
+      },
+      needs_extra_check: {
+        type: "noul",
+        instructions:
+          "주어진 금액·기간·세부 자격 중 공고 원문이나 운영 기관에 추가로 확인해야 하는 불확실하거나 빠진 조건이 있는가?",
+      },
+      priority: {
+        type: "choice",
+        instructions: "이 학생이 지금 가장 먼저 해야 할 행동은 무엇인가?",
+        criteria: STUDENT_PRIORITY_CRITERIA,
+      },
+    },
+  };
+}
+
+/** 학생용 Jev 응답을 검사해 판정 요약으로 바꾼다. 형식이 틀리면 null. */
+export function summarizeStudentJev(raw: unknown, nowIso: string): StudentJevCheck | null {
+  const parsed = jevResponseSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const { answers } = parsed.data;
+  const readNoul = (key: string): number | null => {
+    const answer = noulAnswer.safeParse(answers[key]);
+    return answer.success ? answer.data.noul : null;
+  };
+  const worthApplying = readNoul("worth_applying");
+  const needsExtraCheck = readNoul("needs_extra_check");
+  if (worthApplying === null || needsExtraCheck === null) return null;
+
+  const priorityAnswer = choiceAnswer.safeParse(answers["priority"]);
+  const priority =
+    priorityAnswer.success && priorityAnswer.data.choice in STUDENT_PRIORITY_CRITERIA
+      ? { choice: priorityAnswer.data.choice, confidence: priorityAnswer.data.confidence }
+      : null;
+
+  const verdictLabel =
+    worthApplying >= 0.7 && needsExtraCheck >= 0.6
+      ? "도전해 볼 만해요 · 원문 조건 재확인 권장"
+      : worthApplying >= 0.7
+        ? "지금 조건으로 도전해 볼 만해요"
+        : worthApplying >= 0.4
+          ? "조건 확인 후 지원을 검토해 보세요"
+          : "이번에는 조건이 맞지 않을 수 있어요";
+
+  const cautionNote =
+    needsExtraCheck >= 0.6
+      ? "세부 자격이나 일정에 확인이 필요한 부분이 있어요. 신청 전 공고 원문을 꼭 확인하세요."
+      : null;
+
+  return {
+    engine: "jev",
+    model: parsed.data.model,
+    checkedAt: nowIso,
+    worthApplying,
+    needsExtraCheck,
+    priority,
+    verdictLabel,
+    cautionNote,
+  };
+}
+
+export function parseStudentJevCheck(raw: unknown): StudentJevCheck | null {
+  const parsed = studentJevCheckSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }

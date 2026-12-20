@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { StudentJevCheck } from "./jev.ts";
+
 /**
  * 장학닷컴 추천 화면의 "AI 설명" 요청·응답 형식.
  *
@@ -79,5 +81,11 @@ export const supabaseAuthUserSchema = z.object({ id: z.uuid() });
 
 /** API 응답(kgu-api → 앱) */
 export type ExplainResponse =
-  | { readonly status: "ok"; readonly model: string; readonly explanation: AiExplanation }
+  | {
+      readonly status: "ok";
+      readonly model: string;
+      readonly explanation: AiExplanation;
+      readonly jevCheck?: StudentJevCheck | null;
+      readonly cached?: boolean;
+    }
   | { readonly status: "error"; readonly error: string; readonly message: string };

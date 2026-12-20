@@ -306,6 +306,10 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 .ai-steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 4px; }
 .ai-caution { color: var(--warn); }
 .ai-privacy { max-width: 46ch; }
+.ai-jev { width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--surface, #fff); border: 2px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.ai-jev.warn { border-color: var(--warn); background: var(--warn-bg); }
+.ai-jev-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ai-jev-meta { margin: 0; }
 
 /* 신청 준비함 */
 .pcard .head { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }

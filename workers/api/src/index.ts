@@ -7,6 +7,7 @@ import {
   ownerAddAdminSchema,
   ownerSourceCreateSchema,
   ownerSourcePatchSchema,
+  parseStudentJevCheck,
   resolveReportSchema,
   scheduleStatusPatchSchema,
   type ExportEvent,
@@ -44,7 +45,7 @@ import {
   sha256Hex,
   writeEdgeCache,
 } from "./guard.ts";
-import { checkDraftWithJev, readJevConfig } from "./jev.ts";
+import { checkDraftWithJev, checkStudentExplainWithJev, readJevConfig } from "./jev.ts";
 import { fetchKosaf } from "./kosaf.ts";
 import {
   createScheduleStore,
@@ -380,9 +381,20 @@ async function handleExplain(
   const cached = await readEdgeCache(cacheKey);
   if (cached) {
     try {
-      const hit = JSON.parse(cached.body) as { model: string; explanation: unknown };
+      const hit = JSON.parse(cached.body) as {
+        model: string;
+        explanation: unknown;
+        jevCheck?: unknown;
+      };
+      const jevCheck = parseStudentJevCheck(hit.jevCheck);
       return jsonResponse(
-        { status: "ok", model: hit.model, explanation: hit.explanation, cached: true },
+        {
+          status: "ok",
+          model: hit.model,
+          explanation: hit.explanation,
+          ...(jevCheck ? { jevCheck } : {}),
+          cached: true,
+        },
         200,
         cors,
       );
@@ -396,7 +408,10 @@ async function handleExplain(
     return fail(503, "ai_not_configured", "AI 설명을 아직 쓸 수 없어요(관리자 설정 전).");
   }
 
-  const result = await explainScholarshipWithGemini(parsed.data, config, fetchFn);
+  const [result, jevOutcome] = await Promise.all([
+    explainScholarshipWithGemini(parsed.data, config, fetchFn),
+    checkStudentExplainWithJev(parsed.data, readJevConfig(env), fetchFn),
+  ]);
   if (result.status === "failed") {
     return jsonResponse(
       {
@@ -410,8 +425,22 @@ async function handleExplain(
     );
   }
 
-  const payload = { status: "ok", model: result.model, explanation: result.explanation };
-  await writeEdgeCache(cacheKey, JSON.stringify({ model: result.model, explanation: result.explanation }), EXPLAIN_CACHE_TTL_SEC);
+  const jevCheck = jevOutcome.status === "ok" ? jevOutcome.check : null;
+  const payload = {
+    status: "ok",
+    model: result.model,
+    explanation: result.explanation,
+    ...(jevCheck ? { jevCheck } : {}),
+  };
+  await writeEdgeCache(
+    cacheKey,
+    JSON.stringify({
+      model: result.model,
+      explanation: result.explanation,
+      ...(jevCheck ? { jevCheck } : {}),
+    }),
+    EXPLAIN_CACHE_TTL_SEC,
+  );
   return jsonResponse(payload, 200, cors);
 }
 

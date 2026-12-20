@@ -2,7 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { parseAiCheck } from "./ai-check.ts";
-import { buildJevRequest, DEFAULT_JEV_MODEL, JEV_STATE_MAX_CHARS, kstDateText, summarizeJev } from "./jev.ts";
+import {
+  buildJevRequest,
+  buildStudentJevRequest,
+  DEFAULT_JEV_MODEL,
+  JEV_STATE_MAX_CHARS,
+  kstDateText,
+  parseStudentJevCheck,
+  STUDENT_PRIORITY_CRITERIA,
+  summarizeJev,
+  summarizeStudentJev,
+} from "./jev.ts";
 
 const draft = {
   title: "2027 희망 장학금",
@@ -99,4 +109,63 @@ test("parseAiCheck는 모양이 틀리면 null이다", () => {
   assert.equal(parseAiCheck(null), null);
   assert.equal(parseAiCheck({ engine: "gemini" }), null);
   assert.equal(parseAiCheck({ engine: "jev", model: "", checkedAt: "t" }), null);
+});
+
+test("buildStudentJevRequest와 summarizeStudentJev는 학생용 판정 요약을 만들고 잘못된 응답은 null을 돌려준다", () => {
+  const explainInput = {
+    scholarship: {
+      name: "신규 재단 장학금",
+      org: "OO재단",
+      kind: "교외" as const,
+      amount: "200만원",
+      period: "2027-01-01 ~ 2027-01-15",
+      desc: "전국 대학생 대상 생활비 지원",
+      sourceUrl: "https://example.org/notice",
+      docs: ["재학증명서"],
+    },
+    eligible: true,
+    fit: "중" as const,
+    checks: [{ tone: "info" as const, text: "내 조건: 재학, 소득 5구간" }],
+    gaps: [{ tone: "need" as const, text: "지역 제한 여부 확인 필요" }],
+  };
+  const req = buildStudentJevRequest(explainInput);
+  assert.equal(req.model, DEFAULT_JEV_MODEL);
+  assert.match(req.state, /신규 재단 장학금/);
+  assert.equal(req.questions["worth_applying"]?.type, "noul");
+  assert.equal(req.questions["needs_extra_check"]?.type, "noul");
+  const priorityQ = req.questions["priority"];
+  assert.ok(priorityQ && priorityQ.type === "choice" && Object.keys(STUDENT_PRIORITY_CRITERIA).every((k) => k in priorityQ.criteria));
+
+  const highCaution = summarizeStudentJev(
+    {
+      model: "jev-1.16.0",
+      answers: {
+        worth_applying: { type: "noul", noul: 0.85 },
+        needs_extra_check: { type: "noul", noul: 0.72 },
+        priority: { type: "choice", choice: "조건확인", confidence: 0.78 },
+      },
+    },
+    "2026-12-20T05:00:00Z",
+  );
+  assert.ok(highCaution);
+  assert.equal(highCaution.verdictLabel, "도전해 볼 만해요 · 원문 조건 재확인 권장");
+  assert.ok(highCaution.cautionNote);
+  assert.deepEqual(parseStudentJevCheck(JSON.parse(JSON.stringify(highCaution))), highCaution);
+
+  const clearOk = summarizeStudentJev(
+    {
+      model: "jev-1.16.0",
+      answers: {
+        worth_applying: { type: "noul", noul: 0.9 },
+        needs_extra_check: { type: "noul", noul: 0.2 },
+        priority: { type: "choice", choice: "바로신청", confidence: 0.81 },
+      },
+    },
+    "2026-12-20T05:00:00Z",
+  );
+  assert.equal(clearOk?.verdictLabel, "지금 조건으로 도전해 볼 만해요");
+  assert.equal(clearOk?.cautionNote, null);
+
+  assert.equal(summarizeStudentJev({ model: "jev-1.16.0", answers: {} }, "t"), null);
+  assert.equal(parseStudentJevCheck({ engine: "gemini" }), null);
 });

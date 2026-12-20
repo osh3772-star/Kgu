@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { explainRequestSchema } from "@kgu/shared";
+
+import {
+  buildExplainRequestFromEvaluation,
+  buildExplainRequestFromPublic,
+  requestAiExplanation,
+} from "../src/lib/explain-client.ts";
+import { DEFAULT_PROFILE, type Evaluation } from "../src/lib/manager-engine.ts";
+
+test("buildExplainRequestFromEvaluation은 스키마를 통과하고 긴 텍스트를 안전하게 자른다", () => {
+  const evaluation: Evaluation = {
+    scholarship: {
+      id: "sched_abc",
+      kind: "교외",
+      org: "한국장학재단",
+      name: "가".repeat(150),
+      amount: "100만원",
+      period: "2027-01-01 ~ 2027-01-20",
+      deadline: "2027-01-20",
+      desc: "나".repeat(1500),
+      sourceUrl: "https://www.kosaf.go.kr/ko/notice.do",
+      sourceLabel: "관리자 검수 완료",
+      generic: false,
+      rules: {},
+      docs: [{ name: "재학증명서", cats: ["school"] }],
+    },
+    eligible: true,
+    preparable: false,
+    fit: "상",
+    checks: [{ tone: "pass", text: "재학 중" }],
+    gaps: [],
+    score: 100,
+  };
+  const req = buildExplainRequestFromEvaluation(evaluation);
+  assert.equal(explainRequestSchema.safeParse(req).success, true);
+  assert.equal(req.scholarship.name.length, 120);
+  assert.equal(req.scholarship.desc.length, 1200);
+});
+
+test("buildExplainRequestFromPublic은 이름·학번·연락처·캠퍼스 같은 개인정보를 절대 보내지 않는다", () => {
+  const profile = {
+    ...DEFAULT_PROFILE,
+    realName: "홍길동",
+    studentId: "202312345",
+    phone: "010-1234-5678",
+    campus: "수원" as const,
+    year: "3",
+    bracket: "4",
+    gpa: "3.8",
+    credits: "18",
+    region: "경기도",
+  };
+  const req = buildExplainRequestFromPublic(
+    {
+      name: "경기도 미래인재 장학금",
+      org: "경기도청",
+      orgType: "지자체",
+      kind: "장학금",
+      start: "2027-01-05",
+      end: "2027-01-25",
+      support: "200만원",
+      income: "8구간 이하",
+      grade: "3.0 이상",
+      link: "https://www.gg.go.kr/scholarship",
+    },
+    profile,
+  );
+  assert.equal(explainRequestSchema.safeParse(req).success, true);
+  const serialized = JSON.stringify(req);
+  assert.equal(serialized.includes("홍길동"), false);
+  assert.equal(serialized.includes("202312345"), false);
+  assert.equal(serialized.includes("010-1234-5678"), false);
+  assert.equal(serialized.includes("수원"), false);
+  assert.equal(serialized.includes("소득 4구간"), true);
+  assert.equal(serialized.includes("경기도"), true);
+});
+
+test("requestAiExplanation은 Gemini 설명과 Jev 판정을 파싱하고 오류를 한국어 문구로 돌려준다", async () => {
+  const payload = buildExplainRequestFromPublic({
+    name: "테스트 장학금",
+    org: "OO재단",
+    orgType: null,
+    kind: null,
+    start: null,
+    end: "2027-02-01",
+    support: "100만원",
+    income: null,
+    grade: null,
+    link: null,
+  });
+
+  const ok = await requestAiExplanation(
+    "https://api.test",
+    "jwt-token",
+    payload,
+    async () =>
+      new Response(
+        JSON.stringify({
+          status: "ok",
+          model: "gemini-4-hydrogen",
+          cached: true,
+          explanation: {
+            summary: "쉬운 요약입니다.",
+            steps: ["원문을 확인해요."],
+            caution: "마감일을 놓치지 마세요.",
+          },
+          jevCheck: {
+            engine: "jev",
+            model: "jev-1.16.0",
+            checkedAt: "2026-12-20T05:00:00Z",
+            worthApplying: 0.88,
+            needsExtraCheck: 0.66,
+            priority: { choice: "조건확인", confidence: 0.77 },
+            verdictLabel: "도전해 볼 만해요 · 원문 조건 재확인 권장",
+            cautionNote: "원문을 꼭 확인하세요.",
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+  );
+  assert.equal(ok.ok, true);
+  if (ok.ok) {
+    assert.equal(ok.cached, true);
+    assert.equal(ok.jevCheck?.priority?.choice, "조건확인");
+    assert.equal(ok.explanation.summary, "쉬운 요약입니다.");
+  }
+
+  const unauth = await requestAiExplanation(
+    "https://api.test",
+    "jwt-token",
+    payload,
+    async () => new Response(JSON.stringify({ message: "다시 로그인해 주세요." }), { status: 401 }),
+  );
+  assert.equal(unauth.ok, false);
+  if (!unauth.ok) assert.equal(unauth.reason, "unauthorized");
+
+  const limited = await requestAiExplanation(
+    "https://api.test",
+    "jwt-token",
+    payload,
+    async () => new Response(JSON.stringify({}), { status: 429 }),
+  );
+  assert.equal(limited.ok, false);
+  if (!limited.ok) assert.equal(limited.reason, "rate_limited");
+});

@@ -11,6 +11,8 @@ type PublicScholarshipsCardProps = {
   compact: boolean;
   /** 있으면 항목마다 "캘린더에 넣기" / "캘린더에서 수정" 버튼을 보여 준다 */
   onAddToCalendar?: (item: PublicScholarship) => void;
+  /** 있으면 항목마다 "AI 쉽게 보기" 버튼을 보여 준다 */
+  onExplain?: (item: PublicScholarship) => void;
   /** 이미 내 캘린더에 등록된 ref 집합(pub:...) */
   existingRefs?: ReadonlySet<string>;
 };
@@ -25,6 +27,7 @@ const DATA_PORTAL_URL = "https://www.data.go.kr/data/15028252/fileData.do";
 export function PublicScholarshipsCard({
   compact,
   onAddToCalendar,
+  onExplain,
   existingRefs,
 }: PublicScholarshipsCardProps) {
   const state = usePublicScholarships();
@@ -152,6 +155,16 @@ export function PublicScholarshipsCard({
                     <Text style={styles.linkButtonText}>
                       {alreadyAdded ? "캘린더에서 수정" : "캘린더에 넣기"}
                     </Text>
+                  </Pressable>
+                ) : null}
+                {onExplain ? (
+                  <Pressable
+                    role="button"
+                    aria-label={`${item.name} AI 쉽게 보기`}
+                    onPress={() => onExplain(item)}
+                    style={[styles.linkButton, compact && styles.linkButtonCompact]}
+                  >
+                    <Text style={styles.linkButtonText}>AI 쉽게 보기</Text>
                   </Pressable>
                 ) : null}
                 <Pressable
