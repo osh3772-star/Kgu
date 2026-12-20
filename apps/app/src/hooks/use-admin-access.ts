@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 
-import { lookupAdmin, type AdminAccess } from "@/lib/admin-access";
+import { lookupAdminRole, type AdminAccess } from "@/lib/admin-access";
 import { getSupabase } from "@/lib/supabase";
 
 /**
- * 지금 로그인한 사람이 관리자 목록(public.admins)에 있는지.
+ * 지금 로그인한 사람이 관리자 목록(public.admins)에 있는지와 역할(owner/staff)을 돌려준다.
  * 정적 HTML과 첫 그림은 항상 "checking"이라 관리자 화면 내용이 HTML에 들어가지 않는다.
  */
 export function useAdminAccess(): AdminAccess {
@@ -26,9 +26,9 @@ export function useAdminAccess(): AdminAccess {
         return;
       }
       setAccess("checking");
-      void lookupAdmin(client, userId).then(
-        (isAdmin) => {
-          if (!cancelled && currentUser === userId) setAccess(isAdmin ? "admin" : "denied");
+      void lookupAdminRole(client, userId).then(
+        (role) => {
+          if (!cancelled && currentUser === userId) setAccess(role ?? "denied");
         },
         () => {
           if (!cancelled && currentUser === userId) setAccess("denied");

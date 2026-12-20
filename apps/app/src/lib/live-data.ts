@@ -108,7 +108,7 @@ function parseTarget(value: unknown): ScheduleTarget {
  */
 export function parseScheduleRow(
   raw: unknown,
-  status: "verified" | "draft",
+  status: "verified" | "draft" | "hidden" | "any",
 ): CalendarScheduleItem | null {
   if (!isRecord(raw)) {
     return null;
@@ -117,12 +117,16 @@ export function parseScheduleRow(
   const title = text(raw["title"]);
   const sourceUrl = httpUrl(raw["sourceUrl"]);
   const kind = raw["kind"];
+  const rawStatus = raw["status"];
+  const validStatus =
+    rawStatus === "verified" || rawStatus === "draft" || rawStatus === "hidden";
   if (
     !id ||
     !title ||
     !sourceUrl ||
     !isKind(kind) ||
-    raw["status"] !== status
+    !validStatus ||
+    (status !== "any" && rawStatus !== status)
   ) {
     return null;
   }
@@ -139,10 +143,14 @@ export function parseScheduleRow(
     sourceUrl,
     sourceLabel:
       text(raw["sourceLabel"]) ??
-      (status === "verified" ? "관리자 검수 완료" : "AI 추출 초안"),
-    status,
+      (rawStatus === "verified"
+        ? "관리자 검수 완료"
+        : rawStatus === "hidden"
+          ? "숨김·반려"
+          : "AI 추출 초안"),
+    status: rawStatus,
     target: parseTarget(raw["target"]),
-    verifiedAt: status === "verified" ? isoOrNull(raw["verifiedAt"]) : null,
+    verifiedAt: rawStatus === "verified" ? isoOrNull(raw["verifiedAt"]) : null,
   };
   const confidenceNote = text(raw["confidenceNote"]);
   if (confidenceNote) {
@@ -155,6 +163,24 @@ export function parseScheduleRow(
   const aiCheck = parseAiCheck(raw["aiCheck"]);
   if (aiCheck) {
     item.aiCheck = aiCheck;
+  }
+  if (raw["catalogKey"] !== undefined) {
+    item.catalogKey = text(raw["catalogKey"]);
+  }
+  if (raw["rejectReason"] !== undefined) {
+    item.rejectReason = text(raw["rejectReason"]);
+  }
+  if (raw["rejectedAt"] !== undefined) {
+    item.rejectedAt = isoOrNull(raw["rejectedAt"]);
+  }
+  if (raw["updatedAt"] !== undefined) {
+    item.updatedAt = isoOrNull(raw["updatedAt"]);
+  }
+  if (raw["verifiedBy"] !== undefined) {
+    item.verifiedBy = text(raw["verifiedBy"]);
+  }
+  if (raw["updatedBy"] !== undefined) {
+    item.updatedBy = text(raw["updatedBy"]);
   }
   return item;
 }
@@ -201,64 +227,71 @@ export async function fetchLiveSchedules(
 export type AdminFailure =
   | "unauthorized"
   | "forbidden"
+  | "owner_required"
   | "not_configured"
   | "not_found"
+  | "conflict"
+  | "rate_limited"
   | "rejected"
   | "reason_required"
+  | "invalid_request"
   | "unavailable";
 
 export type AdminResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly reason: AdminFailure };
+  | { readonly ok: false; readonly reason: AdminFailure; readonly message?: string };
 
-function adminFailureFromStatus(status: number): AdminFailure {
-  if (status === 401) {
-    return "unauthorized";
-  }
-  if (status === 403) {
-    return "forbidden";
-  }
-  if (status === 503) {
-    return "not_configured";
-  }
-  if (status === 404) {
-    return "not_found";
-  }
-  if (status === 422) {
-    return "rejected";
-  }
+function adminFailureFromResponse(status: number, errorCode?: string): AdminFailure {
+  if (status === 401) return "unauthorized";
+  if (status === 403) return errorCode === "owner_required" ? "owner_required" : "forbidden";
+  if (status === 503) return "not_configured";
+  if (status === 404) return "not_found";
+  if (status === 409) return "conflict";
+  if (status === 429) return "rate_limited";
+  if (status === 422) return "rejected";
   if (status === 400) {
-    return "reason_required";
+    return errorCode === "reason_required" ? "reason_required" : "invalid_request";
   }
   return "unavailable";
 }
 
-/** 관리자 키 실패 이유를 화면에 보일 짧은 문장으로 바꾼다. */
-export function adminFailureMessage(reason: AdminFailure): string {
+/** 관리자 API 실패 이유를 화면에 보일 짧은 문장으로 바꾼다(서버 문구가 있으면 우선). */
+export function adminFailureMessage(reason: AdminFailure, serverMessage?: string): string {
+  if (serverMessage && serverMessage.trim().length > 0) {
+    return serverMessage.trim();
+  }
   switch (reason) {
     case "unauthorized":
       return "관리자 로그인이나 키가 맞지 않아요. 다시 확인해 주세요.";
     case "forbidden":
       return "관리자 권한이 없는 계정이에요.";
+    case "owner_required":
+      return "웹 총괄 관리자만 사용할 수 있는 기능이에요.";
     case "not_configured":
       return "서버에 관리자 인증이 설정되지 않아 관리자 기능을 쓸 수 없어요.";
     case "not_found":
-      return "서버에서 이 초안을 찾지 못했어요. 목록을 다시 불러와 주세요.";
+      return "서버에서 해당 항목을 찾지 못했어요. 목록을 다시 불러와 주세요.";
+    case "conflict":
+      return "이미 등록되어 있거나 사용 중인 항목이에요.";
+    case "rate_limited":
+      return "요청이 많았어요. 잠시 뒤 다시 시도해 주세요.";
     case "rejected":
       return "DB가 이 일정을 받아들이지 않았어요. 날짜 순서와 원문 주소를 확인해 주세요.";
     case "reason_required":
       return "반려 사유를 1~500자로 적어 주세요.";
+    case "invalid_request":
+      return "입력값 형식을 다시 확인해 주세요. (날짜·시간·URL)";
     case "unavailable":
       return "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
   }
 }
 
 /** 관리자 API를 부른다. 키 또는 Supabase JWT는 헤더로만 보내고 어디에도 저장하지 않는다. */
-async function adminRequest(
+export async function adminRequest(
   baseUrl: string | undefined,
   adminToken: string,
   path: string,
-  method: "GET" | "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   fetchImpl: typeof fetch,
   body?: unknown,
 ): Promise<AdminResult<unknown>> {
@@ -282,7 +315,17 @@ async function adminRequest(
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (!response.ok) {
-      return { ok: false, reason: adminFailureFromStatus(response.status) };
+      const errBody: unknown = await response.json().catch(() => null);
+      const errorCode = isRecord(errBody) && typeof errBody["error"] === "string"
+        ? errBody["error"]
+        : undefined;
+      const serverMessage = isRecord(errBody) && typeof errBody["message"] === "string"
+        ? errBody["message"].trim()
+        : "";
+      const reason = adminFailureFromResponse(response.status, errorCode);
+      return serverMessage
+        ? { ok: false, reason, message: serverMessage }
+        : { ok: false, reason };
     }
     return { ok: true, value: await response.json() };
   } catch {

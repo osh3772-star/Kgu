@@ -1,20 +1,43 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
- * 관리자(검수자) 화면을 보여 줄지 정한다.
- * - 판단 기준은 supabase/migrations/20261217000000_init.sql의 public.admins 목록이다.
- *   RLS(admins_select_self_or_admin)가 본인 줄만 읽게 하므로, 줄이 보이면 관리자다.
- * - 화면을 숨기는 것일 뿐이고, 검수 API는 서버가 관리자 키(ADMIN_API_TOKEN)로 따로 막는다.
+ * 관리자(총괄/장학팀) 화면을 보여 줄지 정한다.
+ * - 판단 기준은 public.admins의 role('owner' | 'staff') 컬럼이다.
+ * - RLS(admins_select_self_or_owner)가 staff에게는 본인 행만, owner에게는 전체 행을 보여 준다.
+ * - 화면을 숨기는 것일 뿐이고, 모든 API는 서버가 JWT + role 또는 ADMIN_API_TOKEN으로 따로 막는다.
  */
-export type AdminAccess = "checking" | "admin" | "denied" | "signed-out";
+export type AdminRole = "owner" | "staff";
+export type AdminAccess = "checking" | AdminRole | "denied" | "signed-out";
+
+export function isAdminAccess(access: AdminAccess): access is AdminRole {
+  return access === "owner" || access === "staff";
+}
 
 type AdminLookup = Pick<SupabaseClient, "from">;
 
-export async function lookupAdmin(client: AdminLookup, userId: string): Promise<boolean> {
-  const { data, error } = await client.from("admins").select("user_id").eq("user_id", userId).maybeSingle();
+export async function lookupAdminRole(
+  client: AdminLookup,
+  userId: string,
+): Promise<AdminRole | null> {
+  const { data, error } = await client
+    .from("admins")
+    .select("user_id, role")
+    .eq("user_id", userId)
+    .maybeSingle();
   if (error || !data) {
-    return false;
+    return null;
   }
   const row: unknown = data;
-  return typeof row === "object" && row !== null && (row as { user_id?: unknown }).user_id === userId;
+  if (
+    typeof row !== "object" ||
+    row === null ||
+    (row as { user_id?: unknown }).user_id !== userId
+  ) {
+    return null;
+  }
+  return (row as { role?: unknown }).role === "owner" ? "owner" : "staff";
+}
+
+export async function lookupAdmin(client: AdminLookup, userId: string): Promise<boolean> {
+  return (await lookupAdminRole(client, userId)) !== null;
 }

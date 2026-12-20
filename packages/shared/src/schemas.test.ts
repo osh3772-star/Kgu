@@ -1,16 +1,32 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { scheduleKindSchema, scheduleStatusSchema, sourceKindSchema } from "./enums.ts";
+import {
+  adminRoleSchema,
+  reportKindSchema,
+  reportReasonSchema,
+  reportStatusSchema,
+  scheduleKindSchema,
+  scheduleStatusSchema,
+  sourceKindSchema,
+} from "./enums.ts";
 import { APP_TIME_ZONE, DEFAULT_SCHOOL } from "./index.ts";
 import {
   adminSchema,
+  createReportRequestSchema,
+  draftPatchSchema,
   graduationCheckSchema,
   graduationRequirementSchema,
   interestSchema,
+  manualScheduleCreateSchema,
   noticeSchema,
   notificationSchema,
+  ownerAddAdminSchema,
+  ownerSourceCreateSchema,
+  ownerSourcePatchSchema,
   profileSchema,
+  resolveReportSchema,
+  scheduleReportSchema,
   scheduleSchema,
   scholarshipRuleSchema,
   sourceSchema,
@@ -52,6 +68,8 @@ const scheduleRow: Schedule = {
   reject_reason: null,
   rejected_at: null,
   extract_hash: null,
+  catalog_key: null,
+  updated_by: null,
   created_at: moment,
   updated_at: moment,
 };
@@ -87,16 +105,38 @@ test("SQL enum과 zod enum 값이 같다", () => {
     "tax",
   ]);
   assert.deepEqual(scheduleStatusSchema.options, ["draft", "verified", "hidden"]);
+  assert.deepEqual(adminRoleSchema.options, ["owner", "staff"]);
+  assert.deepEqual(reportKindSchema.options, ["error_report", "missing_notice"]);
+  assert.deepEqual(reportReasonSchema.options, [
+    "deadline_changed",
+    "eligibility_wrong",
+    "amount_wrong",
+    "broken_link",
+    "missing_notice",
+    "other",
+  ]);
+  assert.deepEqual(reportStatusSchema.options, ["pending", "converted", "resolved", "dismissed"]);
 });
 
-test("adminSchema는 uuid와 시각을 검증한다", () => {
-  assert.equal(adminSchema.safeParse({ user_id: id, created_at: moment }).success, true);
+test("adminSchema는 uuid와 시각, 역할, 표시명을 검증한다", () => {
   assert.equal(
-    adminSchema.safeParse({ user_id: "not-a-uuid", created_at: moment }).success,
+    adminSchema.safeParse({ user_id: id, created_at: moment, role: "owner", label: "웹 총괄" }).success,
+    true,
+  );
+  assert.equal(
+    adminSchema.safeParse({ user_id: id, created_at: moment, role: "staff", label: null }).success,
+    true,
+  );
+  assert.equal(
+    adminSchema.safeParse({ user_id: id, created_at: moment, role: "super", label: null }).success,
     false,
   );
   assert.equal(
-    adminSchema.safeParse({ user_id: id, created_at: "2026-12-18" }).success,
+    adminSchema.safeParse({ user_id: "not-a-uuid", created_at: moment, role: "staff", label: null }).success,
+    false,
+  );
+  assert.equal(
+    adminSchema.safeParse({ user_id: id, created_at: "2026-12-18", role: "staff", label: null }).success,
     false,
   );
 });
@@ -299,4 +339,75 @@ test("graduationCheckSchema는 요약 result 객체를 요구한다", () => {
   assert.equal(graduationCheckSchema.safeParse(check).success, true);
   assert.equal(graduationCheckSchema.safeParse({ ...check, result: [] }).success, false);
   assert.equal(graduationCheckSchema.safeParse({ ...check, requirement_version: "" }).success, false);
+});
+
+test("scheduleReportSchema와 신규 관리자/제보/총괄 요청 스키마를 검증한다", () => {
+  const report = {
+    id,
+    kind: "error_report",
+    schedule_id: id,
+    catalog_key: "nat1",
+    target_title: "국가장학금 1유형",
+    reason_code: "deadline_changed",
+    source_url: "https://www.kosaf.go.kr/ko/notice.do",
+    message: "마감일이 다음 주 금요일로 연장됐어요.",
+    reporter_user_id: otherId,
+    status: "pending",
+    resolved_by: null,
+    resolved_note: null,
+    converted_schedule_id: null,
+    created_at: moment,
+    updated_at: moment,
+  };
+  assert.equal(scheduleReportSchema.safeParse(report).success, true);
+  assert.equal(scheduleReportSchema.safeParse({ ...report, message: "짧음" }).success, false);
+
+  assert.equal(
+    manualScheduleCreateSchema.safeParse({
+      kind: "scholarship",
+      title: "미래잡끼 유형1",
+      startsAt: moment,
+      endsAt: later,
+      amount: "최대 60만원",
+      sourceUrl: "https://job.kyonggi.ac.kr/ko/intro/notice/view/38402?p=1",
+      catalogKey: "mj1",
+    }).success,
+    true,
+  );
+  assert.equal(
+    manualScheduleCreateSchema.safeParse({
+      kind: "scholarship",
+      title: "날짜 역전",
+      startsAt: later,
+      endsAt: moment,
+      sourceUrl: "https://www.kosaf.go.kr/ko/notice.do",
+    }).success,
+    false,
+  );
+  assert.equal(draftPatchSchema.safeParse({ catalogKey: "mj2" }).success, true);
+  assert.equal(draftPatchSchema.safeParse({ catalogKey: "INVALID KEY!" }).success, false);
+
+  assert.equal(
+    createReportRequestSchema.safeParse({
+      kind: "missing_notice",
+      reasonCode: "missing_notice",
+      sourceUrl: "https://www.kosaf.go.kr/ko/notice.do",
+      message: "신규 교외 장학금 공고가 올라왔어요.",
+    }).success,
+    true,
+  );
+  assert.equal(resolveReportSchema.safeParse({ status: "resolved", note: "반영 완료" }).success, true);
+  assert.equal(ownerAddAdminSchema.safeParse({ email: "staff@kyonggi.ac.kr", label: "장학팀" }).success, true);
+  assert.equal(ownerAddAdminSchema.safeParse({ email: "not-an-email" }).success, false);
+  assert.equal(
+    ownerSourceCreateSchema.safeParse({
+      name: "한국장학재단",
+      kind: "notice_board",
+      listUrl: "https://www.kosaf.go.kr/ko/notice.do",
+    }).success,
+    true,
+  );
+  assert.equal(ownerSourceCreateSchema.safeParse({ name: "빈 목록", kind: "notice_board" }).success, false);
+  assert.equal(ownerSourcePatchSchema.safeParse({}).success, false);
+  assert.equal(ownerSourcePatchSchema.safeParse({ crawlEnabled: false }).success, true);
 });

@@ -113,7 +113,7 @@ test("관리자 확인: 내 줄이 admins에 보이면 관리자, 아니면 아�
   };
   const yes = client({ data: { user_id: "u1" }, error: null });
   assert.equal(await lookupAdmin(yes as never, "u1"), true);
-  assert.deepEqual(yes.calls, [["from", "admins"], ["select", "user_id"], ["eq", "user_id", "u1"]]);
+  assert.deepEqual(yes.calls, [["from", "admins"], ["select", "user_id, role"], ["eq", "user_id", "u1"]]);
   assert.equal(await lookupAdmin(client({ data: null, error: null }) as never, "u1"), false);
   assert.equal(await lookupAdmin(client({ data: { user_id: "u2" }, error: null }) as never, "u1"), false);
   assert.equal(await lookupAdmin(client({ data: null, error: { message: "denied" } }) as never, "u1"), false);

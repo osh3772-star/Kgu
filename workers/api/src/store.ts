@@ -1,4 +1,4 @@
-import { parseAiCheck } from "@kgu/shared";
+import { parseAiCheck, type ManualScheduleCreateInput } from "@kgu/shared";
 import type {
   ExtractedDraft,
   ScheduleKind,
@@ -23,19 +23,41 @@ export type DraftUpdatePatch = {
   readonly evidenceQuote?: string;
   readonly sourceUrl?: string;
   readonly target?: ScheduleTarget;
+  readonly catalogKey?: string | null;
 };
 
 export interface ScheduleStore {
   readonly kind: "demo" | "supabase";
-  list(status: ScheduleStatus): Promise<StoredSchedule[]>;
+  list(status: ScheduleStatus | "all"): Promise<StoredSchedule[]>;
   /** extractHash: 추출 원문 sha256(같은 공고 재추출 방지용). */
-  addDraft(draft: ExtractedDraft, extractHash?: string, noticeId?: string | null): Promise<StoredSchedule>;
-  /** 초안을 수정한다(status = draft만). 없는 id이거나 초안이 아니면 null. */
-  updateDraft(id: string, patch: DraftUpdatePatch): Promise<StoredSchedule | null>;
+  addDraft(
+    draft: ExtractedDraft,
+    extractHash?: string,
+    noticeId?: string | null,
+    catalogKey?: string | null,
+  ): Promise<StoredSchedule>;
+  /** AI 없이 직접 공고를 등록한다(초안 또는 즉시 공개). */
+  addManual(input: ManualScheduleCreateInput, actorUserId?: string | null): Promise<StoredSchedule>;
+  /** 초안만 수정한다(status = draft만). 없는 id이거나 초안이 아니면 null. */
+  updateDraft(id: string, patch: DraftUpdatePatch, actorUserId?: string | null): Promise<StoredSchedule | null>;
+  /** 모든 상태의 일정을 수정한다(draft·verified·hidden). */
+  updateSchedule(
+    id: string,
+    patch: DraftUpdatePatch,
+    actorUserId?: string | null,
+    options?: { readonly draftOnly?: boolean },
+  ): Promise<StoredSchedule | null>;
+  /** 일정 상태를 전환한다(verified·hidden·draft). */
+  setStatus(
+    id: string,
+    status: ScheduleStatus,
+    actorUserId?: string | null,
+    reason?: string,
+  ): Promise<StoredSchedule | null>;
   /** 없는 id면 null. verifiedBy가 uuid면 verified_by에 기록한다. */
   approve(id: string, verifiedBy?: string | null): Promise<StoredSchedule | null>;
   /** 초안을 반려한다(status = hidden, 사유 저장). 없는 id이거나 초안이 아니면 null. */
-  reject(id: string, reason: string): Promise<StoredSchedule | null>;
+  reject(id: string, reason: string, actorUserId?: string | null): Promise<StoredSchedule | null>;
   /** 같은 원문 해시로 만든 초안·공개 일정. 없으면 null(반려된 것은 다시 추출할 수 있게 뺀다). */
   findByExtractHash(extractHash: string): Promise<StoredSchedule | null>;
 }
@@ -119,22 +141,66 @@ export function resetDemoStoreForTests(): void {
 const demoStore: ScheduleStore = {
   kind: "demo",
   async list(status) {
+    if (status === "all") return [...demoSchedules];
     return demoSchedules.filter((item) => item.status === status);
   },
-  async addDraft(draft, extractHash) {
+  async addDraft(draft, extractHash, _noticeId, catalogKey) {
+    const nowIso = new Date().toISOString();
     const created: StoredSchedule = {
       ...draft,
       id: `draft-${crypto.randomUUID().slice(0, 8)}`,
       sourceLabel: "AI 추출 초안",
       status: "draft",
       verifiedAt: null,
+      catalogKey: catalogKey ?? null,
+      updatedAt: nowIso,
+      verifiedBy: null,
+      updatedBy: null,
+      rejectReason: null,
+      rejectedAt: null,
     };
     demoSchedules.unshift(created);
     if (extractHash) demoHashes.set(created.id, extractHash);
     return created;
   },
-  async updateDraft(id, patch) {
-    const item = demoSchedules.find((entry) => entry.id === id && entry.status === "draft");
+  async addManual(input, actorUserId) {
+    if (input.startsAt && input.endsAt && Date.parse(input.endsAt) < Date.parse(input.startsAt)) {
+      throw new StoreError("invalid_date_range", true);
+    }
+    const nowIso = new Date().toISOString();
+    const status: ScheduleStatus = input.publishImmediately ? "verified" : "draft";
+    const created: StoredSchedule = {
+      id: `manual-${crypto.randomUUID().slice(0, 8)}`,
+      kind: input.kind,
+      title: input.title,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      amount: input.amount ?? null,
+      summary: input.summary,
+      evidenceQuote: input.evidenceQuote,
+      sourceUrl: input.sourceUrl,
+      sourceLabel: status === "verified" ? "관리자 검수 완료" : "관리자 등록 초안",
+      status,
+      target: input.target,
+      confidenceNote: "관리자 직접 등록",
+      verifiedAt: status === "verified" ? nowIso : null,
+      catalogKey: input.catalogKey ?? null,
+      updatedAt: nowIso,
+      verifiedBy: status === "verified" ? (actorUserId ?? null) : null,
+      updatedBy: actorUserId ?? null,
+      rejectReason: null,
+      rejectedAt: null,
+    };
+    demoSchedules.unshift(created);
+    return created;
+  },
+  async updateDraft(id, patch, actorUserId) {
+    return demoStore.updateSchedule(id, patch, actorUserId, { draftOnly: true });
+  },
+  async updateSchedule(id, patch, actorUserId, options) {
+    const item = demoSchedules.find(
+      (entry) => entry.id === id && (!options?.draftOnly || entry.status === "draft"),
+    );
     if (!item) {
       return null;
     }
@@ -151,18 +217,42 @@ const demoStore: ScheduleStore = {
     if (patch.summary !== undefined) item.summary = patch.summary;
     if (patch.evidenceQuote !== undefined) item.evidenceQuote = patch.evidenceQuote;
     if (patch.sourceUrl !== undefined) item.sourceUrl = patch.sourceUrl;
-    if (patch.target !== undefined) item.target = { ...item.target, ...patch.target };
+    if (patch.target !== undefined) item.target = { ...patch.target };
+    if (patch.catalogKey !== undefined) item.catalogKey = patch.catalogKey;
+    item.updatedAt = new Date().toISOString();
+    item.updatedBy = actorUserId ?? null;
     return item;
   },
-  async reject(id, reason) {
+  async setStatus(id, status, actorUserId, reason) {
+    const item = demoSchedules.find((entry) => entry.id === id);
+    if (!item) return null;
+    const nowIso = new Date().toISOString();
+    item.status = status;
+    item.updatedAt = nowIso;
+    item.updatedBy = actorUserId ?? null;
+    if (status === "verified") {
+      item.verifiedAt = nowIso;
+      item.verifiedBy = actorUserId ?? null;
+      item.rejectReason = null;
+      item.rejectedAt = null;
+      item.sourceLabel = "관리자 검수 완료";
+    } else if (status === "hidden") {
+      const text = reason?.trim() ?? "";
+      item.rejectReason = text ? text.slice(0, REJECT_REASON_MAX) : null;
+      item.rejectedAt = nowIso;
+      item.sourceLabel = "숨김·반려";
+      if (text) item.confidenceNote = `반려 사유: ${text}`;
+    } else {
+      item.sourceLabel = "AI 추출 초안";
+    }
+    return item;
+  },
+  async reject(id, reason, actorUserId) {
     const item = demoSchedules.find((entry) => entry.id === id && entry.status === "draft");
     if (!item || !reason.trim()) {
       return null;
     }
-    item.status = "hidden";
-    item.sourceLabel = "관리자 반려";
-    item.confidenceNote = `반려 사유: ${reason.trim()}`;
-    return item;
+    return demoStore.setStatus(id, "hidden", actorUserId, reason);
   },
   async findByExtractHash(extractHash) {
     return (
@@ -171,15 +261,8 @@ const demoStore: ScheduleStore = {
       ) ?? null
     );
   },
-  async approve(id, _verifiedBy) {
-    const item = demoSchedules.find((entry) => entry.id === id);
-    if (!item) {
-      return null;
-    }
-    item.status = "verified";
-    item.verifiedAt = new Date().toISOString();
-    item.sourceLabel = "관리자 검수 완료";
-    return item;
+  async approve(id, verifiedBy) {
+    return demoStore.setStatus(id, "verified", verifiedBy);
   },
 };
 
@@ -200,7 +283,7 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HASH_PATTERN = /^[0-9a-f]{64}$/;
 const COLUMNS =
-  "id,kind,title,starts_at,ends_at,target,source_url,status,verified_at";
+  "id,kind,title,starts_at,ends_at,target,source_url,status,verified_at,verified_by,updated_by,updated_at,catalog_key,reject_reason,rejected_at";
 const LIST_LIMIT = 200;
 const REQUEST_TIMEOUT_MS = 8000;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -276,12 +359,31 @@ export function rowToSchedule(row: unknown): StoredSchedule | null {
     summary: readText(reviewFields, "summary"),
     evidenceQuote: readText(reviewFields, "evidenceQuote"),
     sourceUrl,
-    sourceLabel: status === "verified" ? "관리자 검수 완료" : "AI 추출 초안",
+    sourceLabel:
+      status === "verified"
+        ? "관리자 검수 완료"
+        : status === "hidden"
+          ? "숨김·반려"
+          : "AI 추출 초안",
     status: status as ScheduleStatus,
     target: rest as ScheduleTarget,
     confidenceNote: readText(reviewFields, "confidenceNote"),
     aiCheck: parseAiCheck(reviewFields["aiCheck"]),
     verifiedAt: toKstIso(row.verified_at),
+    ...(typeof row.catalog_key === "string" || row.catalog_key === null
+      ? { catalogKey: row.catalog_key }
+      : {}),
+    ...(typeof row.reject_reason === "string" || row.reject_reason === null
+      ? { rejectReason: row.reject_reason }
+      : {}),
+    ...(row.rejected_at !== undefined ? { rejectedAt: toKstIso(row.rejected_at) } : {}),
+    ...(row.updated_at !== undefined ? { updatedAt: toKstIso(row.updated_at) } : {}),
+    ...(typeof row.verified_by === "string" || row.verified_by === null
+      ? { verifiedBy: row.verified_by }
+      : {}),
+    ...(typeof row.updated_by === "string" || row.updated_by === null
+      ? { updatedBy: row.updated_by }
+      : {}),
   };
 }
 
@@ -361,6 +463,13 @@ function createSupabaseStore(
     kind: "supabase",
     async list(status) {
       // 서비스 키는 RLS를 우회하므로 status를 반드시 직접 거른다.
+      if (status === "all") {
+        const rows = await call(
+          "GET",
+          `select=${COLUMNS}&order=updated_at.desc,created_at.desc&limit=${LIST_LIMIT}`,
+        );
+        return toSchedules(rows);
+      }
       const order =
         status === "verified"
           ? "starts_at.asc.nullslast"
@@ -371,7 +480,7 @@ function createSupabaseStore(
       );
       return toSchedules(rows);
     },
-    async addDraft(draft, extractHash, noticeId) {
+    async addDraft(draft, extractHash, noticeId, catalogKey) {
       const rows = await call("POST", `select=${COLUMNS}`, {
         kind: draft.kind,
         title: draft.title,
@@ -382,6 +491,7 @@ function createSupabaseStore(
         status: "draft",
         ...(noticeId && UUID_PATTERN.test(noticeId) ? { notice_id: noticeId } : {}),
         ...(extractHash && HASH_PATTERN.test(extractHash) ? { extract_hash: extractHash } : {}),
+        ...(catalogKey !== undefined ? { catalog_key: catalogKey } : {}),
       });
       const [created] = toSchedules(rows);
       if (!created) {
@@ -389,13 +499,55 @@ function createSupabaseStore(
       }
       return created;
     },
-    async updateDraft(id, patch) {
+    async addManual(input, actorUserId) {
+      if (input.startsAt && input.endsAt && Date.parse(input.endsAt) < Date.parse(input.startsAt)) {
+        throw new StoreError("invalid_date_range", true);
+      }
+      const status: ScheduleStatus = input.publishImmediately ? "verified" : "draft";
+      const nowIso = new Date().toISOString();
+      const draft: ExtractedDraft = {
+        kind: input.kind,
+        title: input.title,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        amount: input.amount ?? null,
+        summary: input.summary,
+        evidenceQuote: input.evidenceQuote,
+        sourceUrl: input.sourceUrl,
+        target: input.target,
+        confidenceNote: "관리자 직접 등록",
+      };
+      const actorUuid = actorUserId && UUID_PATTERN.test(actorUserId) ? actorUserId : null;
+      const rows = await call("POST", `select=${COLUMNS}`, {
+        kind: draft.kind,
+        title: draft.title,
+        starts_at: draft.startsAt,
+        ends_at: draft.endsAt,
+        target: buildTarget(draft),
+        source_url: draft.sourceUrl,
+        status,
+        ...(input.catalogKey ? { catalog_key: input.catalogKey } : {}),
+        ...(status === "verified" ? { verified_at: nowIso } : {}),
+        ...(status === "verified" && actorUuid ? { verified_by: actorUuid } : {}),
+        ...(actorUuid ? { updated_by: actorUuid } : {}),
+      });
+      const [created] = toSchedules(rows);
+      if (!created) {
+        throw new StoreError("supabase_bad_response");
+      }
+      return created;
+    },
+    async updateDraft(id, patch, actorUserId) {
+      return this.updateSchedule(id, patch, actorUserId, { draftOnly: true });
+    },
+    async updateSchedule(id, patch, actorUserId, options) {
       if (!UUID_PATTERN.test(id)) {
         return null;
       }
+      const statusFilter = options?.draftOnly ? "&status=eq.draft" : "";
       const currentRows = await call(
         "GET",
-        `select=${COLUMNS}&id=eq.${id}&status=eq.draft&limit=1`,
+        `select=${COLUMNS}&id=eq.${id}${statusFilter}&limit=1`,
       );
       const currentRaw = currentRows[0];
       const current = currentRaw ? rowToSchedule(currentRaw) : null;
@@ -415,51 +567,70 @@ function createSupabaseStore(
         ...(patch.summary !== undefined ? { summary: patch.summary } : {}),
         ...(patch.evidenceQuote !== undefined ? { evidenceQuote: patch.evidenceQuote } : {}),
       };
-      const nextTarget: Record<string, unknown> = {
-        ...existingTarget,
-        ...(patch.target ?? {}),
-        review: nextReview,
-      };
+      const nextTarget: Record<string, unknown> =
+        patch.target !== undefined
+          ? { ...patch.target, review: nextReview }
+          : { ...existingTarget, review: nextReview };
+      const actorUuid = actorUserId && UUID_PATTERN.test(actorUserId) ? actorUserId : null;
       const updateBody: Record<string, unknown> = {
         ...(patch.kind !== undefined ? { kind: patch.kind } : {}),
         ...(patch.title !== undefined ? { title: patch.title } : {}),
         starts_at: nextStart,
         ends_at: nextEnd,
         ...(patch.sourceUrl !== undefined ? { source_url: patch.sourceUrl } : {}),
+        ...(patch.catalogKey !== undefined ? { catalog_key: patch.catalogKey } : {}),
+        ...(actorUuid ? { updated_by: actorUuid } : {}),
         target: nextTarget,
       };
       const rows = await call(
         "PATCH",
-        `id=eq.${id}&status=eq.draft&select=${COLUMNS}`,
+        `id=eq.${id}${statusFilter}&select=${COLUMNS}`,
         updateBody,
       );
       return toSchedules(rows)[0] ?? null;
     },
-    async approve(id, verifiedBy) {
+    async setStatus(id, status, actorUserId, reason) {
       if (!UUID_PATTERN.test(id)) {
         return null;
       }
-      const rows = await call(
-        "PATCH",
-        `id=eq.${id}&select=${COLUMNS}`,
-        {
-          status: "verified",
-          verified_at: new Date().toISOString(),
-          ...(verifiedBy && UUID_PATTERN.test(verifiedBy) ? { verified_by: verifiedBy } : {}),
-        },
-      );
+      const actorUuid = actorUserId && UUID_PATTERN.test(actorUserId) ? actorUserId : null;
+      const nowIso = new Date().toISOString();
+      const body: Record<string, unknown> = {
+        status,
+        ...(actorUuid ? { updated_by: actorUuid } : {}),
+      };
+      if (status === "verified") {
+        body["verified_at"] = nowIso;
+        body["reject_reason"] = null;
+        body["rejected_at"] = null;
+        if (actorUuid) body["verified_by"] = actorUuid;
+      } else if (status === "hidden") {
+        const text = reason?.trim() ?? "";
+        body["reject_reason"] = text ? text.slice(0, REJECT_REASON_MAX) : null;
+        body["rejected_at"] = nowIso;
+      }
+      const rows = await call("PATCH", `id=eq.${id}&select=${COLUMNS}`, body);
       return toSchedules(rows)[0] ?? null;
     },
-    async reject(id, reason) {
+    async approve(id, verifiedBy) {
+      return this.setStatus(id, "verified", verifiedBy);
+    },
+    async reject(id, reason, actorUserId) {
       const text = reason.trim();
       if (!UUID_PATTERN.test(id) || !text || text.length > REJECT_REASON_MAX) {
         return null;
       }
+      const actorUuid = actorUserId && UUID_PATTERN.test(actorUserId) ? actorUserId : null;
       // 초안만 반려한다(이미 공개된 일정은 여기서 숨기지 않는다).
       const rows = await call(
         "PATCH",
         `id=eq.${id}&status=eq.draft&select=${COLUMNS}`,
-        { status: "hidden", reject_reason: text, rejected_at: new Date().toISOString() },
+        {
+          status: "hidden",
+          reject_reason: text,
+          rejected_at: new Date().toISOString(),
+          ...(actorUuid ? { updated_by: actorUuid } : {}),
+        },
       );
       return toSchedules(rows)[0] ?? null;
     },

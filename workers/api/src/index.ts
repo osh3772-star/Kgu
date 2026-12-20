@@ -1,12 +1,34 @@
 import {
   buildIcs,
+  createReportRequestSchema,
   draftPatchSchema,
   explainRequestSchema,
+  manualScheduleCreateSchema,
+  ownerAddAdminSchema,
+  ownerSourceCreateSchema,
+  ownerSourcePatchSchema,
+  resolveReportSchema,
+  scheduleStatusPatchSchema,
   type ExportEvent,
 } from "@kgu/shared";
 
+import {
+  addStaffAdminByEmail,
+  createCrawlSource,
+  createStudentReport,
+  deleteCrawlSource,
+  getAnonymousReportById,
+  getOwnerOverview,
+  listAnonymousReports,
+  markReportConverted,
+  removeStaffAdmin,
+  resetAdminOpsDemoForTests,
+  resolveReport,
+  updateCrawlSource,
+  type OpsResult,
+} from "./admin-ops.ts";
 import { runScheduledCrawl } from "./cron.ts";
-import { verifyAdminRequest, verifySupabaseUser } from "./explain.ts";
+import { type AdminRole, verifyAdminRequest, verifySupabaseUser } from "./explain.ts";
 import { extractWithGeminiOrFallback, validateExtractRequest } from "./extract.ts";
 import { explainScholarshipWithGemini, readGeminiConfig } from "./gemini.ts";
 import {
@@ -33,7 +55,12 @@ import {
   type ScheduleStore,
 } from "./store.ts";
 
-export { resetCachesForTests, resetDemoStoreForTests, resetRateLimitsForTests };
+export {
+  resetAdminOpsDemoForTests,
+  resetCachesForTests,
+  resetDemoStoreForTests,
+  resetRateLimitsForTests,
+};
 
 export interface Env {
   AI_API_KEY?: string;
@@ -172,7 +199,12 @@ async function requireAdmin(
   env: Env,
   cors: Record<string, string>,
 ): Promise<
-  | { readonly ok: true; readonly userId: string | null }
+  | {
+      readonly ok: true;
+      readonly userId: string | null;
+      readonly role: AdminRole;
+      readonly via: "token" | "supabase";
+    }
   | { readonly ok: false; readonly response: Response }
 > {
   const result = await verifyAdminRequest(request, env, fetch);
@@ -189,7 +221,42 @@ async function requireAdmin(
       ),
     };
   }
-  return { ok: true, userId: result.userId };
+  return { ok: true, userId: result.userId, role: result.role, via: result.via };
+}
+
+async function requireOwner(
+  request: Request,
+  env: Env,
+  cors: Record<string, string>,
+): Promise<
+  | {
+      readonly ok: true;
+      readonly userId: string | null;
+      readonly role: "owner";
+      readonly via: "token" | "supabase";
+    }
+  | { readonly ok: false; readonly response: Response }
+> {
+  const admin = await requireAdmin(request, env, cors);
+  if (!admin.ok) return admin;
+  if (admin.role !== "owner") {
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          error: "owner_required",
+          message: "웹 총괄 관리자만 사용할 수 있는 기능이에요.",
+        },
+        403,
+        cors,
+      ),
+    };
+  }
+  return { ok: true, userId: admin.userId, role: "owner", via: admin.via };
+}
+
+function opsFailure<T>(result: Exclude<OpsResult<T>, { ok: true }>, cors: Record<string, string>): Response {
+  return jsonResponse({ error: result.error, message: result.message }, result.status, cors);
 }
 
 async function fetchMarkdownViaFirecrawl(
@@ -485,9 +552,18 @@ export default {
       const draftToSave =
         jev.status === "ok" ? { ...result.draft, aiCheck: jev.check } : result.draft;
 
+      const rawCatalogKey =
+        typeof rawBody === "object" &&
+        rawBody !== null &&
+        "catalogKey" in rawBody &&
+        typeof (rawBody as { catalogKey?: unknown }).catalogKey === "string"
+          ? (rawBody as { catalogKey: string }).catalogKey.trim()
+          : "";
+      const catalogKey = /^[a-z0-9_-]{1,64}$/.test(rawCatalogKey) ? rawCatalogKey : null;
+
       let created;
       try {
-        created = await store.addDraft(draftToSave, extractHash);
+        created = await store.addDraft(draftToSave, extractHash, null, catalogKey);
       } catch (error) {
         return storeFailure(error, cors);
       }
@@ -625,6 +701,473 @@ export default {
       });
     }
 
+    if (pathname === "/api/admin/me") {
+      if (request.method !== "GET") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "GET",
+        });
+      }
+      const admin = await requireAdmin(request, env, cors);
+      if (!admin.ok) return admin.response;
+      return jsonResponse({ role: admin.role, userId: admin.userId, via: admin.via }, 200, cors);
+    }
+
+    if (pathname === "/api/admin/schedules") {
+      const admin = await requireAdmin(request, env, cors);
+      if (!admin.ok) return admin.response;
+      const storeCheck = requireStore(env, cors);
+      if (!storeCheck.ok) return storeCheck.response;
+
+      if (request.method === "GET") {
+        const statusParam = new URL(request.url).searchParams.get("status") ?? "all";
+        const filterStatus =
+          statusParam === "draft" || statusParam === "verified" || statusParam === "hidden"
+            ? statusParam
+            : "all";
+        let schedules;
+        let allForCounts;
+        try {
+          allForCounts = await storeCheck.store.list("all");
+          schedules =
+            filterStatus === "all"
+              ? allForCounts
+              : allForCounts.filter((item) => item.status === filterStatus);
+        } catch (error) {
+          return storeFailure(error, cors);
+        }
+        const nowMs = Date.now();
+        const counts = {
+          all: allForCounts.length,
+          draft: allForCounts.filter((item) => item.status === "draft").length,
+          verified: allForCounts.filter((item) => item.status === "verified").length,
+          hidden: allForCounts.filter((item) => item.status === "hidden").length,
+          expiredVerified: allForCounts.filter(
+            (item) => item.status === "verified" && item.endsAt !== null && Date.parse(item.endsAt) < nowMs,
+          ).length,
+        };
+        const sorted = [...schedules].sort((a, b) => {
+          if (filterStatus === "draft") {
+            const flagDiff = Number(b.aiCheck?.flagged === true) - Number(a.aiCheck?.flagged === true);
+            if (flagDiff !== 0) return flagDiff;
+          }
+          const ta = Date.parse(a.updatedAt ?? a.verifiedAt ?? a.startsAt ?? "") || 0;
+          const tb = Date.parse(b.updatedAt ?? b.verifiedAt ?? b.startsAt ?? "") || 0;
+          return tb - ta;
+        });
+        return jsonResponse({ schedules: sorted, count: sorted.length, counts }, 200, cors);
+      }
+
+      if (request.method === "POST") {
+        const rawBody = await readJsonBody(request);
+        const parsed = manualScheduleCreateSchema.safeParse(rawBody);
+        if (!parsed.success) {
+          return jsonResponse(
+            {
+              error: "invalid_request",
+              message: parsed.error.issues[0]?.message ?? "입력한 일정 형식을 확인해 주세요.",
+            },
+            400,
+            cors,
+          );
+        }
+        if (!isSafePublicHttpUrl(parsed.data.sourceUrl)) {
+          return jsonResponse(
+            {
+              error: "invalid_source_url",
+              message: "외부 공개 http/https 원문 주소만 등록할 수 있어요.",
+            },
+            400,
+            cors,
+          );
+        }
+        let created;
+        try {
+          created = await storeCheck.store.addManual(parsed.data, admin.userId);
+        } catch (error) {
+          return storeFailure(error, cors);
+        }
+        if (created.status === "verified") {
+          await deleteEdgeCache(SCHEDULES_CACHE_KEY);
+        }
+        return jsonResponse({ schedule: created }, 201, cors);
+      }
+
+      return jsonResponse({ error: "method_not_allowed" }, 405, {
+        ...cors,
+        allow: "GET, POST",
+      });
+    }
+
+    const scheduleStatusMatch = pathname.match(/^\/api\/admin\/schedules\/([^/]+)\/status$/);
+    if (scheduleStatusMatch) {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "POST",
+        });
+      }
+      const admin = await requireAdmin(request, env, cors);
+      if (!admin.ok) return admin.response;
+      const storeCheck = requireStore(env, cors);
+      if (!storeCheck.ok) return storeCheck.response;
+
+      const rawBody = await readJsonBody(request);
+      const parsed = scheduleStatusPatchSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return jsonResponse(
+          { error: "invalid_request", message: "바꿀 상태 형식이 올바르지 않아요." },
+          400,
+          cors,
+        );
+      }
+      let updated;
+      try {
+        updated = await storeCheck.store.setStatus(
+          scheduleStatusMatch[1] ?? "",
+          parsed.data.status,
+          admin.userId,
+          parsed.data.reason,
+        );
+      } catch (error) {
+        return storeFailure(error, cors);
+      }
+      if (!updated) {
+        return jsonResponse({ error: "not_found" }, 404, cors);
+      }
+      await deleteEdgeCache(SCHEDULES_CACHE_KEY);
+      return jsonResponse({ schedule: updated }, 200, cors);
+    }
+
+    const schedulePatchMatch = pathname.match(/^\/api\/admin\/schedules\/([^/]+)$/);
+    if (schedulePatchMatch) {
+      if (request.method !== "PATCH") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "PATCH",
+        });
+      }
+      const admin = await requireAdmin(request, env, cors);
+      if (!admin.ok) return admin.response;
+      const storeCheck = requireStore(env, cors);
+      if (!storeCheck.ok) return storeCheck.response;
+
+      const rawBody = await readJsonBody(request);
+      const parsed = draftPatchSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return jsonResponse(
+          {
+            error: "invalid_request",
+            message: parsed.error.issues[0]?.message ?? "수정할 일정 값의 형식이 올바르지 않아요.",
+          },
+          400,
+          cors,
+        );
+      }
+      if (parsed.data.sourceUrl && !isSafePublicHttpUrl(parsed.data.sourceUrl)) {
+        return jsonResponse(
+          { error: "invalid_source_url", message: "외부 공개 http/https 원문 주소만 쓸 수 있어요." },
+          400,
+          cors,
+        );
+      }
+      let updated;
+      try {
+        updated = await storeCheck.store.updateSchedule(
+          schedulePatchMatch[1] ?? "",
+          parsed.data,
+          admin.userId,
+          { draftOnly: false },
+        );
+      } catch (error) {
+        return storeFailure(error, cors);
+      }
+      if (!updated) {
+        return jsonResponse({ error: "not_found" }, 404, cors);
+      }
+      await deleteEdgeCache(SCHEDULES_CACHE_KEY);
+      return jsonResponse({ schedule: updated }, 200, cors);
+    }
+
+    if (pathname === "/api/reports") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "POST",
+        });
+      }
+      const auth = await verifySupabaseUser(request, env, fetch);
+      if (!auth.ok) {
+        return jsonResponse({ error: auth.error, message: auth.message }, auth.status, cors);
+      }
+      const limit = checkRateLimit(`report:${auth.userId}`, 5, 3_600_000);
+      if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec, cors);
+
+      const rawBody = await readJsonBody(request);
+      const parsed = createReportRequestSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return jsonResponse(
+          {
+            error: "invalid_request",
+            message: "제보 내용을 5~2,000자로 적고 올바른 공고 링크를 넣어 주세요.",
+          },
+          400,
+          cors,
+        );
+      }
+      const created = await createStudentReport(env, auth.userId, parsed.data, fetch);
+      if (!created.ok) return opsFailure(created, cors);
+      return jsonResponse({ ok: true, id: created.value.id }, 201, cors);
+    }
+
+    if (pathname === "/api/admin/reports") {
+      if (request.method !== "GET") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "GET",
+        });
+      }
+      const admin = await requireAdmin(request, env, cors);
+      if (!admin.ok) return admin.response;
+
+      const statusParam = new URL(request.url).searchParams.get("status") === "all" ? "all" : "pending";
+      const result = await listAnonymousReports(env, statusParam, fetch);
+      if (!result.ok) return opsFailure(result, cors);
+      return jsonResponse({ reports: result.value, count: result.value.length }, 200, cors);
+    }
+
+    const reportConvertMatch = pathname.match(/^\/api\/admin\/reports\/([^/]+)\/convert$/);
+    if (reportConvertMatch) {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "POST",
+        });
+      }
+      const admin = await requireAdmin(request, env, cors);
+      if (!admin.ok) return admin.response;
+      const storeCheck = requireStore(env, cors);
+      if (!storeCheck.ok) return storeCheck.response;
+
+      const reportRes = await getAnonymousReportById(env, reportConvertMatch[1] ?? "", fetch);
+      if (!reportRes.ok) return opsFailure(reportRes, cors);
+      const report = reportRes.value;
+      if (!report.sourceUrl) {
+        return jsonResponse(
+          {
+            error: "source_url_required",
+            message: "원문 링크가 없는 제보는 바로 초안으로 넘길 수 없어요. 새 공고 등록 탭에서 링크와 함께 등록해 주세요.",
+          },
+          400,
+          cors,
+        );
+      }
+      const rawText = [report.targetTitle, report.message].filter(Boolean).join("\n\n").trim();
+      if (rawText.length < 10) {
+        return jsonResponse(
+          {
+            error: "message_too_short",
+            message: "제보 본문이 너무 짧아 AI 초안을 만들기 어려워요. 직접 등록해 주세요.",
+          },
+          400,
+          cors,
+        );
+      }
+      const extractHash = await extractHashOf(report.sourceUrl, rawText);
+      let draft;
+      try {
+        const result = await extractWithGeminiOrFallback(
+          {
+            title: report.targetTitle ?? undefined,
+            sourceUrl: report.sourceUrl,
+            rawText,
+          },
+          {
+            apiKey: env.AI_API_KEY,
+            modelId: env.AI_MODEL_ID,
+            fallbackModelId: env.AI_FALLBACK_MODEL_ID,
+          },
+        );
+        const jev = await checkDraftWithJev(
+          {
+            title: result.draft.title,
+            startsAt: result.draft.startsAt,
+            endsAt: result.draft.endsAt,
+            amount: result.draft.amount,
+            grades: result.draft.target.grades,
+            eligibility: result.draft.eligibility,
+          },
+          rawText,
+          readJevConfig(env),
+        );
+        const draftToSave =
+          jev.status === "ok" ? { ...result.draft, aiCheck: jev.check } : result.draft;
+        draft = await storeCheck.store.addDraft(
+          draftToSave,
+          extractHash,
+          null,
+          report.catalogKey,
+        );
+      } catch (error) {
+        return storeFailure(error, cors);
+      }
+      const marked = await markReportConverted(env, report.id, draft.id, admin.userId, fetch);
+      if (!marked.ok) return opsFailure(marked, cors);
+      return jsonResponse({ draft, report: marked.value }, 200, cors);
+    }
+
+    const reportResolveMatch = pathname.match(/^\/api\/admin\/reports\/([^/]+)\/resolve$/);
+    if (reportResolveMatch) {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "POST",
+        });
+      }
+      const admin = await requireAdmin(request, env, cors);
+      if (!admin.ok) return admin.response;
+
+      const rawBody = await readJsonBody(request);
+      const parsed = resolveReportSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return jsonResponse(
+          { error: "invalid_request", message: "처리 상태와 메모 형식을 확인해 주세요." },
+          400,
+          cors,
+        );
+      }
+      const resolved = await resolveReport(
+        env,
+        reportResolveMatch[1] ?? "",
+        parsed.data.status,
+        parsed.data.note,
+        admin.userId,
+        fetch,
+      );
+      if (!resolved.ok) return opsFailure(resolved, cors);
+      return jsonResponse({ report: resolved.value }, 200, cors);
+    }
+
+    if (pathname === "/api/owner/overview") {
+      if (request.method !== "GET") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "GET",
+        });
+      }
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+      const storeCheck = requireStore(env, cors);
+      if (!storeCheck.ok) return storeCheck.response;
+
+      const overview = await getOwnerOverview(env, storeCheck.store, fetch);
+      if (!overview.ok) return opsFailure(overview, cors);
+      return jsonResponse(overview.value, 200, cors);
+    }
+
+    if (pathname === "/api/owner/admins") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "POST",
+        });
+      }
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+
+      const rawBody = await readJsonBody(request);
+      const parsed = ownerAddAdminSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return jsonResponse(
+          { error: "invalid_request", message: "올바른 이메일 주소와 표시 이름을 넣어 주세요." },
+          400,
+          cors,
+        );
+      }
+      const added = await addStaffAdminByEmail(env, parsed.data.email, parsed.data.label, fetch);
+      if (!added.ok) return opsFailure(added, cors);
+      return jsonResponse({ admin: added.value }, 201, cors);
+    }
+
+    const ownerAdminMatch = pathname.match(/^\/api\/owner\/admins\/([^/]+)$/);
+    if (ownerAdminMatch) {
+      if (request.method !== "DELETE") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "DELETE",
+        });
+      }
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+
+      const removed = await removeStaffAdmin(env, ownerAdminMatch[1] ?? "", owner.userId, fetch);
+      if (!removed.ok) return opsFailure(removed, cors);
+      return jsonResponse({ ok: true }, 200, cors);
+    }
+
+    if (pathname === "/api/owner/sources") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "POST",
+        });
+      }
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+
+      const rawBody = await readJsonBody(request);
+      const parsed = ownerSourceCreateSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return jsonResponse(
+          {
+            error: "invalid_request",
+            message: parsed.error.issues[0]?.message ?? "수집 출처 형식을 확인해 주세요.",
+          },
+          400,
+          cors,
+        );
+      }
+      const created = await createCrawlSource(env, parsed.data, fetch);
+      if (!created.ok) return opsFailure(created, cors);
+      return jsonResponse({ source: created.value }, 201, cors);
+    }
+
+    const ownerSourceMatch = pathname.match(/^\/api\/owner\/sources\/([^/]+)$/);
+    if (ownerSourceMatch) {
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+      const sourceId = ownerSourceMatch[1] ?? "";
+
+      if (request.method === "PATCH") {
+        const rawBody = await readJsonBody(request);
+        const parsed = ownerSourcePatchSchema.safeParse(rawBody);
+        if (!parsed.success) {
+          return jsonResponse(
+            {
+              error: "invalid_request",
+              message: parsed.error.issues[0]?.message ?? "수정할 출처 형식을 확인해 주세요.",
+            },
+            400,
+            cors,
+          );
+        }
+        const updated = await updateCrawlSource(env, sourceId, parsed.data, fetch);
+        if (!updated.ok) return opsFailure(updated, cors);
+        return jsonResponse({ source: updated.value }, 200, cors);
+      }
+
+      if (request.method === "DELETE") {
+        const deleted = await deleteCrawlSource(env, sourceId, fetch);
+        if (!deleted.ok) return opsFailure(deleted, cors);
+        return jsonResponse({ ok: true }, 200, cors);
+      }
+
+      return jsonResponse({ error: "method_not_allowed" }, 405, {
+        ...cors,
+        allow: "PATCH, DELETE",
+      });
+    }
+
     if (pathname === "/api/admin/drafts") {
       if (request.method !== "GET") {
         return jsonResponse({ error: "method_not_allowed" }, 405, {
@@ -678,7 +1221,7 @@ export default {
 
       let item;
       try {
-        item = await storeCheck.store.updateDraft(patchMatch[1] ?? "", parsed.data);
+        item = await storeCheck.store.updateDraft(patchMatch[1] ?? "", parsed.data, admin.userId);
       } catch (error) {
         return storeFailure(error, cors);
       }
@@ -751,7 +1294,7 @@ export default {
 
       let item;
       try {
-        item = await storeCheck.store.reject(rejectMatch[1] ?? "", reason);
+        item = await storeCheck.store.reject(rejectMatch[1] ?? "", reason, admin.userId);
       } catch (error) {
         return storeFailure(error, cors);
       }

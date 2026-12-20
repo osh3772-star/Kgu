@@ -12,7 +12,7 @@
 import { kguPlusScholarship } from "@kgu/scholarship-data/kgu-plus";
 import { googleCalendarLink, normalizeReminderDays } from "@kgu/shared/ics";
 
-import type { CalendarScheduleItem } from "./calendar-engine.ts";
+import { formatKstPeriod, type CalendarScheduleItem } from "./calendar-engine.ts";
 
 export type ScholarshipKind = "교내" | "교외";
 export type AcademicStatus = "재학" | "휴학" | "졸업예정";
@@ -1103,24 +1103,50 @@ const CATALOG_TO_SCHEDULE_ID: Readonly<Record<string, string>> = {
   mj2: "kgu-miraejobkki-2-2026-2",
 };
 
-/** 기본 카탈로그와 서버 검수 완료 일정을 합친다(시드와 같은 공고는 중복 생성하지 않고 최신 일정으로 보강). */
+function scheduleSortStamp(item: CalendarScheduleItem): number {
+  return Date.parse(item.verifiedAt ?? item.updatedAt ?? item.endsAt ?? item.startsAt ?? "") || 0;
+}
+
+/** 기본 카탈로그와 서버 검수 완료 일정을 합친다(catalogKey 우선, 없으면 고정 ID 매핑으로 중복 카드 방지). */
 export function mergeCatalogWithSchedules(
   catalog: readonly Scholarship[],
   schedules: readonly CalendarScheduleItem[],
 ): Scholarship[] {
   const byScheduleId = new Map(schedules.map((item) => [item.id, item]));
+  const byCatalogKey = new Map<string, CalendarScheduleItem[]>();
+  for (const sched of schedules) {
+    if (sched.catalogKey) {
+      const bucket = byCatalogKey.get(sched.catalogKey) ?? [];
+      bucket.push(sched);
+      byCatalogKey.set(sched.catalogKey, bucket);
+    }
+  }
   const consumed = new Set<string>();
   const merged = catalog.map((item) => {
-    const mappedId = CATALOG_TO_SCHEDULE_ID[item.id];
-    const match = mappedId ? byScheduleId.get(mappedId) : undefined;
+    const keyMatches = byCatalogKey.get(item.id);
+    let match: CalendarScheduleItem | undefined;
+    if (keyMatches && keyMatches.length > 0) {
+      for (const candidate of keyMatches) consumed.add(candidate.id);
+      match = [...keyMatches].sort((a, b) => scheduleSortStamp(b) - scheduleSortStamp(a))[0];
+    } else {
+      const mappedId = CATALOG_TO_SCHEDULE_ID[item.id];
+      match = mappedId ? byScheduleId.get(mappedId) : undefined;
+      if (match) consumed.add(match.id);
+    }
     if (!match) return item;
-    consumed.add(match.id);
     const deadline = match.endsAt ? match.endsAt.slice(0, 10) : item.deadline;
     const timeMatch = match.endsAt?.match(/T(\d{2}:\d{2})/);
+    const nextPeriod =
+      match.startsAt || match.endsAt
+        ? formatKstPeriod(match.startsAt, match.endsAt, match.recurringLabel)
+        : item.period;
     return {
       ...item,
+      period: nextPeriod,
       deadline: deadline && /^\d{4}-\d{2}-\d{2}$/.test(deadline) ? deadline : item.deadline,
       deadlineTime: timeMatch?.[1] ?? item.deadlineTime ?? null,
+      sourceUrl: match.sourceUrl || item.sourceUrl,
+      verifiedNotice: true,
     };
   });
   const extras = schedules

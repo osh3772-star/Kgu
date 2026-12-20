@@ -7,6 +7,7 @@ import { EntryDialog, entryToDraft, type EntryDraft } from "@/components/site/en
 import { MiraeType1Panel } from "@/components/site/mirae-type1-panel";
 import { MiraeType2Panel } from "@/components/site/mirae-type2-panel";
 import { ExternalLink, NavLink, Shape } from "@/components/site/nav-link";
+import { ReportDialog, type ReportDialogTarget } from "@/components/site/report-dialog";
 import { usePublicScholarships } from "@/hooks/use-public-scholarships";
 import { useViewportWidth } from "@/hooks/use-viewport-width";
 import { easyExplanationFor } from "@/content/easy-explanations";
@@ -272,12 +273,14 @@ function ScholarshipDetailDialog({
   nowMs,
   onClose,
   onCalendar,
+  onReport,
 }: {
   readonly evaluation: Evaluation | null;
   readonly files: readonly VaultFileMeta[];
   readonly nowMs: number;
   readonly onClose: () => void;
   readonly onCalendar: (draft: EntryDraft) => void;
+  readonly onReport: (target: ReportDialogTarget) => void;
 }) {
   const { state, addPrepared, removeCustom, setReceived, notify } = useManager();
   if (!evaluation) {
@@ -411,6 +414,25 @@ function ScholarshipDetailDialog({
       <EasyExplainPanel scholarshipId={item.id} />
 
       <div className="modal-actions">
+        {!item.custom ? (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              const isDbSchedule = item.id.startsWith("sched_");
+              onReport({
+                kind: "error_report",
+                scheduleId: isDbSchedule ? item.id.slice(6) : null,
+                catalogKey: isDbSchedule ? null : item.id,
+                targetTitle: item.name,
+                initialUrl: item.sourceUrl ?? null,
+              });
+            }}
+          >
+            정보 오류 신고
+          </button>
+        ) : null}
+        <span className="grow" />
         <button type="button" className="btn" onClick={onClose}>
           닫기
         </button>
@@ -580,7 +602,7 @@ function ReceivedSummary({ catalog, nowMs }: { readonly catalog: readonly Schola
 }
 
 export function RecommendView() {
-  const { ready, state, catalog, files } = useManager();
+  const { ready, state, catalog, files, notify } = useManager();
   const width = useViewportWidth();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>("전체");
@@ -588,6 +610,7 @@ export function RecommendView() {
   const [adding, setAdding] = useState(false);
   const [detailEval, setDetailEval] = useState<Evaluation | null>(null);
   const [entryDraft, setEntryDraft] = useState<EntryDraft | null>(null);
+  const [reportTarget, setReportTarget] = useState<ReportDialogTarget | null>(null);
 
   if (!ready) {
     return <p className="meta">저장된 정보를 불러오는 중이에요…</p>;
@@ -770,6 +793,13 @@ export function RecommendView() {
           onChange={(event) => setQuery(event.target.value)}
           placeholder="장학금 이름·기관·키워드 검색"
         />
+        <button
+          type="button"
+          className="btn sm"
+          onClick={() => setReportTarget({ kind: "missing_notice" })}
+        >
+          빠진 공고 제보
+        </button>
         <button type="button" className="btn sm" onClick={() => setAdding(true)}>
           장학금 직접 추가
         </button>
@@ -858,6 +888,15 @@ export function RecommendView() {
         nowMs={nowMs}
         onClose={() => setDetailEval(null)}
         onCalendar={setEntryDraft}
+        onReport={(next) => {
+          setDetailEval(null);
+          setReportTarget(next);
+        }}
+      />
+      <ReportDialog
+        target={reportTarget}
+        onClose={() => setReportTarget(null)}
+        onSubmitted={(msg) => notify(msg)}
       />
       <CustomScholarshipDialog open={adding} onClose={() => setAdding(false)} />
       <EntryDialog draft={entryDraft} onClose={() => setEntryDraft(null)} />

@@ -2,6 +2,10 @@ import { z } from "zod";
 
 import { isValidKstIso } from "./ai-extraction.ts";
 import {
+  adminRoleSchema,
+  reportKindSchema,
+  reportReasonSchema,
+  reportStatusSchema,
   scheduleKindSchema,
   scheduleStatusSchema,
   sourceKindSchema,
@@ -30,9 +34,13 @@ const nonEmptyTextSchema = z
   });
 const optionalNonEmptyTextSchema = nonEmptyTextSchema.nullable();
 
+const catalogKeySchema = z.string().regex(/^[a-z0-9_-]{1,64}$/);
+
 export const adminSchema = z.object({
   user_id: uuidSchema,
   created_at: isoDateTimeSchema,
+  role: adminRoleSchema,
+  label: optionalNonEmptyTextSchema,
 });
 
 export const sourceSchema = z
@@ -109,6 +117,8 @@ export const scheduleSchema = z
     reject_reason: z.string().trim().min(1).max(500).nullable(),
     rejected_at: isoDateTimeSchema.nullable(),
     extract_hash: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+    catalog_key: catalogKeySchema.nullable(),
+    updated_by: uuidSchema.nullable(),
     created_at: isoDateTimeSchema,
     updated_at: isoDateTimeSchema,
   })
@@ -179,6 +189,24 @@ export const graduationCheckSchema = z.object({
   created_at: isoDateTimeSchema,
 });
 
+export const scheduleReportSchema = z.object({
+  id: uuidSchema,
+  kind: reportKindSchema,
+  schedule_id: uuidSchema.nullable(),
+  catalog_key: catalogKeySchema.nullable(),
+  target_title: z.string().trim().min(1).max(200).nullable(),
+  reason_code: reportReasonSchema,
+  source_url: httpUrlSchema.nullable(),
+  message: z.string().trim().min(5).max(2000),
+  reporter_user_id: uuidSchema,
+  status: reportStatusSchema,
+  resolved_by: uuidSchema.nullable(),
+  resolved_note: z.string().trim().min(1).max(500).nullable(),
+  converted_schedule_id: uuidSchema.nullable(),
+  created_at: isoDateTimeSchema,
+  updated_at: isoDateTimeSchema,
+});
+
 export type Admin = z.infer<typeof adminSchema>;
 export type Source = z.infer<typeof sourceSchema>;
 export type Notice = z.infer<typeof noticeSchema>;
@@ -189,9 +217,17 @@ export type Interest = z.infer<typeof interestSchema>;
 export type Notification = z.infer<typeof notificationSchema>;
 export type GraduationRequirement = z.infer<typeof graduationRequirementSchema>;
 export type GraduationCheck = z.infer<typeof graduationCheckSchema>;
+export type ScheduleReport = z.infer<typeof scheduleReportSchema>;
 
 /** Workers API 관리자·크론·초안 수정용 공유 zod 스키마. */
-export const adminRowsSchema = z.array(z.object({ user_id: uuidSchema }));
+export const adminRowsSchema = z.array(
+  z.object({
+    user_id: uuidSchema,
+    role: adminRoleSchema.optional(),
+    label: z.string().nullable().optional(),
+    created_at: isoDateTimeSchema.optional(),
+  }),
+);
 
 export const crawlSourceRowsSchema = z.array(
   z.object({
@@ -227,7 +263,159 @@ export const draftPatchSchema = z
     evidenceQuote: z.string().trim().max(1000).optional(),
     sourceUrl: httpUrlSchema.max(500).optional(),
     target: scheduleTargetSchema.optional(),
+    catalogKey: catalogKeySchema.nullable().optional(),
   })
   .strict();
 
+export const schedulePatchSchema = draftPatchSchema;
+
+export const manualScheduleCreateSchema = z
+  .object({
+    kind: scheduleKindSchema,
+    title: z.string().trim().min(1).max(200),
+    startsAt: kstIsoPatchSchema.transform((value) => value ?? null),
+    endsAt: kstIsoPatchSchema.transform((value) => value ?? null),
+    amount: z.string().trim().max(200).nullable().optional(),
+    summary: z.string().trim().max(1000).default(""),
+    evidenceQuote: z.string().trim().max(1000).default(""),
+    sourceUrl: httpUrlSchema.max(500),
+    target: scheduleTargetSchema.default({}),
+    catalogKey: catalogKeySchema.nullable().optional(),
+    publishImmediately: z.boolean().default(false),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.startsAt === null ||
+      value.endsAt === null ||
+      Date.parse(value.endsAt) >= Date.parse(value.startsAt),
+    {
+      message: "마감 시각은 시작 시각보다 빠를 수 없어요.",
+      path: ["endsAt"],
+    },
+  );
+
+export const scheduleStatusPatchSchema = z
+  .object({
+    status: scheduleStatusSchema,
+    reason: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+export const createReportRequestSchema = z
+  .object({
+    kind: reportKindSchema,
+    scheduleId: uuidSchema.nullable().optional(),
+    catalogKey: catalogKeySchema.nullable().optional(),
+    targetTitle: z.string().trim().min(1).max(200).nullable().optional(),
+    reasonCode: reportReasonSchema,
+    sourceUrl: httpUrlSchema.max(500).nullable().optional(),
+    message: z.string().trim().min(5).max(2000),
+  })
+  .strict();
+
+export const resolveReportSchema = z
+  .object({
+    status: z.enum(["resolved", "dismissed"]),
+    note: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+export const ownerAddAdminSchema = z
+  .object({
+    email: z.email().max(254),
+    label: z.string().trim().min(1).max(80).optional(),
+  })
+  .strict();
+
+export const ownerSourceCreateSchema = z
+  .object({
+    school: z.string().trim().min(1).max(80).default("경기대학교"),
+    name: z.string().trim().min(1).max(120),
+    listUrl: httpUrlSchema.max(500).nullable().optional(),
+    kind: sourceKindSchema,
+    crawlEnabled: z.boolean().default(true),
+  })
+  .strict()
+  .refine(
+    (value) => value.kind === "instagram" || (value.listUrl !== null && value.listUrl !== undefined),
+    {
+      message: "인스타그램이 아니면 목록 주소가 필요해요.",
+      path: ["listUrl"],
+    },
+  );
+
+export const ownerSourcePatchSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    listUrl: httpUrlSchema.max(500).nullable().optional(),
+    crawlEnabled: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.name !== undefined ||
+      value.listUrl !== undefined ||
+      value.crawlEnabled !== undefined,
+    { message: "바꿀 항목이 하나 이상 필요해요." },
+  );
+
 export type DraftPatchInput = z.infer<typeof draftPatchSchema>;
+export type ManualScheduleCreateInput = z.infer<typeof manualScheduleCreateSchema>;
+export type ScheduleStatusPatchInput = z.infer<typeof scheduleStatusPatchSchema>;
+export type CreateReportRequestInput = z.infer<typeof createReportRequestSchema>;
+export type ResolveReportInput = z.infer<typeof resolveReportSchema>;
+export type OwnerAddAdminInput = z.infer<typeof ownerAddAdminSchema>;
+export type OwnerSourceCreateInput = z.infer<typeof ownerSourceCreateSchema>;
+export type OwnerSourcePatchInput = z.infer<typeof ownerSourcePatchSchema>;
+
+/** Workers API PostgREST 응답 검증용 스키마(익명 제보 응답에는 reporter_user_id 미포함). */
+export const reportPublicRowSchema = z.object({
+  id: z.string(),
+  kind: reportKindSchema,
+  schedule_id: z.string().nullable(),
+  catalog_key: z.string().nullable(),
+  target_title: z.string().nullable(),
+  reason_code: reportReasonSchema,
+  source_url: z.string().nullable(),
+  message: z.string(),
+  status: reportStatusSchema,
+  resolved_note: z.string().nullable(),
+  converted_schedule_id: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export const reportPublicRowsSchema = z.array(reportPublicRowSchema);
+export const idRowsSchema = z.array(z.object({ id: z.string() }));
+
+export const ownerAdminRowsSchema = z.array(
+  z.object({
+    user_id: z.string(),
+    role: adminRoleSchema,
+    label: z.string().nullable(),
+    created_at: z.string().nullable().optional(),
+  }),
+);
+
+export const ownerSourceRowsSchema = z.array(
+  z.object({
+    id: z.string(),
+    school: z.string(),
+    name: z.string(),
+    list_url: z.string().nullable(),
+    kind: sourceKindSchema,
+    crawl_enabled: z.boolean(),
+    last_checked_at: z.string().nullable(),
+  }),
+);
+
+export const authUsersListSchema = z.object({
+  users: z.array(
+    z.object({
+      id: z.string(),
+      email: z.string().nullable().optional(),
+    }),
+  ),
+});
+
+export type ReportPublicRow = z.infer<typeof reportPublicRowSchema>;

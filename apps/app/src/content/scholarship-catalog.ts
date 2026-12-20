@@ -375,3 +375,12 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     docs: [FAMILY, ENROLLMENT],
   },
 ];
+
+/** 관리자 콘솔에서 공고를 기존 대표 카탈로그와 연결할 때 쓰는 선택 목록(중복 카드 방지). */
+export const CATALOG_LINK_OPTIONS: readonly { readonly value: string; readonly label: string }[] = [
+  { value: "", label: "연결 안 함 (새 카드로 표시)" },
+  ...SCHOLARSHIP_CATALOG.map((item) => ({
+    value: item.id,
+    label: `${item.name} (${item.id})`,
+  })),
+];

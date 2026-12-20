@@ -16,8 +16,15 @@ export type AuthCheck =
       readonly message: string;
     };
 
+export type AdminRole = "owner" | "staff";
+
 export type AdminAuthCheck =
-  | { readonly ok: true; readonly userId: string | null; readonly via: "token" | "supabase" }
+  | {
+      readonly ok: true;
+      readonly userId: string | null;
+      readonly role: AdminRole;
+      readonly via: "token" | "supabase";
+    }
   | {
       readonly ok: false;
       readonly status: 401 | 403 | 502 | 503;
@@ -114,7 +121,7 @@ export async function verifyAdminRequest(
   }
 
   if (expectedToken && (await constantTimeEqual(provided, expectedToken))) {
-    return { ok: true, userId: null, via: "token" };
+    return { ok: true, userId: null, role: "owner", via: "token" };
   }
 
   if (!base || !serviceKey) {
@@ -147,7 +154,7 @@ export async function verifyAdminRequest(
   let response: Response;
   try {
     response = await fetchFn(
-      `${base}/rest/v1/admins?select=user_id&user_id=eq.${encodeURIComponent(user.userId)}&limit=1`,
+      `${base}/rest/v1/admins?select=user_id,role,label&user_id=eq.${encodeURIComponent(user.userId)}&limit=1`,
       {
         headers: {
           apikey: serviceKey,
@@ -182,7 +189,8 @@ export async function verifyAdminRequest(
       message: "관리자 목록 응답을 읽지 못했어요.",
     };
   }
-  if (rows.data.length === 0) {
+  const row = rows.data[0];
+  if (!row) {
     return {
       ok: false,
       status: 403,
@@ -190,5 +198,6 @@ export async function verifyAdminRequest(
       message: "관리자 권한이 없는 계정이에요.",
     };
   }
-  return { ok: true, userId: user.userId, via: "supabase" };
+  const role: AdminRole = row.role === "owner" ? "owner" : "staff";
+  return { ok: true, userId: user.userId, role, via: "supabase" };
 }

@@ -5,6 +5,7 @@ import { Dialog } from "@/components/site/dialog";
 import { NavLink, Shape } from "@/components/site/nav-link";
 import { SCREEN_ORDER, SCREENS, SITE_NAME, type ScreenKey } from "@/content/screens";
 import { useAdminAccess } from "@/hooks/use-admin-access";
+import { isAdminAccess } from "@/lib/admin-access";
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
 import { missingFields } from "@/lib/manager-engine";
@@ -50,7 +51,8 @@ export function SiteNav({ active }: { readonly active: ScreenKey | null }) {
   const pathname = usePathname();
   const { ready, files, state } = useManager();
   // 관리자 화면 링크는 관리자 목록에 있는 사람에게만 보인다(정적 HTML에는 없다).
-  const isAdmin = useAdminAccess() === "admin";
+  const adminAccess = useAdminAccess();
+  const isAdmin = isAdminAccess(adminAccess);
   const listRef = useRef<HTMLUListElement>(null);
 
   // 좁은 화면에서는 메뉴가 가로로 넘친다. 지금 화면 탭이 보이도록 메뉴만 옆으로 민다(페이지는 그대로).
@@ -99,7 +101,7 @@ export function SiteNav({ active }: { readonly active: ScreenKey | null }) {
           <li>
             <NavLink href="/admin" className="tab" aria-current={pathname === "/admin" ? "page" : undefined}>
               <Shape kind="s" />
-              관리자
+              {adminAccess === "owner" ? "총괄 관리" : "장학팀 관리"}
             </NavLink>
           </li>
         ) : null}

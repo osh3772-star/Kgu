@@ -98,7 +98,7 @@ export function corsHeadersFor(
   return {
     ...(ok ? { "access-control-allow-origin": origin } : {}),
     vary: "Origin",
-    "access-control-allow-methods": "GET, POST, PATCH, OPTIONS",
+    "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "access-control-allow-headers": "content-type, authorization",
   };
 }

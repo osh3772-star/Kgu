@@ -58,6 +58,12 @@ export type StoredSchedule = ExtractedDraft & {
   status: ScheduleStatus;
   verifiedAt: string | null;
   recurringLabel?: string | null;
+  catalogKey?: string | null;
+  rejectReason?: string | null;
+  rejectedAt?: string | null;
+  updatedAt?: string | null;
+  verifiedBy?: string | null;
+  updatedBy?: string | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

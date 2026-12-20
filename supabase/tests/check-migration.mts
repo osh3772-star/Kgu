@@ -12,6 +12,7 @@ import {
   noticeSchema,
   notificationSchema,
   profileSchema,
+  scheduleReportSchema,
   scheduleSchema,
   scholarshipRuleSchema,
   sourceSchema,
@@ -127,6 +128,7 @@ const USERS = {
   admin: "11111111-1111-4111-8111-111111111111",
   alice: "22222222-2222-4222-8222-222222222222",
   bob: "33333333-3333-4333-8333-333333333333",
+  staff: "44444444-4444-4444-8444-444444444444",
 } as const;
 
 type Role = "anon" | "authenticated" | "service_role";
@@ -211,14 +213,16 @@ await db.exec(`
   insert into auth.users (id) values
     ('${USERS.admin}'),
     ('${USERS.alice}'),
-    ('${USERS.bob}');
+    ('${USERS.bob}'),
+    ('${USERS.staff}');
 `);
 
 // ── 시드 (service_role) ──────────────────────────────────────────────────────
 const seed = await as("service_role", null, async () => {
-  await runQuery("insert into public.admins (user_id) values ($1)", [
-    USERS.admin,
-  ]);
+  await runQuery(
+    "insert into public.admins (user_id, role, label) values ($1, 'owner', '웹 총괄'), ($2, 'staff', '경기대 장학팀')",
+    [USERS.admin, USERS.staff],
+  );
 
   const source = await runQuery<{ id: string }>(
     `insert into public.sources (school, name, list_url, kind)
@@ -318,11 +322,22 @@ const seed = await as("service_role", null, async () => {
     [USERS.alice, USERS.bob],
   );
 
+  const report = await runQuery<{ id: string }>(
+    `insert into public.schedule_reports
+       (kind, schedule_id, catalog_key, target_title, reason_code, source_url, message, reporter_user_id)
+     values
+       ('error_report', $1, 'nat1', '검수된 일정', 'deadline_changed',
+        'https://example.test/notices/1', '마감일이 1주일 연장되었어요.', $2)
+     returning id`,
+    [row0(verified.rows).id, USERS.alice],
+  );
+
   return {
     sourceId,
     igSourceId: row0(igSource.rows).id,
     noticeId,
     ruleId,
+    reportId: row0(report.rows).id,
     scheduleIds: {
       draft: row0(draft.rows).id,
       verified: row0(verified.rows).id,
@@ -334,6 +349,13 @@ const seed = await as("service_role", null, async () => {
 // ── 0. 공유 zod 스키마 계약 ──────────────────────────────────────────────────
 console.log("[0] 공유 zod 스키마 계약");
 await checkSchemaRow("admin", "admins", "user_id = $1", [USERS.admin], adminSchema);
+await checkSchemaRow(
+  "schedule_report",
+  "schedule_reports",
+  "id = $1",
+  [seed.reportId],
+  scheduleReportSchema,
+);
 await checkSchemaRow("source", "sources", "id = $1", [seed.sourceId], sourceSchema);
 await checkSchemaRow("notice", "notices", "id = $1", [seed.noticeId], noticeSchema);
 await checkSchemaRow(
@@ -393,11 +415,14 @@ const expectedTables = [
   "notices",
   "notifications",
   "profiles",
+  // 20261221000000_admin_rbac_and_reports.sql: 익명 학생 오류신고·공고 제보(service_role 전용)
+  "schedule_reports",
   "schedules",
   "scholarship_rules",
   "sources",
   "vault_files",
 ];
+const serverOnlyTables = new Set(["schedule_reports"]);
 check(
   `테이블 ${expectedTables.length}개가 모두 있다`,
   tables.rows.length === expectedTables.length &&
@@ -416,10 +441,11 @@ const policyCounts = await runQuery<{ tablename: string; policies: number }>(
     order by tablename`,
 );
 check(
-  "모든 테이블에 정책이 하나 이상 있다",
-  expectedTables.every((name) =>
-    policyCounts.rows.some((row) => row.tablename === name && row.policies > 0),
-  ),
+  "일반 테이블에는 정책이 하나 이상 있고 서버 전용 테이블은 정책이 0개다",
+  expectedTables.every((name) => {
+    const count = policyCounts.rows.find((row) => row.tablename === name)?.policies ?? 0;
+    return serverOnlyTables.has(name) ? count === 0 : count > 0;
+  }),
   JSON.stringify(policyCounts.rows),
 );
 
@@ -810,8 +836,8 @@ await as("authenticated", USERS.admin, async () => {
     "select user_id from public.admins",
   );
   check(
-    "관리자는 본인 관리자 행을 본다",
-    adminSelf.rows.length === 1 && row0(adminSelf.rows).user_id === USERS.admin,
+    "owner는 전체 관리자 행(owner+staff)을 본다",
+    adminSelf.rows.length === 2 && adminSelf.rows.some((row) => row.user_id === USERS.admin),
   );
   const notices = await runQuery<{ n: number }>(
     "select count(*)::int as n from public.notices",
@@ -923,7 +949,74 @@ await as("authenticated", USERS.admin, async () => {
       [USERS.admin],
     ),
   );
+  await expectDenied("owner도 schedule_reports는 직접 읽지 못한다(service_role 전용)", () =>
+    runQuery("select * from public.schedule_reports"),
+  );
 });
+
+// ── 5-2. 장학팀(staff) 권한 격리 ─────────────────────────────────────────────
+console.log("\n[5-2] 장학팀(staff) 권한 격리");
+await as("authenticated", USERS.staff, async () => {
+  const schedules = await runQuery<{ id: string }>("select id from public.schedules");
+  check("staff는 schedules를 읽는다", schedules.rows.length === 3);
+
+  const inserted = await runQuery<{ id: string }>(
+    `insert into public.schedules (kind, title, source_url, status, catalog_key)
+     values ('scholarship', '장학팀 등록 일정', 'https://example.test/staff', 'draft', 'mj1')
+     returning id`,
+  );
+  check("staff는 schedules를 쓰고 catalog_key를 넣을 수 있다", inserted.rows.length === 1);
+  await runQuery("delete from public.schedules where id = $1", [row0(inserted.rows).id]);
+
+  const notices = await runQuery<{ n: number }>("select count(*)::int as n from public.notices");
+  check("staff는 공지를 읽는다", row0(notices.rows).n === 1);
+
+  const admins = await runQuery<{ user_id: string; role: string }>(
+    "select user_id, role from public.admins",
+  );
+  check(
+    "staff는 admins에서 본인 행 1건만 보고 owner 행은 못 본다",
+    admins.rows.length === 1 && row0(admins.rows).user_id === USERS.staff && row0(admins.rows).role === "staff",
+  );
+
+  const sources = await runQuery("select * from public.sources");
+  check("staff는 수집 출처(sources)를 볼 수 없다", sources.rows.length === 0);
+  await expectDenied("staff는 수집 출처(sources)를 넣을 수 없다", () =>
+    runQuery(
+      `insert into public.sources (school, name, list_url, kind)
+       values ('경기대학교', '장학팀 출처', 'https://example.test/staff-src', 'notice_board')`,
+    ),
+  );
+
+  const profiles = await runQuery("select * from public.profiles");
+  check("staff는 학생 profiles를 볼 수 없다", profiles.rows.length === 0);
+  const states = await runQuery("select * from public.manager_states");
+  check("staff는 학생 manager_states를 볼 수 없다", states.rows.length === 0);
+  const vault = await runQuery("select * from public.vault_files");
+  check("staff는 학생 vault_files를 볼 수 없다", vault.rows.length === 0);
+  const vaultObjects = await runQuery("select * from storage.objects where bucket_id = 'vault'");
+  check("staff는 학생 storage.objects(vault)를 볼 수 없다", vaultObjects.rows.length === 0);
+  const gradChecks = await runQuery("select * from public.graduation_checks");
+  check("staff는 학생 graduation_checks를 볼 수 없다", gradChecks.rows.length === 0);
+
+  await expectDenied("staff는 schedule_reports를 직접 SELECT할 수 없다", () =>
+    runQuery("select * from public.schedule_reports"),
+  );
+  await expectDenied("staff는 schedule_reports를 직접 INSERT할 수 없다", () =>
+    runQuery(
+      `insert into public.schedule_reports (kind, reason_code, message, reporter_user_id)
+       values ('missing_notice', 'missing_notice', '직접 삽입 시도입니다.', $1)`,
+      [USERS.staff],
+    ),
+  );
+});
+
+await expectDenied("alice(학생)는 schedule_reports를 직접 SELECT할 수 없다", () =>
+  as("authenticated", USERS.alice, () => runQuery("select * from public.schedule_reports")),
+);
+await expectDenied("anon은 schedule_reports를 직접 SELECT할 수 없다", () =>
+  as("anon", null, () => runQuery("select * from public.schedule_reports")),
+);
 
 // ── 6. 변경 감지 트리거 ──────────────────────────────────────────────────────
 console.log("\n[6] 변경 감지 · 트리거");

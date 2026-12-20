@@ -1,25 +1,31 @@
-import { CalendarView } from "@/components/calendar-view";
+import { AdminConsole } from "@/components/site/admin-console";
 import { NavLink } from "@/components/site/nav-link";
 import { DocFrame } from "@/components/site/site-frame";
 import { useAdminAccess } from "@/hooks/use-admin-access";
-import { useViewportWidth } from "@/hooks/use-viewport-width";
-import { layout } from "@/theme/tokens";
+import { isAdminAccess } from "@/lib/admin-access";
 
 export { AppErrorBoundary as ErrorBoundary } from "@/components/app-error-boundary";
 
 /**
- * 관리자 · AI 공지 검수 화면. 내비게이션에는 관리자에게만 보이고,
- * 관리자 목록(public.admins)에 없는 사람에게는 내용을 그리지 않는다.
- * 검수 API는 서버가 관리자 키로 따로 막는다(화면을 숨기는 것만으로 막지 않는다).
+ * 관리자 콘솔 화면(owner: 웹 총괄 / staff: 학교 장학팀).
+ * 내비게이션에는 관리자에게만 보이고, 모든 API는 서버가 JWT + role로 따로 막는다.
  */
 export default function AdminScreen() {
   const access = useAdminAccess();
-  const width = useViewportWidth();
+  const allowed = isAdminAccess(access);
 
   return (
-    <DocFrame id="admin" title="관리자 검수" lead="공지 원문으로 AI 초안을 만들고, 원문과 대조해 승인하거나 반려해요.">
-      {access === "admin" ? (
-        <CalendarView mode="admin" compact={width < layout.compactBreakpoint} width={Math.min(width, layout.maxWidth)} />
+    <DocFrame
+      id="admin"
+      title={access === "owner" ? "총괄 관리" : "장학팀 관리"}
+      lead={
+        access === "owner"
+          ? "장학금 공고·익명 제보와 장학팀 권한, 수집 출처를 총괄 관리해요."
+          : "공고 원문으로 AI 초안을 만들거나 직접 등록하고, 익명 제보를 처리해요."
+      }
+    >
+      {allowed ? (
+        <AdminConsole role={access} />
       ) : access === "checking" ? (
         <p className="meta" aria-live="polite">
           권한을 확인하는 중이에요…

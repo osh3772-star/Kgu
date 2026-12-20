@@ -33,7 +33,42 @@ export type CrawlSummary = {
 
 const SOURCE_TIMEOUT_MS = 10_000;
 const FIRECRAWL_MAX_CHARS = 15_000;
+const MAX_DETAIL_LINKS_PER_SOURCE = 5;
 const KEYWORD_PATTERN = /장학|국가장학|근로장려금|종합소득세|비교과|학자금/;
+
+/** 게시판 목록 마크다운에서 같은 호스트·키워드 포함 개별 공고 링크를 최대 5개 뽑는다. */
+export function extractCandidateNoticeLinks(
+  markdown: string,
+  listUrl: string,
+): Array<{ readonly title: string; readonly url: string }> {
+  let base: URL;
+  try {
+    base = new URL(listUrl);
+  } catch {
+    return [];
+  }
+  const seen = new Set<string>([listUrl]);
+  const results: Array<{ readonly title: string; readonly url: string }> = [];
+  const linkPattern = /\[([^\]]{4,120})\]\(([^)\s]+)\)/g;
+  for (const match of markdown.matchAll(linkPattern)) {
+    const rawTitle = match[1]?.trim() ?? "";
+    const rawHref = match[2]?.trim() ?? "";
+    if (!rawTitle || !hasRelevantKeyword(rawTitle)) continue;
+    let resolved: URL;
+    try {
+      resolved = new URL(rawHref, base);
+    } catch {
+      continue;
+    }
+    const href = resolved.toString();
+    if (resolved.hostname !== base.hostname || seen.has(href)) continue;
+    if (isRobotsBlockedHost(href) || !isSafePublicHttpUrl(href)) continue;
+    seen.add(href);
+    results.push({ title: rawTitle, url: href });
+    if (results.length >= MAX_DETAIL_LINKS_PER_SOURCE) break;
+  }
+  return results;
+}
 
 async function scrapeMarkdown(
   url: string,
@@ -240,41 +275,128 @@ export async function runScheduledCrawl(
         noticeId = insertedParsed.success ? (insertedParsed.data[0]?.id ?? null) : null;
       }
 
-      const firstHeading =
-        markdown
-          .split(/\r?\n/)
-          .map((line) => line.replace(/^#+\s*/, "").trim())
-          .find((line) => line.length >= 2) ?? source.name;
-      if (hasRelevantKeyword(`${source.name} ${firstHeading}`)) {
-        const extractHash = await extractHashOf(listUrl, markdown);
-        const dup = await store.findByExtractHash(extractHash);
-        if (!dup) {
-          const result = await extractWithGeminiOrFallback(
-            { title: source.name, sourceUrl: listUrl, rawText: markdown },
-            {
-              apiKey: env.AI_API_KEY,
-              modelId: env.AI_MODEL_ID,
-              fallbackModelId: env.AI_FALLBACK_MODEL_ID,
-              fetchImpl: fetchFn,
-            },
-          );
-          const jev = await checkDraftWithJev(
-            {
-              title: result.draft.title,
-              startsAt: result.draft.startsAt,
-              endsAt: result.draft.endsAt,
-              amount: result.draft.amount,
-              grades: result.draft.target.grades,
-              eligibility: result.draft.eligibility,
-            },
-            markdown,
-            readJevConfig(env),
-            fetchFn,
-          );
-          const draftToSave =
-            jev.status === "ok" ? { ...result.draft, aiCheck: jev.check } : result.draft;
-          await store.addDraft(draftToSave, extractHash, noticeId);
-          draftsCreated += 1;
+      const candidateLinks =
+        source.kind === "notice_board" ? extractCandidateNoticeLinks(markdown, listUrl) : [];
+
+      if (candidateLinks.length > 0) {
+        for (const link of candidateLinks) {
+          try {
+            const seenRes = await fetchFn(
+              `${rest.baseUrl}/rest/v1/notices?select=id,content_hash&url=eq.${encodeURIComponent(link.url)}&limit=1`,
+              {
+                headers: {
+                  apikey: rest.serviceKey,
+                  authorization: `Bearer ${rest.serviceKey}`,
+                  accept: "application/json",
+                },
+                signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS),
+              },
+            );
+            const seenParsed = seenRes.ok
+              ? noticeHashRowsSchema.safeParse(await seenRes.json().catch(() => null))
+              : { success: false as const };
+            if (seenParsed.success && seenParsed.data.length > 0) continue;
+
+            const detailMd = await scrapeMarkdown(link.url, firecrawlKey, fetchFn);
+            if (!detailMd) continue;
+            const detailHash = await sha256Hex(detailMd);
+            const insertDetailRes = await fetchFn(
+              `${rest.baseUrl}/rest/v1/notices?select=id,content_hash`,
+              {
+                method: "POST",
+                headers: {
+                  apikey: rest.serviceKey,
+                  authorization: `Bearer ${rest.serviceKey}`,
+                  "content-type": "application/json",
+                  prefer: "return=representation",
+                },
+                body: JSON.stringify({
+                  source_id: source.id,
+                  url: link.url,
+                  title: link.title,
+                  content_hash: detailHash,
+                  raw_markdown: detailMd,
+                  fetched_at: new Date(nowMs).toISOString(),
+                }),
+                signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS),
+              },
+            );
+            const detailParsed = insertDetailRes.ok
+              ? noticeHashRowsSchema.safeParse(await insertDetailRes.json().catch(() => null))
+              : { success: false as const };
+            const detailNoticeId = detailParsed.success ? (detailParsed.data[0]?.id ?? null) : null;
+
+            const extractHash = await extractHashOf(link.url, detailMd);
+            const dup = await store.findByExtractHash(extractHash);
+            if (dup) continue;
+
+            const result = await extractWithGeminiOrFallback(
+              { title: link.title, sourceUrl: link.url, rawText: detailMd },
+              {
+                apiKey: env.AI_API_KEY,
+                modelId: env.AI_MODEL_ID,
+                fallbackModelId: env.AI_FALLBACK_MODEL_ID,
+                fetchImpl: fetchFn,
+              },
+            );
+            const jev = await checkDraftWithJev(
+              {
+                title: result.draft.title,
+                startsAt: result.draft.startsAt,
+                endsAt: result.draft.endsAt,
+                amount: result.draft.amount,
+                grades: result.draft.target.grades,
+                eligibility: result.draft.eligibility,
+              },
+              detailMd,
+              readJevConfig(env),
+              fetchFn,
+            );
+            const draftToSave =
+              jev.status === "ok" ? { ...result.draft, aiCheck: jev.check } : result.draft;
+            await store.addDraft(draftToSave, extractHash, detailNoticeId);
+            draftsCreated += 1;
+          } catch {
+            failed += 1;
+          }
+        }
+      } else {
+        const firstHeading =
+          markdown
+            .split(/\r?\n/)
+            .map((line) => line.replace(/^#+\s*/, "").trim())
+            .find((line) => line.length >= 2) ?? source.name;
+        if (hasRelevantKeyword(`${source.name} ${firstHeading}`)) {
+          const extractHash = await extractHashOf(listUrl, markdown);
+          const dup = await store.findByExtractHash(extractHash);
+          if (!dup) {
+            const result = await extractWithGeminiOrFallback(
+              { title: source.name, sourceUrl: listUrl, rawText: markdown },
+              {
+                apiKey: env.AI_API_KEY,
+                modelId: env.AI_MODEL_ID,
+                fallbackModelId: env.AI_FALLBACK_MODEL_ID,
+                fetchImpl: fetchFn,
+              },
+            );
+            const jev = await checkDraftWithJev(
+              {
+                title: result.draft.title,
+                startsAt: result.draft.startsAt,
+                endsAt: result.draft.endsAt,
+                amount: result.draft.amount,
+                grades: result.draft.target.grades,
+                eligibility: result.draft.eligibility,
+              },
+              markdown,
+              readJevConfig(env),
+              fetchFn,
+            );
+            const draftToSave =
+              jev.status === "ok" ? { ...result.draft, aiCheck: jev.check } : result.draft;
+            await store.addDraft(draftToSave, extractHash, noticeId);
+            draftsCreated += 1;
+          }
         }
       }
 

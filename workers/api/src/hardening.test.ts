@@ -105,7 +105,7 @@ test("관리자 인증은 Supabase JWT + public.admins를 확인하고 승인 �
       return new Response("unauthorized", { status: 401 });
     }
     if (url.includes("/rest/v1/admins")) {
-      return Response.json(url.includes(ADMIN_UUID) ? [{ user_id: ADMIN_UUID }] : []);
+      return Response.json(url.includes(ADMIN_UUID) ? [{ user_id: ADMIN_UUID, role: "owner", label: "웹 총괄" }] : []);
     }
     if (url.includes("/rest/v1/schedules") && init?.method === "PATCH") {
       seenPatches.push(JSON.parse(String(init.body)) as Record<string, unknown>);
