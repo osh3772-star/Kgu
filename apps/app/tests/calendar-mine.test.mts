@@ -4,14 +4,16 @@ import { test } from "node:test";
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
 import {
   entriesOn,
+  entryToExport,
   hasPublicMatching,
+  mergeManagerStates,
   publicMatchesFor,
   publicToEntryDraft,
   regionTokens,
   scheduleToExport,
 } from "../src/lib/calendar-mine.ts";
 import type { PublicScholarship } from "../src/lib/live-data.ts";
-import { ENTRY_MAX, entryDraftFor, parseEntries, parseManagerState } from "../src/lib/manager-engine.ts";
+import { DEFAULT_STATE, ENTRY_MAX, entryDraftFor, parseEntries, parseManagerState } from "../src/lib/manager-engine.ts";
 
 const entry = (over: Record<string, unknown>) => ({
   id: "e1",
@@ -176,4 +178,37 @@ test("scheduleToExport는 마감만 있는 일정에 [마감]을 붙이고 날�
   assert.equal(scheduleToExport({ ...base, start: null, end: "2026-12-31" })?.title, "[마감] 근로장려금");
   assert.equal(scheduleToExport({ ...base, start: "2026-12-01", end: "2026-12-31" })?.start, "2026-12-01");
   assert.equal(scheduleToExport({ ...base, start: null, end: null }), null);
+});
+
+test("entryToExport는 reminderDays를 전달하고 entriesOn은 삭제 대기 일정을 숨긴다", () => {
+  const parsed = parseEntries([
+    entry({ id: "keep", date: "2027-01-07", reminderDays: [7, 1] }),
+    entry({ id: "gone", date: "2027-01-07", deleted: true }),
+  ]);
+  assert.deepEqual(entriesOn(parsed, "2027-01-07").map((item) => item.id), ["keep"]);
+  assert.deepEqual(entryToExport(parsed[0]!).reminderDays, [7, 1]);
+});
+
+test("mergeManagerStates는 계정 값을 우선하면서 빈 칸과 새 항목만 중복 없이 합친다", () => {
+  const remote = {
+    ...DEFAULT_STATE,
+    profile: { ...DEFAULT_STATE.profile, year: "3", major: "" },
+    received: ["mj1"],
+    entries: parseEntries([entry({ id: "e1", ref: "sch:nat1" })]),
+  };
+  const local = {
+    ...DEFAULT_STATE,
+    profile: { ...DEFAULT_STATE.profile, year: "2", major: "컴퓨터공학부", hasJob: true },
+    received: ["mj1", "nat3"],
+    entries: parseEntries([
+      entry({ id: "e2", ref: "sch:nat1" }),
+      entry({ id: "e3", ref: "sch:nat3" }),
+    ]),
+  };
+  const merged = mergeManagerStates(remote, local);
+  assert.equal(merged.profile.year, "3");
+  assert.equal(merged.profile.major, "컴퓨터공학부");
+  assert.equal(merged.profile.hasJob, true);
+  assert.deepEqual(merged.received, ["mj1", "nat3"]);
+  assert.deepEqual(merged.entries.map((item) => item.id), ["e1", "e3"]);
 });

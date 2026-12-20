@@ -86,6 +86,39 @@ test("소득분위를 비워 둔 학생은 제외되지 않고 확인 필요(che
   assert.equal(evaluateScheduleMatch(eitc, profile, NOW).eligibility, "mismatch");
 });
 
+test("학과(majors)·계열(fields) 조건도 미입력은 check, 일치/불일치는 정확히 판정한다", () => {
+  const base = SEED_VERIFIED_SCHEDULES[0];
+  assert.ok(base);
+  const majorItem = {
+    ...base,
+    target: { majors: ["컴퓨터공학"], fields: ["이공·자연"] },
+  };
+  assert.equal(
+    evaluateScheduleMatch(
+      majorItem,
+      { grade: 3, semesterCount: 5, major: null, field: null, hasParttimeJob: null, incomeBand: null },
+      NOW,
+    ).eligibility,
+    "check",
+  );
+  assert.equal(
+    evaluateScheduleMatch(
+      majorItem,
+      { grade: 3, semesterCount: 5, major: "컴퓨터공학부", field: "이공·자연", hasParttimeJob: null, incomeBand: null },
+      NOW,
+    ).eligibility,
+    "match",
+  );
+  assert.equal(
+    evaluateScheduleMatch(
+      majorItem,
+      { grade: 3, semesterCount: 5, major: "경영학부", field: "인문·사회", hasParttimeJob: null, incomeBand: null },
+      NOW,
+    ).eligibility,
+    "mismatch",
+  );
+});
+
 test("학생용 정렬은 신청 중인 일정을 마감 일정보다 앞에 둔다", () => {
   const profile: StudentProfileInput = {
     grade: 3,

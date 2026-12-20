@@ -2,14 +2,17 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { usePublicScholarships } from "@/hooks/use-public-scholarships";
+import { publicToEntryDraft } from "@/lib/calendar-mine";
 import { kstDate, publicScholarshipPhase, type PublicScholarship } from "@/lib/live-data";
 import { openExternalUrl } from "@/lib/open-external-url";
 import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
 
 type PublicScholarshipsCardProps = {
   compact: boolean;
-  /** 있으면 항목마다 "캘린더에 넣기" 버튼을 보여 준다 */
+  /** 있으면 항목마다 "캘린더에 넣기" / "캘린더에서 수정" 버튼을 보여 준다 */
   onAddToCalendar?: (item: PublicScholarship) => void;
+  /** 이미 내 캘린더에 등록된 ref 집합(pub:...) */
+  existingRefs?: ReadonlySet<string>;
 };
 
 const INITIAL_COUNT = 6;
@@ -19,7 +22,11 @@ const DATA_PORTAL_URL = "https://www.data.go.kr/data/15028252/fileData.do";
  * 공공데이터포털의 한국장학재단 학자금지원정보 중 "지금 모집 중인" 항목.
  * 학교·소득·학년 조건을 판정할 수 없는 참고 자료라서 검수 완료 일정과 따로 보여 준다.
  */
-export function PublicScholarshipsCard({ compact, onAddToCalendar }: PublicScholarshipsCardProps) {
+export function PublicScholarshipsCard({
+  compact,
+  onAddToCalendar,
+  existingRefs,
+}: PublicScholarshipsCardProps) {
   const state = usePublicScholarships();
   const [showAll, setShowAll] = useState(false);
 
@@ -48,9 +55,25 @@ export function PublicScholarshipsCard({ compact, onAddToCalendar }: PublicSchol
         <Text style={styles.note}>불러오는 중이에요...</Text>
       ) : null}
       {state.status === "failed" ? (
-        <Text style={styles.note}>
-          공공데이터를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.
-        </Text>
+        <View style={styles.retryRow}>
+          <Text style={styles.note}>
+            공공데이터를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.
+          </Text>
+          <Pressable
+            role="button"
+            onPress={() => state.retry()}
+            style={styles.linkButton}
+          >
+            <Text style={styles.linkButtonText}>다시 불러오기</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {list?.stale ? (
+        <View style={styles.staleBanner}>
+          <Text style={styles.staleBannerText}>
+            공공데이터포털 응답이 지연되어 최근 저장된 자료를 보여 드려요.
+          </Text>
+        </View>
       ) : null}
       {list && items.length === 0 ? (
         <Text style={styles.note}>지금 모집 중인 장학금 자료가 없어요.</Text>
@@ -59,6 +82,7 @@ export function PublicScholarshipsCard({ compact, onAddToCalendar }: PublicSchol
       <View style={styles.list}>
         {visible.map((item) => {
           const phase = publicScholarshipPhase(item, today);
+          const alreadyAdded = existingRefs?.has(publicToEntryDraft(item).ref) ?? false;
           return (
             <View
               key={`${item.name}|${item.org ?? ""}|${item.end}`}
@@ -121,11 +145,13 @@ export function PublicScholarshipsCard({ compact, onAddToCalendar }: PublicSchol
                 {onAddToCalendar ? (
                   <Pressable
                     role="button"
-                    aria-label={`${item.name} 마감일을 캘린더에 넣기`}
+                    aria-label={`${item.name} 마감일을 ${alreadyAdded ? "캘린더에서 수정" : "캘린더에 넣기"}`}
                     onPress={() => onAddToCalendar(item)}
                     style={[styles.linkButton, compact && styles.linkButtonCompact]}
                   >
-                    <Text style={styles.linkButtonText}>캘린더에 넣기</Text>
+                    <Text style={styles.linkButtonText}>
+                      {alreadyAdded ? "캘린더에서 수정" : "캘린더에 넣기"}
+                    </Text>
                   </Pressable>
                 ) : null}
                 <Pressable
@@ -319,6 +345,26 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontSize: 14,
     lineHeight: 20,
+    fontWeight: "700",
+  },
+  retryRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  staleBanner: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.md,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+  },
+  staleBannerText: {
+    color: colors.accentInk,
+    fontSize: 13,
+    lineHeight: 19,
     fontWeight: "700",
   },
 });

@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { buildIcs, escapeIcsText, eventRange, foldIcsLine, googleCalendarLink, googleSubscribeLink } from "./ics.ts";
+import {
+  buildIcs,
+  DEFAULT_REMINDER_DAYS,
+  escapeIcsText,
+  eventRange,
+  foldIcsLine,
+  googleCalendarLink,
+  googleSubscribeLink,
+  normalizeReminderDays,
+} from "./ics.ts";
 
 const encoder = new TextEncoder();
 
@@ -76,5 +85,44 @@ test("buildIcs는 날짜가 맞는 일정만 VEVENT로 넣는다", () => {
   assert.match(ics, /DTEND;VALUE=DATE:20270108\r\n/);
   assert.match(ics, /DTSTAMP:20261219T000000Z/);
   assert.match(ics, /URL:https:\/\/www\.kosaf\.go\.kr/);
+  assert.match(ics, /BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-P7D\r\n/);
+  assert.match(ics, /TRIGGER:-P3D\r\n/);
+  assert.match(ics, /TRIGGER:-P1D\r\n/);
   assert.doesNotMatch(ics, /날짜 없음/);
+});
+
+test("buildIcs는 reminderDays와 마감 시각을 반영하고 빈 배열이면 알림을 생략한다", () => {
+  assert.deepEqual(normalizeReminderDays(undefined), [...DEFAULT_REMINDER_DAYS]);
+  assert.deepEqual(normalizeReminderDays([1, 7, 1, -2, 61, 0]), [7, 1, 0]);
+
+  const withTime = buildIcs({
+    name: "장학닷컴",
+    nowMs: Date.parse("2026-12-19T00:00:00Z"),
+    events: [
+      {
+        uid: "t@jangak",
+        title: "국가장학금",
+        start: "2027-01-07",
+        end: null,
+        description: "서류 제출",
+        url: null,
+        endTimeKst: "18:00",
+        reminderDays: [3, 0],
+      },
+      {
+        uid: "n@jangak",
+        title: "알림 없음",
+        start: "2027-01-10",
+        end: null,
+        description: "",
+        url: null,
+        reminderDays: [],
+      },
+    ],
+  });
+  assert.match(withTime, /마감 시각: 18:00 \(한국 시간\)/);
+  assert.equal(withTime.match(/BEGIN:VALARM/g)?.length, 2);
+  assert.match(withTime, /TRIGGER:-P3D\r\n/);
+  assert.match(withTime, /TRIGGER:PT9H\r\n/);
+  assert.equal(withTime.match(/BEGIN:VEVENT/g)?.length, 2);
 });

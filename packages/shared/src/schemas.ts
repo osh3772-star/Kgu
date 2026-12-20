@@ -1,10 +1,12 @@
 import { z } from "zod";
 
+import { isValidKstIso } from "./ai-extraction.ts";
 import {
   scheduleKindSchema,
   scheduleStatusSchema,
   sourceKindSchema,
 } from "./enums.ts";
+import { scheduleTargetSchema } from "./matching.ts";
 
 /**
  * 공통 zod 스키마 자리.
@@ -187,3 +189,45 @@ export type Interest = z.infer<typeof interestSchema>;
 export type Notification = z.infer<typeof notificationSchema>;
 export type GraduationRequirement = z.infer<typeof graduationRequirementSchema>;
 export type GraduationCheck = z.infer<typeof graduationCheckSchema>;
+
+/** Workers API 관리자·크론·초안 수정용 공유 zod 스키마. */
+export const adminRowsSchema = z.array(z.object({ user_id: uuidSchema }));
+
+export const crawlSourceRowsSchema = z.array(
+  z.object({
+    id: uuidSchema,
+    name: nonEmptyTextSchema,
+    list_url: z.string().nullable(),
+    kind: sourceKindSchema,
+    crawl_enabled: z.boolean(),
+  }),
+);
+
+export const noticeHashRowsSchema = z.array(
+  z.object({
+    id: uuidSchema,
+    content_hash: z.string(),
+  }),
+);
+
+const kstIsoPatchSchema = z
+  .string()
+  .refine(isValidKstIso, { message: "한국 시간 ISO 형식이어야 합니다." })
+  .nullable()
+  .optional();
+
+export const draftPatchSchema = z
+  .object({
+    kind: scheduleKindSchema.optional(),
+    title: z.string().trim().min(1).max(200).optional(),
+    startsAt: kstIsoPatchSchema,
+    endsAt: kstIsoPatchSchema,
+    amount: z.string().trim().max(200).nullable().optional(),
+    summary: z.string().trim().max(1000).optional(),
+    evidenceQuote: z.string().trim().max(1000).optional(),
+    sourceUrl: httpUrlSchema.max(500).optional(),
+    target: scheduleTargetSchema.optional(),
+  })
+  .strict();
+
+export type DraftPatchInput = z.infer<typeof draftPatchSchema>;

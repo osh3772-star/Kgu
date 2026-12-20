@@ -9,7 +9,9 @@
  * 브라우저·React에 기대지 않는 순수 함수만 둔다. node --test로 바로 검사한다.
  */
 
-import { googleCalendarLink } from "@kgu/shared/ics";
+import { googleCalendarLink, normalizeReminderDays } from "@kgu/shared/ics";
+
+import type { CalendarScheduleItem } from "./calendar-engine.ts";
 
 export type ScholarshipKind = "교내" | "교외";
 export type AcademicStatus = "재학" | "휴학" | "졸업예정";
@@ -208,10 +210,16 @@ export function fileMatchesDoc(
 
 // ── 장학금 ──────────────────────────────────────────────────────────────────
 
+export type ScholarshipRecurring = "semester" | "annual" | "once";
+
 export type ScholarshipRules = {
   readonly status?: readonly AcademicStatus[];
   readonly years?: readonly number[];
   readonly minSemesters?: number;
+  /** 대상 학과·전공 키워드 목록 */
+  readonly majors?: readonly string[];
+  /** 대상 계열 목록(인문·사회, 이공·자연 등) */
+  readonly fields?: readonly string[];
   /** 평점 기준: 만점 대비 비율(예: 0.45 → 4.5 만점에서 약 2.03) */
   readonly minGpaRatio?: number;
   /** 평점 기준: 절대값(직접 추가한 장학금). 학생이 고른 만점 기준으로 비교한다. */
@@ -219,6 +227,8 @@ export type ScholarshipRules = {
   /** 입학 후 첫 학기는 성적·이수학점 기준 면제 */
   readonly exemptFirst?: boolean;
   readonly minCredits?: number;
+  /** 학년별 최소 이수학점(예: 1~3학년 17학점, 4학년 11학점) */
+  readonly minCreditsByGrade?: Readonly<Record<number, number>>;
   readonly maxBracket?: number;
   readonly minChildren?: number;
   readonly needAny?: readonly FlagKey[];
@@ -226,6 +236,8 @@ export type ScholarshipRules = {
   readonly minVolunteer?: number;
   /** 거주지 지자체 공고 확인이 필요한 유형 */
   readonly regionCheck?: boolean;
+  /** 지금 자격·어학·학기·포인트를 준비하면 도전 가능한 핵심 교내 장학금 */
+  readonly preparable?: boolean;
 };
 
 export type Scholarship = {
@@ -237,6 +249,12 @@ export type Scholarship = {
   readonly period: string;
   /** 마감일 YYYY-MM-DD(KST). 모르면 null */
   readonly deadline: string | null;
+  /** 마감 시각(KST HH:MM, 예: "18:00"). 모르면 null */
+  readonly deadlineTime?: string | null;
+  /** 반복 주기: 학기별/연간/1회성. 학기·연간 반복 장학금은 "이미 받았어요"가 다음 주기에 자동 해제된다. */
+  readonly recurring?: ScholarshipRecurring;
+  /** 서버(/api/schedules)에서 검수 완료된 공고인지 */
+  readonly verifiedNotice?: boolean;
   readonly desc: string;
   readonly sourceUrl: string | null;
   readonly sourceLabel: string;
@@ -263,6 +281,8 @@ export type Evaluation = {
   readonly scholarship: Scholarship;
   /** 필수 조건을 하나도 어기지 않았다 */
   readonly eligible: boolean;
+  /** 당장 미충족이지만 준비(자격증·어학·KGU+ 포인트·학기)하면 신청 가능한 상태 */
+  readonly preparable: boolean;
   /** eligible일 때만 값이 있다 */
   readonly fit: Fit | null;
   readonly checks: readonly Check[];
@@ -304,8 +324,17 @@ export function evaluateScholarship(
 ): Evaluation {
   const rules = scholarship.rules;
   const checks: Check[] = [];
-  const add = (tone: CheckTone, text: string, link?: Check["link"]): void => {
+  let hardFails = 0;
+  let preparableFails = 0;
+  const add = (tone: CheckTone, text: string, link?: Check["link"], isPreparableFail = false): void => {
     checks.push(link ? { tone, text, link } : { tone, text });
+    if (tone === "fail") {
+      if (isPreparableFail && rules.preparable) {
+        preparableFails += 1;
+      } else {
+        hardFails += 1;
+      }
+    }
   };
 
   if (rules.status) {
@@ -334,7 +363,40 @@ export function evaluateScholarship(
     } else if (semesters >= rules.minSemesters) {
       add("pass", `${semesters}학기 재학 (기준 ${rules.minSemesters}학기 이상)`);
     } else {
-      add("fail", `정규학기 ${rules.minSemesters}학기 이상 대상 (지금 ${semesters}학기)`);
+      add(
+        "fail",
+        `정규학기 ${rules.minSemesters}학기 이상 대상 (지금 ${semesters}학기 · 미리 준비 가능)`,
+        undefined,
+        true,
+      );
+    }
+  }
+
+  if (rules.majors && rules.majors.length > 0) {
+    const major = profile.major.trim();
+    if (!major) {
+      add("need", `대상 학과(${rules.majors.join("·")}) — 학과·전공을 입력해 주세요`);
+    } else if (
+      rules.majors.some((item) => {
+        const needle = item.trim().toLowerCase();
+        const actual = major.toLowerCase();
+        return needle.length > 0 && (actual.includes(needle) || needle.includes(actual));
+      })
+    ) {
+      add("pass", `학과 일치 (${major})`);
+    } else {
+      add("fail", `대상 학과: ${rules.majors.join("·")} (지금: ${major})`);
+    }
+  }
+
+  if (rules.fields && rules.fields.length > 0) {
+    const field = profile.field.trim();
+    if (!field) {
+      add("need", `대상 계열(${rules.fields.join("·")}) — 계열을 골라 주세요`);
+    } else if (rules.fields.includes(field)) {
+      add("pass", `계열 일치 (${field})`);
+    } else {
+      add("fail", `대상 계열: ${rules.fields.join("·")} (지금: ${field})`);
     }
   }
 
@@ -363,7 +425,26 @@ export function evaluateScholarship(
     }
   }
 
-  if (rules.minCredits !== undefined) {
+  if (rules.minCreditsByGrade !== undefined) {
+    if (rules.exemptFirst && profile.firstSem) {
+      add("pass", "첫 학기는 이수학점 기준 면제 (공고 확인)");
+    } else {
+      const year = num(profile.year);
+      const credits = num(profile.credits);
+      if (year === null) {
+        add("need", "학년을 입력하면 1~3학년 17학점·4학년 11학점 기준을 확인해요");
+      } else {
+        const needed = rules.minCreditsByGrade[year] ?? rules.minCredits ?? 17;
+        if (credits === null) {
+          add("need", `직전학기 이수학점을 입력해 주세요 (${year}학년 기준 ${needed}학점 이상)`);
+        } else if (credits >= needed) {
+          add("pass", `${year}학년 이수학점 ${credits} (기준 ${needed}학점 이상)`);
+        } else {
+          add("fail", `${year}학년은 직전학기 ${needed}학점 이상 필요 (지금 ${credits})`);
+        }
+      }
+    }
+  } else if (rules.minCredits !== undefined) {
     const credits = num(profile.credits);
     if (rules.exemptFirst && profile.firstSem) {
       add("pass", "첫 학기는 이수학점 기준 면제 (공고 확인)");
@@ -414,7 +495,7 @@ export function evaluateScholarship(
         .join("·");
       add("pass", `${what} 있음`);
     } else {
-      add("fail", "공인 어학 성적이나 자격증이 필요해요");
+      add("fail", "공인 어학 성적이나 자격증을 취득하면 신청할 수 있어요", undefined, true);
     }
   }
 
@@ -453,15 +534,19 @@ export function evaluateScholarship(
     );
   }
 
-  const fails = checks.filter((check) => check.tone === "fail").length;
   const needs = checks.filter((check) => check.tone === "need").length;
   const passes = checks.filter((check) => check.tone === "pass").length;
-  const eligible = fails === 0;
+  const eligible = hardFails === 0 && preparableFails === 0;
+  const preparable = hardFails === 0 && preparableFails > 0;
+  if (preparable) {
+    add("info", "지금 미리 준비하면 다음 신청 기간에 도전할 수 있어요");
+  }
   const fit: Fit | null = !eligible ? null : needs === 0 ? "상" : needs === 1 ? "중" : "하";
 
   return {
     scholarship,
     eligible,
+    preparable,
     fit,
     checks,
     gaps: checks.filter((check) => check.tone === "fail" || check.tone === "need"),
@@ -494,17 +579,19 @@ export function ddayLabel(deadline: string | null, nowMs: number): string | null
   return days === 0 ? "오늘 마감" : `D-${days}`;
 }
 
-/** 추천 순서: 신청 가능 → 적합도 → 마감 안 지난 것 → 마감 가까운 것 → 충족 조건 많은 것 */
+/** 추천 순서: 신청 가능(상→중→하) → 준비하면 가능 → 제외 → 마감 안 지난 것 → 마감 가까운 것 */
 export function analyze(
   scholarships: readonly Scholarship[],
   profile: ManagerProfile,
   nowMs: number,
 ): Evaluation[] {
+  const tier = (ev: Evaluation): number => (ev.eligible ? 0 : ev.preparable ? 1 : 2);
   return scholarships
     .map((scholarship) => evaluateScholarship(scholarship, profile))
     .sort((a, b) => {
-      if (a.eligible !== b.eligible) {
-        return a.eligible ? -1 : 1;
+      const tDiff = tier(a) - tier(b);
+      if (tDiff !== 0) {
+        return tDiff;
       }
       if (a.fit && b.fit && a.fit !== b.fit) {
         return FIT_ORDER[a.fit] - FIT_ORDER[b.fit];
@@ -523,13 +610,15 @@ export function analyze(
     });
 }
 
-export type FitSummary = { 상: number; 중: number; 하: number; 제외: number };
+export type FitSummary = { 상: number; 중: number; 하: number; 준비: number; 제외: number };
 
 export function summarize(evaluations: readonly Evaluation[]): FitSummary {
-  const summary: FitSummary = { 상: 0, 중: 0, 하: 0, 제외: 0 };
+  const summary: FitSummary = { 상: 0, 중: 0, 하: 0, 준비: 0, 제외: 0 };
   for (const evaluation of evaluations) {
     if (evaluation.fit) {
       summary[evaluation.fit] += 1;
+    } else if (evaluation.preparable) {
+      summary.준비 += 1;
     } else {
       summary.제외 += 1;
     }
@@ -565,14 +654,58 @@ export function sectionMissing(profile: ManagerProfile, section: InfoSection): s
   return missing;
 }
 
-/** 이미 받은 장학금은 추천·보고서에서 뺀다. */
+function kstDateStr(nowMs: number): string {
+  return new Date(nowMs + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** 학기 반복 장학금은 마감일(또는 현재 학기 말)까지, 연간 반복은 연말까지, 1회성은 영구 키를 만든다. */
+export function receivedKey(
+  scholarship: Pick<Scholarship, "id" | "recurring" | "deadline">,
+  nowMs: number,
+): string {
+  if (scholarship.recurring === "semester") {
+    const today = kstDateStr(nowMs);
+    const year = Number(today.slice(0, 4));
+    const month = Number(today.slice(5, 7));
+    const termEnd = month <= 6 ? `${year}-06-30` : `${year}-12-31`;
+    const expiry = scholarship.deadline && scholarship.deadline >= today ? scholarship.deadline : termEnd;
+    return `${scholarship.id}__${expiry}`;
+  }
+  if (scholarship.recurring === "annual") {
+    const year = kstDateStr(nowMs).slice(0, 4);
+    return `${scholarship.id}__${year}-12-31`;
+  }
+  return scholarship.id;
+}
+
+/** 해당 장학금이 현재 시점에 "이미 받은 제외 상태"인지 확인한다(만료된 학기 반복 키는 자동 해제). */
+export function isReceivedActive(
+  scholarship: Pick<Scholarship, "id" | "recurring" | "deadline">,
+  received: readonly string[],
+  nowMs: number = Date.now(),
+): boolean {
+  if (received.length === 0) return false;
+  if (received.includes(scholarship.id)) return true;
+  if (scholarship.recurring === "semester" || scholarship.recurring === "annual") {
+    const today = kstDateStr(nowMs);
+    const prefix = `${scholarship.id}__`;
+    return received.some((entry) => {
+      if (!entry.startsWith(prefix)) return false;
+      const expiry = entry.slice(prefix.length);
+      return /^\d{4}-\d{2}-\d{2}$/.test(expiry) && today <= expiry;
+    });
+  }
+  return false;
+}
+
+/** 이미 받은 장학금은 추천·보고서에서 뺀다(만료된 학기·연간 반복 장학금은 다시 노출). */
 export function withoutReceived(
   scholarships: readonly Scholarship[],
   received: readonly string[],
+  nowMs: number = Date.now(),
 ): Scholarship[] {
   if (received.length === 0) return [...scholarships];
-  const ids = new Set(received);
-  return scholarships.filter((scholarship) => !ids.has(scholarship.id));
+  return scholarships.filter((scholarship) => !isReceivedActive(scholarship, received, nowMs));
 }
 
 /** 입력 완성도(%) */
@@ -739,6 +872,8 @@ export function parseReceived(raw: unknown): string[] {
  * 캘린더에 직접 넣은 일정이나 메모. 장학금 카드의 "캘린더에 넣기", 달력 날짜의 "메모 추가"로 만든다.
  * ref는 무엇에서 왔는지 적어 같은 장학금을 두 번 넣지 않게 한다(예: sch:nat1, sched:<일정 id>).
  */
+export type GoogleSyncState = "synced" | "pending_upsert" | "pending_delete";
+
 export type CalendarEntry = {
   readonly id: string;
   /** 날짜(시작일) YYYY-MM-DD, 한국 시간 */
@@ -749,6 +884,14 @@ export type CalendarEntry = {
   readonly memo: string;
   readonly url: string | null;
   readonly ref: string | null;
+  /** 알림 일수(0~60). 미지정이면 기본 [7, 3, 1]. */
+  readonly reminderDays?: readonly number[];
+  /** 연동된 Google Calendar 이벤트 id */
+  readonly googleEventId?: string | null;
+  /** Google Calendar 동기화 상태 */
+  readonly googleSync?: GoogleSyncState | null;
+  /** 구글 삭제 동기화 대기 중인 논리 삭제 항목 */
+  readonly deleted?: boolean;
 };
 
 export const ENTRY_MAX = 300;
@@ -757,6 +900,7 @@ export const ENTRY_MEMO_MAX = 500;
 const ENTRY_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const ENTRY_REF_PATTERN = /^[a-z]+:[A-Za-z0-9_.:-]{1,80}$/;
 const ENTRY_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const SYNC_STATES: readonly GoogleSyncState[] = ["synced", "pending_upsert", "pending_delete"];
 
 function validDate(value: unknown): value is string {
   return typeof value === "string" && ENTRY_DATE_PATTERN.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
@@ -774,6 +918,17 @@ export function parseEntry(raw: unknown): CalendarEntry | null {
   const end = validDate(raw["end"]) && raw["end"] > date ? raw["end"] : null;
   const url = str(raw["url"]).trim();
   const ref = str(raw["ref"]);
+  const reminderRaw = raw["reminderDays"];
+  const reminderDays = Array.isArray(reminderRaw)
+    ? normalizeReminderDays(reminderRaw.filter((item): item is number => typeof item === "number"))
+    : undefined;
+  const googleEventIdRaw = typeof raw["googleEventId"] === "string" ? raw["googleEventId"].trim() : "";
+  const googleSyncRaw = raw["googleSync"];
+  const googleSync =
+    typeof googleSyncRaw === "string" && (SYNC_STATES as readonly string[]).includes(googleSyncRaw)
+      ? (googleSyncRaw as GoogleSyncState)
+      : undefined;
+  const deleted = raw["deleted"] === true ? true : undefined;
   return {
     id,
     date,
@@ -782,7 +937,22 @@ export function parseEntry(raw: unknown): CalendarEntry | null {
     memo,
     url: /^https?:\/\/\S+$/i.test(url) ? url.slice(0, 500) : null,
     ref: ENTRY_REF_PATTERN.test(ref) ? ref : null,
+    ...(reminderDays !== undefined ? { reminderDays } : {}),
+    ...(googleEventIdRaw && googleEventIdRaw.length <= 160 ? { googleEventId: googleEventIdRaw } : {}),
+    ...(googleSync ? { googleSync } : {}),
+    ...(deleted ? { deleted } : {}),
   };
+}
+
+/** 삭제 대기 항목을 제외한 활성 일정 목록. */
+export function activeEntries(entries: readonly CalendarEntry[]): CalendarEntry[] {
+  return entries.filter((entry) => entry.deleted !== true);
+}
+
+/** 같은 장학금(ref)으로 등록된 활성 일정을 찾는다(중복 등록 방지). */
+export function findEntryByRef(entries: readonly CalendarEntry[], ref: string | null | undefined): CalendarEntry | null {
+  if (!ref) return null;
+  return entries.find((entry) => entry.deleted !== true && entry.ref === ref) ?? null;
 }
 
 /** 저장된 일정 목록. 틀린 값과 같은 id는 버리고 날짜순으로 둔다. */
@@ -807,16 +977,164 @@ export function entryDraftFor(scholarship: Scholarship): {
   readonly memo: string;
   readonly url: string | null;
   readonly ref: string;
+  readonly reminderDays: readonly number[];
 } {
   return {
     title: scholarship.deadline ? `${scholarship.name} 마감` : scholarship.name,
     date: scholarship.deadline,
-    memo: [scholarship.amount ? `금액: ${scholarship.amount}` : "", scholarship.period ? `기간: ${scholarship.period}` : ""]
+    memo: [
+      scholarship.deadlineTime ? `마감 시각: ${scholarship.deadlineTime} (한국 시간)` : "",
+      scholarship.amount ? `금액: ${scholarship.amount}` : "",
+      scholarship.period ? `기간: ${scholarship.period}` : "",
+    ]
       .filter(Boolean)
       .join("\n"),
     url: scholarship.sourceUrl,
     ref: `sch:${scholarship.id}`,
+    reminderDays: [7, 3, 1],
   };
+}
+
+/** 서버에서 검수 완료된 일정(CalendarScheduleItem)을 추천 탐색용 Scholarship으로 바꾼다. */
+export function scheduleToScholarship(item: CalendarScheduleItem): Scholarship {
+  const deadline = item.endsAt ? item.endsAt.slice(0, 10) : null;
+  const timeMatch = item.endsAt?.match(/T(\d{2}:\d{2})/);
+  const startLabel = item.startsAt ? item.startsAt.slice(0, 10) : "";
+  const endLabel = item.endsAt ? item.endsAt.slice(0, 10) : "";
+  const period =
+    startLabel && endLabel
+      ? `${startLabel} ~ ${endLabel}${timeMatch?.[1] ? ` ${timeMatch[1]}` : ""}`
+      : endLabel
+        ? `${endLabel}까지`
+        : startLabel
+          ? `${startLabel}부터`
+          : item.recurringLabel ?? "공지 원문 확인";
+  return {
+    id: `sched_${item.id}`,
+    kind: item.kind === "scholarship" || item.kind === "extracurricular" ? "교내" : "교외",
+    org: item.sourceLabel || "검수 완료 공지",
+    name: item.title,
+    amount: item.amount ?? "공고 원문 확인",
+    period,
+    deadline: deadline && /^\d{4}-\d{2}-\d{2}$/.test(deadline) ? deadline : null,
+    deadlineTime: timeMatch?.[1] ?? null,
+    recurring: item.kind === "national_scholarship" ? "semester" : "once",
+    verifiedNotice: true,
+    desc: item.summary,
+    sourceUrl: item.sourceUrl,
+    sourceLabel: item.sourceLabel || "공식 공지 원문",
+    generic: false,
+    rules: {
+      status: ["재학"],
+      ...(item.target.grades?.length ? { years: item.target.grades } : {}),
+      ...(item.target.minSemester !== undefined ? { minSemesters: item.target.minSemester } : {}),
+      ...(item.target.majors?.length ? { majors: item.target.majors } : {}),
+      ...(item.target.fields?.length ? { fields: item.target.fields } : {}),
+      ...(item.target.maxIncomeBand !== undefined ? { maxBracket: item.target.maxIncomeBand } : {}),
+    },
+    docs: [],
+  };
+}
+
+const CATALOG_TO_SCHEDULE_ID: Readonly<Record<string, string>> = {
+  nat1: "kosaf-national-2027-1",
+  natwork: "kosaf-work-2027-1",
+  mj1: "kgu-miraejobkki-1-2026-2",
+  mj2: "kgu-miraejobkki-2-2026-2",
+};
+
+/** 기본 카탈로그와 서버 검수 완료 일정을 합친다(시드와 같은 공고는 중복 생성하지 않고 최신 일정으로 보강). */
+export function mergeCatalogWithSchedules(
+  catalog: readonly Scholarship[],
+  schedules: readonly CalendarScheduleItem[],
+): Scholarship[] {
+  const byScheduleId = new Map(schedules.map((item) => [item.id, item]));
+  const consumed = new Set<string>();
+  const merged = catalog.map((item) => {
+    const mappedId = CATALOG_TO_SCHEDULE_ID[item.id];
+    const match = mappedId ? byScheduleId.get(mappedId) : undefined;
+    if (!match) return item;
+    consumed.add(match.id);
+    const deadline = match.endsAt ? match.endsAt.slice(0, 10) : item.deadline;
+    const timeMatch = match.endsAt?.match(/T(\d{2}:\d{2})/);
+    return {
+      ...item,
+      deadline: deadline && /^\d{4}-\d{2}-\d{2}$/.test(deadline) ? deadline : item.deadline,
+      deadlineTime: timeMatch?.[1] ?? item.deadlineTime ?? null,
+    };
+  });
+  const extras = schedules
+    .filter((item) => !consumed.has(item.id) && item.kind !== "tax")
+    .map(scheduleToScholarship);
+  return [...merged, ...extras];
+}
+
+export type UrgentDeadline = {
+  readonly key: string;
+  readonly title: string;
+  readonly deadline: string;
+  readonly deadlineTime: string | null;
+  readonly daysLeft: number;
+  readonly label: string;
+  readonly source: "scholarship" | "entry";
+  readonly scholarship?: Scholarship;
+  readonly entry?: CalendarEntry;
+};
+
+/** D-7 이내 미제출·미수령 마감 임박 항목을 가까운 순으로 추출한다. */
+export function urgentDeadlines(options: {
+  readonly evaluations: readonly Evaluation[];
+  readonly prepared: readonly Prepared[];
+  readonly entries: readonly CalendarEntry[];
+  readonly nowMs: number;
+  readonly withinDays?: number;
+}): UrgentDeadline[] {
+  const within = options.withinDays ?? 7;
+  const submittedIds = new Set(
+    options.prepared.filter((item) => item.status === "제출 완료").map((item) => item.sid),
+  );
+  const preparedIds = new Set(options.prepared.map((item) => item.sid));
+  const out: UrgentDeadline[] = [];
+  const seenRefs = new Set<string>();
+
+  for (const ev of options.evaluations) {
+    const item = ev.scholarship;
+    if (submittedIds.has(item.id)) continue;
+    if (!ev.eligible && !preparedIds.has(item.id)) continue;
+    const days = daysUntil(item.deadline, options.nowMs);
+    if (days === null || days < 0 || days > within || !item.deadline) continue;
+    seenRefs.add(`sch:${item.id}`);
+    out.push({
+      key: `sch:${item.id}`,
+      title: item.name,
+      deadline: item.deadline,
+      deadlineTime: item.deadlineTime ?? null,
+      daysLeft: days,
+      label: days === 0 ? "오늘 마감" : `D-${days}`,
+      source: "scholarship",
+      scholarship: item,
+    });
+  }
+
+  for (const entry of activeEntries(options.entries)) {
+    const targetDate = entry.end ?? entry.date;
+    if (entry.ref && seenRefs.has(entry.ref)) continue;
+    if (entry.ref?.startsWith("sch:") && submittedIds.has(entry.ref.slice(4))) continue;
+    const days = daysUntil(targetDate, options.nowMs);
+    if (days === null || days < 0 || days > within) continue;
+    out.push({
+      key: `entry:${entry.id}`,
+      title: entry.title || entry.memo.split("\n")[0]?.slice(0, 30) || "일정",
+      deadline: targetDate,
+      deadlineTime: null,
+      daysLeft: days,
+      label: days === 0 ? "오늘 마감" : `D-${days}`,
+      source: "entry",
+      entry,
+    });
+  }
+
+  return out.sort((a, b) => a.daysLeft - b.daysLeft || a.deadline.localeCompare(b.deadline));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1005,6 +1323,7 @@ export function toCalendarProfile(profile: ManagerProfile): {
   grade: number | null;
   semesterCount: number | null;
   major: string;
+  field: string;
   hasParttimeJob: boolean | null;
   incomeBand: number | null;
 } {
@@ -1012,6 +1331,7 @@ export function toCalendarProfile(profile: ManagerProfile): {
     grade: num(profile.year),
     semesterCount: num(profile.semesters),
     major: profile.major,
+    field: profile.field,
     hasParttimeJob: profile.hasJob,
     incomeBand: effectiveBracket(profile),
   };

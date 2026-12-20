@@ -8,16 +8,32 @@ import type {
 } from "./extract.ts";
 
 /**
- * 일정 저장소. Supabase 주소와 서비스 키가 모두 있으면 DB(public.schedules)를 쓰고,
- * 하나라도 없으면 메모리 데모 저장소를 쓴다(키를 넣기 전에도 배포가 깨지지 않게).
+ * 일정 저장소.
+ * - Supabase 주소와 서비스 키가 모두 있으면 DB(public.schedules)를 쓴다.
+ * - ALLOW_DEMO_STORE === "true"인 경우(로컬 개발·단위 테스트)에만 메모리 데모 저장소를 쓴다.
+ * - 그 외(프로덕션에서 키 누락 등)에는 조용히 폴백하지 않고 null을 돌려 503으로 드러낸다.
  */
+export type DraftUpdatePatch = {
+  readonly kind?: ScheduleKind;
+  readonly title?: string;
+  readonly startsAt?: string | null;
+  readonly endsAt?: string | null;
+  readonly amount?: string | null;
+  readonly summary?: string;
+  readonly evidenceQuote?: string;
+  readonly sourceUrl?: string;
+  readonly target?: ScheduleTarget;
+};
+
 export interface ScheduleStore {
   readonly kind: "demo" | "supabase";
   list(status: ScheduleStatus): Promise<StoredSchedule[]>;
   /** extractHash: 추출 원문 sha256(같은 공고 재추출 방지용). */
-  addDraft(draft: ExtractedDraft, extractHash?: string): Promise<StoredSchedule>;
-  /** 없는 id면 null. */
-  approve(id: string): Promise<StoredSchedule | null>;
+  addDraft(draft: ExtractedDraft, extractHash?: string, noticeId?: string | null): Promise<StoredSchedule>;
+  /** 초안을 수정한다(status = draft만). 없는 id이거나 초안이 아니면 null. */
+  updateDraft(id: string, patch: DraftUpdatePatch): Promise<StoredSchedule | null>;
+  /** 없는 id면 null. verifiedBy가 uuid면 verified_by에 기록한다. */
+  approve(id: string, verifiedBy?: string | null): Promise<StoredSchedule | null>;
   /** 초안을 반려한다(status = hidden, 사유 저장). 없는 id이거나 초안이 아니면 null. */
   reject(id: string, reason: string): Promise<StoredSchedule | null>;
   /** 같은 원문 해시로 만든 초안·공개 일정. 없으면 null(반려된 것은 다시 추출할 수 있게 뺀다). */
@@ -47,6 +63,8 @@ export class StoreError extends Error {
 export type StoreEnv = {
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  /** "true"일 때만 메모리 데모 저장소를 허용한다(테스트·로컬 데모 전용). */
+  ALLOW_DEMO_STORE?: string;
 };
 
 // ── 데모(메모리) 저장소 ──────────────────────────────────────────────────────
@@ -115,6 +133,27 @@ const demoStore: ScheduleStore = {
     if (extractHash) demoHashes.set(created.id, extractHash);
     return created;
   },
+  async updateDraft(id, patch) {
+    const item = demoSchedules.find((entry) => entry.id === id && entry.status === "draft");
+    if (!item) {
+      return null;
+    }
+    const nextStart = patch.startsAt === undefined ? item.startsAt : patch.startsAt;
+    const nextEnd = patch.endsAt === undefined ? item.endsAt : patch.endsAt;
+    if (nextStart && nextEnd && Date.parse(nextEnd) < Date.parse(nextStart)) {
+      throw new StoreError("invalid_date_range", true);
+    }
+    if (patch.kind !== undefined) item.kind = patch.kind;
+    if (patch.title !== undefined) item.title = patch.title;
+    item.startsAt = nextStart;
+    item.endsAt = nextEnd;
+    if (patch.amount !== undefined) item.amount = patch.amount;
+    if (patch.summary !== undefined) item.summary = patch.summary;
+    if (patch.evidenceQuote !== undefined) item.evidenceQuote = patch.evidenceQuote;
+    if (patch.sourceUrl !== undefined) item.sourceUrl = patch.sourceUrl;
+    if (patch.target !== undefined) item.target = { ...item.target, ...patch.target };
+    return item;
+  },
   async reject(id, reason) {
     const item = demoSchedules.find((entry) => entry.id === id && entry.status === "draft");
     if (!item || !reason.trim()) {
@@ -132,7 +171,7 @@ const demoStore: ScheduleStore = {
       ) ?? null
     );
   },
-  async approve(id) {
+  async approve(id, _verifiedBy) {
     const item = demoSchedules.find((entry) => entry.id === id);
     if (!item) {
       return null;
@@ -263,7 +302,11 @@ function normalizeBaseUrl(raw: string | undefined): string | null {
   }
 }
 
-function createSupabaseStore(baseUrl: string, serviceKey: string): ScheduleStore {
+function createSupabaseStore(
+  baseUrl: string,
+  serviceKey: string,
+  fetchFn: typeof fetch = fetch,
+): ScheduleStore {
   const endpoint = `${baseUrl}/rest/v1/schedules`;
 
   async function call(
@@ -273,7 +316,7 @@ function createSupabaseStore(baseUrl: string, serviceKey: string): ScheduleStore
   ): Promise<unknown[]> {
     let response: Response;
     try {
-      response = await fetch(`${endpoint}?${query}`, {
+      response = await fetchFn(`${endpoint}?${query}`, {
         method,
         headers: {
           apikey: serviceKey,
@@ -328,7 +371,7 @@ function createSupabaseStore(baseUrl: string, serviceKey: string): ScheduleStore
       );
       return toSchedules(rows);
     },
-    async addDraft(draft, extractHash) {
+    async addDraft(draft, extractHash, noticeId) {
       const rows = await call("POST", `select=${COLUMNS}`, {
         kind: draft.kind,
         title: draft.title,
@@ -337,6 +380,7 @@ function createSupabaseStore(baseUrl: string, serviceKey: string): ScheduleStore
         target: buildTarget(draft),
         source_url: draft.sourceUrl,
         status: "draft",
+        ...(noticeId && UUID_PATTERN.test(noticeId) ? { notice_id: noticeId } : {}),
         ...(extractHash && HASH_PATTERN.test(extractHash) ? { extract_hash: extractHash } : {}),
       });
       const [created] = toSchedules(rows);
@@ -345,14 +389,64 @@ function createSupabaseStore(baseUrl: string, serviceKey: string): ScheduleStore
       }
       return created;
     },
-    async approve(id) {
+    async updateDraft(id, patch) {
+      if (!UUID_PATTERN.test(id)) {
+        return null;
+      }
+      const currentRows = await call(
+        "GET",
+        `select=${COLUMNS}&id=eq.${id}&status=eq.draft&limit=1`,
+      );
+      const currentRaw = currentRows[0];
+      const current = currentRaw ? rowToSchedule(currentRaw) : null;
+      if (!current || !isRecord(currentRaw)) {
+        return null;
+      }
+      const nextStart = patch.startsAt === undefined ? current.startsAt : patch.startsAt;
+      const nextEnd = patch.endsAt === undefined ? current.endsAt : patch.endsAt;
+      if (nextStart && nextEnd && Date.parse(nextEnd) < Date.parse(nextStart)) {
+        throw new StoreError("invalid_date_range", true);
+      }
+      const existingTarget = isRecord(currentRaw["target"]) ? currentRaw["target"] : {};
+      const existingReview = isRecord(existingTarget["review"]) ? existingTarget["review"] : {};
+      const nextReview: Record<string, unknown> = {
+        ...existingReview,
+        ...(patch.amount !== undefined ? { amount: patch.amount } : {}),
+        ...(patch.summary !== undefined ? { summary: patch.summary } : {}),
+        ...(patch.evidenceQuote !== undefined ? { evidenceQuote: patch.evidenceQuote } : {}),
+      };
+      const nextTarget: Record<string, unknown> = {
+        ...existingTarget,
+        ...(patch.target ?? {}),
+        review: nextReview,
+      };
+      const updateBody: Record<string, unknown> = {
+        ...(patch.kind !== undefined ? { kind: patch.kind } : {}),
+        ...(patch.title !== undefined ? { title: patch.title } : {}),
+        starts_at: nextStart,
+        ends_at: nextEnd,
+        ...(patch.sourceUrl !== undefined ? { source_url: patch.sourceUrl } : {}),
+        target: nextTarget,
+      };
+      const rows = await call(
+        "PATCH",
+        `id=eq.${id}&status=eq.draft&select=${COLUMNS}`,
+        updateBody,
+      );
+      return toSchedules(rows)[0] ?? null;
+    },
+    async approve(id, verifiedBy) {
       if (!UUID_PATTERN.test(id)) {
         return null;
       }
       const rows = await call(
         "PATCH",
         `id=eq.${id}&select=${COLUMNS}`,
-        { status: "verified", verified_at: new Date().toISOString() },
+        {
+          status: "verified",
+          verified_at: new Date().toISOString(),
+          ...(verifiedBy && UUID_PATTERN.test(verifiedBy) ? { verified_by: verifiedBy } : {}),
+        },
       );
       return toSchedules(rows)[0] ?? null;
     },
@@ -382,12 +476,27 @@ function createSupabaseStore(baseUrl: string, serviceKey: string): ScheduleStore
   };
 }
 
-/** 환경 설정에 맞는 저장소를 고른다. */
-export function createScheduleStore(env: StoreEnv): ScheduleStore {
+/** 환경 설정에 맞는 저장소를 고른다. 프로덕션 키 누락 시 조용히 데모로 폴백하지 않고 null. */
+export function createScheduleStore(
+  env: StoreEnv,
+  fetchFn: typeof fetch = fetch,
+): ScheduleStore | null {
   const baseUrl = normalizeBaseUrl(env.SUPABASE_URL);
   const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (baseUrl && serviceKey) {
-    return createSupabaseStore(baseUrl, serviceKey);
+    return createSupabaseStore(baseUrl, serviceKey, fetchFn);
   }
-  return demoStore;
+  if (env.ALLOW_DEMO_STORE === "true") {
+    return demoStore;
+  }
+  return null;
+}
+
+/** Supabase 설정이 있는지 확인하고 REST 주소를 돌려준다(크론 수집용). */
+export function readSupabaseRestConfig(
+  env: StoreEnv,
+): { readonly baseUrl: string; readonly serviceKey: string } | null {
+  const baseUrl = normalizeBaseUrl(env.SUPABASE_URL);
+  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  return baseUrl && serviceKey ? { baseUrl, serviceKey } : null;
 }

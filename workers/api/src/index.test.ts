@@ -9,11 +9,16 @@ import {
   extractWithGeminiOrFallback,
   parseTargetGrades,
 } from "./extract.ts";
-import worker, { resetDemoStoreForTests, type Env } from "./index.ts";
+import worker, {
+  resetCachesForTests,
+  resetDemoStoreForTests,
+  resetRateLimitsForTests,
+  type Env,
+} from "./index.ts";
 
-const env: Env = {};
+const env: Env = { ALLOW_DEMO_STORE: "true" };
 const ADMIN_TOKEN = "test-admin-token";
-const adminEnv: Env = { ADMIN_API_TOKEN: ADMIN_TOKEN };
+const adminEnv: Env = { ADMIN_API_TOKEN: ADMIN_TOKEN, ALLOW_DEMO_STORE: "true" };
 const ADMIN_AUTH = { authorization: `Bearer ${ADMIN_TOKEN}` };
 const ctx = {} as ExecutionContext;
 
@@ -130,6 +135,8 @@ test("POST /api/extract는 원문 URL이 없으면 400을 돌려준다", async (
 
 test("POST /api/extract는 draft를 만들고 승인 전에는 /api/schedules에 노출하지 않는다", async () => {
   resetDemoStoreForTests();
+  resetCachesForTests();
+  resetRateLimitsForTests();
 
   const beforeRes = await worker.fetch(
     new Request("https://api.test/api/schedules"),
@@ -215,6 +222,8 @@ test("Gemini API 키가 있으면 응답 JSON을 파싱해 gemini 엔진으로 �
                     grades: [2, 3, 4],
                     minSemester: null,
                     maxSemester: null,
+                    majors: [],
+                    fields: [],
                     requiresParttimeJob: null,
                     maxIncomeBand: 8,
                     note: null,

@@ -1,20 +1,31 @@
-import { googleCalendarLink } from "@kgu/shared/ics";
+import { DEFAULT_REMINDER_DAYS, googleCalendarLink, normalizeReminderDays } from "@kgu/shared/ics";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { Dialog } from "@/components/site/dialog";
 import { ExternalLink } from "@/components/site/nav-link";
-import { insertGoogleCalendarEvent } from "@/lib/google-calendar";
+import { entryToExport } from "@/lib/calendar-mine";
+import { deleteGoogleCalendarEvent, upsertGoogleCalendarEvent } from "@/lib/google-calendar";
 import {
   ddayLabel,
   ENTRY_MEMO_MAX,
   ENTRY_TITLE_MAX,
   entryDraftFor,
+  findEntryByRef,
+  isReceivedActive,
   type CalendarEntry,
+  type GoogleSyncState,
   type Scholarship,
 } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
 import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
+
+const REMINDER_OPTIONS: readonly { readonly day: number; readonly label: string }[] = [
+  { day: 7, label: "D-7" },
+  { day: 3, label: "D-3" },
+  { day: 1, label: "D-1" },
+  { day: 0, label: "당일" },
+];
 
 /** 다이얼로그에 미리 채울 값. id가 있으면 고치기 */
 export type EntryDraft = {
@@ -25,6 +36,9 @@ export type EntryDraft = {
   readonly memo: string;
   readonly url: string | null;
   readonly ref: string | null;
+  readonly reminderDays?: readonly number[];
+  readonly googleEventId?: string | null;
+  readonly googleSync?: GoogleSyncState | null;
 };
 
 export function entryToDraft(entry: CalendarEntry): EntryDraft {
@@ -32,18 +46,20 @@ export function entryToDraft(entry: CalendarEntry): EntryDraft {
 }
 
 /**
- * 내 캘린더에 일정·메모를 넣거나 고치는 창. 저장하면 내 정보처럼 이 브라우저(로그인하면 내 계정)에 남는다.
- * "구글 캘린더에도 넣기"는 지금 적은 값으로 구글 캘린더 일정 만들기 화면을 연다(로그인·권한 연결 없음).
+ * 내 캘린더에 일정·메모를 넣거나 고치는 창.
+ * 저장하면 내 정보처럼 이 브라우저(로그인하면 내 계정)에 남고, 구글 캘린더가 연결되어 있으면 원스톱으로 함께 등록/수정한다.
  */
 export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | null; readonly onClose: () => void }) {
-  const { addEntry, updateEntry, removeEntry, notify } = useManager();
+  const { state, addEntry, updateEntry, markEntrySynced, queueEntryDelete, removeEntry, notify } = useManager();
   const { googleCalendarToken, clearGoogleCalendarToken } = useAppStore();
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
   const [end, setEnd] = useState("");
   const [memo, setMemo] = useState("");
+  const [reminderDays, setReminderDays] = useState<number[]>([...DEFAULT_REMINDER_DAYS]);
+  const [syncGoogle, setSyncGoogle] = useState(true);
   const [error, setError] = useState("");
-  const [pushingGoogle, setPushingGoogle] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!draft) return;
@@ -51,45 +67,63 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
     setDate(draft.date ?? todayKst(Date.now()));
     setEnd(draft.end ?? "");
     setMemo(draft.memo);
+    setReminderDays(normalizeReminderDays(draft.reminderDays ?? DEFAULT_REMINDER_DAYS));
+    setSyncGoogle(Boolean(googleCalendarToken));
     setError("");
-  }, [draft]);
+  }, [draft, googleCalendarToken]);
 
-  const editing = draft?.id !== undefined;
+  const existingByRef = draft && draft.id === undefined ? findEntryByRef(state.entries, draft.ref) : null;
+  const editingId = draft?.id ?? existingByRef?.id;
+  const editingGoogleEventId = draft?.googleEventId ?? existingByRef?.googleEventId ?? null;
+  const editing = editingId !== undefined;
   const endValue = end && end > date ? end : null;
   const google = draft
-    ? googleCalendarLink({ title: title.trim() || "메모", start: date, end: endValue, description: memo, url: draft.url })
+    ? googleCalendarLink({
+        title: title.trim() || "메모",
+        start: date,
+        end: endValue,
+        description: memo,
+        url: draft.url,
+        reminderDays,
+      })
     : null;
 
-  const pushToGoogle = async () => {
-    if (!draft || !googleCalendarToken) return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      setError("날짜를 골라 주세요");
-      return;
-    }
-    setError("");
-    setPushingGoogle(true);
-    const result = await insertGoogleCalendarEvent(googleCalendarToken, {
-      uid: `${draft.id ?? `${date}-${title.trim() || "memo"}`}@jangak-mine`,
-      title: title.trim() || "메모",
-      start: date,
-      end: endValue,
-      description: memo.trim(),
-      url: draft.url,
-    });
-    setPushingGoogle(false);
-    if (result.status === "auth_required") {
-      clearGoogleCalendarToken();
-      setError(result.message);
-      return;
-    }
-    if (result.status === "error") {
-      setError(result.message);
-      return;
-    }
-    notify("구글 캘린더에 바로 추가했어요");
+  const toggleReminder = (day: number) => {
+    setReminderDays((prev) =>
+      prev.includes(day) ? prev.filter((item) => item !== day) : normalizeReminderDays([...prev, day]),
+    );
   };
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const handleDelete = async () => {
+    if (!editingId) return;
+    setSaving(true);
+    if (editingGoogleEventId) {
+      if (googleCalendarToken) {
+        const res = await deleteGoogleCalendarEvent(googleCalendarToken, editingGoogleEventId);
+        if (res.status === "deleted" || res.status === "not_found") {
+          removeEntry(editingId);
+          notify("내 캘린더와 구글 캘린더에서 지웠어요");
+        } else if (res.status === "auth_required") {
+          clearGoogleCalendarToken();
+          queueEntryDelete(editingId, false);
+          notify("내 캘린더에서 숨겼어요. 구글 권한이 만료돼 다시 연결하면 구글에서도 지워져요.");
+        } else {
+          queueEntryDelete(editingId, false);
+          notify("내 캘린더에서 숨겼어요. 구글 삭제는 동기화 대기로 남겼어요.");
+        }
+      } else {
+        queueEntryDelete(editingId, false);
+        notify("내 캘린더에서 숨겼어요. 구글 캘린더를 다시 연결하면 구글에서도 지울 수 있어요.");
+      }
+    } else {
+      removeEntry(editingId);
+      notify("캘린더에서 지웠어요");
+    }
+    setSaving(false);
+    onClose();
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!draft) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -100,26 +134,80 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
       setError("제목이나 메모 중 하나는 적어 주세요");
       return;
     }
-    const value = { date, end: endValue, title: title.trim(), memo: memo.trim(), url: draft.url, ref: draft.ref };
-    if (draft.id !== undefined) {
-      if (!updateEntry({ ...value, id: draft.id })) {
+    setError("");
+    setSaving(true);
+
+    const payload = {
+      date,
+      end: endValue,
+      title: title.trim(),
+      memo: memo.trim(),
+      url: draft.url,
+      ref: draft.ref,
+      reminderDays,
+      googleEventId: editingGoogleEventId,
+      googleSync: (googleCalendarToken && syncGoogle ? "pending_upsert" : existingByRef?.googleSync ?? draft.googleSync ?? null) as GoogleSyncState | null,
+    };
+
+    let savedEntry: CalendarEntry | null = null;
+    if (editingId !== undefined) {
+      const candidate: CalendarEntry = { ...payload, id: editingId };
+      if (!updateEntry(candidate)) {
+        setSaving(false);
         setError("저장하지 못했어요. 값을 확인해 주세요");
         return;
       }
-      notify("캘린더 일정을 고쳤어요");
+      savedEntry = candidate;
     } else {
-      if (!addEntry(value)) {
-        setError("더 넣을 수 없어요. 지난 일정을 지우고 다시 해 주세요");
+      savedEntry = addEntry(payload);
+      if (!savedEntry) {
+        setSaving(false);
+        setError("이미 등록된 장학금이거나 일정 개수 한도에 닿았어요.");
         return;
       }
-      notify(`${value.title || "메모"}을(를) 캘린더에 넣었어요. 일정 캘린더 달력에서 볼 수 있어요`);
     }
+
+    if (googleCalendarToken && syncGoogle) {
+      const result = await upsertGoogleCalendarEvent(
+        googleCalendarToken,
+        entryToExport(savedEntry),
+        savedEntry.googleEventId,
+      );
+      if (result.status === "created" || result.status === "updated") {
+        markEntrySynced(savedEntry.id, result.id, "synced");
+        notify(
+          result.status === "updated"
+            ? "내 캘린더와 구글 캘린더 일정을 함께 고쳤어요"
+            : "내 캘린더와 구글 캘린더에 함께 등록했어요",
+        );
+      } else if (result.status === "auth_required") {
+        clearGoogleCalendarToken();
+        markEntrySynced(savedEntry.id, savedEntry.googleEventId ?? null, "pending_upsert");
+        notify("내 캘린더에 저장했어요. 구글 권한이 만료돼 동기화 대기로 남겼어요.");
+      } else {
+        markEntrySynced(savedEntry.id, savedEntry.googleEventId ?? null, "pending_upsert");
+        notify("내 캘린더에 저장했어요. 구글 동기화는 잠시 뒤 다시 시도할 수 있어요.");
+      }
+    } else {
+      notify(
+        editing
+          ? "캘린더 일정을 고쳤어요"
+          : `${savedEntry.title || "메모"}을(를) 캘린더에 넣었어요. 일정 캘린더 달력에서 볼 수 있어요`,
+      );
+    }
+
+    setSaving(false);
     onClose();
   };
 
   return (
     <Dialog open={draft !== null} title={editing ? "캘린더 일정 고치기" : "캘린더에 넣기"} onClose={onClose}>
-      <form onSubmit={submit}>
+      <form onSubmit={(event) => void submit(event)}>
+        {existingByRef && draft?.id === undefined ? (
+          <p className="note" style={{ marginTop: 0, marginBottom: 12 }}>
+            이미 등록된 일정이 있어 중복으로 넣지 않고 기존 일정을 수정해요.
+          </p>
+        ) : null}
         <div className="grid">
           <label className="field">
             <span>제목</span>
@@ -142,6 +230,38 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
             <input type="date" value={end} min={date} onChange={(event) => setEnd(event.target.value)} />
           </label>
         </div>
+
+        <fieldset className="reminder-group">
+          <legend>마감 알림 시점 (구글 캘린더·.ics 반영)</legend>
+          <div className="reminder-chips">
+            {REMINDER_OPTIONS.map((opt) => {
+              const active = reminderDays.includes(opt.day);
+              return (
+                <button
+                  key={opt.day}
+                  type="button"
+                  className={`reminder-chip${active ? " on" : ""}`}
+                  aria-pressed={active}
+                  onClick={() => toggleReminder(opt.day)}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {googleCalendarToken ? (
+          <label className="chk" style={{ marginTop: 12 }}>
+            <input
+              type="checkbox"
+              checked={syncGoogle}
+              onChange={(event) => setSyncGoogle(event.target.checked)}
+            />
+            구글 캘린더에도 함께 {editing ? "수정" : "등록"}
+          </label>
+        ) : null}
+
         <label className="field" style={{ marginTop: 14 }}>
           <span>메모</span>
           <textarea
@@ -157,34 +277,22 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
           </p>
         ) : null}
         <div className="modal-actions">
-          {editing && draft?.id ? (
-            <button
-              type="button"
-              className="btn danger"
-              onClick={() => {
-                if (draft.id) removeEntry(draft.id);
-                notify("캘린더에서 지웠어요");
-                onClose();
-              }}
-            >
+          {editing ? (
+            <button type="button" className="btn danger" disabled={saving} onClick={() => void handleDelete()}>
               지우기
             </button>
           ) : null}
           <span className="grow" />
-          {googleCalendarToken ? (
-            <button type="button" className="btn" disabled={pushingGoogle} onClick={() => void pushToGoogle()}>
-              {pushingGoogle ? "구글에 넣는 중…" : "구글 캘린더에 바로 추가"}
-            </button>
-          ) : google ? (
-            <ExternalLink href={google} className="btn" label="구글 캘린더에도 넣기 (새 탭)">
-              구글 캘린더에도 넣기
+          {!googleCalendarToken && google ? (
+            <ExternalLink href={google} className="btn" label="구글 캘린더 링크로 열기 (새 탭)">
+              구글 캘린더 링크로 열기
             </ExternalLink>
           ) : null}
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" disabled={saving} onClick={onClose}>
             취소
           </button>
-          <button type="submit" className="btn primary">
-            {editing ? "저장" : "캘린더에 넣기"}
+          <button type="submit" className="btn primary" disabled={saving}>
+            {saving ? "저장하는 중…" : editing ? "저장" : "캘린더에 넣기"}
           </button>
         </div>
       </form>
@@ -215,13 +323,18 @@ export function ScholarshipPicker({
   const [query, setQuery] = useState("");
   const nowMs = Date.now();
   const today = todayKst(nowMs);
-  const added = new Set(state.entries.map((entry) => entry.ref).filter(Boolean));
+  const needle = query.trim().toLowerCase();
   const list = catalog
-    .filter((item) => !state.received.includes(item.id))
-    .filter((item) => !query.trim() || `${item.name} ${item.org}`.includes(query.trim()))
+    .filter((item) => !isReceivedActive(item, state.received, nowMs))
+    .filter((item) => !needle || `${item.name} ${item.org}`.toLowerCase().includes(needle))
     .sort((a, b) => rank(a, today) - rank(b, today) || (a.deadline ?? "").localeCompare(b.deadline ?? "") || a.name.localeCompare(b.name));
 
   const pick = (item: Scholarship) => {
+    const existing = findEntryByRef(state.entries, `sch:${item.id}`);
+    if (existing) {
+      onPick(entryToDraft(existing));
+      return;
+    }
     const base = entryDraftFor(item);
     onPick({ ...base, date: base.date ?? fallbackDate });
   };
@@ -229,32 +342,41 @@ export function ScholarshipPicker({
   return (
     <Dialog open={open} title="장학금을 캘린더에 넣기" onClose={onClose}>
       <p className="meta" style={{ marginBottom: 10 }}>
-        마감일이 있는 장학금은 마감일로, 없는 장학금은 달력에서 고른 날로 넣어요. 넣기 전에 날짜와 메모를 고칠 수 있어요.
+        마감일이 있는 장학금은 마감일로, 없는 장학금은 달력에서 고른 날로 넣어요. 이미 넣은 장학금은 수정 화면으로 열려요.
       </p>
       <label className="field">
         <span>찾기</span>
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="장학금 이름" />
       </label>
-      <ul className="pick-list">
-        {list.map((item) => {
-          const dday = ddayLabel(item.deadline, nowMs);
-          const inCalendar = added.has(`sch:${item.id}`);
-          return (
-            <li key={item.id}>
-              <span className="t">
-                <b>{item.name}</b>
-                <span className="meta small">
-                  {" "}
-                  · {item.deadline ? `마감 ${item.deadline}${dday ? ` (${dday})` : ""}` : item.period || "기간 공고 확인"}
+      {list.length === 0 ? (
+        <div className="empty-box" style={{ marginTop: 12 }}>
+          <p className="meta">찾은 장학금이 없어요. 검색어를 바꿔 보세요.</p>
+          <button type="button" className="btn sm" onClick={() => setQuery("")}>
+            검색어 지우기
+          </button>
+        </div>
+      ) : (
+        <ul className="pick-list">
+          {list.map((item) => {
+            const dday = ddayLabel(item.deadline, nowMs);
+            const existing = findEntryByRef(state.entries, `sch:${item.id}`);
+            return (
+              <li key={item.id}>
+                <span className="t">
+                  <b>{item.name}</b>
+                  <span className="meta small">
+                    {" "}
+                    · {item.deadline ? `마감 ${item.deadline}${dday ? ` (${dday})` : ""}` : item.period || "기간 공고 확인"}
+                  </span>
                 </span>
-              </span>
-              <button type="button" className="btn sm" onClick={() => pick(item)}>
-                {inCalendar ? "한 번 더 넣기" : "넣기"}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                <button type="button" className="btn sm" onClick={() => pick(item)}>
+                  {existing ? "이미 등록됨 · 수정" : "넣기"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <div className="modal-actions">
         <button type="button" className="btn" onClick={onClose}>
           닫기

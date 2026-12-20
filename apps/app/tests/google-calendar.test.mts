@@ -3,12 +3,17 @@ import { test } from "node:test";
 
 import { PRIVACY } from "../src/content/legal.ts";
 import {
+  deleteGoogleCalendarEvent,
+  findGoogleEventByJangakUid,
   GOOGLE_CALENDAR_EVENTS_ENDPOINT,
   GOOGLE_CALENDAR_EVENTS_SCOPE,
   insertGoogleCalendarEvent,
   insertGoogleCalendarEvents,
   nextDayIso,
+  syncGoogleCalendarEntries,
   toGoogleCalendarEventBody,
+  upsertGoogleCalendarEvent,
+  verifyGoogleCalendarAccess,
 } from "../src/lib/google-calendar.ts";
 
 const sampleEvent = {
@@ -123,4 +128,93 @@ test("개인정보처리방침에 Google Calendar API(calendar.events) 사용 �
   const joined = PRIVACY.sections.map((section) => `${section.heading} ${section.body}`).join("\n");
   assert.ok(joined.includes("calendar.events"));
   assert.ok(joined.includes("myaccount.google.com/permissions"));
+});
+
+test("toGoogleCalendarEventBody는 reminderDays와 endTimeKst를 반영한다", () => {
+  const body = toGoogleCalendarEventBody({
+    ...sampleEvent,
+    reminderDays: [7, 0],
+    endTimeKst: "18:00",
+  });
+  assert.ok(body?.description?.includes("마감 시각: 18:00 (한국 시간)"));
+  assert.deepEqual(body?.reminders, {
+    useDefault: false,
+    overrides: [
+      { method: "popup", minutes: 10080 },
+      { method: "popup", minutes: 60 },
+    ],
+  });
+});
+
+test("verifyGoogleCalendarAccess와 findGoogleEventByJangakUid", async () => {
+  assert.equal(await verifyGoogleCalendarAccess("tok", async () => new Response("{}", { status: 200 })), true);
+  assert.equal(await verifyGoogleCalendarAccess("tok", async () => new Response("{}", { status: 403 })), false);
+  assert.equal(await verifyGoogleCalendarAccess("  ", async () => new Response("{}", { status: 200 })), false);
+
+  const found = await findGoogleEventByJangakUid("tok", "entry-1@jangak-mine", async () =>
+    new Response(JSON.stringify({ items: [{ id: "old", status: "cancelled" }, { id: "live-1", status: "confirmed" }] }), { status: 200 }),
+  );
+  assert.deepEqual(found, { status: "found", id: "live-1" });
+});
+
+test("upsertGoogleCalendarEvent는 PATCH 우선, 404면 uid 조회 후 POST로 폴백한다", async () => {
+  const calls: string[] = [];
+  const fetchMock: typeof fetch = async (input, init) => {
+    const method = init?.method ?? "GET";
+    const url = String(input);
+    calls.push(`${method} ${url}`);
+    if (method === "PATCH" && url.endsWith("/gcal-1")) {
+      return new Response("{}", { status: 404 });
+    }
+    if (method === "GET") {
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }
+    if (method === "POST") {
+      return new Response(JSON.stringify({ id: "gcal-new", htmlLink: "https://calendar.google.com/new" }), { status: 200 });
+    }
+    return new Response("{}", { status: 500 });
+  };
+
+  const res = await upsertGoogleCalendarEvent("tok", sampleEvent, "gcal-1", fetchMock);
+  assert.equal(res.status, "created");
+  assert.equal(res.status === "created" ? res.id : null, "gcal-new");
+  assert.equal(calls.length, 3);
+  assert.ok(calls[0]?.startsWith("PATCH "));
+  assert.ok(calls[1]?.startsWith("GET "));
+  assert.ok(calls[2]?.startsWith("POST "));
+
+  const updated = await upsertGoogleCalendarEvent("tok", sampleEvent, "gcal-ok", async () =>
+    new Response(JSON.stringify({ id: "gcal-ok" }), { status: 200 }),
+  );
+  assert.equal(updated.status, "updated");
+});
+
+test("deleteGoogleCalendarEvent와 syncGoogleCalendarEntries는 삭제·업서트를 구분한다", async () => {
+  assert.deepEqual(await deleteGoogleCalendarEvent("tok", "ev1", async () => new Response(null, { status: 204 })), { status: "deleted" });
+  assert.deepEqual(await deleteGoogleCalendarEvent("tok", "ev1", async () => new Response(null, { status: 404 })), { status: "not_found" });
+  assert.equal((await deleteGoogleCalendarEvent("tok", "ev1", async () => new Response(null, { status: 401 }))).status, "auth_required");
+
+  const syncRes = await syncGoogleCalendarEntries(
+    "tok",
+    [
+      { id: "e-new", event: sampleEvent, googleEventId: null },
+      { id: "e-upd", event: { ...sampleEvent, uid: "e-upd@jangak-mine" }, googleEventId: "g-upd" },
+      { id: "e-del", event: { ...sampleEvent, uid: "e-del@jangak-mine" }, googleEventId: "g-del", deleted: true },
+    ],
+    async (input, init) => {
+      const m = init?.method ?? "GET";
+      if (m === "GET") return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      if (m === "POST") return new Response(JSON.stringify({ id: "g-new" }), { status: 200 });
+      if (m === "PATCH") return new Response(JSON.stringify({ id: "g-upd" }), { status: 200 });
+      if (m === "DELETE") return new Response(null, { status: 204 });
+      return new Response(String(input), { status: 500 });
+    },
+  );
+  assert.equal(syncRes.created, 1);
+  assert.equal(syncRes.updated, 1);
+  assert.equal(syncRes.deleted, 1);
+  assert.equal(syncRes.failed, 0);
+  assert.equal(syncRes.authRequired, false);
+  assert.deepEqual(syncRes.syncedIds, { "e-new": "g-new", "e-upd": "g-upd" });
+  assert.deepEqual(syncRes.removedIds, ["e-del"]);
 });

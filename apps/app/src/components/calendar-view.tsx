@@ -1,7 +1,6 @@
 import { useRouter, type Href } from "expo-router";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -11,6 +10,7 @@ import {
 
 import { OfficialSourcesCard } from "@/components/official-sources-card";
 import { PublicScholarshipsCard } from "@/components/public-scholarships-card";
+import { EntryDialog, entryToDraft, type EntryDraft } from "@/components/site/entry-dialog";
 import { MonthCalendar } from "@/components/site/month-calendar";
 import {
   DEMO_NOW_ISO,
@@ -22,17 +22,28 @@ import {
   type CalendarScheduleItem,
   type ScheduleKind,
 } from "@/lib/calendar-engine";
+import { publicToEntryDraft } from "@/lib/calendar-mine";
 import {
   adminFailureMessage,
   approveServerDraft,
   fetchServerDrafts,
   parseScheduleRow,
   rejectServerDraft,
+  updateServerDraft,
 } from "@/lib/live-data";
+import {
+  activeEntries,
+  daysUntil,
+  entryDraftFor,
+  findEntryByRef,
+  scheduleToScholarship,
+} from "@/lib/manager-engine";
 import { kstDay, type CalendarEvent } from "@/lib/month-grid";
 import { openExternalUrl } from "@/lib/open-external-url";
+import { getSupabase } from "@/lib/supabase";
 import { AI_CHECK_LOW, percent, type AiCheck } from "@kgu/shared/ai-check";
 import { useAppStore } from "@/state/app-store";
+import { useManager } from "@/state/manager-store";
 import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
 
 export type ViewMode = "student" | "admin";
@@ -105,17 +116,21 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
     schedules,
     drafts,
     serverDraftIds,
+    reloadSchedules,
+    useDemoSchedules,
     addDraft,
     replaceServerDrafts,
     publishApproved,
     approveDraft,
     rejectDraft,
   } = useAppStore();
+  const manager = useManager();
 
   const [filter, setFilter] = useState<FilterKey>("all");
   const [expandedId, setExpandedId] = useState<string | null>(
     schedules[0]?.id ?? null,
   );
+  const [entryDraft, setEntryDraft] = useState<EntryDraft | null>(null);
 
   // 관리자 AI 추출 입력 상태
   const [noticeTitle, setNoticeTitle] = useState<string>(
@@ -128,8 +143,9 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
     SAMPLE_NOTICE_PRESETS[0]?.rawText ?? "",
   );
   const [extracting, setExtracting] = useState(false);
-  // 관리자 키는 이 화면 메모리에만 둔다(저장하지 않음).
+  // 비상용 수동 키(기본은 로그인한 Supabase JWT 자동 사용). 이 화면 메모리에만 둔다.
   const [adminToken, setAdminToken] = useState<string>("");
+  const [showManualKey, setShowManualKey] = useState(false);
   const hasApiServer = Boolean(process.env.EXPO_PUBLIC_API_URL?.trim());
   const [extractNotice, setExtractNotice] = useState<string | null>(null);
   const [approvedBanner, setApprovedBanner] = useState<string | null>(null);
@@ -137,10 +153,15 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
   const [approvingId, setApprovingId] = useState<string | null>(null);
   // 반려 사유(초안별). 서버 초안은 사유가 있어야 반려할 수 있다.
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
+  // 초안 인라인 수정 상태
+  const [draftEdits, setDraftEdits] = useState<
+    Record<string, { title: string; startsAt: string; endsAt: string; amount: string; summary: string }>
+  >({});
 
   // 서버 일정은 실제 오늘 날짜로, 내장 예시 일정은 예시 기준 시각(DEMO_NOW_ISO)으로 계산한다.
   const nowIso =
     scheduleSource === "live" ? new Date().toISOString() : DEMO_NOW_ISO;
+  const nowMs = Date.parse(nowIso);
   const evaluated = sortSchedules(schedules, profile, nowIso);
   const visibleItems = evaluated.filter(({ item, evaluation }) => {
     if (filter === "all") {
@@ -151,6 +172,21 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
     }
     return item.kind === filter;
   });
+  const existingRefs = new Set(
+    activeEntries(manager.state.entries)
+      .map((entry) => entry.ref)
+      .filter((ref): ref is string => ref !== null),
+  );
+  const submittedSids = new Set(
+    manager.state.prepared.filter((item) => item.status === "제출 완료").map((item) => item.sid),
+  );
+  const urgentSchedules = evaluated.filter(({ item, evaluation }) => {
+    if (evaluation.eligibility === "mismatch") return false;
+    if (submittedSids.has(`sched_${item.id}`)) return false;
+    const endDay = kstDay(item.endsAt);
+    const days = daysUntil(endDay, nowMs);
+    return days !== null && days >= 0 && days <= 7;
+  });
 
   const profileSummaryParts: string[] = [];
   if (profile.grade !== null) {
@@ -158,6 +194,9 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
   }
   if (profile.semesterCount !== null) {
     profileSummaryParts.push(`${profile.semesterCount}학기`);
+  }
+  if (profile.field) {
+    profileSummaryParts.push(profile.field);
   }
   if (profile.hasParttimeJob === true) {
     profileSummaryParts.push("아르바이트 중");
@@ -172,6 +211,46 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
 
   const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
 
+  const resolveAdminToken = useCallback(async (): Promise<string> => {
+    const manual = adminToken.trim();
+    if (manual) return manual;
+    const supabase = getSupabase();
+    if (!supabase) return "";
+    const session = (await supabase.auth.getSession().catch(() => null))?.data.session ?? null;
+    return session?.access_token?.trim() ?? "";
+  }, [adminToken]);
+
+  const handleLoadDrafts = useCallback(async () => {
+    setExtractNotice(null);
+    const token = await resolveAdminToken();
+    const result = await fetchServerDrafts(apiBase, token);
+    if (!result.ok) {
+      setExtractNotice(adminFailureMessage(result.reason));
+      return;
+    }
+    replaceServerDrafts(result.value);
+    setExtractNotice(
+      result.value.length > 0
+        ? `서버에 저장된 초안 ${result.value.length}건을 불러왔어요.`
+        : "서버에 검수 대기 중인 초안이 없어요.",
+    );
+  }, [apiBase, replaceServerDrafts, resolveAdminToken]);
+
+  useEffect(() => {
+    if (mode !== "admin" || !hasApiServer) return;
+    let cancelled = false;
+    void resolveAdminToken().then((token) => {
+      if (cancelled || !token) return;
+      void fetchServerDrafts(apiBase, token).then((result) => {
+        if (cancelled || !result.ok) return;
+        replaceServerDrafts(result.value);
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, hasApiServer, apiBase, replaceServerDrafts, resolveAdminToken]);
+
   const handleExtract = async () => {
     if (!/^https?:\/\/[^\s]+$/i.test(noticeUrl.trim())) {
       setExtractNotice("공식 공지 원문 주소(https://...)를 먼저 입력해 주세요.");
@@ -183,13 +262,14 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
     }
     setExtracting(true);
     setExtractNotice(null);
+    const token = await resolveAdminToken();
     const result = await requestNoticeExtraction(
       {
         title: noticeTitle,
         sourceUrl: noticeUrl,
         rawText: noticeText,
       },
-      adminToken,
+      token,
     );
     // 서버가 저장한 초안 그대로를 보여 줘야 검수하는 내용과 공개될 내용이 같다.
     const serverDraft = result.stored
@@ -199,34 +279,65 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
     setExtracting(false);
     setExtractNotice(
       result.serverError === "unauthorized"
-        ? "관리자 키가 없거나 맞지 않아 데모 추출 엔진으로 초안을 만들었어요. 서버에 저장되지 않아 공개할 수 없어요."
-        : result.serverError === "not_configured"
-          ? "서버에 관리자 키가 설정되지 않아 데모 추출 엔진으로 초안을 만들었어요. 서버에 저장되지 않아 공개할 수 없어요."
-          : result.engine === "duplicate"
-            ? "같은 공고(주소·본문)로 만든 초안이 이미 있어 AI를 다시 부르지 않았어요. 아래 초안을 검수해 주세요."
-            : result.engine === "gemini"
-            ? "Gemini AI가 초안을 만들어 서버에 저장했어요. 아래에서 원문과 대조해 승인해 주세요."
-            : result.engine === "needs_review"
-              ? "AI 결과가 형식 검사를 통과하지 못했어요. 원문과 꼼꼼히 대조해 고쳐 쓸 초안이에요."
-              : result.stored
-                ? "Gemini를 쓰지 못해 규칙 기반으로 초안을 만들어 서버에 저장했어요. 원문과 대조해 주세요."
-                : "AI 초안을 생성했어요(데모 추출 엔진). 아래에서 원문과 대조해 승인해 주세요.",
+        ? "관리자 인증 정보가 없거나 맞지 않아 데모 추출 엔진으로 초안을 만들었어요. 서버에 저장되지 않아 공개할 수 없어요."
+        : result.serverError === "forbidden"
+          ? "관리자 권한이 없는 계정이에요. 서버에 저장되지 않아 공개할 수 없어요."
+          : result.serverError === "not_configured"
+            ? "서버에 관리자 인증이 설정되지 않아 데모 추출 엔진으로 초안을 만들었어요. 서버에 저장되지 않아 공개할 수 없어요."
+            : result.engine === "duplicate"
+              ? "같은 공고(주소·본문)로 만든 초안이 이미 있어 AI를 다시 부르지 않았어요. 아래 초안을 검수해 주세요."
+              : result.engine === "gemini"
+                ? "Gemini AI가 초안을 만들어 서버에 저장했어요. 아래에서 원문과 대조해 수정·승인해 주세요."
+                : result.engine === "needs_review"
+                  ? "AI 결과가 형식 검사를 통과하지 못했어요. 원문과 꼼꼼히 대조해 고쳐 쓸 초안이에요."
+                  : result.stored
+                    ? "Gemini를 쓰지 못해 규칙 기반으로 초안을 만들어 서버에 저장했어요. 원문과 대조해 주세요."
+                    : "AI 초안을 생성했어요(데모 추출 엔진). 아래에서 원문과 대조해 승인해 주세요.",
     );
   };
 
-  const handleLoadDrafts = async () => {
-    setExtractNotice(null);
-    const result = await fetchServerDrafts(apiBase, adminToken);
+  const getDraftEdit = (draft: CalendarScheduleItem) =>
+    draftEdits[draft.id] ?? {
+      title: draft.title,
+      startsAt: draft.startsAt ?? "",
+      endsAt: draft.endsAt ?? "",
+      amount: draft.amount ?? "",
+      summary: draft.summary,
+    };
+
+  const setDraftField = (
+    draft: CalendarScheduleItem,
+    key: "title" | "startsAt" | "endsAt" | "amount" | "summary",
+    value: string,
+  ) => {
+    setDraftEdits((prev) => ({
+      ...prev,
+      [draft.id]: { ...getDraftEdit(draft), [key]: value },
+    }));
+  };
+
+  const handleSaveDraftEdit = async (draft: CalendarScheduleItem) => {
+    if (!serverDraftIds.has(draft.id)) {
+      setExtractNotice("서버에 저장된 초안만 수정 저장할 수 있어요.");
+      return;
+    }
+    const edit = getDraftEdit(draft);
+    setApprovingId(draft.id);
+    const token = await resolveAdminToken();
+    const result = await updateServerDraft(apiBase, token, draft.id, {
+      title: edit.title.trim(),
+      startsAt: edit.startsAt.trim() || null,
+      endsAt: edit.endsAt.trim() || null,
+      amount: edit.amount.trim() || null,
+      summary: edit.summary.trim(),
+    });
+    setApprovingId(null);
     if (!result.ok) {
       setExtractNotice(adminFailureMessage(result.reason));
       return;
     }
-    replaceServerDrafts(result.value);
-    setExtractNotice(
-      result.value.length > 0
-        ? `서버에 저장된 초안 ${result.value.length}건을 불러왔어요.`
-        : "서버에 검수 대기 중인 초안이 없어요.",
-    );
+    addDraft(result.value, { stored: true });
+    setExtractNotice(`"${result.value.title}" 초안 수정 내용을 저장했어요.`);
   };
 
   const showApproved = (itemId: string, message: string) => {
@@ -244,12 +355,13 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
     }
     if (!serverDraftIds.has(draft.id)) {
       setExtractNotice(
-        "서버에 저장되지 않은 초안은 공개할 수 없어요. 관리자 키를 넣고 다시 추출해 주세요.",
+        "서버에 저장되지 않은 초안은 공개할 수 없어요. 관리자 계정으로 로그인하거나 다시 추출해 주세요.",
       );
       return;
     }
     setApprovingId(draft.id);
-    const result = await approveServerDraft(apiBase, adminToken, draft.id);
+    const token = await resolveAdminToken();
+    const result = await approveServerDraft(apiBase, token, draft.id);
     setApprovingId(null);
     if (!result.ok) {
       setExtractNotice(adminFailureMessage(result.reason));
@@ -273,7 +385,8 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
       return;
     }
     setApprovingId(draft.id);
-    const result = await rejectServerDraft(apiBase, adminToken, draft.id, reason);
+    const token = await resolveAdminToken();
+    const result = await rejectServerDraft(apiBase, token, draft.id, reason);
     setApprovingId(null);
     if (!result.ok) {
       setExtractNotice(adminFailureMessage(result.reason));
@@ -353,26 +466,69 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
             })}
           </View>
 
-          <Text style={styles.metaSmall}>
-            {scheduleSource === "live"
-              ? "서버에 저장된 검수 완료 일정이에요. 모든 일정에 공식 원문 링크가 있어요."
-              : scheduleSource === "loading"
-                ? "일정을 불러오는 중이에요..."
-                : "서버에 연결하지 못해 예시 일정을 보여 줘요."}
-          </Text>
+          {scheduleSource === "error" ? (
+            <View style={styles.errorCard}>
+              <Text style={styles.errorTitle}>서버 일정을 불러오지 못했어요.</Text>
+              <Text style={styles.detailSummary}>
+                네트워크 상태나 서버 응답을 확인한 뒤 다시 불러오거나, 예시 일정을 열어 볼 수 있어요.
+              </Text>
+              <View style={styles.cardActions}>
+                <Pressable role="button" onPress={reloadSchedules} style={styles.primaryAction}>
+                  <Text style={styles.primaryActionText}>다시 불러오기</Text>
+                </Pressable>
+                <Pressable role="button" onPress={useDemoSchedules} style={styles.secondaryAction}>
+                  <Text style={styles.secondaryActionText}>예시 일정으로 보기</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <Text style={styles.metaSmall}>
+              {scheduleSource === "live"
+                ? "서버에 저장된 검수 완료 일정이에요. 모든 일정에 공식 원문 링크가 있어요."
+                : scheduleSource === "loading"
+                  ? "일정을 불러오는 중이에요..."
+                  : "예시 일정을 보여 드리고 있어요. 실제 공고는 원문 링크에서 꼭 확인해 주세요."}
+            </Text>
+          )}
+
+          {urgentSchedules.length > 0 ? (
+            <View style={styles.urgentStrip}>
+              <Text style={styles.urgentStripTitle}>
+                마감 임박 (D-7 이내) · {urgentSchedules.length}건
+              </Text>
+              <Text style={styles.urgentStripText}>
+                {urgentSchedules
+                  .slice(0, 3)
+                  .map(({ item, evaluation }) => `${item.title}${evaluation.dDayLabel ? ` (${evaluation.dDayLabel})` : ""}`)
+                  .join(" · ")}
+              </Text>
+            </View>
+          ) : null}
 
           {/* 달력: 날짜를 누르면 그날 시작·마감·신청 중인 일정 (위 필터를 따른다) */}
           <MonthCalendar events={visibleItems.map(({ item }) => toCalendarEvent(item))} />
 
           {/* 검수 완료 일정 목록 */}
           <View style={styles.scheduleList}>
-            {scheduleSource !== "loading" && visibleItems.length === 0 ? (
+            {scheduleSource !== "loading" && scheduleSource !== "error" && visibleItems.length === 0 ? (
               <View style={styles.emptyDraftBox}>
                 <Text style={styles.detailSummary}>
                   {filter === "all"
                     ? "아직 검수 완료된 일정이 없어요."
-                    : "이 분류에는 아직 검수 완료된 일정이 없어요."}
+                    : "이 조건에 맞는 검수 완료 일정이 없어요."}
                 </Text>
+                <View style={styles.cardActions}>
+                  <Pressable role="button" onPress={() => setFilter("all")} style={styles.secondaryAction}>
+                    <Text style={styles.secondaryActionText}>전체 일정 보기</Text>
+                  </Pressable>
+                  <Pressable
+                    role="button"
+                    onPress={() => router.push("/info" as Href)}
+                    style={styles.primaryAction}
+                  >
+                    <Text style={styles.primaryActionText}>내 조건 바꾸기</Text>
+                  </Pressable>
+                </View>
               </View>
             ) : null}
             {visibleItems.map(({ item, evaluation }) => {
@@ -383,6 +539,10 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                   : evaluation.eligibility === "check"
                     ? "조건 확인 필요"
                     : "대상 조건 다름";
+              const schedRef = `sched:${item.id}`.slice(0, 86);
+              const existingEntry = findEntryByRef(manager.state.entries, schedRef);
+              const preparedSid = `sched_${item.id}`;
+              const inPrepared = manager.state.prepared.some((p) => p.sid === preparedSid);
 
               return (
                 <View
@@ -464,6 +624,44 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                   <View style={styles.cardActions}>
                     <Pressable
                       role="button"
+                      onPress={() => {
+                        if (existingEntry) {
+                          setEntryDraft(entryToDraft(existingEntry));
+                          return;
+                        }
+                        const converted = scheduleToScholarship(item);
+                        const base = entryDraftFor(converted);
+                        setEntryDraft({ ...base, ref: schedRef });
+                      }}
+                      style={[styles.secondaryAction, compact && styles.actionCompact]}
+                    >
+                      <Text style={styles.secondaryActionText}>
+                        {existingEntry ? "캘린더에서 수정" : "내 캘린더에 넣기"}
+                      </Text>
+                    </Pressable>
+
+                    {item.kind !== "tax" ? (
+                      <Pressable
+                        role="button"
+                        onPress={() => {
+                          if (inPrepared) {
+                            router.push("/prepare" as Href);
+                            return;
+                          }
+                          if (manager.addPrepared(scheduleToScholarship(item))) {
+                            manager.notify(`${item.title}을(를) 준비함에 담았어요`);
+                          }
+                        }}
+                        style={[styles.secondaryAction, compact && styles.actionCompact]}
+                      >
+                        <Text style={styles.secondaryActionText}>
+                          {inPrepared ? "준비함에 있어요" : "준비함에 담기"}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+
+                    <Pressable
+                      role="button"
                       onPress={() =>
                         setExpandedId(isExpanded ? null : item.id)
                       }
@@ -474,27 +672,15 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                       </Text>
                     </Pressable>
 
-                    {Platform.OS === "web" ? (
-                      <Pressable
-                        role="link"
-                        onPress={() => void openExternalUrl(item.sourceUrl)}
-                        style={[styles.primaryAction, compact && styles.actionCompact]}
-                      >
-                        <Text style={styles.primaryActionText}>
-                          공식 공지 원문 열기
-                        </Text>
-                      </Pressable>
-                    ) : (
-                      <Pressable
-                        role="link"
-                        onPress={() => void openExternalUrl(item.sourceUrl)}
-                        style={[styles.primaryAction, compact && styles.actionCompact]}
-                      >
-                        <Text style={styles.primaryActionText}>
-                          공식 공지 원문 열기
-                        </Text>
-                      </Pressable>
-                    )}
+                    <Pressable
+                      role="link"
+                      onPress={() => void openExternalUrl(item.sourceUrl)}
+                      style={[styles.primaryAction, compact && styles.actionCompact]}
+                    >
+                      <Text style={styles.primaryActionText}>
+                        공식 공지 원문 열기
+                      </Text>
+                    </Pressable>
                   </View>
                 </View>
               );
@@ -502,7 +688,16 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
           </View>
 
           {/* 한국장학재단 공공데이터: 조건 판정이 안 되는 참고 자료라 검수 완료 일정과 따로 둔다 */}
-          <PublicScholarshipsCard compact={compact} />
+          <PublicScholarshipsCard
+            compact={compact}
+            existingRefs={existingRefs}
+            onAddToCalendar={(pubItem) => {
+              const draft = publicToEntryDraft(pubItem);
+              const existing = findEntryByRef(manager.state.entries, draft.ref);
+              setEntryDraft(existing ? entryToDraft(existing) : draft);
+            }}
+          />
+          <EntryDialog draft={entryDraft} onClose={() => setEntryDraft(null)} />
         </View>
       ) : (
         /* 관리자 · AI 공지 검수 화면 */
@@ -537,26 +732,44 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
 
             {hasApiServer ? (
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>관리자 키 (서버 추출용)</Text>
-                <TextInput
-                  value={adminToken}
-                  onChangeText={setAdminToken}
-                  placeholder="서버에 설정한 관리자 키"
-                  placeholderTextColor={colors.muted}
-                  style={styles.input}
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-                <Pressable
-                  role="button"
-                  onPress={() => void handleLoadDrafts()}
-                  style={styles.secondaryAction}
-                >
-                  <Text style={styles.secondaryActionText}>
-                    서버에 저장된 초안 불러오기
-                  </Text>
-                </Pressable>
+                <Text style={styles.metaSmall}>
+                  로그인한 관리자 계정 세션(Supabase JWT)으로 자동 인증해요.
+                </Text>
+                <View style={styles.cardActions}>
+                  <Pressable
+                    role="button"
+                    onPress={() => void handleLoadDrafts()}
+                    style={styles.secondaryAction}
+                  >
+                    <Text style={styles.secondaryActionText}>
+                      서버에 저장된 초안 불러오기
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    role="button"
+                    onPress={() => setShowManualKey((prev) => !prev)}
+                    style={styles.secondaryAction}
+                  >
+                    <Text style={styles.secondaryActionText}>
+                      {showManualKey ? "비상용 키 닫기" : "비상용 키 입력"}
+                    </Text>
+                  </Pressable>
+                </View>
+                {showManualKey ? (
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.inputLabel}>비상용 관리자 키 (서버 추출용)</Text>
+                    <TextInput
+                      value={adminToken}
+                      onChangeText={setAdminToken}
+                      placeholder="서버에 설정한 관리자 키"
+                      placeholderTextColor={colors.muted}
+                      style={styles.input}
+                      secureTextEntry
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                  </View>
+                ) : null}
               </View>
             ) : null}
 
@@ -682,6 +895,72 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                   </View>
 
                   {draft.aiCheck ? <AiCheckBox check={draft.aiCheck} /> : null}
+
+                  {serverDraftIds.has(draft.id) ? (
+                    <View style={styles.detailBox}>
+                      <Text style={styles.detailLabel}>승인 전 초안 수정</Text>
+                      <View style={styles.inputGroup}>
+                        <Text style={styles.inputLabel}>제목</Text>
+                        <TextInput
+                          value={getDraftEdit(draft).title}
+                          onChangeText={(value) => setDraftField(draft, "title", value)}
+                          style={styles.input}
+                        />
+                      </View>
+                      <View style={styles.inputGroup}>
+                        <Text style={styles.inputLabel}>시작 시각 (ISO, 비우면 null)</Text>
+                        <TextInput
+                          value={getDraftEdit(draft).startsAt}
+                          onChangeText={(value) => setDraftField(draft, "startsAt", value)}
+                          placeholder="예: 2026-12-22T09:00:00+09:00"
+                          placeholderTextColor={colors.muted}
+                          style={styles.input}
+                          autoCapitalize="none"
+                        />
+                      </View>
+                      <View style={styles.inputGroup}>
+                        <Text style={styles.inputLabel}>마감 시각 (ISO, 비우면 null)</Text>
+                        <TextInput
+                          value={getDraftEdit(draft).endsAt}
+                          onChangeText={(value) => setDraftField(draft, "endsAt", value)}
+                          placeholder="예: 2027-01-07T18:00:00+09:00"
+                          placeholderTextColor={colors.muted}
+                          style={styles.input}
+                          autoCapitalize="none"
+                        />
+                      </View>
+                      <View style={styles.inputGroup}>
+                        <Text style={styles.inputLabel}>지원 금액</Text>
+                        <TextInput
+                          value={getDraftEdit(draft).amount}
+                          onChangeText={(value) => setDraftField(draft, "amount", value)}
+                          placeholder="원문 표기 없으면 비움"
+                          placeholderTextColor={colors.muted}
+                          style={styles.input}
+                        />
+                      </View>
+                      <View style={styles.inputGroup}>
+                        <Text style={styles.inputLabel}>쉬운 설명</Text>
+                        <TextInput
+                          value={getDraftEdit(draft).summary}
+                          onChangeText={(value) => setDraftField(draft, "summary", value)}
+                          multiline
+                          numberOfLines={3}
+                          style={[styles.input, styles.textArea]}
+                        />
+                      </View>
+                      <Pressable
+                        role="button"
+                        disabled={approvingId !== null}
+                        onPress={() => void handleSaveDraftEdit(draft)}
+                        style={styles.secondaryAction}
+                      >
+                        <Text style={styles.secondaryActionText}>
+                          {approvingId === draft.id ? "저장 중..." : "수정 저장"}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
 
                   {serverDraftIds.has(draft.id) ? (
                     <TextInput
@@ -1150,5 +1429,40 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
+    gap: spacing.sm,
+  },
+  errorCard: {
+    padding: spacing.lg,
+    borderRadius: radii.lg,
+    backgroundColor: colors.noSoft,
+    borderWidth: 1,
+    borderColor: colors.no,
+    gap: spacing.xs,
+  },
+  errorTitle: {
+    color: colors.no,
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: "800",
+  },
+  urgentStrip: {
+    padding: spacing.lg,
+    borderRadius: radii.lg,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+    gap: 4,
+  },
+  urgentStripTitle: {
+    color: colors.accentInk,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "800",
+  },
+  urgentStripText: {
+    color: colors.ink,
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: "600",
   },
 });

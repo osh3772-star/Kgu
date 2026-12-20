@@ -11,15 +11,21 @@ import {
 } from "react";
 
 import { SCHOLARSHIP_CATALOG } from "@/content/scholarship-catalog";
+import { mergeManagerStates } from "@/lib/calendar-mine";
 import {
   createPrepared,
   DEFAULT_STATE,
-  parseManagerState,
   ENTRY_MAX,
+  findEntryByRef,
+  isReceivedActive,
+  mergeCatalogWithSchedules,
   parseEntries,
+  parseManagerState,
   parseReceived,
+  receivedKey,
   toCalendarProfile,
   type CalendarEntry,
+  type GoogleSyncState,
   type ManagerProfile,
   type ManagerState,
   type Prepared,
@@ -48,17 +54,18 @@ import {
 } from "@/lib/vault-remote";
 import { useAppStore } from "@/state/app-store";
 
-/**
- * 장학금 매니저 상태(내 정보·직접 추가한 장학금·신청 준비함·카테고리)와 서류함 파일.
- * - 로그인 전: 상태는 localStorage, 파일은 IndexedDB. 이 브라우저 안에만 있다.
- * - 로그인 후: 내 계정(Supabase)에 저장한다. 처음 로그인하면 이 브라우저에 있던 것을 계정으로 옮기고,
- *   다 옮겨지면 브라우저 사본은 지운다. 계정에 이미 저장된 게 있으면 그걸 불러오고 브라우저 것은 그대로 둔다.
- * - 로그아웃하면 화면에서 계정 데이터를 비우고 브라우저 저장으로 돌아간다.
- * 정적 HTML과 첫 화면이 같도록, 저장된 값은 화면이 뜬 뒤(useEffect) 읽는다.
- */
-
 const STORAGE_KEY = "kgu-manager-v1";
+const DIRTY_KEY = "kgu-manager-dirty-v1";
 const SAVE_DELAY_MS = 400;
+
+const BLOCKED_UPLOAD_MIMES = new Set([
+  "image/svg+xml",
+  "text/html",
+  "application/xhtml+xml",
+  "text/javascript",
+  "application/javascript",
+  "application/x-msdownload",
+]);
 
 export type NewFileInfo = {
   readonly cat: string;
@@ -67,29 +74,37 @@ export type NewFileInfo = {
   readonly certName: string;
 };
 
+export type PendingMerge = {
+  readonly localState: ManagerState;
+  readonly localFileCount: number;
+};
+
 type ManagerStoreValue = {
-  /** 저장된 값을 다 읽었다(그 전에는 기본값을 보여 준다) */
   readonly ready: boolean;
-  /** 로그인해서 내 계정에 저장하는 중 */
   readonly signedIn: boolean;
   readonly state: ManagerState;
   readonly catalog: readonly Scholarship[];
   readonly files: readonly VaultFileMeta[];
   readonly storage: VaultStorage | null;
   readonly toast: string;
+  /** 원격 저장 실패 상태(재시도 배너 표시용). */
+  readonly saveError: boolean;
+  readonly retrySave: () => Promise<boolean>;
+  /** 비로그인 로컬 데이터와 기존 계정 데이터가 둘 다 있을 때 병합 선택 대기. */
+  readonly pendingMerge: PendingMerge | null;
+  readonly resolveMerge: (choice: "merge" | "keep-account") => Promise<void>;
   readonly notify: (message: string) => void;
   readonly setProfile: (patch: Partial<ManagerProfile>) => void;
   readonly addCategory: (name: string) => string | null;
   readonly addCustom: (scholarship: Scholarship) => void;
   readonly removeCustom: (id: string) => void;
-  /** 이미 받은 장학금으로 표시하거나(true) 표시를 푼다(false). 받은 장학금은 추천에서 빠진다. */
-  readonly setReceived: (scholarshipId: string, received: boolean) => void;
-  /** 내 캘린더에 일정·메모를 넣는다(id는 새로 만든다). 형식이 틀리면 null */
+  readonly setReceived: (scholarshipId: string, received: boolean, scholarship?: Scholarship) => void;
+  /** 내 캘린더에 일정·메모를 넣는다(동일 ref 활성 일정이 이미 있으면 null 반환 — 중복 차단). */
   readonly addEntry: (entry: Omit<CalendarEntry, "id">) => CalendarEntry | null;
-  /** 넣은 일정·메모를 고친다. 형식이 틀리면 false */
   readonly updateEntry: (entry: CalendarEntry) => boolean;
+  readonly markEntrySynced: (id: string, googleEventId: string | null, sync: GoogleSyncState) => void;
+  readonly queueEntryDelete: (id: string, removeImmediately?: boolean) => void;
   readonly removeEntry: (id: string) => void;
-  /** 준비함에 담는다. 이미 담겨 있으면 false */
   readonly addPrepared: (scholarship: Scholarship) => boolean;
   readonly updatePrepared: (id: string, patch: Partial<Pick<Prepared, "status" | "memo" | "deadline">>) => void;
   readonly setPreparedFile: (preparedId: string, docId: string, fileId: string) => void;
@@ -97,14 +112,10 @@ type ManagerStoreValue = {
   readonly removePreparedDoc: (preparedId: string, docId: string) => void;
   readonly removePrepared: (id: string) => void;
   readonly addFiles: (picked: readonly File[], info: NewFileInfo) => Promise<VaultFileMeta[]>;
-  /** 실패하면 알림을 띄우고 false */
   readonly updateFile: (meta: VaultFileMeta) => Promise<boolean>;
-  /** 실패하면 알림을 띄우고 false */
   readonly removeFile: (id: string) => Promise<boolean>;
   readonly readFile: (id: string) => Promise<Blob | null>;
-  /** 넣은 개수. 실패하면 알림을 띄우고 null */
   readonly addSamples: () => Promise<number | null>;
-  /** 실패하면 알림을 띄우고 null */
   readonly downloadBackup: () => Promise<Blob | null>;
   readonly restoreBackup: (file: File) => Promise<boolean>;
 };
@@ -128,9 +139,12 @@ export function makeId(prefix = ""): string {
   return `${prefix}${Date.now().toString(36)}${random}`;
 }
 
-function readSavedState(): { state: ManagerState; saved: boolean } {
+function readSavedState(key = STORAGE_KEY): { state: ManagerState; saved: boolean } {
+  if (typeof window === "undefined" || !window.localStorage) {
+    return { state: DEFAULT_STATE, saved: false };
+  }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) {
       return { state: DEFAULT_STATE, saved: false };
     }
@@ -140,11 +154,21 @@ function readSavedState(): { state: ManagerState; saved: boolean } {
   }
 }
 
-function clearSavedState(): void {
+function writeDirtyState(state: ManagerState): void {
+  if (typeof window === "undefined" || !window.localStorage) return;
   try {
-    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.setItem(DIRTY_KEY, JSON.stringify(state));
   } catch {
-    // 지우지 못해도 계정 저장에는 문제가 없다.
+    // 저장 공간 제한 시 메모리 상태 유지
+  }
+}
+
+function clearSavedState(key = STORAGE_KEY): void {
+  if (typeof window === "undefined" || !window.localStorage) return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // 무시
   }
 }
 
@@ -156,7 +180,6 @@ function mapPrepared(
   return list.map((item) => (item.id === id ? change(item) : item));
 }
 
-/** 파일 이름표를 바꿨을 때 준비함 연결도 같이 바꾼다. */
 function relinkFile(state: ManagerState, fromId: string, toId: string): ManagerState {
   return {
     ...state,
@@ -165,6 +188,38 @@ function relinkFile(state: ManagerState, fromId: string, toId: string): ManagerS
       docs: item.docs.map((row) => (row.fileId === fromId ? { ...row, fileId: toId } : row)),
     })),
   };
+}
+
+function hasMeaningfulLocalData(local: { state: ManagerState; saved: boolean }, localFileCount: number): boolean {
+  if (localFileCount > 0) return true;
+  if (!local.saved) return false;
+  const p = local.state.profile;
+  const hasProfile =
+    p.major !== "" ||
+    p.year !== "" ||
+    p.semesters !== "" ||
+    p.gpa !== "" ||
+    p.credits !== "" ||
+    p.bracket !== "" ||
+    p.region !== "" ||
+    p.children !== "" ||
+    p.volunteer !== "" ||
+    p.basic ||
+    p.nearPoor ||
+    p.disabled ||
+    p.veteran ||
+    p.singleParent ||
+    p.sibling ||
+    p.hasCert ||
+    p.hasLang ||
+    p.hasJob;
+  return (
+    hasProfile ||
+    local.state.custom.length > 0 ||
+    local.state.prepared.length > 0 ||
+    local.state.received.length > 0 ||
+    local.state.entries.length > 0
+  );
 }
 
 function errorText(error: unknown, fallback: string): string {
@@ -177,67 +232,106 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
   const [files, setFiles] = useState<readonly VaultFileMeta[]>([]);
   const [storage, setStorage] = useState<VaultStorage | null>(null);
   const [toast, setToast] = useState("");
+  const [saveError, setSaveError] = useState(false);
+  const [pendingMerge, setPendingMerge] = useState<PendingMerge | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const filesRef = useRef<readonly VaultFileMeta[]>([]);
   filesRef.current = files;
+  const stateRef = useRef<ManagerState>(state);
+  stateRef.current = state;
   const backendRef = useRef<Backend | null>(null);
-  /** 로그인·로그아웃이 겹칠 때 늦게 끝난 쪽이 화면을 덮지 않게 하는 번호 */
   const generation = useRef(0);
-  /** 마지막으로 계정에 저장한 내용(같으면 다시 보내지 않는다) */
   const lastSaved = useRef<string | null>(null);
   const saveFailed = useRef(false);
 
-  // 일정 캘린더(학년·학기·소득분위·근로 여부)와 내 정보를 맞춘다.
-  const { updateProfile: updateCalendarProfile } = useAppStore();
+  const { updateProfile: updateCalendarProfile, schedules: serverSchedules } = useAppStore();
   const calendarSync = useRef(updateCalendarProfile);
   calendarSync.current = updateCalendarProfile;
-  const syncCalendar = useRef(false);
 
   const notify = useCallback((message: string) => {
     setToast(message);
     if (toastTimer.current) {
       clearTimeout(toastTimer.current);
     }
-    toastTimer.current = setTimeout(() => setToast(""), 2600);
+    toastTimer.current = setTimeout(() => setToast(""), 3000);
   }, []);
 
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
 
+  const retrySave = useCallback(async (): Promise<boolean> => {
+    const backend = backendRef.current;
+    if (!backend || backend.kind !== "account") {
+      setSaveError(false);
+      saveFailed.current = false;
+      return true;
+    }
+    const current = stateRef.current;
+    const payload = JSON.stringify(stateToRow(current, backend.userId));
+    try {
+      await saveRemoteState(backend.client, backend.userId, current);
+      lastSaved.current = payload;
+      saveFailed.current = false;
+      setSaveError(false);
+      clearSavedState(DIRTY_KEY);
+      notifyRef.current("내 계정에 다시 저장했어요");
+      return true;
+    } catch {
+      saveFailed.current = true;
+      setSaveError(true);
+      writeDirtyState(current);
+      notifyRef.current("아직 계정에 저장하지 못했어요. 연결을 확인해 주세요");
+      return false;
+    }
+  }, []);
+
+  const retrySaveRef = useRef(retrySave);
+  retrySaveRef.current = retrySave;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const onOnline = () => {
+      if (saveFailed.current) {
+        void retrySaveRef.current();
+      }
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
+
   useEffect(() => {
     const openLocal = async (gen: number): Promise<void> => {
       const store = await localFileStore();
-      const { state: saved, saved: hadSaved } = readSavedState();
+      const { state: saved } = readSavedState();
       const list = await store.list().catch(() => []);
       if (generation.current !== gen) return;
       backendRef.current = { kind: "local", store };
       lastSaved.current = null;
-      syncCalendar.current = hadSaved;
+      saveFailed.current = false;
+      setSaveError(false);
+      setPendingMerge(null);
       setState(saved);
       setFiles(list);
       setStorage(store.kind);
       setReady(true);
     };
 
-    /** 처음 로그인: 이 브라우저에 있던 상태와 파일을 계정으로 옮긴다. */
-    const migrateLocal = async (
-      client: SupabaseClient,
-      userId: string,
+    const migrateLocalFiles = async (
       remote: FileStore,
+      baseState: ManagerState,
       gen: number,
-    ): Promise<{ state: ManagerState; saved: boolean }> => {
-      const local = readSavedState();
+    ): Promise<{ state: ManagerState; moved: number; failed: number }> => {
       const localStore = await localFileStore();
       const localFiles = await localStore.list().catch(() => []);
-      if (!local.saved && localFiles.length === 0) {
-        // 옮길 게 없으면 첫 변경 때 계정에 줄을 만든다.
-        return { state: DEFAULT_STATE, saved: false };
-      }
-      let next = local.state;
+      let next = baseState;
       let moved = 0;
       let failed = 0;
       for (const meta of localFiles) {
-        if (generation.current !== gen) return local;
+        if (generation.current !== gen) return { state: next, moved, failed };
+        if (BLOCKED_UPLOAD_MIMES.has(meta.type.toLowerCase())) {
+          failed += 1;
+          continue;
+        }
         const blob = await localStore.get(meta.id).catch(() => null);
         if (!blob) {
           failed += 1;
@@ -255,17 +349,35 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
           failed += 1;
         }
       }
-      await saveRemoteState(client, userId, next);
-      if (failed === 0) {
+      return { state: next, moved, failed };
+    };
+
+    const migrateLocal = async (
+      client: SupabaseClient,
+      userId: string,
+      remote: FileStore,
+      gen: number,
+    ): Promise<{ state: ManagerState; saved: boolean }> => {
+      const local = readSavedState();
+      const localStore = await localFileStore();
+      const localFiles = await localStore.list().catch(() => []);
+      if (!local.saved && localFiles.length === 0) {
+        return { state: DEFAULT_STATE, saved: false };
+      }
+      const migrated = await migrateLocalFiles(remote, local.state, gen);
+      await saveRemoteState(client, userId, migrated.state);
+      if (migrated.failed === 0) {
         clearSavedState();
         await clearLocalFiles().catch(() => undefined);
         notifyRef.current(
-          moved > 0 ? `이 브라우저의 정보와 서류 ${moved}개를 내 계정으로 옮겼어요` : "이 브라우저의 정보를 내 계정으로 옮겼어요",
+          migrated.moved > 0
+            ? `이 브라우저의 정보와 서류 ${migrated.moved}개를 내 계정으로 옮겼어요`
+            : "이 브라우저의 정보를 내 계정으로 옮겼어요",
         );
       } else {
-        notifyRef.current(`서류 ${failed}개를 옮기지 못했어요. 로그아웃하면 이 브라우저에서 다시 볼 수 있어요`);
+        notifyRef.current(`서류 ${migrated.failed}개를 옮기지 못했어요. 로그아웃하면 이 브라우저에서 다시 볼 수 있어요`);
       }
-      return { state: next, saved: true };
+      return { state: migrated.state, saved: true };
     };
 
     const openAccount = async (client: SupabaseClient, userId: string, gen: number): Promise<void> => {
@@ -273,13 +385,33 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
       const remote = remoteFileStore(client, userId);
       try {
         const loaded = await loadRemoteState(client);
-        const result = loaded ? { state: loaded, saved: true } : await migrateLocal(client, userId, remote, gen);
+        const local = readSavedState();
+        const localStore = await localFileStore();
+        const localFiles = await localStore.list().catch(() => []);
+        const dirty = readSavedState(DIRTY_KEY);
+
+        let result: { state: ManagerState; saved: boolean };
+        let conflict: PendingMerge | null = null;
+        if (loaded) {
+          if (dirty.saved) {
+            result = { state: mergeManagerStates(loaded, dirty.state), saved: false };
+          } else {
+            result = { state: loaded, saved: true };
+          }
+          if (hasMeaningfulLocalData(local, localFiles.length)) {
+            conflict = { localState: local.state, localFileCount: localFiles.length };
+          }
+        } else {
+          result = await migrateLocal(client, userId, remote, gen);
+        }
+
         const list = await remote.list();
         if (generation.current !== gen) return;
         backendRef.current = { kind: "account", store: remote, client, userId };
         lastSaved.current = result.saved ? JSON.stringify(stateToRow(result.state, userId)) : null;
         saveFailed.current = false;
-        syncCalendar.current = result.saved;
+        setSaveError(false);
+        setPendingMerge(conflict);
         setState(result.state);
         setFiles(list);
         setStorage("account");
@@ -311,7 +443,6 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
       ({ data }) => apply(data.session?.user.id ?? null),
       () => apply(null),
     );
-    // 콜백 안에서 바로 Supabase를 부르면 인증 잠금에 걸릴 수 있어 한 박자 미룬다(supabase-js 안내).
     const { data } = client.auth.onAuthStateChange((_event, session) => {
       const userId = session?.user.id ?? null;
       setTimeout(() => apply(userId), 0);
@@ -331,7 +462,7 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch {
-        // 저장 공간이 모자라면 화면 상태만 유지한다.
+        // 저장 공간 제한 시 메모리 상태 유지
       }
       return;
     }
@@ -344,20 +475,25 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
         () => {
           lastSaved.current = payload;
           saveFailed.current = false;
+          setSaveError(false);
+          clearSavedState(DIRTY_KEY);
         },
         () => {
+          writeDirtyState(state);
           if (!saveFailed.current) {
-            notifyRef.current("내 계정에 저장하지 못했어요. 인터넷 연결을 확인해 주세요");
+            notifyRef.current("내 계정에 저장하지 못했어요. 상단 버튼으로 다시 저장할 수 있어요");
           }
           saveFailed.current = true;
+          setSaveError(true);
         },
       );
     }, SAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [ready, state]);
 
+  // ManagerState.profile을 AppStore의 단일 프로필 뷰로 항상 동기화한다.
   useEffect(() => {
-    if (ready && syncCalendar.current) {
+    if (ready) {
       calendarSync.current(toCalendarProfile(state.profile));
     }
   }, [ready, state.profile]);
@@ -371,8 +507,85 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const resolveMerge = useCallback(
+    async (choice: "merge" | "keep-account") => {
+      const pending = pendingMerge;
+      const backend = backendRef.current;
+      if (!pending || !backend || backend.kind !== "account") {
+        setPendingMerge(null);
+        return;
+      }
+      if (choice === "keep-account") {
+        clearSavedState();
+        await clearLocalFiles().catch(() => undefined);
+        setPendingMerge(null);
+        notifyRef.current("계정 데이터만 유지하고 이 브라우저 임시 사본을 비웠어요");
+        return;
+      }
+      let merged = mergeManagerStates(stateRef.current, pending.localState);
+      const localStore = await localFileStore();
+      const localFiles = await localStore.list().catch(() => []);
+      let moved = 0;
+      let failed = 0;
+      for (const meta of localFiles) {
+        if (BLOCKED_UPLOAD_MIMES.has(meta.type.toLowerCase())) {
+          failed += 1;
+          continue;
+        }
+        const blob = await localStore.get(meta.id).catch(() => null);
+        if (!blob) {
+          failed += 1;
+          continue;
+        }
+        let target = meta;
+        if (!isRemoteFileId(meta.id)) {
+          target = { ...meta, id: makeId("f") };
+          merged = relinkFile(merged, meta.id, target.id);
+        }
+        try {
+          await backend.store.put(target, blob);
+          moved += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      try {
+        await saveRemoteState(backend.client, backend.userId, merged);
+        lastSaved.current = JSON.stringify(stateToRow(merged, backend.userId));
+        saveFailed.current = false;
+        setSaveError(false);
+        setState(merged);
+        if (failed === 0) {
+          clearSavedState();
+          await clearLocalFiles().catch(() => undefined);
+        }
+        await refreshFiles();
+        setPendingMerge(null);
+        notifyRef.current(
+          failed === 0
+            ? moved > 0
+              ? `이 브라우저의 정보와 서류 ${moved}개를 합쳤어요`
+              : "이 브라우저의 정보를 내 계정과 합쳤어요"
+            : `정보는 합쳤지만 서류 ${failed}개는 옮기지 못했어요`,
+        );
+      } catch {
+        setState(merged);
+        writeDirtyState(merged);
+        saveFailed.current = true;
+        setSaveError(true);
+        setPendingMerge(null);
+        notifyRef.current("합친 내용을 저장하지 못했어요. 상단 버튼으로 다시 저장해 주세요");
+      }
+    },
+    [pendingMerge, refreshFiles],
+  );
+
+  const catalog = useMemo(() => {
+    const base = mergeCatalogWithSchedules(SCHOLARSHIP_CATALOG, serverSchedules);
+    return [...base, ...state.custom];
+  }, [serverSchedules, state.custom]);
+
   const value = useMemo<ManagerStoreValue>(() => {
-    const catalog = [...SCHOLARSHIP_CATALOG, ...state.custom];
     const store = (): FileStore | null => backendRef.current?.store ?? null;
     return {
       ready,
@@ -382,9 +595,12 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
       files,
       storage,
       toast,
+      saveError,
+      retrySave,
+      pendingMerge,
+      resolveMerge,
       notify,
       setProfile: (patch) => {
-        syncCalendar.current = true;
         setState((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
       },
       addCategory: (name) => {
@@ -404,24 +620,34 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
           ...prev,
           custom: prev.custom.filter((item) => item.id !== id),
           prepared: prev.prepared.filter((item) => item.sid !== id),
-          received: prev.received.filter((item) => item !== id),
+          received: prev.received.filter((item) => item !== id && !item.startsWith(`${id}__`)),
         }));
       },
-      setReceived: (scholarshipId, received) => {
+      setReceived: (scholarshipId, received, scholarship) => {
+        const nowMs = Date.now();
+        const target = scholarship ?? catalog.find((item) => item.id === scholarshipId);
+        const key = target ? receivedKey(target, nowMs) : scholarshipId;
         setState((prev) => {
-          const has = prev.received.includes(scholarshipId);
-          if (has === received) return prev;
+          if (received) {
+            const nextReceived = parseReceived([key, ...prev.received]);
+            const nextPrepared = prev.prepared.map((item) =>
+              item.sid === scholarshipId ? { ...item, status: "제출 완료" as const } : item,
+            );
+            return { ...prev, received: nextReceived, prepared: nextPrepared };
+          }
+          const prefix = `${scholarshipId}__`;
           return {
             ...prev,
-            received: received
-              ? parseReceived([scholarshipId, ...prev.received])
-              : prev.received.filter((item) => item !== scholarshipId),
+            received: prev.received.filter((item) => item !== scholarshipId && !item.startsWith(prefix)),
           };
         });
       },
       addEntry: (draft) => {
+        if (draft.ref && findEntryByRef(stateRef.current.entries, draft.ref)) {
+          return null;
+        }
         const entry = parseEntries([{ ...draft, id: makeId("e") }])[0] ?? null;
-        if (!entry || state.entries.length >= ENTRY_MAX) return null;
+        if (!entry || stateRef.current.entries.length >= ENTRY_MAX) return null;
         setState((prev) => ({ ...prev, entries: parseEntries([...prev.entries, entry]) }));
         return entry;
       },
@@ -434,11 +660,37 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
         }));
         return true;
       },
+      markEntrySynced: (id, googleEventId, sync) => {
+        setState((prev) => ({
+          ...prev,
+          entries: prev.entries.map((item) =>
+            item.id === id
+              ? {
+                  ...item,
+                  googleEventId: googleEventId ?? item.googleEventId ?? null,
+                  googleSync: sync,
+                }
+              : item,
+          ),
+        }));
+      },
+      queueEntryDelete: (id, removeImmediately = false) => {
+        setState((prev) => ({
+          ...prev,
+          entries: removeImmediately
+            ? prev.entries.filter((item) => item.id !== id)
+            : prev.entries.map((item) =>
+                item.id === id
+                  ? { ...item, deleted: true, googleSync: "pending_delete" as const }
+                  : item,
+              ),
+        }));
+      },
       removeEntry: (id) => {
         setState((prev) => ({ ...prev, entries: prev.entries.filter((item) => item.id !== id) }));
       },
       addPrepared: (scholarship) => {
-        if (state.prepared.some((item) => item.sid === scholarship.id)) {
+        if (stateRef.current.prepared.some((item) => item.sid === scholarship.id)) {
           return false;
         }
         const prepared = createPrepared(scholarship, filesRef.current, () => makeId("p"));
@@ -488,6 +740,10 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
         const added: VaultFileMeta[] = [];
         const now = Date.now();
         for (const [index, file] of picked.entries()) {
+          if (BLOCKED_UPLOAD_MIMES.has(file.type.toLowerCase())) {
+            notify(`${file.name}: 보안상 올릴 수 없는 파일 형식이에요(SVG·HTML·실행파일 차단)`);
+            continue;
+          }
           if (file.size > MAX_FILE_BYTES) {
             notify(`${file.name}: 30MB보다 커서 넣지 않았어요`);
             continue;
@@ -583,13 +839,25 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
         if (!imported) {
           return false;
         }
-        syncCalendar.current = true;
         setState(parseManagerState(imported.state));
         await refreshFiles();
         return true;
       },
     };
-  }, [ready, state, files, storage, toast, notify, refreshFiles]);
+  }, [
+    ready,
+    state,
+    catalog,
+    files,
+    storage,
+    toast,
+    saveError,
+    retrySave,
+    pendingMerge,
+    resolveMerge,
+    notify,
+    refreshFiles,
+  ]);
 
   return <ManagerStoreContext.Provider value={value}>{children}</ManagerStoreContext.Provider>;
 }
@@ -601,3 +869,5 @@ export function useManager(): ManagerStoreValue {
   }
   return ctx;
 }
+
+export { isReceivedActive };

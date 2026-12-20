@@ -1,13 +1,15 @@
 import { useRef, useState } from "react";
 
 import { Dropdown } from "@/components/site/dropdown";
+import { EntryDialog, entryToDraft, type EntryDraft } from "@/components/site/entry-dialog";
 import { ExternalLink, NavLink, Shape } from "@/components/site/nav-link";
 import {
   categoryForDocName,
   checklistText,
   ddayLabel,
+  entryDraftFor,
   fileMatchesDoc,
-  googleCalendarUrl,
+  findEntryByRef,
   KGU_PLUS_URL,
   PREP_STATUSES,
   type Prepared,
@@ -93,24 +95,34 @@ function PreparedCard({
   scholarship,
   files,
   nowMs,
+  onCalendar,
 }: {
   readonly prepared: Prepared;
   readonly scholarship: Scholarship;
   readonly files: readonly VaultFileMeta[];
   readonly nowMs: number;
+  readonly onCalendar: (draft: EntryDraft) => void;
 }) {
-  const { updatePrepared, addPreparedDoc, removePrepared, notify } = useManager();
+  const { state, updatePrepared, addPreparedDoc, removePrepared, notify } = useManager();
   const [newDoc, setNewDoc] = useState("");
   const done = prepared.docs.filter((row) => files.some((file) => file.id === row.fileId)).length;
   const total = prepared.docs.length;
   const dday = ddayLabel(prepared.deadline || null, nowMs);
   const titleId = `prep-${prepared.id}`;
-  const calendarUrl = googleCalendarUrl(
-    scholarship.name,
-    prepared.deadline,
-    `${scholarship.org} · ${scholarship.sourceUrl ?? scholarship.sourceLabel}\n장학닷컴 신청 준비함에서 추가`,
-  );
+  const existingEntry = findEntryByRef(state.entries, `sch:${scholarship.id}`);
   const fileName = (id: string): string | null => files.find((file) => file.id === id)?.name ?? null;
+
+  const openCalendar = () => {
+    if (existingEntry) {
+      onCalendar(entryToDraft(existingEntry));
+      return;
+    }
+    const base = entryDraftFor(scholarship);
+    onCalendar({
+      ...base,
+      date: prepared.deadline || base.date,
+    });
+  };
 
   return (
     <article className="card pcard" aria-labelledby={titleId}>
@@ -214,6 +226,12 @@ function PreparedCard({
         />
       </label>
 
+      {prepared.status === "제출 완료" ? (
+        <p className="note" style={{ marginTop: 10 }}>
+          제출 완료된 장학금은 마감 임박 알림에서 제외돼요.
+        </p>
+      ) : null}
+
       <div className="row" style={{ marginTop: 14 }}>
         <button
           type="button"
@@ -234,11 +252,9 @@ function PreparedCard({
         >
           체크리스트 복사
         </button>
-        {calendarUrl ? (
-          <ExternalLink href={calendarUrl} className="btn sm" label="구글 캘린더에 마감일 추가 (새 탭)">
-            구글 캘린더에 추가
-          </ExternalLink>
-        ) : null}
+        <button type="button" className="btn sm primary" onClick={openCalendar}>
+          {existingEntry ? "캘린더 일정 수정" : "캘린더에 넣기"}
+        </button>
         {scholarship.sourceUrl ? (
           <ExternalLink href={scholarship.sourceUrl} className="btn sm" label={`${scholarship.sourceLabel} 공고 보기 (새 탭)`}>
             공고 보기
@@ -262,6 +278,7 @@ function PreparedCard({
 
 export function PrepareView() {
   const { ready, state, catalog, files } = useManager();
+  const [entryDraft, setEntryDraft] = useState<EntryDraft | null>(null);
 
   if (!ready) {
     return <p className="meta">저장된 정보를 불러오는 중이에요…</p>;
@@ -292,8 +309,16 @@ export function PrepareView() {
   return (
     <>
       {rows.map(({ prepared, scholarship }) => (
-        <PreparedCard key={prepared.id} prepared={prepared} scholarship={scholarship} files={files} nowMs={nowMs} />
+        <PreparedCard
+          key={prepared.id}
+          prepared={prepared}
+          scholarship={scholarship}
+          files={files}
+          nowMs={nowMs}
+          onCalendar={setEntryDraft}
+        />
       ))}
+      <EntryDialog draft={entryDraft} onClose={() => setEntryDraft(null)} />
     </>
   );
 }

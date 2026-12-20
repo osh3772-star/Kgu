@@ -14,6 +14,7 @@ import {
   parsePublicScholarships,
   parseScheduleRow,
   publicScholarshipPhase,
+  updateServerDraft,
 } from "../src/lib/live-data.ts";
 
 const API_ROW = {
@@ -260,6 +261,7 @@ test("서버 초안 불러오기: 키가 없거나 헤더에 못 넣는 글자�
     return result.ok ? "ok" : result.reason;
   };
   assert.equal(await reason(401), "unauthorized");
+  assert.equal(await reason(403), "forbidden");
   assert.equal(await reason(503), "not_configured");
   assert.equal(await reason(404), "not_found");
   assert.equal(await reason(422), "rejected");
@@ -341,12 +343,41 @@ test("초안 반려: 사유를 본문으로 보내고, 사유가 없으면 부�
 });
 
 test("관리자 실패 문구: 이유마다 다른 한국어 안내", () => {
-  const reasons = ["unauthorized", "not_configured", "not_found", "rejected", "unavailable"] as const;
+  const reasons = ["unauthorized", "forbidden", "not_configured", "not_found", "rejected", "unavailable"] as const;
   const messages = reasons.map((reason) => adminFailureMessage(reason));
   assert.equal(new Set(messages).size, reasons.length);
   for (const message of messages) {
     assert.match(message, /[가-힣]/);
   }
+});
+
+test("초안 수정·학과/계열 target·stale 플래그를 올바르게 처리한다", async () => {
+  const parsed = parseScheduleRow(
+    { ...DRAFT_ROW, target: { majors: ["컴퓨터"], fields: ["이공·자연"] } },
+    "draft",
+  );
+  assert.deepEqual(parsed?.target.majors, ["컴퓨터"]);
+  assert.deepEqual(parsed?.target.fields, ["이공·자연"]);
+
+  const staleList = parsePublicScholarships({ items: [PUBLIC_ROW], dataDate: "2026.11.10", stale: true });
+  assert.equal(staleList?.stale, true);
+
+  let method = "";
+  let body: unknown = null;
+  const res = await updateServerDraft(
+    "https://api.test",
+    "jwt-token",
+    "d/1",
+    { title: "수정된 제목", amount: "200만원" },
+    async (_input, init) => {
+      method = init?.method ?? "";
+      body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+      return jsonResponse({ schedule: { ...DRAFT_ROW, title: "수정된 제목", amount: "200만원" } });
+    },
+  );
+  assert.equal(method, "PATCH");
+  assert.deepEqual(body, { title: "수정된 제목", amount: "200만원" });
+  assert.equal(res.ok && res.value.title, "수정된 제목");
 });
 
 test("parseScheduleRow는 판정 AI(Jev) 결과를 읽고, 모양이 틀리면 버린다", () => {

@@ -221,71 +221,58 @@ type SampleSpec = {
 
 const SAMPLE_SPECS: readonly SampleSpec[] = [
   {
-    name: "예시_성적증명서.svg",
+    name: "예시_성적증명서.txt",
     cat: "transcript",
     docType: "성적증명서",
     certName: "",
     daysAgo: 12,
-    lines: ["성적증명서", "홍길동 · 컴퓨터공학부 3학년", "2026-1학기 평점 3.82 / 4.5", "이수 18학점"],
+    lines: ["[예시 · 가상 데이터] 성적증명서", "홍길동 · 컴퓨터공학부 3학년", "2026-1학기 평점 3.82 / 4.5", "이수 18학점"],
   },
   {
-    name: "예시_재학증명서.svg",
+    name: "예시_재학증명서.txt",
     cat: "enrollment",
     docType: "재학증명서",
     certName: "",
     daysAgo: 120,
-    lines: ["재학증명서", "홍길동 · 컴퓨터공학부", "2026학년도 2학기 재학"],
+    lines: ["[예시 · 가상 데이터] 재학증명서", "홍길동 · 컴퓨터공학부", "2026학년도 2학기 재학"],
   },
   {
-    name: "예시_정보처리기사.svg",
+    name: "예시_정보처리기사.txt",
     cat: "cert",
     docType: "자격증 사본",
     certName: "정보처리기사",
     daysAgo: 30,
-    lines: ["국가기술자격증", "정보처리기사", "홍길동 · 2026-11-14 취득"],
+    lines: ["[예시 · 가상 데이터] 국가기술자격증", "정보처리기사", "홍길동 · 2026-11-14 취득"],
   },
   {
-    name: "예시_TOEIC_성적표.svg",
+    name: "예시_TOEIC_성적표.txt",
     cat: "lang",
     docType: "어학 성적표",
     certName: "",
     daysAgo: 45,
-    lines: ["어학 성적표", "TOEIC 850", "홍길동 · 2026-10-26 응시"],
+    lines: ["[예시 · 가상 데이터] 어학 성적표", "TOEIC 850", "홍길동 · 2026-10-26 응시"],
   },
   {
-    name: "예시_자기소개서.svg",
+    name: "예시_자기소개서.txt",
     cat: "essay",
     docType: "자기소개서",
     certName: "",
     daysAgo: 3,
-    lines: ["자기소개서", "지원 동기 · 학업 계획 · 활동 경험", "(예시 문서 — 실제 내용 아님)"],
+    lines: ["[예시 · 가상 데이터] 자기소개서", "지원 동기 · 학업 계획 · 활동 경험", "(예시 문서 — 실제 내용 아님)"],
   },
 ];
-
-function escapeXml(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
-
-function sampleSvg(lines: readonly string[]): string {
-  const [title = "", ...rest] = lines;
-  const body = rest
-    .map((line, index) => `<text x="48" y="${170 + index * 44}" font-size="24" fill="#1D5330">${escapeXml(line)}</text>`)
-    .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="420" viewBox="0 0 600 420"><rect width="600" height="420" rx="24" fill="#FBFFF0" stroke="#14532D" stroke-width="4"/><text x="48" y="96" font-size="38" fill="#14532D">${escapeXml(title)}</text>${body}<rect x="48" y="350" width="236" height="40" rx="20" fill="#FFEEB0"/><text x="66" y="377" font-size="20" fill="#7A4E00">예시 · 가상 데이터</text></svg>`;
-}
 
 function kstDate(ms: number): string {
   return new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
 }
 
-/** 발표용 예시 파일을 넣는다. 이미 넣은 예시는 다시 넣지 않는다. 넣은 개수를 돌려준다. */
+/** 발표용 예시 파일을 안전한 텍스트(text/plain)로 넣는다. 이미 넣은 예시는 다시 넣지 않는다. */
 export async function addSampleFiles(store: FileStore, makeId: () => string, nowMs: number): Promise<number> {
   const existing = new Set((await store.list()).filter((meta) => meta.sample).map((meta) => meta.name));
   let added = 0;
   for (const [index, spec] of SAMPLE_SPECS.entries()) {
     if (existing.has(spec.name)) continue;
-    const svg = sampleSvg(spec.lines);
-    const blob = new Blob([svg], { type: "image/svg+xml" });
+    const blob = new Blob([spec.lines.join("\n")], { type: "text/plain;charset=utf-8" });
     await store.put(
       {
         id: makeId(),

@@ -1,8 +1,8 @@
-import { eventRange, type ExportEvent } from "@kgu/shared/ics";
+import { eventRange, normalizeReminderDays, type ExportEvent } from "@kgu/shared/ics";
 
 /**
  * Google Calendar API 최소 권한 스코프(Sensitive scope, 유료 CASA 보안 감사 불필요).
- * 전체 캘린더 설정을 읽고 바꾸는 `calendar` 대신 일정 생성·수정만 다루는 `calendar.events`를 쓴다.
+ * 전체 캘린더 설정을 읽고 바꾸는 `calendar` 대신 일정 생성·수정·삭제만 다루는 `calendar.events`를 쓴다.
  */
 export const GOOGLE_CALENDAR_EVENTS_SCOPE =
   "https://www.googleapis.com/auth/calendar.events";
@@ -12,6 +12,11 @@ export const GOOGLE_CALENDAR_EVENTS_ENDPOINT =
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
+
+export type GoogleCalendarReminderOverride = {
+  readonly method: "popup";
+  readonly minutes: number;
+};
 
 export type GoogleCalendarEventBody = {
   readonly summary: string;
@@ -23,6 +28,10 @@ export type GoogleCalendarEventBody = {
       readonly jangakUid: string;
     };
   };
+  readonly reminders?: {
+    readonly useDefault: false;
+    readonly overrides: readonly GoogleCalendarReminderOverride[];
+  };
 };
 
 export type GoogleCalendarInsertResult =
@@ -30,10 +39,38 @@ export type GoogleCalendarInsertResult =
   | { readonly status: "auth_required"; readonly message: string }
   | { readonly status: "error"; readonly message: string };
 
+export type GoogleCalendarUpsertResult =
+  | { readonly status: "created" | "updated"; readonly id: string; readonly htmlLink: string | null }
+  | { readonly status: "auth_required"; readonly message: string }
+  | { readonly status: "error"; readonly message: string };
+
+export type GoogleCalendarDeleteResult =
+  | { readonly status: "deleted" | "not_found" }
+  | { readonly status: "auth_required"; readonly message: string }
+  | { readonly status: "error"; readonly message: string };
+
 export type GoogleCalendarBatchResult = {
   readonly created: number;
   readonly failed: number;
   readonly authRequired: boolean;
+};
+
+export type SyncEntryInput = {
+  readonly id: string;
+  readonly event: ExportEvent;
+  readonly googleEventId?: string | null;
+  readonly deleted?: boolean;
+};
+
+export type GoogleCalendarSyncResult = {
+  readonly created: number;
+  readonly updated: number;
+  readonly deleted: number;
+  readonly failed: number;
+  readonly authRequired: boolean;
+  readonly syncedIds: Readonly<Record<string, string>>;
+  readonly removedIds: readonly string[];
+  readonly failedIds: readonly string[];
 };
 
 /** YYYY-MM-DD 하루 다음 날(Google Calendar 종일 일정 end.date는 exclusive). */
@@ -45,11 +82,21 @@ export function nextDayIso(ymd: string): string | null {
   if (Number.isNaN(parsed)) {
     return null;
   }
-  // 2026-02-30처럼 달력에 없는 날짜를 Date.parse가 넘겨 버리는 경우를 막는다.
   if (new Date(parsed).toISOString().slice(0, 10) !== ymd) {
     return null;
   }
   return new Date(parsed + DAY_MS).toISOString().slice(0, 10);
+}
+
+/** 알림 일수(0~60)를 Google Calendar 팝업 알림(분)으로 바꾼다(0일=당일 60분 전). */
+function toReminderOverrides(days: readonly number[] | undefined): GoogleCalendarReminderOverride[] {
+  if (days === undefined) return [];
+  return normalizeReminderDays(days)
+    .slice(0, 5)
+    .map((day) => ({
+      method: "popup" as const,
+      minutes: day === 0 ? 60 : day * 1440,
+    }));
 }
 
 /** ExportEvent를 Google Calendar API v3 종일 일정 요청 본문으로 바꾼다. 날짜가 잘못되면 null. */
@@ -65,11 +112,17 @@ export function toGoogleCalendarEventBody(
     return null;
   }
   const summary = event.title.trim() || "장학닷컴 일정";
+  const endTimeNote =
+    event.endTimeKst && /^\d{2}:\d{2}$/.test(event.endTimeKst.trim())
+      ? `마감 시각: ${event.endTimeKst.trim()} (한국 시간)`
+      : "";
   const descriptionParts = [
+    endTimeNote,
     event.description.trim(),
     event.url ? `원문: ${event.url}` : "",
   ].filter(Boolean);
   const description = descriptionParts.join("\n\n");
+  const overrides = toReminderOverrides(event.reminderDays);
 
   return {
     summary,
@@ -81,6 +134,14 @@ export function toGoogleCalendarEventBody(
         jangakUid: event.uid,
       },
     },
+    ...(overrides.length > 0
+      ? {
+          reminders: {
+            useDefault: false,
+            overrides,
+          },
+        }
+      : {}),
   };
 }
 
@@ -101,6 +162,204 @@ function readCreatedFields(payload: unknown): {
       ? record["htmlLink"]
       : null;
   return { id, htmlLink };
+}
+
+/** 실제 토큰에 calendar.events 권한이 부여되었는지 가볍게 확인한다(일반 구글 로그인 오인 방지). */
+export async function verifyGoogleCalendarAccess(
+  accessToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  const token = accessToken.trim();
+  if (!token) return false;
+  try {
+    const response = await fetchImpl(`${GOOGLE_CALENDAR_EVENTS_ENDPOINT}?maxResults=1&singleEvents=true`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** jangakUid 확장 속성으로 기존 구글 캘린더 일정을 찾는다. 취소된 일정은 제외. */
+export async function findGoogleEventByJangakUid(
+  accessToken: string,
+  uid: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<
+  | { readonly status: "found"; readonly id: string }
+  | { readonly status: "none" }
+  | { readonly status: "auth_required"; readonly message: string }
+  | { readonly status: "error"; readonly message: string }
+> {
+  const token = accessToken.trim();
+  if (!token) {
+    return { status: "auth_required", message: "구글 캘린더 권한이 필요해요. 먼저 구글 캘린더를 연결해 주세요." };
+  }
+  const prop = encodeURIComponent(`jangakUid=${uid}`);
+  let response: Response;
+  try {
+    response = await fetchImpl(
+      `${GOOGLE_CALENDAR_EVENTS_ENDPOINT}?privateExtendedProperty=${prop}&maxResults=5&showDeleted=false`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
+  } catch {
+    return { status: "error", message: "구글 캘린더 서버에 연결하지 못했어요." };
+  }
+  if (response.status === 401 || response.status === 403) {
+    return { status: "auth_required", message: "구글 캘린더 권한이 만료되었거나 허용되지 않았어요. 다시 연결해 주세요." };
+  }
+  if (!response.ok) {
+    return { status: "error", message: `구글 캘린더 조회에 실패했어요(HTTP ${response.status}).` };
+  }
+  const payload: unknown = await response.json().catch(() => null);
+  if (typeof payload !== "object" || payload === null) {
+    return { status: "none" };
+  }
+  const items = (payload as { items?: unknown }).items;
+  if (!Array.isArray(items)) return { status: "none" };
+  for (const raw of items) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const item = raw as { id?: unknown; status?: unknown };
+    if (item.status === "cancelled") continue;
+    if (typeof item.id === "string" && item.id.trim()) {
+      return { status: "found", id: item.id };
+    }
+  }
+  return { status: "none" };
+}
+
+/** 사용자의 기본 구글 캘린더에 일정 1건을 Idempotent하게 추가/갱신(PATCH/POST)한다. */
+export async function upsertGoogleCalendarEvent(
+  accessToken: string,
+  event: ExportEvent,
+  existingEventId?: string | null,
+  fetchImpl: typeof fetch = fetch,
+): Promise<GoogleCalendarUpsertResult> {
+  const token = accessToken.trim();
+  if (!token) {
+    return {
+      status: "auth_required",
+      message: "구글 캘린더 권한이 필요해요. 먼저 구글 캘린더를 연결해 주세요.",
+    };
+  }
+  const body = toGoogleCalendarEventBody(event);
+  if (!body) {
+    return {
+      status: "error",
+      message: "일정 날짜 형식이 올바르지 않아 보내지 못했어요.",
+    };
+  }
+
+  let targetId = existingEventId?.trim() || null;
+
+  if (targetId) {
+    try {
+      const patchRes = await fetchImpl(`${GOOGLE_CALENDAR_EVENTS_ENDPOINT}/${encodeURIComponent(targetId)}`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      if (patchRes.status === 401 || patchRes.status === 403) {
+        return {
+          status: "auth_required",
+          message: "구글 캘린더 권한이 만료되었거나 허용되지 않았어요. 다시 연결해 주세요.",
+        };
+      }
+      if (patchRes.ok) {
+        const updated = readCreatedFields(await patchRes.json().catch(() => null));
+        if (updated) return { status: "updated", id: updated.id, htmlLink: updated.htmlLink };
+        return { status: "updated", id: targetId, htmlLink: null };
+      }
+      if (patchRes.status === 404 || patchRes.status === 410) {
+        targetId = null;
+      } else {
+        return { status: "error", message: `구글 캘린더 수정에 실패했어요(HTTP ${patchRes.status}).` };
+      }
+    } catch {
+      return { status: "error", message: "구글 캘린더 서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요." };
+    }
+  }
+
+  const found = await findGoogleEventByJangakUid(token, event.uid, fetchImpl);
+  if (found.status === "auth_required") return found;
+  if (found.status === "found") {
+    try {
+      const patchRes = await fetchImpl(`${GOOGLE_CALENDAR_EVENTS_ENDPOINT}/${encodeURIComponent(found.id)}`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      if (patchRes.status === 401 || patchRes.status === 403) {
+        return {
+          status: "auth_required",
+          message: "구글 캘린더 권한이 만료되었거나 허용되지 않았어요. 다시 연결해 주세요.",
+        };
+      }
+      if (patchRes.ok) {
+        const updated = readCreatedFields(await patchRes.json().catch(() => null));
+        return { status: "updated", id: updated?.id ?? found.id, htmlLink: updated?.htmlLink ?? null };
+      }
+      if (patchRes.status !== 404 && patchRes.status !== 410) {
+        return { status: "error", message: `구글 캘린더 수정에 실패했어요(HTTP ${patchRes.status}).` };
+      }
+    } catch {
+      return { status: "error", message: "구글 캘린더 서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요." };
+    }
+  }
+
+  const inserted = await insertGoogleCalendarEvent(token, event, fetchImpl);
+  return inserted;
+}
+
+/** 사용자의 기본 구글 캘린더에서 일정 1건을 지운다(404/410은 이미 삭제된 것으로 처리). */
+export async function deleteGoogleCalendarEvent(
+  accessToken: string,
+  eventId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<GoogleCalendarDeleteResult> {
+  const token = accessToken.trim();
+  if (!token) {
+    return {
+      status: "auth_required",
+      message: "구글 캘린더 권한이 필요해요. 먼저 구글 캘린더를 연결해 주세요.",
+    };
+  }
+  const id = eventId.trim();
+  if (!id) return { status: "not_found" };
+
+  let response: Response;
+  try {
+    response = await fetchImpl(`${GOOGLE_CALENDAR_EVENTS_ENDPOINT}/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    return { status: "error", message: "구글 캘린더 서버에 연결하지 못했어요." };
+  }
+  if (response.status === 401 || response.status === 403) {
+    return {
+      status: "auth_required",
+      message: "구글 캘린더 권한이 만료되었거나 허용되지 않았어요. 다시 연결해 주세요.",
+    };
+  }
+  if (response.status === 404 || response.status === 410) {
+    return { status: "not_found" };
+  }
+  if (!response.ok) {
+    return { status: "error", message: `구글 캘린더 삭제에 실패했어요(HTTP ${response.status}).` };
+  }
+  return { status: "deleted" };
 }
 
 /** 사용자의 기본(primary) 구글 캘린더에 일정 1건을 추가한다. */
@@ -195,4 +454,57 @@ export async function insertGoogleCalendarEvents(
   }
 
   return { created, failed, authRequired: false };
+}
+
+/** 활성 일정 Upsert + 삭제 대기 일정 Delete를 일괄 동기화한다. 권한 만료 시 즉시 중단. */
+export async function syncGoogleCalendarEntries(
+  accessToken: string,
+  entries: readonly SyncEntryInput[],
+  fetchImpl: typeof fetch = fetch,
+): Promise<GoogleCalendarSyncResult> {
+  let created = 0;
+  let updated = 0;
+  let deleted = 0;
+  let failed = 0;
+  const syncedIds: Record<string, string> = {};
+  const removedIds: string[] = [];
+  const failedIds: string[] = [];
+
+  for (const item of entries) {
+    if (item.deleted) {
+      if (!item.googleEventId) {
+        removedIds.push(item.id);
+        continue;
+      }
+      const del = await deleteGoogleCalendarEvent(accessToken, item.googleEventId, fetchImpl);
+      if (del.status === "auth_required") {
+        return { created, updated, deleted, failed, authRequired: true, syncedIds, removedIds, failedIds };
+      }
+      if (del.status === "deleted" || del.status === "not_found") {
+        deleted += 1;
+        removedIds.push(item.id);
+      } else {
+        failed += 1;
+        failedIds.push(item.id);
+      }
+      continue;
+    }
+
+    const res = await upsertGoogleCalendarEvent(accessToken, item.event, item.googleEventId, fetchImpl);
+    if (res.status === "auth_required") {
+      return { created, updated, deleted, failed, authRequired: true, syncedIds, removedIds, failedIds };
+    }
+    if (res.status === "created") {
+      created += 1;
+      syncedIds[item.id] = res.id;
+    } else if (res.status === "updated") {
+      updated += 1;
+      syncedIds[item.id] = res.id;
+    } else {
+      failed += 1;
+      failedIds.push(item.id);
+    }
+  }
+
+  return { created, updated, deleted, failed, authRequired: false, syncedIds, removedIds, failedIds };
 }

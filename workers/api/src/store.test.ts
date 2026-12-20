@@ -112,31 +112,28 @@ test("review가 없는 행도 비어 있는 값으로 읽는다", () => {
   assert.deepEqual(schedule.target, { note: "직접 입력" });
 });
 
-test("주소나 서비스 키가 하나라도 없거나 주소가 안전하지 않으면 데모 저장소를 쓴다", () => {
-  assert.equal(createScheduleStore({}).kind, "demo");
-  assert.equal(createScheduleStore({ SUPABASE_URL }).kind, "demo");
+test("주소나 서비스 키가 하나라도 없거나 주소가 안전하지 않으면 ALLOW_DEMO_STORE 없이는 null", () => {
+  assert.equal(createScheduleStore({}), null);
+  assert.equal(createScheduleStore({ SUPABASE_URL }), null);
+  assert.equal(createScheduleStore({ SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY }), null);
   assert.equal(
-    createScheduleStore({ SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY }).kind,
-    "demo",
-  );
-  assert.equal(
-    createScheduleStore({ SUPABASE_URL: "   ", SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY })
-      .kind,
-    "demo",
+    createScheduleStore({ SUPABASE_URL: "   ", SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY }),
+    null,
   );
   assert.equal(
     createScheduleStore({
       SUPABASE_URL: "http://example-project.supabase.co",
       SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
-    }).kind,
-    "demo",
+    }),
+    null,
   );
-  assert.equal(createScheduleStore(DB_ENV).kind, "supabase");
+  assert.equal(createScheduleStore({ ALLOW_DEMO_STORE: "true" })?.kind, "demo");
+  assert.equal(createScheduleStore(DB_ENV)?.kind, "supabase");
   assert.equal(
     createScheduleStore({
       SUPABASE_URL: "http://127.0.0.1:54321",
       SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
-    }).kind,
+    })?.kind,
     "supabase",
   );
 });
@@ -145,7 +142,9 @@ test("Supabase 저장소는 verified만 요청하고 서비스 키를 헤더로�
   await withFetch(
     () => Response.json([dbRow({ status: "verified", verified_at: "2026-12-18T01:00:00+00:00" })]),
     async (calls) => {
-      const list = await createScheduleStore(DB_ENV).list("verified");
+      const store = createScheduleStore(DB_ENV);
+      assert.ok(store);
+      const list = await store.list("verified");
       assert.equal(list.length, 1);
       assert.equal(list[0]?.verifiedAt, "2026-12-18T10:00:00+09:00");
 
@@ -167,7 +166,9 @@ test("Supabase 저장소는 초안을 status=draft로만 저장하고 review를 
   await withFetch(
     () => Response.json([dbRow()], { status: 201 }),
     async (calls) => {
-      const created = await createScheduleStore(DB_ENV).addDraft(draft);
+      const store = createScheduleStore(DB_ENV);
+      assert.ok(store);
+      const created = await store.addDraft(draft);
       assert.equal(created.id, SCHEDULE_ID);
       assert.equal(created.status, "draft");
 
@@ -197,6 +198,7 @@ test("승인은 uuid가 아니면 DB를 부르지 않고, 없는 행이면 null�
     () => Response.json([]),
     async (calls) => {
       const store = createScheduleStore(DB_ENV);
+      assert.ok(store);
       assert.equal(await store.approve("draft-1234abcd"), null);
       assert.equal(await store.approve("x=1&status=eq.hidden"), null);
       assert.equal(calls.length, 0);
@@ -217,8 +219,10 @@ test("DB가 400을 주면 rejected 오류, 연결 실패나 500은 일반 오류
   await withFetch(
     () => new Response('{"message":"내부 정보"}', { status: 400 }),
     async () => {
+      const store = createScheduleStore(DB_ENV);
+      assert.ok(store);
       await assert.rejects(
-        createScheduleStore(DB_ENV).addDraft(draft),
+        store.addDraft(draft),
         (error: unknown) =>
           error instanceof StoreError &&
           error.rejected &&
@@ -229,8 +233,10 @@ test("DB가 400을 주면 rejected 오류, 연결 실패나 500은 일반 오류
   await withFetch(
     () => new Response("oops", { status: 500 }),
     async () => {
+      const store = createScheduleStore(DB_ENV);
+      assert.ok(store);
       await assert.rejects(
-        createScheduleStore(DB_ENV).list("verified"),
+        store.list("verified"),
         (error: unknown) => error instanceof StoreError && !error.rejected,
       );
     },
@@ -240,8 +246,10 @@ test("DB가 400을 주면 rejected 오류, 연결 실패나 500은 일반 오류
       throw new TypeError("network down");
     },
     async () => {
+      const store = createScheduleStore(DB_ENV);
+      assert.ok(store);
       await assert.rejects(
-        createScheduleStore(DB_ENV).list("draft"),
+        store.list("draft"),
         (error: unknown) => error instanceof StoreError && !error.rejected,
       );
     },
@@ -252,7 +260,9 @@ test("DB 행 모양이 틀리면 전체를 실패로 처리한다", async () => 
   await withFetch(
     () => Response.json([dbRow(), { id: 1 }]),
     async () => {
-      await assert.rejects(createScheduleStore(DB_ENV).list("verified"), StoreError);
+      const store = createScheduleStore(DB_ENV);
+      assert.ok(store);
+      await assert.rejects(store.list("verified"), StoreError);
     },
   );
 });

@@ -21,13 +21,12 @@ import {
  */
 
 /**
- * 모든 AI 호출은 Gemini Helium을 쓴다(사용자 결정 2026-12-19: "모든 제미나이 모델은 제미나이 헬륨").
- * 모델 코드는 Google 공식 모델 목록(aistudio.google.com/docs/models, 2026-12-19 확인)의 `gemini-helium`.
+ * 모든 AI 호출 기본 모델은 Gemini 4 Hydrogen(`gemini-4-hydrogen`)으로 통일한다(wrangler.jsonc와 일치).
  */
-export const DEFAULT_AI_MODEL_ID = "gemini-helium";
+export const DEFAULT_AI_MODEL_ID = "gemini-4-hydrogen";
 /**
- * 기본 모델이 형식 검사를 계속 통과하지 못할 때 넘기는 상위 모델. 기본값은 같은 Helium이라
- * readGeminiConfig가 null로 바꾸고, 상위 모델 없이 Helium만 다시 시도한다.
+ * 기본 모델이 형식 검사를 계속 통과하지 못할 때 넘기는 상위 모델. 기본값은 같은 모델이라
+ * readGeminiConfig가 null로 바꾸고, 기본 모델로만 다시 시도한다.
  * AI_FALLBACK_MODEL_ID로 다른 모델을 넣으면 그 모델로 한 번 더 시도한다.
  */
 export const DEFAULT_AI_FALLBACK_MODEL_ID = DEFAULT_AI_MODEL_ID;

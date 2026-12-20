@@ -174,7 +174,8 @@ await db.exec(`
     id text primary key,
     name text not null,
     public boolean not null default false,
-    file_size_limit bigint
+    file_size_limit bigint,
+    allowed_mime_types text[]
   );
   create table storage.objects (
     id uuid primary key default gen_random_uuid(),
@@ -190,6 +191,7 @@ await db.exec(`
   as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
   grant usage on schema storage to anon, authenticated, service_role;
   grant select, insert, update, delete on storage.objects to authenticated, service_role;
+  grant select on storage.buckets to service_role;
   grant execute on function storage.foldername(text) to anon, authenticated, service_role;
 `);
 
@@ -1240,6 +1242,68 @@ await expectDenied("calendar_entries는 300개까지만 받는다", () =>
 await as("authenticated", USERS.bob, async () => {
   const seen = await runQuery("select calendar_entries from public.manager_states");
   check("다른 학생의 캘린더 메모는 보이지 않는다", seen.rows.length === 0);
+});
+
+// ── 7-3. 저장 크기 확장 제약 · vault 안전 MIME 제한 ──────────────────────────
+console.log("\n[7-3] manager_states_size 확장 · vault 안전 MIME");
+await expectDenied("manager_states_size는 calendar_entries 포함 전체 합산 초과를 거부한다", () =>
+  as("authenticated", USERS.alice, () =>
+    runQuery(
+      `update public.manager_states
+          set calendar_entries = jsonb_build_array(
+            jsonb_build_object('id', 'big', 'date', '2027-01-07', 'title', 'big', 'memo', repeat('a', 1550000))
+          )
+        where user_id = $1`,
+      [USERS.alice],
+    ),
+  ),
+);
+const bucketRow = await as("service_role", null, async () => {
+  const res = await runQuery<{ allowed_mime_types: string[] | null }>(
+    "select allowed_mime_types from storage.buckets where id = 'vault'",
+  );
+  return row0(res.rows, "vault 버킷");
+});
+check(
+  "vault 버킷 allowed_mime_types는 pdf를 허용하고 svg를 차단한다",
+  Array.isArray(bucketRow.allowed_mime_types) &&
+    bucketRow.allowed_mime_types.includes("application/pdf") &&
+    !bucketRow.allowed_mime_types.includes("image/svg+xml"),
+  JSON.stringify(bucketRow.allowed_mime_types),
+);
+await expectDenied("vault_files는 image/svg+xml을 거부한다", () =>
+  as("authenticated", USERS.alice, () =>
+    runQuery(
+      `insert into public.vault_files (user_id, id, name, size, mime_type, storage_path)
+       values ($1, 'bad_svg', 'x.svg', 100, 'image/svg+xml', $2)`,
+      [USERS.alice, `${USERS.alice}/bad_svg`],
+    ),
+  ),
+);
+await expectDenied("vault_files는 text/html을 거부한다", () =>
+  as("authenticated", USERS.alice, () =>
+    runQuery(
+      `insert into public.vault_files (user_id, id, name, size, mime_type, storage_path)
+       values ($1, 'bad_html', 'x.html', 100, 'text/html', $2)`,
+      [USERS.alice, `${USERS.alice}/bad_html`],
+    ),
+  ),
+);
+await as("authenticated", USERS.alice, async () => {
+  const pdf = await runQuery(
+    `insert into public.vault_files (user_id, id, name, size, mime_type, storage_path)
+     values ($1, 'ok_pdf', '성적증명서.pdf', 100, 'application/pdf', $2)
+     returning id`,
+    [USERS.alice, `${USERS.alice}/ok_pdf`],
+  );
+  const txt = await runQuery(
+    `insert into public.vault_files (user_id, id, name, size, mime_type, storage_path)
+     values ($1, 'ok_txt', '예시_성적증명서.txt', 100, 'text/plain', $2)
+     returning id`,
+    [USERS.alice, `${USERS.alice}/ok_txt`],
+  );
+  check("vault_files는 application/pdf와 text/plain을 허용한다", pdf.rows.length === 1 && txt.rows.length === 1);
+  await runQuery("delete from public.vault_files where id in ('ok_pdf', 'ok_txt')");
 });
 
 // ── 8. 민감정보 컬럼 부재 ────────────────────────────────────────────────────

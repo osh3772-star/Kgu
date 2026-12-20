@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import worker, { resetDemoStoreForTests, type Env } from "./index.ts";
+import worker, {
+  resetCachesForTests,
+  resetDemoStoreForTests,
+  resetRateLimitsForTests,
+  type Env,
+} from "./index.ts";
 import { createScheduleStore, extractHashOf } from "./store.ts";
 
 /** 시스템 설계 2장: 반려(사유 필수)와 같은 공고 재추출 방지. */
 
 const ADMIN_TOKEN = "test-admin-token";
-const adminEnv: Env = { ADMIN_API_TOKEN: ADMIN_TOKEN };
+const adminEnv: Env = { ADMIN_API_TOKEN: ADMIN_TOKEN, ALLOW_DEMO_STORE: "true" };
 const ADMIN_AUTH = { authorization: `Bearer ${ADMIN_TOKEN}`, "content-type": "application/json" };
 const ctx = {} as ExecutionContext;
 
@@ -50,17 +55,23 @@ test("원문 해시는 공백 차이를 무시하고 주소가 다르면 달라�
 
 test("같은 공고를 다시 넣으면 AI를 다시 부르지 않고 같은 초안을 돌려준다", async () => {
   resetDemoStoreForTests();
+  resetCachesForTests();
+  resetRateLimitsForTests();
   const first = await extract(NOTICE);
   assert.notEqual(first.engine, "duplicate");
   const second = await extract({ ...NOTICE, rawText: `${NOTICE.rawText}  ` });
   assert.equal(second.engine, "duplicate");
   assert.equal(second.duplicate, true);
   assert.equal(second.draft.id, first.draft.id);
-  assert.equal((await createScheduleStore({}).list("draft")).length, 1);
+  const store = createScheduleStore({ ALLOW_DEMO_STORE: "true" });
+  assert.ok(store);
+  assert.equal((await store.list("draft")).length, 1);
 });
 
 test("반려는 사유가 꼭 있어야 하고, 반려하면 숨김이 되고 다시 추출할 수 있다", async () => {
   resetDemoStoreForTests();
+  resetCachesForTests();
+  resetRateLimitsForTests();
   const first = await extract(NOTICE);
 
   const noReason = await reject(first.draft.id, { reason: "   " });
@@ -74,7 +85,9 @@ test("반려는 사유가 꼭 있어야 하고, 반려하면 숨김이 되고 �
   const rejected = (await ok.json()) as { schedule: { status: string; confidenceNote: string } };
   assert.equal(rejected.schedule.status, "hidden");
   assert.match(rejected.schedule.confidenceNote, /마감일이 원문과 달라요/);
-  assert.equal((await createScheduleStore({}).list("draft")).length, 0);
+  const store = createScheduleStore({ ALLOW_DEMO_STORE: "true" });
+  assert.ok(store);
+  assert.equal((await store.list("draft")).length, 0);
 
   // 이미 반려한 초안은 다시 반려할 수 없다.
   assert.equal((await reject(first.draft.id, { reason: "또" })).status, 404);

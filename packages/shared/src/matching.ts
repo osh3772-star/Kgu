@@ -10,6 +10,8 @@ export const scheduleTargetSchema = z.object({
   grades: z.array(z.number().int().min(1).max(6)).optional(),
   minSemester: z.number().int().min(0).max(20).optional(),
   maxSemester: z.number().int().min(0).max(20).optional(),
+  majors: z.array(z.string().min(1)).optional(),
+  fields: z.array(z.string().min(1)).optional(),
   requiresParttimeJob: z.boolean().optional(),
   maxIncomeBand: z.number().int().min(0).max(10).optional(),
   note: z.string().optional(),
@@ -21,6 +23,7 @@ export const studentProfileInputSchema = z.object({
   grade: z.number().int().min(1).max(6).nullable(),
   semesterCount: z.number().int().min(0).max(20).nullable(),
   major: z.string().nullable(),
+  field: z.string().nullable().optional(),
   hasParttimeJob: z.boolean().nullable(),
   incomeBand: z.number().int().min(0).max(10).nullable(),
 });
@@ -184,6 +187,38 @@ export function evaluateScheduleMatch(
     } else {
       hasMismatch = true;
       reasons.push("근로·아르바이트 소득자 대상");
+    }
+  }
+
+  if (target.majors && target.majors.length > 0) {
+    const major = profile.major?.trim() ?? "";
+    if (!major) {
+      needsCheck = true;
+      reasons.push(`대상 학과(${target.majors.join("·")}) 확인 필요`);
+    } else if (
+      target.majors.some((item) => {
+        const needle = item.trim().toLowerCase();
+        const actual = major.toLowerCase();
+        return needle.length > 0 && (actual.includes(needle) || needle.includes(actual));
+      })
+    ) {
+      reasons.push(`학과(${major}) 대상 일치`);
+    } else {
+      hasMismatch = true;
+      reasons.push(`대상 학과(${target.majors.join("·")})와 다름`);
+    }
+  }
+
+  if (target.fields && target.fields.length > 0) {
+    const field = profile.field?.trim() ?? "";
+    if (!field) {
+      needsCheck = true;
+      reasons.push(`대상 계열(${target.fields.join("·")}) 확인 필요`);
+    } else if (target.fields.includes(field)) {
+      reasons.push(`계열(${field}) 대상 일치`);
+    } else {
+      hasMismatch = true;
+      reasons.push(`대상 계열(${target.fields.join("·")})과 다름`);
     }
   }
 

@@ -48,34 +48,69 @@ function saveBlob(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+const BLOCKED_PREVIEW_MIMES = new Set(["image/svg+xml", "text/html", "application/xhtml+xml"]);
+const MAX_TEXT_PREVIEW_CHARS = 50_000;
+
 function PreviewDialog({ file, onClose }: { readonly file: VaultFileMeta | null; readonly onClose: () => void }) {
   const { readFile } = useManager();
   const [url, setUrl] = useState<string | null>(null);
+  const [textContent, setTextContent] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const normalizedType = (file?.type ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  const isBlocked = BLOCKED_PREVIEW_MIMES.has(normalizedType);
+  const isText = normalizedType === "text/plain";
+  const isImage = !isBlocked && normalizedType.startsWith("image/");
+  const isPdf = normalizedType === "application/pdf";
 
   useEffect(() => {
-    if (!file) return undefined;
+    if (!file || isBlocked) {
+      setUrl(null);
+      setTextContent(null);
+      setLoading(false);
+      return undefined;
+    }
     let created: string | null = null;
     let cancelled = false;
-    void readFile(file.id).then((blob) => {
-      if (cancelled || !blob) return;
+    setLoading(true);
+    void readFile(file.id).then(async (blob) => {
+      if (cancelled) return;
+      if (!blob) {
+        setLoading(false);
+        return;
+      }
+      if (isText) {
+        const raw = await blob.text();
+        if (!cancelled) {
+          setTextContent(raw.length > MAX_TEXT_PREVIEW_CHARS ? `${raw.slice(0, MAX_TEXT_PREVIEW_CHARS)}\n\n…(내용이 길어 일부만 보여 드려요)` : raw);
+          setLoading(false);
+        }
+        return;
+      }
       created = URL.createObjectURL(blob);
       setUrl(created);
+      setLoading(false);
     });
     return () => {
       cancelled = true;
       if (created) URL.revokeObjectURL(created);
       setUrl(null);
+      setTextContent(null);
+      setLoading(false);
     };
-  }, [file, readFile]);
-
-  const isImage = file?.type.startsWith("image/") ?? false;
-  const isPdf = file?.type === "application/pdf";
+  }, [file, isBlocked, isText, readFile]);
 
   return (
     <Dialog open={file !== null} title={file?.name ?? "미리보기"} onClose={onClose} wide>
       <div className="preview">
-        {!url ? (
+        {isBlocked ? (
+          <p className="empty">보안을 위해 이 형식은 미리보기를 지원하지 않아요. 내려받아서 확인해 주세요.</p>
+        ) : loading ? (
           <p className="meta">불러오는 중이에요…</p>
+        ) : isText && textContent !== null ? (
+          <pre className="preview-text">{textContent}</pre>
+        ) : !url ? (
+          <p className="empty">파일을 불러오지 못했어요. 다시 시도하거나 내려받아 주세요.</p>
         ) : isImage ? (
           <img src={url} alt={`${file?.name ?? ""} 미리보기`} />
         ) : isPdf ? (

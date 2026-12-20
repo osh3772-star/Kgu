@@ -18,6 +18,8 @@ export type ScheduleTarget = {
   grades?: number[];
   minSemester?: number;
   maxSemester?: number;
+  majors?: string[];
+  fields?: string[];
   requiresParttimeJob?: boolean;
   maxIncomeBand?: number;
   note?: string;
@@ -299,6 +301,12 @@ function toExtractedDraft(
   }
   if (draft.target.maxSemester !== null) {
     target.maxSemester = draft.target.maxSemester;
+  }
+  if (draft.target.majors.length > 0) {
+    target.majors = [...new Set(draft.target.majors.map((item) => item.trim()).filter(Boolean))];
+  }
+  if (draft.target.fields.length > 0) {
+    target.fields = [...new Set(draft.target.fields.map((item) => item.trim()).filter(Boolean))];
   }
   if (draft.target.requiresParttimeJob !== null) {
     target.requiresParttimeJob = draft.target.requiresParttimeJob;

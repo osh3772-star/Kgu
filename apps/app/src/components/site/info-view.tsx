@@ -9,6 +9,7 @@ import {
   FIELDS,
   FLAG_LABELS,
   GPA_SCALES,
+  isReceivedActive,
   REGIONS,
   sectionMissing,
   STATUSES,
@@ -72,7 +73,7 @@ function Field({
 
 function ReceivedList({ catalog }: { readonly catalog: readonly Scholarship[] }) {
   const { state, setReceived } = useManager();
-  const received = new Set(state.received);
+  const nowMs = Date.now();
   const groups = (["교내", "교외"] as const).map((kind) => ({
     kind,
     items: catalog.filter((item) => item.kind === kind),
@@ -82,6 +83,9 @@ function ReceivedList({ catalog }: { readonly catalog: readonly Scholarship[] })
     <>
       <p className="meta">
         이미 받고 있는 장학금을 고르면 장학금 추천과 한눈에 보기에서 빠져요. 언제든 다시 풀 수 있어요.
+      </p>
+      <p className="note" style={{ marginTop: 8, marginBottom: 12 }}>
+        학기·연간 반복 장학금은 다음 주기에 자동으로 다시 추천돼요.
       </p>
       {groups.map((group) =>
         group.items.length > 0 ? (
@@ -94,8 +98,8 @@ function ReceivedList({ catalog }: { readonly catalog: readonly Scholarship[] })
                 <label key={item.id} className="chk">
                   <input
                     type="checkbox"
-                    checked={received.has(item.id)}
-                    onChange={(event) => setReceived(item.id, event.target.checked)}
+                    checked={isReceivedActive(item, state.received, nowMs)}
+                    onChange={(event) => setReceived(item.id, event.target.checked, item)}
                   />
                   <span>
                     {item.name}
@@ -184,10 +188,13 @@ export function InfoView() {
     }
   };
 
+  const nowMs = Date.now();
+  const activeReceivedCount = catalog.filter((item) => isReceivedActive(item, state.received, nowMs)).length;
+
   const tabBadge = (key: TabKey): { readonly text: string; readonly done: boolean } => {
     if (key === "received") {
-      return state.received.length > 0
-        ? { text: `${state.received.length}개`, done: true }
+      return activeReceivedCount > 0
+        ? { text: `${activeReceivedCount}개`, done: true }
         : { text: "없음", done: true };
     }
     const left = sectionMissing(profile, key).length;
@@ -333,9 +340,19 @@ export function InfoView() {
                 }
               >
                 <Dropdown
-                  {...choose("bracket")}
+                  value={profile.basic || profile.nearPoor ? "0" : profile.bracket}
+                  onChange={(value) => {
+                    if (value === "0") {
+                      setProfile({ bracket: "0" });
+                    } else if (value === "") {
+                      setProfile({ bracket: "", basic: false, nearPoor: false });
+                    } else {
+                      setProfile({ bracket: value, basic: false, nearPoor: false });
+                    }
+                  }}
                   options={[
                     { value: "", label: "모름" },
+                    { value: "0", label: "0구간 (기초·차상위)" },
                     ...Array.from({ length: 10 }, (_, band) => band + 1).map((band) => ({
                       value: String(band),
                       label: `${band}구간`,
@@ -376,8 +393,8 @@ export function InfoView() {
         <div className="actbar">
           <p className="meta" aria-live="polite">
             {tab === "received"
-              ? state.received.length > 0
-                ? `받은 장학금 ${state.received.length}개는 추천에서 빼고 보여 드려요.`
+              ? activeReceivedCount > 0
+                ? `받은 장학금 ${activeReceivedCount}개는 추천에서 빼고 보여 드려요.`
                 : "받은 장학금이 없으면 그냥 넘어가도 돼요."
               : missingHere.length > 0
                 ? `채우면 좋은 항목: ${missingHere.join(", ")}. 비워 둬도 저장돼요.`

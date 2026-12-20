@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import { EntryDialog, entryToDraft, ScholarshipPicker, type EntryDraft } from "@/components/site/entry-dialog";
 import { ExternalLink } from "@/components/site/nav-link";
 import { entriesInMonth, entriesOn, entryTitle, entryToExport, scheduleToExport } from "@/lib/calendar-mine";
-import { insertGoogleCalendarEvents } from "@/lib/google-calendar";
+import { syncGoogleCalendarEntries } from "@/lib/google-calendar";
 import { connectGoogleCalendar } from "@/lib/kakao-auth";
-import type { CalendarEntry } from "@/lib/manager-engine";
+import { activeEntries, findEntryByRef, type CalendarEntry } from "@/lib/manager-engine";
 import { useAppStore } from "@/state/app-store";
 import {
   buildMonth,
@@ -62,11 +62,19 @@ function feedUrl(): string | null {
 }
 
 function CalendarSync({ entries }: { readonly entries: readonly CalendarEntry[] }) {
-  const { notify } = useManager();
+  const { markEntrySynced, removeEntry, notify } = useManager();
   const { googleCalendarToken, clearGoogleCalendarToken } = useAppStore();
   const [syncing, setSyncing] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const feed = feedUrl();
+  const active = activeEntries(entries);
+  const pendingCount = entries.filter(
+    (entry) =>
+      entry.googleSync === "pending_upsert" ||
+      entry.googleSync === "pending_delete" ||
+      (entry.deleted !== true && !entry.googleEventId),
+  ).length;
+  const syncTargetCount = entries.length;
 
   const handleConnect = async () => {
     setConnecting(true);
@@ -83,20 +91,31 @@ function CalendarSync({ entries }: { readonly entries: readonly CalendarEntry[] 
   };
 
   const handleDirectSync = async () => {
-    if (!googleCalendarToken || entries.length === 0) return;
+    if (!googleCalendarToken || syncTargetCount === 0) return;
     setSyncing(true);
-    const result = await insertGoogleCalendarEvents(googleCalendarToken, entries.map(entryToExport));
+    const result = await syncGoogleCalendarEntries(
+      googleCalendarToken,
+      entries.map((entry) => ({
+        id: entry.id,
+        event: entryToExport(entry),
+        googleEventId: entry.googleEventId ?? null,
+        deleted: entry.deleted === true,
+      })),
+    );
+    for (const [id, googleEventId] of Object.entries(result.syncedIds)) {
+      markEntrySynced(id, googleEventId, "synced");
+    }
+    for (const id of result.removedIds) {
+      removeEntry(id);
+    }
     setSyncing(false);
     if (result.authRequired) {
       clearGoogleCalendarToken();
       notify("구글 캘린더 권한이 만료되었거나 허용되지 않았어요. 다시 연결해 주세요");
       return;
     }
-    if (result.failed === 0) {
-      notify(`내 일정 ${result.created}개를 구글 캘린더에 바로 넣었어요`);
-      return;
-    }
-    notify(`구글 캘린더에 ${result.created}개를 넣었고, ${result.failed}개는 실패했어요`);
+    const base = `구글 캘린더 동기화 완료 (추가 ${result.created} · 갱신 ${result.updated} · 삭제 ${result.deleted})`;
+    notify(result.failed > 0 ? `${base} · 실패 ${result.failed}` : base);
   };
 
   return (
@@ -105,25 +124,42 @@ function CalendarSync({ entries }: { readonly entries: readonly CalendarEntry[] 
       <ul>
         <li>
           <span>
-            <b>구글 캘린더 바로 연동</b>
+            <b>구글 캘린더 바로 연동</b>{" "}
+            {googleCalendarToken ? <span className="tag ok">연결됨</span> : null}
+            {pendingCount > 0 ? <span className="tag warn">동기화 대기 {pendingCount}건</span> : null}
             <span className="meta small">
               {" "}
-              · 구글 계정으로 일정 권한(calendar.events)을 연결하면 내 일정·메모를 새 탭이나 파일 없이 기본 구글 캘린더에 바로 넣어요.
+              · 구글 계정으로 일정 권한(calendar.events)을 연결하면 중복 없이 추가·수정·삭제까지 동기화해요.
             </span>
           </span>
           {googleCalendarToken ? (
-            <button
-              type="button"
-              className="btn sm primary"
-              disabled={syncing || entries.length === 0}
-              onClick={() => void handleDirectSync()}
-            >
-              {syncing
-                ? "보내는 중…"
-                : entries.length === 0
-                  ? "연결됨 (넣은 일정 없음)"
-                  : `구글 캘린더에 바로 보내기 (${entries.length}개)`}
-            </button>
+            <span className="row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="btn sm primary"
+                disabled={syncing || syncTargetCount === 0}
+                onClick={() => void handleDirectSync()}
+              >
+                {syncing
+                  ? "동기화 중…"
+                  : syncTargetCount === 0
+                    ? "동기화할 일정 없음"
+                    : pendingCount > 0
+                      ? `지금 동기화 (${pendingCount}건 대기)`
+                      : `구글 캘린더 동기화 (${active.length}개)`}
+              </button>
+              <button
+                type="button"
+                className="btn sm"
+                disabled={syncing}
+                onClick={() => {
+                  clearGoogleCalendarToken();
+                  notify("이 탭에서 구글 캘린더 연결을 해제했어요");
+                }}
+              >
+                연결 해제
+              </button>
+            </span>
           ) : (
             <button
               type="button"
@@ -160,13 +196,13 @@ function CalendarSync({ entries }: { readonly entries: readonly CalendarEntry[] 
           <button
             type="button"
             className="btn sm"
-            disabled={entries.length === 0}
+            disabled={active.length === 0}
             onClick={() => {
-              downloadMine(entries);
-              notify(`내 일정 ${entries.length}개를 .ics 파일로 받았어요`);
+              downloadMine(active);
+              notify(`내 일정 ${active.length}개를 .ics 파일로 받았어요`);
             }}
           >
-            {entries.length === 0 ? "넣은 일정 없음" : `파일로 받기 (${entries.length}개)`}
+            {active.length === 0 ? "넣은 일정 없음" : `파일로 받기 (${active.length}개)`}
           </button>
         </li>
       </ul>
@@ -358,9 +394,19 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
           <ul className="mcal-mine" aria-label="내 일정·메모">
             {dayEntries.map((entry) => {
               const google = googleFor(entry);
+              const linkedSid = entry.ref?.startsWith("sch:") ? entry.ref.slice(4) : null;
+              const isSubmitted =
+                linkedSid !== null &&
+                state.prepared.some((item) => item.sid === linkedSid && item.status === "제출 완료");
               return (
                 <li key={entry.id}>
                   <span className="tag mine">{entry.ref ? "내 일정" : "메모"}</span>
+                  {isSubmitted ? <span className="tag ok">제출 완료</span> : null}
+                  {entry.googleSync === "synced" ? (
+                    <span className="tag ok">구글 연동됨</span>
+                  ) : entry.googleSync === "pending_upsert" ? (
+                    <span className="tag warn">동기화 대기</span>
+                  ) : null}
                   <span className="t">
                     {entryTitle(entry)}
                     {entry.end ? (
@@ -413,18 +459,24 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                 <button
                   type="button"
                   className="btn sm"
-                  onClick={() =>
+                  onClick={() => {
+                    const ref = `sched:${event.id}`.slice(0, 86);
+                    const existing = findEntryByRef(entries, ref);
+                    if (existing) {
+                      setDraft(entryToDraft(existing));
+                      return;
+                    }
                     setDraft({
                       title: event.title,
                       date: selected,
                       end: null,
                       memo: "",
                       url: event.href,
-                      ref: `sched:${event.id}`.slice(0, 86),
-                    })
-                  }
+                      ref,
+                    });
+                  }}
                 >
-                  메모
+                  {findEntryByRef(entries, `sched:${event.id}`.slice(0, 86)) ? "일정 수정" : "메모"}
                 </button>
                 <GoogleLink event={event} />
                 {event.href ? (

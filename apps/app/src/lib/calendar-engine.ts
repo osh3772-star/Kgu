@@ -12,6 +12,8 @@ export type ScheduleTarget = {
   grades?: number[];
   minSemester?: number;
   maxSemester?: number;
+  majors?: string[];
+  fields?: string[];
   requiresParttimeJob?: boolean;
   maxIncomeBand?: number;
   note?: string;
@@ -21,6 +23,7 @@ export type StudentProfile = {
   grade: number | null;
   semesterCount: number | null;
   major: string;
+  field?: string;
   hasParttimeJob: boolean | null;
   incomeBand: number | null;
 };
@@ -292,6 +295,56 @@ export function evaluateSchedule(
     }
   }
 
+  if (target.minSemester !== undefined || target.maxSemester !== undefined) {
+    if (profile.semesterCount === null) {
+      needsCheck = true;
+      reasons.push("이수 학기 수 조건 확인 필요");
+    } else {
+      const aboveMin =
+        target.minSemester === undefined || profile.semesterCount >= target.minSemester;
+      const belowMax =
+        target.maxSemester === undefined || profile.semesterCount <= target.maxSemester;
+      if (aboveMin && belowMax) {
+        reasons.push(`${profile.semesterCount}학기 기준 충족`);
+      } else {
+        hasMismatch = true;
+        reasons.push("이수 학기 수 조건과 다름");
+      }
+    }
+  }
+
+  if (target.majors && target.majors.length > 0) {
+    const major = profile.major.trim();
+    if (!major) {
+      needsCheck = true;
+      reasons.push(`대상 학과(${target.majors.join("·")}) 확인 필요`);
+    } else if (
+      target.majors.some((item) => {
+        const needle = item.trim().toLowerCase();
+        const actual = major.toLowerCase();
+        return needle.length > 0 && (actual.includes(needle) || needle.includes(actual));
+      })
+    ) {
+      reasons.push(`학과(${major}) 대상 일치`);
+    } else {
+      hasMismatch = true;
+      reasons.push(`대상 학과(${target.majors.join("·")})와 다름`);
+    }
+  }
+
+  if (target.fields && target.fields.length > 0) {
+    const field = profile.field?.trim() ?? "";
+    if (!field) {
+      needsCheck = true;
+      reasons.push(`대상 계열(${target.fields.join("·")}) 확인 필요`);
+    } else if (target.fields.includes(field)) {
+      reasons.push(`계열(${field}) 대상 일치`);
+    } else {
+      hasMismatch = true;
+      reasons.push(`대상 계열(${target.fields.join("·")})과 다름`);
+    }
+  }
+
   if (target.requiresParttimeJob === true) {
     if (profile.hasParttimeJob === null) {
       needsCheck = true;
@@ -560,7 +613,7 @@ export async function requestNoticeExtraction(
   stored: boolean;
   /** stored일 때 서버가 돌려준 초안 원본. 모양 검사는 쓰는 쪽(live-data의 parseScheduleRow)에서 한다. */
   serverDraft?: unknown;
-  serverError?: "unauthorized" | "not_configured";
+  serverError?: "unauthorized" | "forbidden" | "not_configured";
 }> {
   const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
   if (apiBase) {
@@ -575,12 +628,17 @@ export async function requestNoticeExtraction(
         },
         body: JSON.stringify(input),
       });
-      if (response.status === 401 || response.status === 503) {
+      if (response.status === 401 || response.status === 403 || response.status === 503) {
         return {
           engine: "demo-fallback",
           draft: extractNoticeDraftLocally(input),
           stored: false,
-          serverError: response.status === 401 ? "unauthorized" : "not_configured",
+          serverError:
+            response.status === 401
+              ? "unauthorized"
+              : response.status === 403
+                ? "forbidden"
+                : "not_configured",
         };
       }
       if (response.ok) {

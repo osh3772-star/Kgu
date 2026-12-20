@@ -25,6 +25,8 @@ const validDraft = {
     grades: [2, 3, 4],
     minSemester: null,
     maxSemester: null,
+    majors: [],
+    fields: [],
     requiresParttimeJob: null,
     maxIncomeBand: null,
     note: null,

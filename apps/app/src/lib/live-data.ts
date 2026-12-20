@@ -77,6 +77,16 @@ function parseTarget(value: unknown): ScheduleTarget {
   if (typeof maxSemester === "number") {
     target.maxSemester = maxSemester;
   }
+  const majors = value["majors"];
+  if (Array.isArray(majors)) {
+    const list = majors.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+    if (list.length > 0) target.majors = list;
+  }
+  const fields = value["fields"];
+  if (Array.isArray(fields)) {
+    const list = fields.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+    if (list.length > 0) target.fields = list;
+  }
   const requiresParttimeJob = value["requiresParttimeJob"];
   if (typeof requiresParttimeJob === "boolean") {
     target.requiresParttimeJob = requiresParttimeJob;
@@ -190,6 +200,7 @@ export async function fetchLiveSchedules(
 
 export type AdminFailure =
   | "unauthorized"
+  | "forbidden"
   | "not_configured"
   | "not_found"
   | "rejected"
@@ -203,6 +214,9 @@ export type AdminResult<T> =
 function adminFailureFromStatus(status: number): AdminFailure {
   if (status === 401) {
     return "unauthorized";
+  }
+  if (status === 403) {
+    return "forbidden";
   }
   if (status === 503) {
     return "not_configured";
@@ -223,9 +237,11 @@ function adminFailureFromStatus(status: number): AdminFailure {
 export function adminFailureMessage(reason: AdminFailure): string {
   switch (reason) {
     case "unauthorized":
-      return "관리자 키가 없거나 맞지 않아요. 키를 다시 확인해 주세요.";
+      return "관리자 로그인이나 키가 맞지 않아요. 다시 확인해 주세요.";
+    case "forbidden":
+      return "관리자 권한이 없는 계정이에요.";
     case "not_configured":
-      return "서버에 관리자 키가 설정되지 않아 관리자 기능을 쓸 수 없어요.";
+      return "서버에 관리자 인증이 설정되지 않아 관리자 기능을 쓸 수 없어요.";
     case "not_found":
       return "서버에서 이 초안을 찾지 못했어요. 목록을 다시 불러와 주세요.";
     case "rejected":
@@ -237,12 +253,12 @@ export function adminFailureMessage(reason: AdminFailure): string {
   }
 }
 
-/** 관리자 API를 부른다. 키는 헤더로만 보내고(주소에 넣지 않음) 어디에도 저장하지 않는다. */
+/** 관리자 API를 부른다. 키 또는 Supabase JWT는 헤더로만 보내고 어디에도 저장하지 않는다. */
 async function adminRequest(
   baseUrl: string | undefined,
   adminToken: string,
   path: string,
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PATCH",
   fetchImpl: typeof fetch,
   body?: unknown,
 ): Promise<AdminResult<unknown>> {
@@ -302,6 +318,38 @@ export async function fetchServerDrafts(
     }
   }
   return { ok: true, value: drafts };
+}
+
+/** 서버(DB)의 초안을 승인 전 수정한다. */
+export type DraftPatchPayload = {
+  readonly title?: string;
+  readonly startsAt?: string | null;
+  readonly endsAt?: string | null;
+  readonly amount?: string | null;
+  readonly summary?: string;
+};
+
+export async function updateServerDraft(
+  baseUrl: string | undefined,
+  adminToken: string,
+  draftId: string,
+  patch: DraftPatchPayload,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AdminResult<CalendarScheduleItem>> {
+  const result = await adminRequest(
+    baseUrl,
+    adminToken,
+    `/api/admin/drafts/${encodeURIComponent(draftId)}`,
+    "PATCH",
+    fetchImpl,
+    patch,
+  );
+  if (!result.ok) {
+    return result;
+  }
+  const data = result.value;
+  const schedule = isRecord(data) ? parseScheduleRow(data["schedule"], "draft") : null;
+  return schedule ? { ok: true, value: schedule } : { ok: false, reason: "unavailable" };
 }
 
 /** 서버(DB)의 초안을 승인해 학생에게 공개한다. 관리자 키가 필요하고, 성공하면 검수 완료 일정을 돌려준다. */
@@ -372,6 +420,7 @@ export type PublicScholarshipList = {
   readonly items: readonly PublicScholarship[];
   readonly dataDate: string | null;
   readonly truncated: boolean;
+  readonly stale?: boolean;
 };
 
 /** 한국장학재단 공공데이터 중계 응답({ items, dataDate, truncated })을 검사한다. */
@@ -408,6 +457,7 @@ export function parsePublicScholarships(
     items,
     dataDate: text(data["dataDate"]),
     truncated: data["truncated"] === true,
+    ...(data["stale"] === true ? { stale: true } : {}),
   };
 }
 

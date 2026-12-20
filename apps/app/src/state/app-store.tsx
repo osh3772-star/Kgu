@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -7,12 +8,19 @@ import {
   type ReactNode,
 } from "react";
 
+import { toSessionUser } from "@/lib/auth-user";
 import {
   SEED_SCHEDULES,
   type CalendarScheduleItem,
   type StudentProfile,
 } from "@/lib/calendar-engine";
-import { toSessionUser } from "@/lib/auth-user";
+import { verifyGoogleCalendarAccess } from "@/lib/google-calendar";
+import {
+  clearSessionGoogleToken,
+  consumeGoogleCalendarPending,
+  readSessionGoogleToken,
+  writeSessionGoogleToken,
+} from "@/lib/kakao-auth";
 import { fetchLiveSchedules } from "@/lib/live-data";
 import { getSupabase } from "@/lib/supabase";
 
@@ -23,14 +31,17 @@ export type DemoUser = {
 };
 
 /**
- * 일정 출처. live = Workers API(DB)의 검수 완료 일정, demo = 서버가 없거나 실패해서 내장 예시 일정,
- * loading = 서버에서 불러오는 중(예시 일정을 잠깐이라도 보여 주지 않는다).
+ * 일정 출처:
+ * - loading: API에서 불러오는 중
+ * - live: Workers API(DB)의 검수 완료 일정
+ * - error: API 호출 실패(조용히 예시 데이터로 덮어쓰지 않고 사용자 재시도/예시 선택 허용)
+ * - demo: API 주소 미설정 로컬 환경 또는 사용자가 명시적으로 예시 보기를 고른 경우
  */
-export type ScheduleSource = "loading" | "live" | "demo";
+export type ScheduleSource = "loading" | "live" | "error" | "demo";
 
 type AppStoreValue = {
   readonly user: DemoUser | null;
-  /** 구글 OAuth 직후 세션 메모리에만 보관하는 Google API 액세스 토큰(DB 저장 안 함). */
+  /** calendar.events 권한이 검증된 Google API 액세스 토큰(DB 미저장, sessionStorage만 사용). */
   readonly googleCalendarToken: string | null;
   readonly profile: StudentProfile;
   readonly scheduleSource: ScheduleSource;
@@ -41,66 +52,32 @@ type AppStoreValue = {
   readonly signIn: (provider: DemoUser["provider"]) => void;
   readonly signOut: () => void;
   readonly clearGoogleCalendarToken: () => void;
+  readonly reloadSchedules: () => void;
+  readonly useDemoSchedules: () => void;
   readonly updateProfile: (patch: Partial<StudentProfile>) => void;
   readonly addDraft: (
     draft: CalendarScheduleItem,
     options?: { readonly stored?: boolean },
   ) => void;
-  /** 서버에서 불러온 초안으로 서버 초안 목록을 바꾼다(이 화면에만 있는 초안은 그대로 둔다). */
   readonly replaceServerDrafts: (
     serverDrafts: readonly CalendarScheduleItem[],
   ) => void;
-  /** 서버에 저장된 승인 결과(검수 완료 일정)를 학생 캘린더에 반영하고 초안에서 뺀다. */
   readonly publishApproved: (item: CalendarScheduleItem) => void;
-  /** 서버가 없는 데모 모드에서만 쓴다. 이 화면 안에서만 공개된 것처럼 보인다. */
   readonly approveDraft: (draftId: string) => void;
   readonly rejectDraft: (draftId: string) => void;
 };
 
-const STORAGE_KEY = "kgu-calendar-demo-v1";
-
+/** 임의 학년/학기/알바 기본값 없이 미입력(null)으로 시작한다. */
 const DEFAULT_PROFILE: StudentProfile = {
-  grade: 3,
-  semesterCount: 5,
+  grade: null,
+  semesterCount: null,
   major: "",
-  hasParttimeJob: true,
+  field: "",
+  hasParttimeJob: null,
   incomeBand: null,
 };
 
 const AppStoreContext = createContext<AppStoreValue | null>(null);
-
-function readPersistedProfile(): StudentProfile | null {
-  if (typeof window === "undefined" || !window.localStorage) {
-    return null;
-  }
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return null;
-    }
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) {
-      return null;
-    }
-    const record = parsed as Record<string, unknown>;
-    return {
-      grade: typeof record["grade"] === "number" ? record["grade"] : null,
-      semesterCount:
-        typeof record["semesterCount"] === "number"
-          ? record["semesterCount"]
-          : null,
-      major: typeof record["major"] === "string" ? record["major"] : "",
-      hasParttimeJob:
-        typeof record["hasParttimeJob"] === "boolean"
-          ? record["hasParttimeJob"]
-          : null,
-      incomeBand:
-        typeof record["incomeBand"] === "number" ? record["incomeBand"] : null,
-    };
-  } catch {
-    return null;
-  }
-}
 
 export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<DemoUser | null>(null);
@@ -113,43 +90,70 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [schedules, setSchedules] = useState<readonly CalendarScheduleItem[]>(
     apiUrl ? [] : SEED_SCHEDULES,
   );
+  const [reloadTick, setReloadTick] = useState(0);
   const [drafts, setDrafts] = useState<readonly CalendarScheduleItem[]>([]);
   const [serverDraftIds, setServerDraftIds] = useState<ReadonlySet<string>>(
     () => new Set<string>(),
   );
 
+  // 탭이 열려 있는 동안만 유지되는 검증된 구글 캘린더 토큰을 복원한다.
   useEffect(() => {
-    const saved = readPersistedProfile();
+    const saved = readSessionGoogleToken();
     if (saved) {
-      setProfile(saved);
+      setGoogleCalendarToken(saved);
     }
   }, []);
 
-  // 구글·카카오 로그인이 끝나고 돌아오면 Supabase 세션을 받아 로그인 상태로 만든다.
+  // 구글·카카오 로그인 세션 수신. 일반 구글 로그인 토큰은 스코프 확인 전까지 캘린더 토큰으로 쓰지 않는다.
   useEffect(() => {
     const supabase = getSupabase();
     if (!supabase) {
       return undefined;
     }
     let cancelled = false;
-    const readGoogleToken = (session: { readonly provider_token?: string | null; readonly user: { readonly app_metadata?: Record<string, unknown> } } | null): string | null => {
+    const readProviderToken = (
+      session: {
+        readonly provider_token?: string | null;
+        readonly user: { readonly app_metadata?: Record<string, unknown> };
+      } | null,
+    ): string | null => {
       if (!session || session.user.app_metadata?.["provider"] !== "google") {
         return null;
       }
       const token = session.provider_token?.trim();
       return token ? token : null;
     };
+
+    const acceptTokenIfGranted = async (token: string | null) => {
+      if (!token || cancelled) return;
+      const requestedCalendar = consumeGoogleCalendarPending();
+      if (requestedCalendar) {
+        const verified = await verifyGoogleCalendarAccess(token);
+        if (cancelled) return;
+        if (verified) {
+          writeSessionGoogleToken(token);
+          setGoogleCalendarToken(token);
+        }
+        return;
+      }
+      // 이미 sessionStorage에 같은 토큰이 있으면 재확인하지 않는다.
+      if (readSessionGoogleToken() === token) {
+        setGoogleCalendarToken(token);
+        return;
+      }
+      // 일반 구글 로그인 토큰이 실제로 calendar.events 스코프를 가졌을 때만 허용한다.
+      const hasScope = await verifyGoogleCalendarAccess(token);
+      if (cancelled || !hasScope) return;
+      writeSessionGoogleToken(token);
+      setGoogleCalendarToken(token);
+    };
+
     void supabase.auth.getSession().then(({ data }) => {
       const found = data.session ? toSessionUser(data.session.user) : null;
       if (!cancelled && found) {
         setUser(found);
       }
-      if (!cancelled) {
-        const token = readGoogleToken(data.session);
-        if (token) {
-          setGoogleCalendarToken(token);
-        }
-      }
+      void acceptTokenIfGranted(readProviderToken(data.session));
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session) {
@@ -157,12 +161,10 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         if (found) {
           setUser(found);
         }
-        const token = readGoogleToken(session);
-        if (token) {
-          setGoogleCalendarToken(token);
-        }
+        void acceptTokenIfGranted(readProviderToken(session));
       } else {
         setUser((prev) => (prev?.provider === "demo" ? prev : null));
+        clearSessionGoogleToken();
         setGoogleCalendarToken(null);
       }
     });
@@ -177,13 +179,14 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       return undefined;
     }
     let cancelled = false;
+    setScheduleSource("loading");
     void fetchLiveSchedules(apiUrl).then((live) => {
       if (cancelled) {
         return;
       }
       if (live === null) {
-        setSchedules(SEED_SCHEDULES);
-        setScheduleSource("demo");
+        setSchedules([]);
+        setScheduleSource("error");
         return;
       }
       setSchedules(live);
@@ -192,20 +195,24 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
+  }, [apiUrl, reloadTick]);
+
+  const reloadSchedules = useCallback(() => {
+    if (!apiUrl) {
+      setSchedules(SEED_SCHEDULES);
+      setScheduleSource("demo");
+      return;
+    }
+    setReloadTick((prev) => prev + 1);
   }, [apiUrl]);
 
-  const value = useMemo<AppStoreValue>(() => {
-    const persistProfile = (next: StudentProfile): void => {
-      if (typeof window !== "undefined" && window.localStorage) {
-        try {
-          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          // 저장 공간 제한 시 메모리 상태만 유지한다.
-        }
-      }
-    };
+  const useDemoSchedules = useCallback(() => {
+    setSchedules(SEED_SCHEDULES);
+    setScheduleSource("demo");
+  }, []);
 
-    return {
+  const value = useMemo<AppStoreValue>(
+    () => ({
       user,
       googleCalendarToken,
       profile,
@@ -227,18 +234,18 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       },
       signOut: () => {
         setUser(null);
+        clearSessionGoogleToken();
         setGoogleCalendarToken(null);
         void getSupabase()?.auth.signOut();
       },
       clearGoogleCalendarToken: () => {
+        clearSessionGoogleToken();
         setGoogleCalendarToken(null);
       },
+      reloadSchedules,
+      useDemoSchedules,
       updateProfile: (patch) => {
-        setProfile((prev) => {
-          const next = { ...prev, ...patch };
-          persistProfile(next);
-          return next;
-        });
+        setProfile((prev) => ({ ...prev, ...patch }));
       },
       addDraft: (draft, options) => {
         setDrafts((prev) => [draft, ...prev.filter((item) => item.id !== draft.id)]);
@@ -287,8 +294,19 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       rejectDraft: (draftId) => {
         setDrafts((prev) => prev.filter((item) => item.id !== draftId));
       },
-    };
-  }, [user, googleCalendarToken, profile, scheduleSource, schedules, drafts, serverDraftIds]);
+    }),
+    [
+      user,
+      googleCalendarToken,
+      profile,
+      scheduleSource,
+      schedules,
+      drafts,
+      serverDraftIds,
+      reloadSchedules,
+      useDemoSchedules,
+    ],
+  );
 
   return (
     <AppStoreContext.Provider value={value}>

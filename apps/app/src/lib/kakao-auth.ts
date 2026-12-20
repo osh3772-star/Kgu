@@ -58,17 +58,72 @@ export function signInWithGoogle(): Promise<OAuthSignInResult> {
   return signInWithProvider("google");
 }
 
+export const GOOGLE_CALENDAR_TOKEN_STORAGE_KEY = "kgu-gcal-token";
+export const GOOGLE_CALENDAR_PENDING_KEY = "kgu-gcal-connect-pending";
+
+export function readSessionGoogleToken(): string | null {
+  if (typeof window === "undefined" || !window.sessionStorage) return null;
+  try {
+    const token = window.sessionStorage.getItem(GOOGLE_CALENDAR_TOKEN_STORAGE_KEY)?.trim();
+    return token ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSessionGoogleToken(token: string): void {
+  if (typeof window === "undefined" || !window.sessionStorage) return;
+  try {
+    const trimmed = token.trim();
+    if (trimmed) window.sessionStorage.setItem(GOOGLE_CALENDAR_TOKEN_STORAGE_KEY, trimmed);
+  } catch {
+    // sessionStorage 차단 시 메모리 상태만 유지한다.
+  }
+}
+
+export function clearSessionGoogleToken(): void {
+  if (typeof window === "undefined" || !window.sessionStorage) return;
+  try {
+    window.sessionStorage.removeItem(GOOGLE_CALENDAR_TOKEN_STORAGE_KEY);
+    window.sessionStorage.removeItem(GOOGLE_CALENDAR_PENDING_KEY);
+  } catch {
+    // 무시
+  }
+}
+
+export function consumeGoogleCalendarPending(): boolean {
+  if (typeof window === "undefined" || !window.sessionStorage) return false;
+  try {
+    const pending = window.sessionStorage.getItem(GOOGLE_CALENDAR_PENDING_KEY) === "1";
+    if (pending) window.sessionStorage.removeItem(GOOGLE_CALENDAR_PENDING_KEY);
+    return pending;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 구글 캘린더 직접 연동(증분 권한 요청).
  * 일반 구글 로그인에는 민감 스코프를 붙이지 않고, 사용자가 캘린더 연동을 눌렀을 때만
  * `calendar.events` 권한을 요청해 provider_token을 받는다.
  */
-export function connectGoogleCalendar(): Promise<OAuthSignInResult> {
-  return signInWithProvider("google", {
+export async function connectGoogleCalendar(): Promise<OAuthSignInResult> {
+  if (typeof window !== "undefined" && window.sessionStorage) {
+    try {
+      window.sessionStorage.setItem(GOOGLE_CALENDAR_PENDING_KEY, "1");
+    } catch {
+      // 무시
+    }
+  }
+  const result = await signInWithProvider("google", {
     scopes: GOOGLE_CALENDAR_EVENTS_SCOPE,
     queryParams: {
       include_granted_scopes: "true",
       prompt: "consent",
     },
   });
+  if (result.status !== "redirecting") {
+    consumeGoogleCalendarPending();
+  }
+  return result;
 }

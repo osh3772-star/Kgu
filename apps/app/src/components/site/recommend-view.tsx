@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { PublicScholarshipsCard } from "@/components/public-scholarships-card";
 import { Dialog } from "@/components/site/dialog";
 import { Dropdown } from "@/components/site/dropdown";
-import { EntryDialog, type EntryDraft } from "@/components/site/entry-dialog";
+import { EntryDialog, entryToDraft, type EntryDraft } from "@/components/site/entry-dialog";
 import { ExternalLink, NavLink, Shape } from "@/components/site/nav-link";
 import { usePublicScholarships } from "@/hooks/use-public-scholarships";
 import { useViewportWidth } from "@/hooks/use-viewport-width";
@@ -13,14 +13,19 @@ import { findCertificate } from "@/lib/certificates";
 import { kstDate, publicScholarshipPhase, type PublicScholarship } from "@/lib/live-data";
 import { getSupabase } from "@/lib/supabase";
 import {
+  activeEntries,
   analyze,
   buildReport,
+  daysUntil,
   ddayLabel,
   doc,
   entryDraftFor,
   fileMatchesDoc,
+  findEntryByRef,
+  isReceivedActive,
   missingFields,
   summarize,
+  urgentDeadlines,
   type Check,
   type Evaluation,
   type Fit,
@@ -33,6 +38,7 @@ import { makeId, useManager } from "@/state/manager-store";
 import { layout } from "@/theme/tokens";
 
 type KindFilter = "전체" | ScholarshipKind;
+type StatusFilter = "eligible" | "preparable" | "urgent" | "all";
 
 const TONE_SHAPE = { pass: "c", need: "t", fail: "s", info: "c" } as const;
 const TONE_LABEL = { pass: "충족", need: "확인 필요", fail: "미충족", info: "참고" } as const;
@@ -64,11 +70,14 @@ function CheckList({ checks }: { readonly checks: readonly Check[] }) {
 }
 
 function fitTag(evaluation: Evaluation) {
-  if (!evaluation.fit) {
-    return <span className="tag no">제외</span>;
+  if (evaluation.fit) {
+    const tone: Record<Fit, string> = { 상: "ok", 중: "warn", 하: "warn" };
+    return <span className={`tag ${tone[evaluation.fit]}`}>적합도 {evaluation.fit}</span>;
   }
-  const tone: Record<Fit, string> = { 상: "ok", 중: "warn", 하: "warn" };
-  return <span className={`tag ${tone[evaluation.fit]}`}>적합도 {evaluation.fit}</span>;
+  if (evaluation.preparable) {
+    return <span className="tag prep">준비하면 가능</span>;
+  }
+  return <span className="tag no">제외</span>;
 }
 
 function CertificateHint({ files }: { readonly files: readonly VaultFileMeta[] }) {
@@ -208,8 +217,16 @@ function PublicMatches({
                   모집 {(item.start ?? "미정").replaceAll("-", ".")} ~ {item.end.replaceAll("-", ".")} · {phase.label}
                 </p>
                 <div className="row actions">
-                  <button type="button" className="btn sm" onClick={() => onCalendar(publicToEntryDraft(item))}>
-                    캘린더에 넣기
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => {
+                      const draft = publicToEntryDraft(item);
+                      const existing = findEntryByRef(state.entries, draft.ref);
+                      onCalendar(existing ? entryToDraft(existing) : draft);
+                    }}
+                  >
+                    {findEntryByRef(state.entries, publicToEntryDraft(item).ref) ? "일정 수정" : "캘린더에 넣기"}
                   </button>
                   {item.link ? (
                     <ExternalLink href={item.link} className="btn sm" label={`${item.name} 홈페이지 (새 탭)`}>
@@ -226,31 +243,50 @@ function PublicMatches({
   );
 }
 
+function topSummaryLine(evaluation: Evaluation): string {
+  const firstGap = evaluation.gaps[0];
+  if (firstGap) return firstGap.text;
+  const firstPass = evaluation.checks.find((check) => check.tone === "pass");
+  if (firstPass) return firstPass.text;
+  return evaluation.scholarship.desc || "상세 보기에서 조건과 서류를 확인해요.";
+}
+
 function ScholarshipCard({
   evaluation,
-  files,
   nowMs,
+  onDetail,
   onCalendar,
 }: {
   readonly evaluation: Evaluation;
-  readonly files: readonly VaultFileMeta[];
   readonly nowMs: number;
+  readonly onDetail: (ev: Evaluation) => void;
   readonly onCalendar: (draft: EntryDraft) => void;
 }) {
-  const { state, addPrepared, removeCustom, setReceived, notify } = useManager();
+  const { state, addPrepared, notify } = useManager();
   const item = evaluation.scholarship;
   const dday = ddayLabel(item.deadline, nowMs);
-  const inPrepared = state.prepared.some((prepared) => prepared.sid === item.id);
-  const inCalendar = state.entries.some((entry) => entry.ref === `sch:${item.id}`);
-  const passes = evaluation.checks.filter((check) => check.tone === "pass" || check.tone === "info");
+  const preparedItem = state.prepared.find((prepared) => prepared.sid === item.id);
+  const inPrepared = Boolean(preparedItem);
+  const isSubmitted = preparedItem?.status === "제출 완료";
+  const existingEntry = findEntryByRef(state.entries, `sch:${item.id}`);
   const titleId = `sch-${item.id}`;
 
   return (
-    <article className={`sch${evaluation.eligible ? "" : " excluded"}`} aria-labelledby={titleId}>
+    <article
+      className={`sch${evaluation.eligible ? "" : evaluation.preparable ? " preparable" : " excluded"}`}
+      aria-labelledby={titleId}
+    >
       <div className="sch-head">
         <span className="tag">{item.kind}</span>
         {fitTag(evaluation)}
-        {dday ? <span className={`tag ${dday === "마감 지남" ? "gray" : "warn"}`}>{dday}</span> : null}
+        {dday ? (
+          <span className={`tag ${dday === "마감 지남" ? "gray" : "warn"}`}>
+            {dday}
+            {item.deadlineTime && dday !== "마감 지남" ? ` · ${item.deadlineTime}` : ""}
+          </span>
+        ) : null}
+        {isSubmitted ? <span className="tag ok">제출 완료</span> : null}
+        {item.verifiedNotice ? <span className="tag ok">검수 공고</span> : null}
         {item.generic ? <span className="tag gray">일반 유형</span> : null}
         {item.custom ? <span className="tag gray">직접 추가</span> : null}
       </div>
@@ -264,26 +300,113 @@ function ScholarshipCard({
           {item.amount}
         </p>
       ) : null}
-      {item.desc ? <p className="desc">{item.desc}</p> : null}
+      <p className="sch-summary-line">{topSummaryLine(evaluation)}</p>
+
+      <div className="row actions">
+        <button type="button" className="btn sm primary" onClick={() => onDetail(evaluation)}>
+          상세 보기
+        </button>
+        <button
+          type="button"
+          className="btn sm"
+          onClick={() => onCalendar(existingEntry ? entryToDraft(existingEntry) : entryDraftFor(item))}
+          aria-label={`${item.name} ${existingEntry ? "일정 수정" : "일정 등록"}`}
+        >
+          {existingEntry ? "일정 수정" : "일정 등록"}
+        </button>
+        {inPrepared ? (
+          <NavLink href="/prepare" className="btn sm">
+            {isSubmitted ? "제출 완료" : "준비함"}
+          </NavLink>
+        ) : (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              if (addPrepared(item)) {
+                notify(`${item.name}을(를) 준비함에 담았어요`);
+              }
+            }}
+          >
+            준비함에 담기
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function ScholarshipDetailDialog({
+  evaluation,
+  files,
+  nowMs,
+  onClose,
+  onCalendar,
+}: {
+  readonly evaluation: Evaluation | null;
+  readonly files: readonly VaultFileMeta[];
+  readonly nowMs: number;
+  readonly onClose: () => void;
+  readonly onCalendar: (draft: EntryDraft) => void;
+}) {
+  const { state, addPrepared, removeCustom, setReceived, notify } = useManager();
+  if (!evaluation) {
+    return (
+      <Dialog open={false} title="장학금 상세" onClose={onClose} wide>
+        <div />
+      </Dialog>
+    );
+  }
+  const item = evaluation.scholarship;
+  const dday = ddayLabel(item.deadline, nowMs);
+  const preparedItem = state.prepared.find((prepared) => prepared.sid === item.id);
+  const existingEntry = findEntryByRef(state.entries, `sch:${item.id}`);
+  const passes = evaluation.checks.filter((check) => check.tone === "pass" || check.tone === "info");
+
+  return (
+    <Dialog open={evaluation !== null} title={item.name} onClose={onClose} wide>
+      <div className="sch-head" style={{ marginBottom: 10 }}>
+        <span className="tag">{item.kind}</span>
+        {fitTag(evaluation)}
+        {dday ? (
+          <span className={`tag ${dday === "마감 지남" ? "gray" : "warn"}`}>
+            {dday}
+            {item.deadlineTime && dday !== "마감 지남" ? ` · ${item.deadlineTime}` : ""}
+          </span>
+        ) : null}
+        {preparedItem?.status === "제출 완료" ? <span className="tag ok">제출 완료</span> : null}
+        {item.verifiedNotice ? <span className="tag ok">검수 공고</span> : null}
+        {item.generic ? <span className="tag gray">일반 유형</span> : null}
+      </div>
+      <p className="meta">
+        {item.org} · {item.period || "기간 공고 확인"}
+      </p>
+      {item.amount ? (
+        <p className="sch-amount">
+          <span>금액</span>
+          {item.amount}
+        </p>
+      ) : null}
+      {item.desc ? <p className="desc" style={{ marginTop: 8 }}>{item.desc}</p> : null}
       {item.id === "mj1" ? <CertificateHint files={files} /> : null}
-      <PublicMatches scholarshipId={item.id} onCalendar={onCalendar} />
+      <PublicMatches scholarshipId={item.id} onCalendar={(draft) => onCalendar(draft)} />
 
       {evaluation.gaps.length > 0 ? (
-        <>
-          <h4>부족한 점</h4>
+        <div style={{ marginTop: 14 }}>
+          <h3 style={{ fontSize: 16, marginBottom: 6 }}>확인·보완할 점</h3>
           <CheckList checks={evaluation.gaps} />
-        </>
+        </div>
       ) : null}
       {passes.length > 0 ? (
-        <details>
-          <summary>충족한 조건 {passes.length}개</summary>
+        <details style={{ marginTop: 12 }} open={evaluation.gaps.length === 0}>
+          <summary style={{ cursor: "pointer", minHeight: 32 }}>충족·참고 조건 {passes.length}개</summary>
           <CheckList checks={passes} />
         </details>
       ) : null}
 
       {item.docs.length > 0 ? (
-        <>
-          <h4>필요한 서류</h4>
+        <div style={{ marginTop: 14 }}>
+          <h3 style={{ fontSize: 16, marginBottom: 6 }}>필요한 서류</h3>
           <ul className="docs" aria-label="필요한 서류">
             {item.docs.map((required) => {
               const have = files.some((file) => fileMatchesDoc(file, required));
@@ -296,44 +419,35 @@ function ScholarshipCard({
               );
             })}
           </ul>
-        </>
+        </div>
       ) : null}
 
-      <div className="row actions">
-        {inPrepared ? (
-          <NavLink href="/prepare" className="btn sm">
-            준비함에 있어요
-          </NavLink>
-        ) : (
-          <button
-            type="button"
-            className={`btn sm${evaluation.eligible ? " primary" : ""}`}
-            onClick={() => {
-              if (addPrepared(item)) {
-                notify(`${item.name}을(를) 준비함에 담았어요`);
-              }
-            }}
-          >
-            준비함에 담기
-          </button>
-        )}
-        {inCalendar ? (
-          <NavLink href="/calendar" className="btn sm">
-            캘린더에 있어요
+      <div className="row actions" style={{ marginTop: 16 }}>
+        <button
+          type="button"
+          className="btn sm primary"
+          onClick={() => onCalendar(existingEntry ? entryToDraft(existingEntry) : entryDraftFor(item))}
+        >
+          {existingEntry ? "일정 수정" : "일정 등록"}
+        </button>
+        {preparedItem ? (
+          <NavLink href="/prepare" className="btn sm" onClick={onClose}>
+            준비함 열기
           </NavLink>
         ) : (
           <button
             type="button"
             className="btn sm"
-            onClick={() => onCalendar(entryDraftFor(item))}
-            aria-label={`${item.name}${item.deadline ? " 마감일" : ""}을 캘린더에 넣기`}
+            onClick={() => {
+              if (addPrepared(item)) notify(`${item.name}을(를) 준비함에 담았어요`);
+            }}
           >
-            캘린더에 넣기
+            준비함에 담기
           </button>
         )}
         {item.sourceUrl ? (
-          <ExternalLink href={item.sourceUrl} className="btn sm" label={`${item.sourceLabel} 공고 보기 (새 탭)`}>
-            공고 보기
+          <ExternalLink href={item.sourceUrl} className="btn sm" label={`${item.sourceLabel} 공고 원문 보기 (새 탭)`}>
+            공고 원문 보기
           </ExternalLink>
         ) : (
           <span className="meta small">{item.sourceLabel}</span>
@@ -342,8 +456,9 @@ function ScholarshipCard({
           type="button"
           className="btn sm"
           onClick={() => {
-            setReceived(item.id, true);
+            setReceived(item.id, true, item);
             notify(`${item.name}을(를) 받은 장학금으로 옮겼어요. 목록 위 "이미 받은 장학금"에서 되돌릴 수 있어요.`);
+            onClose();
           }}
         >
           이미 받았어요
@@ -355,14 +470,22 @@ function ScholarshipCard({
             onClick={() => {
               removeCustom(item.id);
               notify("직접 추가한 장학금을 지웠어요");
+              onClose();
             }}
           >
             지우기
           </button>
         ) : null}
       </div>
+
       <AiExplainPanel evaluation={evaluation} />
-    </article>
+
+      <div className="modal-actions">
+        <button type="button" className="btn" onClick={onClose}>
+          닫기
+        </button>
+      </div>
+    </Dialog>
   );
 }
 
@@ -490,11 +613,9 @@ function CustomScholarshipDialog({ open, onClose }: { readonly open: boolean; re
   );
 }
 
-function ReceivedSummary({ catalog }: { readonly catalog: readonly Scholarship[] }) {
+function ReceivedSummary({ catalog, nowMs }: { readonly catalog: readonly Scholarship[]; readonly nowMs: number }) {
   const { state, setReceived, notify } = useManager();
-  const items = state.received
-    .map((id) => catalog.find((item) => item.id === id))
-    .filter((item): item is Scholarship => item !== undefined);
+  const items = catalog.filter((item) => isReceivedActive(item, state.received, nowMs));
   if (items.length === 0) return null;
   return (
     <details className="card recv-summary">
@@ -512,7 +633,7 @@ function ReceivedSummary({ catalog }: { readonly catalog: readonly Scholarship[]
               type="button"
               className="btn sm"
               onClick={() => {
-                setReceived(item.id, false);
+                setReceived(item.id, false, item);
                 notify(`${item.name}을(를) 다시 추천에 넣었어요`);
               }}
             >
@@ -531,26 +652,57 @@ function ReceivedSummary({ catalog }: { readonly catalog: readonly Scholarship[]
 export function RecommendView() {
   const { ready, state, catalog, files } = useManager();
   const width = useViewportWidth();
+  const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>("전체");
-  const [showExcluded, setShowExcluded] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("eligible");
   const [adding, setAdding] = useState(false);
+  const [detailEval, setDetailEval] = useState<Evaluation | null>(null);
   const [entryDraft, setEntryDraft] = useState<EntryDraft | null>(null);
 
   if (!ready) {
     return <p className="meta">저장된 정보를 불러오는 중이에요…</p>;
   }
 
-  // 내 정보를 일부만 채워도 추천을 보여 준다. 빈 항목은 각 장학금에 "확인 필요"로 나온다.
   const missing = missingFields(state.profile);
-
   const nowMs = Date.now();
-  const evaluations = analyze(withoutReceived(catalog, state.received), state.profile, nowMs);
+  const evaluations = analyze(withoutReceived(catalog, state.received, nowMs), state.profile, nowMs);
   const summary = summarize(evaluations);
   const report = buildReport(evaluations, state.profile, files);
-  const visible = evaluations.filter(
-    (evaluation) =>
-      (kind === "전체" || evaluation.scholarship.kind === kind) && (showExcluded || evaluation.eligible),
+  const urgent = urgentDeadlines({
+    evaluations,
+    prepared: state.prepared,
+    entries: state.entries,
+    nowMs,
+    withinDays: 7,
+  });
+  const needle = query.trim().toLowerCase();
+  const existingRefs = new Set(
+    activeEntries(state.entries)
+      .map((entry) => entry.ref)
+      .filter((ref): ref is string => ref !== null),
   );
+
+  const visible = evaluations.filter((evaluation) => {
+    const item = evaluation.scholarship;
+    if (kind !== "전체" && item.kind !== kind) return false;
+    if (needle) {
+      const hay = `${item.name} ${item.org} ${item.desc} ${item.amount}`.toLowerCase();
+      if (!hay.includes(needle)) return false;
+    }
+    if (statusFilter === "eligible") return evaluation.eligible;
+    if (statusFilter === "preparable") return evaluation.preparable;
+    if (statusFilter === "urgent") {
+      const days = daysUntil(item.deadline, nowMs);
+      return evaluation.eligible && days !== null && days >= 0 && days <= 7;
+    }
+    return true;
+  });
+
+  const resetFilters = () => {
+    setQuery("");
+    setKind("전체");
+    setStatusFilter("eligible");
+  };
 
   return (
     <>
@@ -560,18 +712,74 @@ export function RecommendView() {
           <NavLink href="/info">내 정보 채우기</NavLink>
         </div>
       ) : null}
+
       <div className="stats" role="list" aria-label="적합도별 장학금 수">
-        {(["상", "중", "하", "제외"] as const).map((key) => (
+        {(["상", "중", "하", "준비", "제외"] as const).map((key) => (
           <div key={key} role="listitem" className={`stat fit-${key}`}>
             <b>{summary[key]}</b>
-            <span>{key === "제외" ? "조건 미달로 제외" : `적합도 ${key}`}</span>
+            <span>
+              {key === "제외" ? "조건 미달" : key === "준비" ? "준비하면 가능" : `적합도 ${key}`}
+            </span>
           </div>
         ))}
       </div>
 
-      <section className="card report" aria-labelledby="report-title">
-        <h2 id="report-title">한눈에 보기</h2>
-        <p className="card-sub">입력한 조건과 서류함을 규칙으로 맞춰 본 결과예요. 최종 자격은 공고에서 확인하세요.</p>
+      {urgent.length > 0 ? (
+        <section className="card urgent-hub" aria-labelledby="urgent-title">
+          <h2 id="urgent-title">마감 임박 (D-7 이내) · {urgent.length}건</h2>
+          <ul className="urgent-list">
+            {urgent.map((item) => {
+              const existingEntry = item.scholarship
+                ? findEntryByRef(state.entries, `sch:${item.scholarship.id}`)
+                : item.entry ?? null;
+              const matchedEval = item.scholarship
+                ? evaluations.find((ev) => ev.scholarship.id === item.scholarship?.id) ?? null
+                : null;
+              return (
+                <li key={item.key}>
+                  <span className="tag no">{item.label}</span>
+                  <span className="t">
+                    <b>{item.title}</b>
+                    <span className="meta small">
+                      {" "}
+                      · {item.deadline}
+                      {item.deadlineTime ? ` ${item.deadlineTime}` : ""}
+                    </span>
+                  </span>
+                  <div className="row" style={{ gap: 6 }}>
+                    {matchedEval ? (
+                      <button type="button" className="btn sm" onClick={() => setDetailEval(matchedEval)}>
+                        상세 보기
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="btn sm primary"
+                      onClick={() => {
+                        if (existingEntry) {
+                          setEntryDraft(entryToDraft(existingEntry));
+                        } else if (item.scholarship) {
+                          setEntryDraft(entryDraftFor(item.scholarship));
+                        }
+                      }}
+                    >
+                      {existingEntry ? "일정 수정" : "일정 등록"}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+
+      <details className="card report" open={width >= layout.compactBreakpoint}>
+        <summary>
+          한눈에 보기 · 추천 {report.picks.length}건 · 부족 서류 {report.missingDocs.length}건
+        </summary>
+        <p className="card-sub" style={{ marginTop: 8 }}>
+          입력한 조건과 서류함을 규칙으로 맞춰 본 결과예요. 최종 자격은 공고에서 확인하세요.
+        </p>
         <div className="report-grid">
           <div>
             <h3>먼저 볼 장학금</h3>
@@ -617,9 +825,25 @@ export function RecommendView() {
             </NavLink>
           </div>
         </div>
-      </section>
+      </details>
 
-      <ReceivedSummary catalog={catalog} />
+      <ReceivedSummary catalog={catalog} nowMs={nowMs} />
+
+      <div className="search-row">
+        <label className="sr-only" htmlFor="sch-search">
+          장학금 검색
+        </label>
+        <input
+          id="sch-search"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="장학금 이름·기관·키워드 검색"
+        />
+        <button type="button" className="btn sm" onClick={() => setAdding(true)}>
+          장학금 직접 추가
+        </button>
+      </div>
 
       <div className="filters">
         {(["전체", "교내", "교외"] as const).map((option) => (
@@ -633,28 +857,54 @@ export function RecommendView() {
             {option}
           </button>
         ))}
-        <label className="chk" style={{ minHeight: 40 }}>
-          <input type="checkbox" checked={showExcluded} onChange={(event) => setShowExcluded(event.target.checked)} />
-          조건 미달도 보기
-        </label>
         <span className="grow" />
-        <button type="button" className="btn sm" onClick={() => setAdding(true)}>
-          장학금 직접 추가
-        </button>
+        {(
+          [
+            { key: "eligible", label: "신청 가능" },
+            { key: "preparable", label: `준비하면 가능 (${summary.준비})` },
+            { key: "urgent", label: "마감 임박 (D-7)" },
+            { key: "all", label: "조건 미달 포함" },
+          ] as const
+        ).map((option) => (
+          <button
+            key={option.key}
+            type="button"
+            className="pill"
+            aria-pressed={statusFilter === option.key}
+            onClick={() => setStatusFilter(option.key)}
+          >
+            {option.label}
+          </button>
+        ))}
       </div>
 
       <p className="sr-only" aria-live="polite">
         장학금 {visible.length}개를 보여 주고 있어요.
       </p>
       {visible.length === 0 ? (
-        <p className="empty">이 조건에 맞는 장학금이 없어요. 필터를 바꾸거나 조건 미달도 보기를 켜 보세요.</p>
+        <div className="empty-box">
+          <p className="meta">이 조건에 맞는 장학금이 없어요. 필터를 넓히거나 검색어를 지워 보세요.</p>
+          <div className="row" style={{ justifyContent: "center" }}>
+            <button type="button" className="btn sm" onClick={resetFilters}>
+              필터 초기화
+            </button>
+            <button type="button" className="btn sm primary" onClick={() => setStatusFilter("all")}>
+              준비형·조건 미달 포함 보기
+            </button>
+            {missing.length > 0 ? (
+              <NavLink href="/info" className="btn sm">
+                내 정보 채우기
+              </NavLink>
+            ) : null}
+          </div>
+        </div>
       ) : (
         visible.map((evaluation) => (
           <ScholarshipCard
             key={evaluation.scholarship.id}
             evaluation={evaluation}
-            files={files}
             nowMs={nowMs}
+            onDetail={setDetailEval}
             onCalendar={setEntryDraft}
           />
         ))
@@ -663,10 +913,22 @@ export function RecommendView() {
       <section aria-label="한국장학재단 공고" style={{ marginTop: 28 }}>
         <PublicScholarshipsCard
           compact={width < layout.compactBreakpoint}
-          onAddToCalendar={(item) => setEntryDraft(publicToEntryDraft(item))}
+          existingRefs={existingRefs}
+          onAddToCalendar={(item) => {
+            const draft = publicToEntryDraft(item);
+            const existing = findEntryByRef(state.entries, draft.ref);
+            setEntryDraft(existing ? entryToDraft(existing) : draft);
+          }}
         />
       </section>
 
+      <ScholarshipDetailDialog
+        evaluation={detailEval}
+        files={files}
+        nowMs={nowMs}
+        onClose={() => setDetailEval(null)}
+        onCalendar={setEntryDraft}
+      />
       <CustomScholarshipDialog open={adding} onClose={() => setAdding(false)} />
       <EntryDialog draft={entryDraft} onClose={() => setEntryDraft(null)} />
     </>

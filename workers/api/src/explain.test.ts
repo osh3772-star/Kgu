@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { buildExplainPrompt } from "./gemini.ts";
-import worker, { type Env } from "./index.ts";
+import worker, { resetCachesForTests, resetRateLimitsForTests, type Env } from "./index.ts";
 
 const ctx = {} as ExecutionContext;
 const USER_ID = "11111111-2222-4333-8444-555555555555";
@@ -41,6 +41,8 @@ type Seen = { url: string; headers: Headers; body: string };
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
+  resetCachesForTests();
+  resetRateLimitsForTests();
 });
 
 /** Supabase Auth와 Gemini를 흉내 내는 가짜 fetch. 실제 네트워크는 쓰지 않는다. */
@@ -121,32 +123,32 @@ test("AI 키가 없으면 503으로 알려 준다", async () => {
   assert.equal(((await response.json()) as { error: string }).error, "ai_not_configured");
 });
 
-test("로그인한 학생에게 Gemini Helium 설명을 돌려준다(키는 헤더로, 토큰은 Gemini로 보내지 않는다)", async () => {
+test("로그인한 학생에게 Gemini 4 Hydrogen 설명을 돌려준다(키는 헤더로, 토큰은 Gemini로 보내지 않는다)", async () => {
   const seen = fakeNetwork({ gemini: [() => geminiReply(goodAnswer)] });
   const response = await worker.fetch(explainRequest(body), env, ctx);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
   const json = (await response.json()) as { status: string; model: string; explanation: unknown };
   assert.equal(json.status, "ok");
-  assert.equal(json.model, "gemini-helium");
+  assert.equal(json.model, "gemini-4-hydrogen");
   assert.deepEqual(json.explanation, goodAnswer);
 
   const gemini = seen.find((call) => call.url.includes("generativelanguage"));
   assert.ok(gemini);
-  assert.match(gemini.url, /\/models\/gemini-helium:generateContent$/);
+  assert.match(gemini.url, /\/models\/gemini-4-hydrogen:generateContent$/);
   assert.equal(gemini.headers.get("x-goog-api-key"), "fake-gemini-key-for-unit-test");
   assert.ok(!gemini.url.includes("fake-gemini-key"));
   assert.ok(!gemini.body.includes(TOKEN), "로그인 토큰이 모델로 가면 안 된다");
   assert.ok(gemini.body.includes("미래잡끼 유형Ⅱ"));
 });
 
-test("Gemini 답 형식이 계속 틀리면 Helium으로 두 번 시도하고 502", async () => {
+test("Gemini 답 형식이 계속 틀리면 Hydrogen으로 두 번 시도하고 502", async () => {
   const bad = () => geminiReply({ summary: "", steps: [], caution: null });
   const seen = fakeNetwork({ gemini: [bad, bad] });
   const response = await worker.fetch(explainRequest(body), env, ctx);
   assert.equal(response.status, 502);
   const models = seen.filter((call) => call.url.includes("generativelanguage")).map((call) => call.url.split("/models/")[1]);
-  assert.deepEqual(models, ["gemini-helium:generateContent", "gemini-helium:generateContent"]);
+  assert.deepEqual(models, ["gemini-4-hydrogen:generateContent", "gemini-4-hydrogen:generateContent"]);
 });
 
 test("프롬프트: 자료 안의 꺾쇠는 지워 자료 칸을 벗어나지 못하고, 원문 확인 안내를 시킨다", () => {

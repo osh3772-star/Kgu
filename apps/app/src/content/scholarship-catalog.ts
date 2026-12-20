@@ -28,14 +28,16 @@ function man(won: number): string {
   return `${won / 10_000}만`;
 }
 
-function seedPeriod(id: string): { period: string; deadline: string | null } {
+function seedPeriod(id: string): { period: string; deadline: string | null; deadlineTime: string | null } {
   const item = SEED_SCHEDULES.find((schedule) => schedule.id === id);
   if (!item) {
-    return { period: "공고 확인", deadline: null };
+    return { period: "공고 확인", deadline: null, deadlineTime: null };
   }
+  const timeMatch = item.endsAt?.match(/T(\d{2}:\d{2})/);
   return {
     period: formatKstPeriod(item.startsAt, item.endsAt, item.recurringLabel),
     deadline: item.endsAt ? item.endsAt.slice(0, 10) : null,
+    deadlineTime: timeMatch?.[1] ?? null,
   };
 }
 
@@ -72,6 +74,8 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: "기초·차상위 등록금 전액 · 가구간(옛 1~3) 연 600만 · 나(4~6) 440만 · 다(7~8) 360만 · 라(9) 100만원 (2027 예산안)",
     period: `2027년 1학기 1차 ${national1.period}`,
     deadline: national1.deadline,
+    deadlineTime: national1.deadlineTime,
+    recurring: "semester",
     desc: "소득 9구간 이하(기초·차상위 포함) 대학생에게 소득구간에 따라 차등 지원해요. 직전학기 12학점 이상 이수와 성적 기준(C학점 수준)이 필요하고, 신입생 첫 학기는 성적 기준이 면제돼요.",
     sourceUrl: KOSAF_NOTICE_URL,
     sourceLabel: "한국장학재단 공지",
@@ -88,6 +92,8 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: "첫째·둘째 가구간 연 610만 · 나 505만 · 다 465만 · 라 135만 / 셋째부터 다구간까지 등록금 전액 · 라 200만원 (2027 예산안)",
     period: `2027년 1학기 1차 ${national1.period} (국가장학금과 함께 신청)`,
     deadline: national1.deadline,
+    deadlineTime: national1.deadlineTime,
+    recurring: "semester",
     desc: "다자녀 가구(자녀 3명 이상)의 대학생 대상이에요. 국가장학금 신청서로 같이 신청하고, 성적·이수학점 기준이 있어요.",
     sourceUrl: KOSAF_URL,
     sourceLabel: "한국장학재단",
@@ -104,6 +110,8 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: "시급 교내 10,320원 · 교외 12,790원 × 근로시간 (2026년 기준)",
     period: `2027년 1학기 1차 ${nationalWork.period}`,
     deadline: nationalWork.deadline,
+    deadlineTime: nationalWork.deadlineTime,
+    recurring: "semester",
     desc: "소득 9구간 이하 재학생이 교내·외 기관에서 근로하고 받는 장학금이에요. 성적·이수학점 기준이 있어요.",
     sourceUrl: KOSAF_NOTICE_URL,
     sourceLabel: "한국장학재단 공지",
@@ -120,11 +128,12 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: "등록금 전액 (기초생활수급자는 생활비 학기당 250만원 추가)",
     period: "학교 추천 후 재단 신청 · 2026년은 5월 (공고 확인)",
     deadline: null,
+    recurring: "annual",
     desc: "성적이 우수한 재학생을 선발해요. 소득 8구간 이하와 높은 성적 기준이 필요하고, 세부 요건은 해당 연도 공고를 확인하세요.",
     sourceUrl: KOSAF_URL,
     sourceLabel: "한국장학재단",
     generic: true,
-    rules: { status: ["재학"], maxBracket: 8, minCredits: 12, minGpaRatio: 0.85, years: [2, 3, 4] },
+    rules: { status: ["재학"], maxBracket: 8, minCredits: 12, minGpaRatio: 0.85, years: [2, 3, 4], fields: ["이공·자연", "인문·사회"] },
     docs: [TRANSCRIPT, INCOME_NOTICE, ESSAY, RECOMMEND],
   },
   {
@@ -196,6 +205,7 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: "지역마다 달라요 · 아래 '지금 모집 중인 공고'에서 금액 확인",
     period: "지역별 상이",
     deadline: null,
+    recurring: "annual",
     desc: "거주 지역에서 주는 장학 유형이에요. 지역·소득·성적 기준이 지자체마다 달라 직접 공고를 확인해야 해요.",
     sourceUrl: null,
     sourceLabel: "거주지 지자체·장학재단 공고",
@@ -211,6 +221,7 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: "재단마다 달라요 · 아래 '지금 모집 중인 공고'에서 금액 확인",
     period: "연 1회 내외",
     deadline: null,
+    recurring: "annual",
     desc: "기업·재단의 성적우수·리더십형 장학 유형이에요. 학점 상위권과 자기소개서·추천서를 요구하는 경우가 많아요.",
     sourceUrl: KOSAF_URL,
     sourceLabel: "한국장학재단",
@@ -227,11 +238,13 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: `자격증 A ${man(certAmount.A)} · B ${man(certAmount.B)} · C ${man(certAmount.C)}원 / 어학 A ${man(langAmount.A)} · B ${man(langAmount.B)} · C ${man(langAmount.C)}원`,
     period: `2026년 2학기 ${type1.period}`,
     deadline: type1.deadline,
+    deadlineTime: type1.deadlineTime,
+    recurring: "once",
     desc: "어학 성적이나 국가·공인 자격증을 딴 재학생이 신청해요. 자격증은 미래잡끼 자격증 목록표 등급(A·B·C)에 따라, 어학은 학번·계열별 표에 따라 금액이 정해져요.",
     sourceUrl: MIRAE_JOBKKI_TYPE1_NOTICE_URL,
     sourceLabel: "경기대 인재개발처 공지",
     generic: false,
-    rules: { status: ["재학"], needCertOrLang: true },
+    rules: { status: ["재학"], needCertOrLang: true, preparable: true },
     docs: [doc("자격증 사본 또는 어학 성적표", ["cert", "lang"])],
   },
   {
@@ -242,12 +255,14 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: kguPlusTiers,
     period: `2026년 2학기 ${type2.period}`,
     deadline: type2.deadline,
+    deadlineTime: type2.deadlineTime,
+    recurring: "once",
     desc: `모은 KGU+ 비교과 포인트로 받는 장학금이에요. ${kguPlusScholarship.eligibility[0] ?? "재학생"} 대상이고, 서류 없이 시스템에서 신청해요.`,
     sourceUrl: kguPlusScholarship.sources[0]?.url ?? null,
     sourceLabel: "경기대 미래잡끼 안내",
     generic: false,
     kguPlus: true,
-    rules: { status: ["재학"], minSemesters: 7 },
+    rules: { status: ["재학"], minSemesters: 7, preparable: true },
     docs: [],
   },
   {
@@ -259,11 +274,16 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: "수업료 진 100% · 성 60% · 애 30%",
     period: "매 학기 성적 확정 후 학과 추천 (신청 없음)",
     deadline: null,
+    recurring: "semester",
     desc: "직전학기 평점 3.0 이상, 17학점(4학년은 11학점) 이상 이수한 학생 중 학과 내규에 따라 추천해요.",
     sourceUrl: KGU_SCHOLARSHIP_URL,
     sourceLabel: "경기대 장학지원팀",
     generic: true,
-    rules: { status: ["재학"], minGpa: 3.0, minCredits: 11 },
+    rules: {
+      status: ["재학"],
+      minGpa: 3.0,
+      minCreditsByGrade: { 1: 17, 2: 17, 3: 17, 4: 11, 5: 11, 6: 11 },
+    },
     docs: [TRANSCRIPT],
   },
   {
@@ -274,6 +294,7 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: "학교 규정 (장학지원팀 학기 공고 확인)",
     period: "매 학기",
     deadline: null,
+    recurring: "semester",
     desc: "직전학기보다 성적이 올랐거나 일정 기준 이상인 학생 대상 유형이에요. 금액이 공개된 안내를 찾지 못해 공고에서 확인해야 해요.",
     sourceUrl: KGU_SCHOLARSHIP_URL,
     sourceLabel: "경기대 장학지원팀",
@@ -290,6 +311,7 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: "수업료 50% (기초생활수급자 등)",
     period: "매 학기",
     deadline: null,
+    recurring: "semester",
     desc: "기초생활수급자 등 형편이 어려운 학생을 돕는 교내 장학금이에요. 대상 범위는 학기 공고에서 확인하세요.",
     sourceUrl: KGU_SCHOLARSHIP_URL,
     sourceLabel: "경기대 장학지원팀",
@@ -306,6 +328,7 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: "1학기 기준 120만원 내외 (교내 시급 × 근로시간)",
     period: "학기 시작 전후 모집",
     deadline: null,
+    recurring: "semester",
     desc: "소득 구간 기준을 채운 학생이 단과대학 교학팀·행정부서에서 일하며 받아요. 하루 8시간, 주 20시간까지 일해요.",
     sourceUrl: KGU_SCHOLARSHIP_URL,
     sourceLabel: "경기대 장학지원팀",
@@ -322,11 +345,17 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: "300만원 이내 차등 (사회봉사 장학금)",
     period: "연 1회 (전년 2학기~당해 1학기 봉사 시간 기준)",
     deadline: null,
+    recurring: "annual",
     desc: "직전학기 평점 2.5 이상, 17학점(4학년 11학점) 이상이고 봉사 시간을 채운 학생을 뽑아요. 시간 기준은 공고에서 확인하세요(2021학년도 공지는 70시간).",
     sourceUrl: KGU_SCHOLARSHIP_URL,
     sourceLabel: "경기대 장학지원팀",
     generic: true,
-    rules: { status: ["재학"], minVolunteer: 70, minGpa: 2.5, minCredits: 11 },
+    rules: {
+      status: ["재학"],
+      minVolunteer: 70,
+      minGpa: 2.5,
+      minCreditsByGrade: { 1: 17, 2: 17, 3: 17, 4: 11, 5: 11, 6: 11 },
+    },
     docs: [VOLUNTEER, TRANSCRIPT, ESSAY],
   },
   {
@@ -337,6 +366,7 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     amount: "학교 규정",
     period: "학기별",
     deadline: null,
+    recurring: "semester",
     desc: "가족 구성에 따라 주는 교내 감면·장학 유형이에요.",
     sourceUrl: KGU_SCHOLARSHIP_URL,
     sourceLabel: "경기대 장학지원팀",

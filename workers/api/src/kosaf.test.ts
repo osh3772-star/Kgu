@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { clipKosafText, findLatestKosafPath, toKosafList } from "@kgu/shared";
 
-import worker from "./index.ts";
+import worker, { resetCachesForTests, resetRateLimitsForTests } from "./index.ts";
 import { fetchKosaf, todayKst } from "./kosaf.ts";
 
 const SPEC = {
@@ -78,6 +78,7 @@ test("키가 없으면 부르지 않고, 성공하면 키를 주소에만 넣는
 });
 
 test("응답 형식이 다르거나 실패하면 failed", async () => {
+  resetCachesForTests();
   const bad = (async () => Response.json({ nope: true })) as typeof fetch;
   assert.deepEqual(await fetchKosaf("key", bad, 0), { status: "failed" });
   const down = (async () => new Response("x", { status: 500 })) as typeof fetch;
@@ -89,6 +90,7 @@ test("응답 형식이 다르거나 실패하면 failed", async () => {
 });
 
 test("GET /api/kosaf는 키가 없으면 503, POST는 405", async () => {
+  resetRateLimitsForTests();
   const ctx = {} as ExecutionContext;
   const missing = await worker.fetch(new Request("https://api.test/api/kosaf"), {}, ctx);
   assert.equal(missing.status, 503);

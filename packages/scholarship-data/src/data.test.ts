@@ -136,7 +136,7 @@ test("마이그레이션 뒤 seed.sql이 DB 제약을 통과하고 다시 돌려
     -- Supabase Storage 흉내: 20261219000000_manager_storage.sql이 버킷과 objects 정책을 만든다
     -- (supabase/tests/check-migration.mts와 같은 모양).
     create schema storage;
-    create table storage.buckets (id text primary key, name text not null, public boolean not null default false, file_size_limit bigint);
+    create table storage.buckets (id text primary key, name text not null, public boolean not null default false, file_size_limit bigint, allowed_mime_types text[]);
     create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id), name text not null, owner uuid);
     alter table storage.objects enable row level security;
     create function storage.foldername(name text) returns text[] language sql immutable as $$

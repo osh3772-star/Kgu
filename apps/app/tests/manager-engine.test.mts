@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
 import { findCertificate } from "../src/lib/certificates.ts";
 import {
+  activeEntries,
   analyze,
   buildReport,
   createPrepared,
@@ -11,16 +12,23 @@ import {
   doc,
   evaluateScholarship,
   fileMatchesDoc,
+  findEntryByRef,
   googleCalendarUrl,
   INFO_SECTIONS,
+  isReceivedActive,
+  mergeCatalogWithSchedules,
   missingFields,
+  parseEntries,
   parseManagerState,
   parseReceived,
   RECEIVED_MAX,
+  receivedKey,
+  scheduleToScholarship,
   sectionMissing,
   withoutReceived,
   summarize,
   toCalendarProfile,
+  urgentDeadlines,
   type ManagerProfile,
   type Scholarship,
   type VaultFileMeta,
@@ -93,9 +101,11 @@ test("기초·차상위는 0구간으로 본다", () => {
   assert.equal(toCalendarProfile(student({ bracket: "7", nearPoor: true })).incomeBand, 0);
 });
 
-test("미래잡끼 유형Ⅰ은 자격증이나 어학 성적이 있어야 하고, 둘 중 하나의 서류로 받는다", () => {
+test("미래잡끼 유형Ⅰ은 자격증이나 어학 성적이 있어야 하고, 없으면 준비형으로 분류되며 둘 중 하나의 서류로 받는다", () => {
   const mj1 = byId("mj1");
-  assert.equal(evaluateScholarship(mj1, student()).eligible, false);
+  const missingCert = evaluateScholarship(mj1, student());
+  assert.equal(missingCert.eligible, false);
+  assert.equal(missingCert.preparable, true);
   assert.equal(evaluateScholarship(mj1, student({ hasLang: true })).eligible, true);
   const [required] = mj1.docs;
   assert.ok(required);
@@ -104,9 +114,11 @@ test("미래잡끼 유형Ⅰ은 자격증이나 어학 성적이 있어야 하�
   assert.equal(fileMatchesDoc(file({ cat: "transcript" }), required), false);
 });
 
-test("미래잡끼 유형Ⅱ는 7학기 이상이고 KGU+ 포인트 확인이 남는다", () => {
+test("미래잡끼 유형Ⅱ는 7학기 이상이고 KGU+ 포인트 확인이 남으며, 미만이면 준비형으로 남는다", () => {
   const mj2 = byId("mj2");
-  assert.equal(evaluateScholarship(mj2, student({ semesters: "5" })).eligible, false);
+  const early = evaluateScholarship(mj2, student({ semesters: "5" }));
+  assert.equal(early.eligible, false);
+  assert.equal(early.preparable, true);
   const ok = evaluateScholarship(mj2, student({ semesters: "7" }));
   assert.equal(ok.fit, "중");
   assert.ok(ok.gaps.some((gap) => gap.link?.href.startsWith("https://www.kyonggi.ac.kr/")));
@@ -127,13 +139,18 @@ test("목록의 일정·금액은 검수 데이터와 맞는다", () => {
   }
 });
 
-test("추천 순서: 신청 가능 → 적합도 → 마감 안 지난 것", () => {
+test("추천 순서: 신청 가능 → 준비하면 가능 → 제외", () => {
   const list = analyze(SCHOLARSHIP_CATALOG, student(), NOW);
   const firstExcluded = list.findIndex((item) => !item.eligible);
   assert.ok(firstExcluded > 0);
   assert.ok(list.slice(firstExcluded).every((item) => !item.eligible));
   const summary = summarize(list);
-  assert.equal(summary.상 + summary.중 + summary.하 + summary.제외, SCHOLARSHIP_CATALOG.length);
+  assert.ok(summary.준비 > 0);
+  assert.equal(summary.상 + summary.중 + summary.하 + summary.준비 + summary.제외, SCHOLARSHIP_CATALOG.length);
+  const firstHardExcluded = list.findIndex((item) => !item.eligible && !item.preparable);
+  if (firstHardExcluded >= 0) {
+    assert.ok(list.slice(firstHardExcluded).every((item) => !item.eligible && !item.preparable));
+  }
 });
 
 test("요약은 서류함에 없는 서류를 많이 필요한 순서로 센다", () => {
@@ -232,6 +249,124 @@ test("저장된 상태를 읽을 때 모르는 값은 버린다", () => {
   assert.deepEqual(state.custom[0]?.docs, [doc("추천서")]);
   assert.equal(state.prepared[0]?.status, "준비중");
   assert.equal(state.prepared[0]?.deadline, "");
+});
+
+test("학년별 최소 이수학점(1~3학년 17 / 4학년 11)과 학과·계열 조건을 판단한다", () => {
+  const cmerit = byId("cmerit");
+  assert.equal(evaluateScholarship(cmerit, student({ year: "3", credits: "16" })).eligible, false);
+  assert.equal(evaluateScholarship(cmerit, student({ year: "3", credits: "17" })).eligible, true);
+  assert.equal(evaluateScholarship(cmerit, student({ year: "4", credits: "11" })).eligible, true);
+  assert.equal(evaluateScholarship(cmerit, student({ year: "", credits: "15" })).fit, "중");
+
+  const customMajor: Scholarship = {
+    ...cmerit,
+    id: "c_major",
+    rules: { majors: ["컴퓨터"], fields: ["이공·자연"] },
+  };
+  assert.equal(evaluateScholarship(customMajor, student({ major: "컴퓨터공학부", field: "이공·자연" })).eligible, true);
+  assert.equal(evaluateScholarship(customMajor, student({ major: "국어국문학과", field: "이공·자연" })).eligible, false);
+  assert.equal(evaluateScholarship(customMajor, student({ major: "컴퓨터공학부", field: "인문·사회" })).eligible, false);
+  assert.equal(evaluateScholarship(customMajor, student({ major: "컴퓨터공학부", field: "" })).fit, "중");
+});
+
+test("학기·연간 반복 장학금의 '이미 받았어요'는 다음 주기에 자동으로 다시 추천된다", () => {
+  const nat1 = byId("nat1");
+  const key = receivedKey(nat1, NOW);
+  assert.equal(key, "nat1__2027-01-07");
+  assert.equal(isReceivedActive(nat1, [key], NOW), true);
+  assert.equal(withoutReceived([nat1], [key], NOW).length, 0);
+  const afterDeadline = Date.parse("2027-01-08T12:00:00+09:00");
+  assert.equal(isReceivedActive(nat1, [key], afterDeadline), false);
+  assert.equal(withoutReceived([nat1], [key], afterDeadline).length, 1);
+
+  const annual = { id: "ann1", recurring: "annual" as const, deadline: null };
+  const annKey = receivedKey(annual, NOW);
+  assert.equal(annKey, "ann1__2026-12-31");
+  assert.equal(isReceivedActive(annual, [annKey], NOW), true);
+  assert.equal(isReceivedActive(annual, [annKey], Date.parse("2027-01-01T00:00:00+09:00")), false);
+});
+
+test("활성 일정·중복 ref 차단·서버 일정 병합·D-7 마감 임박 추출", () => {
+  const entries = parseEntries([
+    { id: "e1", date: "2026-12-22", end: null, title: "내 일정", memo: "", url: null, ref: "sch:nat1", reminderDays: [7, 1], googleEventId: "g1", googleSync: "synced" },
+    { id: "e2", date: "2026-12-23", end: null, title: "삭제대기", memo: "", url: null, ref: "sch:nat3", googleEventId: "g2", googleSync: "pending_delete", deleted: true },
+  ]);
+  assert.equal(activeEntries(entries).length, 1);
+  assert.equal(findEntryByRef(entries, "sch:nat1")?.id, "e1");
+  assert.equal(findEntryByRef(entries, "sch:nat3"), null);
+  assert.deepEqual(entries[0]?.reminderDays, [7, 1]);
+  assert.equal(entries[1]?.deleted, true);
+
+  const converted = scheduleToScholarship({
+    id: "new-sch-1",
+    kind: "scholarship",
+    title: "신규 교내 장학금",
+    startsAt: "2026-12-18T09:00:00+09:00",
+    endsAt: "2026-12-22T18:00:00+09:00",
+    amount: "50만원",
+    summary: "테스트",
+    evidenceQuote: "발췌",
+    sourceUrl: "https://example.test/notice",
+    sourceLabel: "관리자 검수",
+    status: "verified",
+    target: { grades: [3], majors: ["컴퓨터"] },
+    verifiedAt: "2026-12-18T10:00:00+09:00",
+  });
+  assert.equal(converted.id, "sched_new-sch-1");
+  assert.equal(converted.deadlineTime, "18:00");
+  assert.equal(converted.verifiedNotice, true);
+
+  const merged = mergeCatalogWithSchedules(SCHOLARSHIP_CATALOG, [
+    {
+      id: "kosaf-national-2027-1",
+      kind: "national_scholarship",
+      title: "국가장학금 1차",
+      startsAt: "2026-11-24T09:00:00+09:00",
+      endsAt: "2027-01-08T18:00:00+09:00",
+      amount: null,
+      summary: "",
+      evidenceQuote: "",
+      sourceUrl: "https://www.kosaf.go.kr",
+      sourceLabel: "검수",
+      status: "verified",
+      target: {},
+      verifiedAt: null,
+    },
+    {
+      id: "new-sch-1",
+      kind: "scholarship",
+      title: "신규 교내 장학금",
+      startsAt: "2026-12-18T09:00:00+09:00",
+      endsAt: "2026-12-22T18:00:00+09:00",
+      amount: "50만원",
+      summary: "테스트",
+      evidenceQuote: "발췌",
+      sourceUrl: "https://example.test/notice",
+      sourceLabel: "관리자 검수",
+      status: "verified",
+      target: {},
+      verifiedAt: null,
+    },
+  ]);
+  assert.equal(merged.length, SCHOLARSHIP_CATALOG.length + 1);
+  assert.equal(merged.find((item) => item.id === "nat1")?.deadline, "2027-01-08");
+
+  const evals = analyze([converted], student(), NOW);
+  const urgent = urgentDeadlines({
+    evaluations: evals,
+    prepared: [],
+    entries: [{ id: "u1", date: "2026-12-21", end: null, title: "수기 마감", memo: "", url: null, ref: null }],
+    nowMs: NOW,
+  });
+  assert.deepEqual(urgent.map((u) => u.key), ["entry:u1", "sch:sched_new-sch-1"]);
+
+  const urgentAfterSubmit = urgentDeadlines({
+    evaluations: evals,
+    prepared: [{ id: "p1", sid: "sched_new-sch-1", status: "제출 완료", memo: "", deadline: "2026-12-22", docs: [] }],
+    entries: [],
+    nowMs: NOW,
+  });
+  assert.equal(urgentAfterSubmit.length, 0);
 });
 
 test("자격증 이름으로 미래잡끼 목록표 등급을 찾는다(띄어쓰기 무시)", () => {

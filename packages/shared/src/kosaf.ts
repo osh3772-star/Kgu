@@ -48,6 +48,7 @@ export type KosafList = {
   readonly items: readonly KosafItem[];
   readonly dataDate: string;
   readonly truncated: boolean;
+  readonly stale?: boolean;
 };
 
 /** 자료는 매달 새 경로로 올라온다. 명세서에서 가장 최근 '대학생' 자료 경로와 날짜(YYYYMMDD)를 찾는다. */

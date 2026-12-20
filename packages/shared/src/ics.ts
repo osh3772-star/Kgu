@@ -8,6 +8,8 @@
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
 
+export const DEFAULT_REMINDER_DAYS = [7, 3, 1] as const;
+
 export type ExportEvent = {
   /** 같은 일정을 다시 받아도 겹치지 않게 하는 고유 값 */
   readonly uid: string;
@@ -18,7 +20,31 @@ export type ExportEvent = {
   readonly end: string | null;
   readonly description: string;
   readonly url: string | null;
+  /** 마감 며칠 전 알림(0~60). 생략하면 기본 [7, 3, 1], 빈 배열이면 알림 없음. */
+  readonly reminderDays?: readonly number[];
+  /** 마감 시각(KST HH:MM, 예: "18:00"). 설명에 함께 표기한다. */
+  readonly endTimeKst?: string | null;
 };
+
+/** 알림 일수 목록을 0~60 정수로 정리(중복 제거·내림차순)한다. */
+export function normalizeReminderDays(days: readonly number[] | undefined): number[] {
+  const source = days === undefined ? DEFAULT_REMINDER_DAYS : days;
+  const unique = new Set<number>();
+  for (const day of source) {
+    if (typeof day === "number" && Number.isInteger(day) && day >= 0 && day <= 60) {
+      unique.add(day);
+    }
+  }
+  return [...unique].sort((a, b) => b - a);
+}
+
+function buildDescription(event: Pick<ExportEvent, "description" | "url" | "endTimeKst">): string {
+  const endTime = event.endTimeKst?.trim();
+  const timeNote = endTime && /^\d{2}:\d{2}$/.test(endTime) ? `마감 시각: ${endTime} (한국 시간)` : "";
+  return [timeNote, event.description.trim(), event.url ? `원문: ${event.url}` : ""]
+    .filter(Boolean)
+    .join("\n\n");
+}
 
 function isDate(value: string | null): value is string {
   if (!value || !DATE.test(value)) return false;
@@ -45,7 +71,7 @@ export function eventRange(start: string, end: string | null): { readonly start:
 export function googleCalendarLink(event: Omit<ExportEvent, "uid">): string | null {
   const range = eventRange(event.start, event.end);
   if (!range) return null;
-  const details = [event.description.trim(), event.url ? `원문: ${event.url}` : ""].filter(Boolean).join("\n\n");
+  const details = buildDescription(event);
   const params = new URLSearchParams({
     action: "TEMPLATE",
     text: event.title,
@@ -117,7 +143,7 @@ export function buildIcs(options: {
   for (const event of options.events) {
     const range = eventRange(event.start, event.end);
     if (!range) continue;
-    const description = [event.description.trim(), event.url ? `원문: ${event.url}` : ""].filter(Boolean).join("\n\n");
+    const description = buildDescription(event);
     lines.push(
       "BEGIN:VEVENT",
       `UID:${escapeIcsText(event.uid)}`,
@@ -128,7 +154,19 @@ export function buildIcs(options: {
     );
     if (description) lines.push(`DESCRIPTION:${escapeIcsText(description)}`);
     if (event.url && /^https?:\/\/\S+$/i.test(event.url)) lines.push(`URL:${event.url}`);
-    lines.push("TRANSP:TRANSPARENT", "END:VEVENT");
+    lines.push("TRANSP:TRANSPARENT");
+    for (const days of normalizeReminderDays(event.reminderDays)) {
+      const trigger = days === 0 ? "PT9H" : `-P${days}D`;
+      const alarmLabel = days === 0 ? "오늘 마감" : `마감 ${days}일 전`;
+      lines.push(
+        "BEGIN:VALARM",
+        "ACTION:DISPLAY",
+        `TRIGGER:${trigger}`,
+        `DESCRIPTION:${escapeIcsText(`${event.title} (${alarmLabel})`)}`,
+        "END:VALARM",
+      );
+    }
+    lines.push("END:VEVENT");
   }
   lines.push("END:VCALENDAR");
   return `${lines.map(foldIcsLine).join("\r\n")}\r\n`;

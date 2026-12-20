@@ -7,12 +7,13 @@
 import type { ExportEvent } from "@kgu/shared/ics";
 
 import type { PublicScholarship } from "./live-data.ts";
-import type { CalendarEntry } from "./manager-engine.ts";
+import type { CalendarEntry, ManagerState } from "./manager-engine.ts";
+import { activeEntries, DEFAULT_CATEGORIES, parseEntries, parseReceived } from "./manager-engine.ts";
 import type { CalendarEvent } from "./month-grid.ts";
 
 /** 그날(YYYY-MM-DD)에 걸친 내 일정·메모. 날짜순, 같으면 제목순 */
 export function entriesOn(entries: readonly CalendarEntry[], date: string): CalendarEntry[] {
-  return entries
+  return activeEntries(entries)
     .filter((entry) => entry.date <= date && date <= (entry.end ?? entry.date))
     .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
 }
@@ -20,7 +21,7 @@ export function entriesOn(entries: readonly CalendarEntry[], date: string): Cale
 /** 그 달(year, month)에 시작하는 내 일정·메모 수 */
 export function entriesInMonth(entries: readonly CalendarEntry[], year: number, month: number): number {
   const prefix = `${year}-${String(month).padStart(2, "0")}-`;
-  return entries.filter((entry) => entry.date.startsWith(prefix)).length;
+  return activeEntries(entries).filter((entry) => entry.date.startsWith(prefix)).length;
 }
 
 export function entryTitle(entry: CalendarEntry): string {
@@ -35,7 +36,51 @@ export function entryToExport(entry: CalendarEntry): ExportEvent {
     end: entry.end,
     description: entry.memo,
     url: entry.url,
+    ...(entry.reminderDays !== undefined ? { reminderDays: entry.reminderDays } : {}),
   };
+}
+
+/** 계정 데이터와 로컬 데이터를 합친다(계정 값 우선 + 빈 칸 보완 + 목록 중복 제거 합집합). */
+export function mergeManagerStates(remote: ManagerState, local: ManagerState): ManagerState {
+  const profile = { ...remote.profile };
+  const mutableProfile = profile as Record<string, unknown>;
+  const localProfile = local.profile as Record<string, unknown>;
+  for (const key of Object.keys(localProfile)) {
+    const remoteVal = mutableProfile[key];
+    const localVal = localProfile[key];
+    if ((remoteVal === "" || remoteVal === undefined) && typeof localVal === "string" && localVal !== "") {
+      mutableProfile[key] = localVal;
+    } else if (remoteVal === false && localVal === true) {
+      mutableProfile[key] = true;
+    }
+  }
+
+  const catIds = new Set(remote.cats.map((item) => item.id));
+  const extraCats = local.cats.filter((item) => item.id.startsWith("u_") && !catIds.has(item.id));
+  const cats = [...DEFAULT_CATEGORIES, ...remote.cats.filter((item) => item.id.startsWith("u_")), ...extraCats];
+
+  const customIds = new Set(remote.custom.map((item) => item.id));
+  const custom = [...remote.custom, ...local.custom.filter((item) => !customIds.has(item.id))];
+
+  const preparedSids = new Set(remote.prepared.map((item) => item.sid));
+  const prepared = [...remote.prepared, ...local.prepared.filter((item) => !preparedSids.has(item.sid))];
+
+  const received = parseReceived([...remote.received, ...local.received]);
+
+  const entryIds = new Set(remote.entries.map((item) => item.id));
+  const entryRefs = new Set(
+    activeEntries(remote.entries)
+      .map((item) => item.ref)
+      .filter((ref): ref is string => ref !== null),
+  );
+  const localToAdd = local.entries.filter((item) => {
+    if (entryIds.has(item.id)) return false;
+    if (item.deleted !== true && item.ref && entryRefs.has(item.ref)) return false;
+    return true;
+  });
+  const entries = parseEntries([...remote.entries, ...localToAdd]);
+
+  return { profile, cats, custom, prepared, received, entries };
 }
 
 /** 공식 일정(달력 칸)을 구글 캘린더용으로. 시작일이 없으면 마감일 하루짜리 */

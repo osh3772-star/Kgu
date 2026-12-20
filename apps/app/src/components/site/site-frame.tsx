@@ -1,6 +1,7 @@
 import { usePathname } from "expo-router";
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
+import { Dialog } from "@/components/site/dialog";
 import { NavLink, Shape } from "@/components/site/nav-link";
 import { SCREEN_ORDER, SCREENS, SITE_NAME, type ScreenKey } from "@/content/screens";
 import { useAdminAccess } from "@/hooks/use-admin-access";
@@ -125,7 +126,21 @@ export function SiteFrame({
   useScreenTitle(spec.title);
   useFocusTitleOnNavigate(titleId);
   const mainRef = useRef<HTMLElement>(null);
-  const { ready, state } = useManager();
+  const { ready, state, saveError, retrySave, pendingMerge, resolveMerge } = useManager();
+  const [retrying, setRetrying] = useState(false);
+  const [merging, setMerging] = useState(false);
+
+  const handleRetrySave = async () => {
+    setRetrying(true);
+    await retrySave();
+    setRetrying(false);
+  };
+
+  const handleResolveMerge = async (choice: "merge" | "keep-account") => {
+    setMerging(true);
+    await resolveMerge(choice);
+    setMerging(false);
+  };
 
   // 첫 그림 전에: 시작 화면에서 넘어왔으면 버튼을 첫 카드로 늘리고, 탭을 옮겼으면 글자를 차례로 보여 준다.
   useLayoutEffect(() => {
@@ -166,8 +181,54 @@ export function SiteFrame({
           </h1>
           <p className="lead">{lead ?? spec.lead}</p>
         </div>
+        {saveError ? (
+          <div className="save-err-bar" role="alert">
+            <span>내 계정에 저장하지 못했어요. 네트워크 연결을 확인한 뒤 다시 저장해 주세요.</span>
+            <button
+              type="button"
+              className="btn sm danger"
+              disabled={retrying}
+              onClick={() => void handleRetrySave()}
+            >
+              {retrying ? "저장하는 중…" : "다시 저장"}
+            </button>
+          </div>
+        ) : null}
         {children}
       </main>
+      <Dialog
+        open={pendingMerge !== null}
+        title="이 브라우저에 저장된 정보가 있어요"
+        onClose={() => {
+          if (!merging) void handleResolveMerge("keep-account");
+        }}
+      >
+        <p className="meta">
+          로그인하기 전에 이 브라우저에서 입력한 정보
+          {pendingMerge && pendingMerge.localFileCount > 0 ? `와 서류 ${pendingMerge.localFileCount}개` : ""}가 있어요. 기존 계정 데이터와 어떻게 할까요?
+        </p>
+        <p className="note">
+          합치기를 고르면 계정 값을 우선으로 유지하고, 비어 있는 칸과 새로 추가한 일정·준비함·서류만 중복 없이 더해요.
+        </p>
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn"
+            disabled={merging}
+            onClick={() => void handleResolveMerge("keep-account")}
+          >
+            계정 데이터만 유지
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={merging}
+            onClick={() => void handleResolveMerge("merge")}
+          >
+            {merging ? "합치는 중…" : "이 브라우저의 정보 합치기"}
+          </button>
+        </div>
+      </Dialog>
       <SiteFooter />
       <Toast />
     </div>
