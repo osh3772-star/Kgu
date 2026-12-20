@@ -1,16 +1,21 @@
-import type {
-  AdminRole,
-  CreateReportRequestInput,
-  DraftPatchInput,
-  ManualScheduleCreateInput,
-  OwnerSourceCreateInput,
-  OwnerSourcePatchInput,
-  ReportKind,
-  ReportReason,
-  ReportStatus,
-  ScheduleKind,
-  ScheduleStatus,
-  SourceKind,
+import {
+  jobPostingSchema,
+  type AdminRole,
+  type CreateReportRequestInput,
+  type DraftPatchInput,
+  type JobPatchInput,
+  type JobPosting,
+  type JobStatus,
+  type ManualJobCreateInput,
+  type ManualScheduleCreateInput,
+  type OwnerSourceCreateInput,
+  type OwnerSourcePatchInput,
+  type ReportKind,
+  type ReportReason,
+  type ReportStatus,
+  type ScheduleKind,
+  type ScheduleStatus,
+  type SourceKind,
 } from "@kgu/shared";
 
 import type { CalendarScheduleItem } from "./calendar-engine.ts";
@@ -532,6 +537,164 @@ export async function deleteOwnerSource(
     baseUrl,
     token,
     `/api/owner/sources/${encodeURIComponent(id)}`,
+    "DELETE",
+    fetchImpl,
+  );
+  return result.ok ? { ok: true, value: true } : result;
+}
+
+// ── 인턴·취업 공고 관리자 API ─────────────────────────────────────────────────
+
+export type AdminJobCounts = {
+  readonly all: number;
+  readonly draft: number;
+  readonly verified: number;
+  readonly hidden: number;
+  readonly expiredVerified: number;
+};
+
+function parseJobList(raw: unknown): JobPosting[] {
+  if (!Array.isArray(raw)) return [];
+  const out: JobPosting[] = [];
+  for (const item of raw) {
+    const parsed = jobPostingSchema.safeParse(item);
+    if (parsed.success) out.push(parsed.data);
+  }
+  return out;
+}
+
+function parseJobCounts(raw: unknown): AdminJobCounts {
+  if (!isRecord(raw)) return { all: 0, draft: 0, verified: 0, hidden: 0, expiredVerified: 0 };
+  const num = (key: string) => (typeof raw[key] === "number" ? (raw[key] as number) : 0);
+  return {
+    all: num("all"),
+    draft: num("draft"),
+    verified: num("verified"),
+    hidden: num("hidden"),
+    expiredVerified: num("expiredVerified"),
+  };
+}
+
+export async function fetchAdminJobs(
+  baseUrl: string | undefined,
+  token: string,
+  status: JobStatus | "all" = "all",
+  fetchImpl: typeof fetch = fetch,
+): Promise<AdminResult<{ readonly jobs: JobPosting[]; readonly counts: AdminJobCounts }>> {
+  const result = await adminRequest(
+    baseUrl,
+    token,
+    `/api/admin/jobs?status=${encodeURIComponent(status)}`,
+    "GET",
+    fetchImpl,
+  );
+  if (!result.ok) return result;
+  if (!isRecord(result.value)) return { ok: false, reason: "unavailable" };
+  return {
+    ok: true,
+    value: {
+      jobs: parseJobList(result.value["jobs"]),
+      counts: parseJobCounts(result.value["counts"]),
+    },
+  };
+}
+
+export async function extractAdminJob(
+  baseUrl: string | undefined,
+  token: string,
+  input: { readonly sourceUrl: string; readonly title?: string; readonly rawText?: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<AdminResult<{ readonly job: JobPosting; readonly duplicate: boolean }>> {
+  const result = await adminRequest(
+    baseUrl,
+    token,
+    "/api/admin/jobs/extract",
+    "POST",
+    fetchImpl,
+    input,
+  );
+  if (!result.ok) return result;
+  if (!isRecord(result.value)) return { ok: false, reason: "unavailable" };
+  const parsed = jobPostingSchema.safeParse(result.value["job"]);
+  if (!parsed.success) return { ok: false, reason: "unavailable" };
+  return {
+    ok: true,
+    value: {
+      job: parsed.data,
+      duplicate: result.value["duplicate"] === true,
+    },
+  };
+}
+
+export async function createManualAdminJob(
+  baseUrl: string | undefined,
+  token: string,
+  input: ManualJobCreateInput,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AdminResult<JobPosting>> {
+  const result = await adminRequest(baseUrl, token, "/api/admin/jobs", "POST", fetchImpl, input);
+  if (!result.ok) return result;
+  const parsed = isRecord(result.value) ? jobPostingSchema.safeParse(result.value["job"]) : null;
+  return parsed && parsed.success
+    ? { ok: true, value: parsed.data }
+    : { ok: false, reason: "unavailable" };
+}
+
+export async function updateAdminJob(
+  baseUrl: string | undefined,
+  token: string,
+  id: string,
+  patch: JobPatchInput,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AdminResult<JobPosting>> {
+  const result = await adminRequest(
+    baseUrl,
+    token,
+    `/api/admin/jobs/${encodeURIComponent(id)}`,
+    "PATCH",
+    fetchImpl,
+    patch,
+  );
+  if (!result.ok) return result;
+  const parsed = isRecord(result.value) ? jobPostingSchema.safeParse(result.value["job"]) : null;
+  return parsed && parsed.success
+    ? { ok: true, value: parsed.data }
+    : { ok: false, reason: "unavailable" };
+}
+
+export async function setAdminJobStatus(
+  baseUrl: string | undefined,
+  token: string,
+  id: string,
+  status: JobStatus,
+  reason?: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AdminResult<JobPosting>> {
+  const result = await adminRequest(
+    baseUrl,
+    token,
+    `/api/admin/jobs/${encodeURIComponent(id)}/status`,
+    "PATCH",
+    fetchImpl,
+    { status, ...(reason?.trim() ? { reason: reason.trim() } : {}) },
+  );
+  if (!result.ok) return result;
+  const parsed = isRecord(result.value) ? jobPostingSchema.safeParse(result.value["job"]) : null;
+  return parsed && parsed.success
+    ? { ok: true, value: parsed.data }
+    : { ok: false, reason: "unavailable" };
+}
+
+export async function deleteAdminJob(
+  baseUrl: string | undefined,
+  token: string,
+  id: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AdminResult<true>> {
+  const result = await adminRequest(
+    baseUrl,
+    token,
+    `/api/admin/jobs/${encodeURIComponent(id)}`,
     "DELETE",
     fetchImpl,
   );

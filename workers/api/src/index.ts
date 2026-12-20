@@ -1,16 +1,24 @@
 import {
+  aiJobExtractRequestSchema,
+  aiJobRecommendRequestSchema,
   buildIcs,
   createReportRequestSchema,
   draftPatchSchema,
   explainRequestSchema,
+  jobPatchSchema,
+  jobStatusPatchSchema,
+  manualJobCreateSchema,
   manualScheduleCreateSchema,
   ownerAddAdminSchema,
   ownerSourceCreateSchema,
   ownerSourcePatchSchema,
   parseStudentJevCheck,
+  rankJobPostings,
   resolveReportSchema,
   scheduleStatusPatchSchema,
   type ExportEvent,
+  type JobPosting,
+  type JobSourcesMeta,
 } from "@kgu/shared";
 
 import {
@@ -46,6 +54,10 @@ import {
   writeEdgeCache,
 } from "./guard.ts";
 import { checkDraftWithJev, checkStudentExplainWithJev, readJevConfig } from "./jev.ts";
+import { extractJobPostingWithGemini, recommendJobsWithGemini } from "./job-ai.ts";
+import { fetchJobAlio } from "./job-alio.ts";
+import { fetchSaraminJobs } from "./job-saramin.ts";
+import { createJobStore, resetDemoJobStoreForTests, type JobStore } from "./job-store.ts";
 import { fetchKosaf } from "./kosaf.ts";
 import {
   createScheduleStore,
@@ -59,6 +71,7 @@ import {
 export {
   resetAdminOpsDemoForTests,
   resetCachesForTests,
+  resetDemoJobStoreForTests,
   resetDemoStoreForTests,
   resetRateLimitsForTests,
 };
@@ -83,10 +96,16 @@ export interface Env {
   JEV_API_KEY?: string;
   /** Jev 모델 버전(기본 jev-1.16.0). jev-로 시작해야 한다. */
   JEV_MODEL_ID?: string;
+  /** 선택: 사람인 Open API 키. 없으면 사람인 연동을 건너뛴다. */
+  SARAMIN_API_KEY?: string;
 }
 
 const SCHEDULES_CACHE_KEY = "https://cache.jangak.internal/api/schedules/verified";
 const SCHEDULES_CACHE_TTL_SEC = 60;
+const JOBS_CACHE_KEY = "https://cache.jangak.internal/api/jobs/public";
+const JOBS_CACHE_TTL_SEC = 60;
+const JOB_RECOMMEND_CACHE_TTL_SEC = 6 * 60 * 60;
+const MAX_JOB_RECOMMEND_BODY_BYTES = 48 * 1024;
 const EXPLAIN_CACHE_TTL_SEC = 24 * 60 * 60;
 const FIRECRAWL_TIMEOUT_MS = 10_000;
 const MAX_EXPLAIN_BODY_BYTES = 32 * 1024;
@@ -332,6 +351,212 @@ async function readJsonBody(request: Request): Promise<unknown> {
   } catch {
     return null;
   }
+}
+
+function requireJobStore(
+  env: Env,
+  cors: Record<string, string>,
+): { readonly ok: true; readonly store: JobStore } | { readonly ok: false; readonly response: Response } {
+  const store = createJobStore(env);
+  if (!store) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          error: "job_store_not_configured",
+          message: "인턴·취업 공고 저장소(Supabase)가 설정되지 않았어요.",
+        },
+        503,
+        cors,
+      ),
+    };
+  }
+  return { ok: true, store };
+}
+
+/** DB 검수 공고 + 잡알리오 공공기관 + (선택) 사람인 API를 장애 격리하여 병합한다. */
+async function loadPublicJobPool(
+  env: Env,
+  fetchFn: typeof fetch,
+  nowMs: number = Date.now(),
+): Promise<{ readonly jobs: JobPosting[]; readonly sources: JobSourcesMeta }> {
+  const jobStore = createJobStore(env, fetchFn);
+  const [dbRes, alioRes, saraminRes] = await Promise.allSettled([
+    jobStore ? jobStore.list("verified") : Promise.resolve<JobPosting[]>([]),
+    fetchJobAlio(env.DATA_GO_KR_KEY, fetchFn, nowMs),
+    fetchSaraminJobs(env.SARAMIN_API_KEY, fetchFn, nowMs),
+  ]);
+
+  const dbJobs = dbRes.status === "fulfilled" ? dbRes.value : [];
+  const alioOutcome =
+    alioRes.status === "fulfilled" ? alioRes.value : { status: "unavailable" as const };
+  const saraminOutcome =
+    saraminRes.status === "fulfilled" ? saraminRes.value : { status: "unavailable" as const };
+
+  const alioJobs = alioOutcome.status === "ok" ? alioOutcome.items : [];
+  const saraminJobs = saraminOutcome.status === "ok" ? saraminOutcome.items : [];
+
+  const seen = new Set<string>();
+  const merged: JobPosting[] = [];
+  for (const job of [...dbJobs, ...alioJobs, ...saraminJobs]) {
+    if (seen.has(job.id)) continue;
+    seen.add(job.id);
+    merged.push(job);
+  }
+
+  return {
+    jobs: merged,
+    sources: {
+      db: dbJobs.length,
+      alio: {
+        status: alioOutcome.status,
+        count: alioJobs.length,
+        ...(alioOutcome.status === "ok" && alioOutcome.stale ? { stale: true } : {}),
+      },
+      saramin: {
+        status: saraminOutcome.status,
+        count: saraminJobs.length,
+      },
+    },
+  };
+}
+
+/** 로그인한 학생에게 비식별 커리어 프로필 기반 AI 인턴·취업 맞춤 추천을 돌려준다(6시간 캐시). */
+async function handleJobRecommend(
+  request: Request,
+  env: Env,
+  cors: Record<string, string>,
+  fetchFn: typeof fetch,
+): Promise<Response> {
+  const fail = (status: number, error: string, message: string) =>
+    jsonResponse({ status: "error", error, message }, status, cors);
+
+  const auth = await verifySupabaseUser(request, env, fetchFn);
+  if (!auth.ok) {
+    return fail(auth.status, auth.error, auth.message);
+  }
+
+  const perMin = checkRateLimit(`jobrec:min:${auth.userId}`, 5, 60_000);
+  if (!perMin.ok) return rateLimitedResponse(perMin.retryAfterSec, cors);
+  const perHour = checkRateLimit(`jobrec:hr:${auth.userId}`, 25, 3_600_000);
+  if (!perHour.ok) return rateLimitedResponse(perHour.retryAfterSec, cors);
+
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > MAX_JOB_RECOMMEND_BODY_BYTES) {
+    return fail(413, "too_large", "보낸 내용이 너무 길어요.");
+  }
+  const raw = await request.text().catch(() => "");
+  if (raw.length > MAX_JOB_RECOMMEND_BODY_BYTES) {
+    return fail(413, "too_large", "보낸 내용이 너무 길어요.");
+  }
+  let body: unknown = null;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    body = null;
+  }
+  const parsed = aiJobRecommendRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return fail(400, "invalid_request", "커리어 프로필 입력 형식을 확인해 주세요.");
+  }
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const pool = await loadPublicJobPool(env, fetchFn, nowMs);
+  const usingDemoCandidates =
+    pool.jobs.length === 0 && (parsed.data.candidates?.length ?? 0) > 0;
+  let candidatePool: readonly JobPosting[] = usingDemoCandidates
+    ? (parsed.data.candidates ?? [])
+    : pool.jobs;
+
+  const filters = parsed.data.filters;
+  if (filters?.employmentTypes && filters.employmentTypes.length > 0) {
+    const allowed = new Set(filters.employmentTypes);
+    const narrowed = candidatePool.filter((job) => allowed.has(job.employmentType));
+    if (narrowed.length > 0) candidatePool = narrowed;
+  }
+  if (filters?.categories && filters.categories.length > 0) {
+    const allowed = new Set(filters.categories);
+    const narrowed = candidatePool.filter(
+      (job) => job.jobCategories.length === 0 || job.jobCategories.some((c) => allowed.has(c)),
+    );
+    if (narrowed.length > 0) candidatePool = narrowed;
+  }
+
+  const ranked = rankJobPostings(candidatePool, parsed.data.profile, nowIso)
+    .filter((entry) => entry.phase !== "closed")
+    .slice(0, 15);
+
+  if (ranked.length === 0) {
+    return fail(404, "no_candidates", "추천할 수 있는 진행 중 공고가 아직 없어요.");
+  }
+
+  const cacheFingerprint = JSON.stringify({
+    profile: parsed.data.profile,
+    candidates: ranked.map((entry) => `${entry.job.id}:${entry.job.updatedAt ?? ""}:${entry.score}`),
+  });
+  const cacheKey = `https://cache.jangak.internal/jobs-recommend/${await sha256Hex(cacheFingerprint)}`;
+  const cached = await readEdgeCache(cacheKey, nowMs);
+  if (cached) {
+    try {
+      const hit = JSON.parse(cached.body) as {
+        model: string;
+        recommendation: unknown;
+        demoCandidates?: boolean;
+      };
+      return jsonResponse(
+        {
+          status: "ok",
+          model: hit.model,
+          recommendation: hit.recommendation,
+          demoCandidates: hit.demoCandidates === true,
+          cached: true,
+        },
+        200,
+        cors,
+      );
+    } catch {
+      // 손상된 캐시는 무시하고 다시 만든다.
+    }
+  }
+
+  const config = readGeminiConfig(env);
+  if (!config) {
+    return fail(503, "ai_not_configured", "AI 추천을 아직 쓸 수 없어요(관리자 설정 전).");
+  }
+
+  const outcome = await recommendJobsWithGemini(parsed.data.profile, ranked, config, fetchFn);
+  if (outcome.status === "failed") {
+    return jsonResponse(
+      {
+        status: "error",
+        error: "ai_failed",
+        message: "AI 맞춤 추천을 만들지 못했어요. 1차 규칙 추천 목록을 먼저 확인해 주세요.",
+        reason: outcome.reason,
+      },
+      502,
+      cors,
+    );
+  }
+
+  const payload = {
+    status: "ok",
+    model: outcome.model,
+    recommendation: outcome.recommendation,
+    demoCandidates: usingDemoCandidates,
+  };
+  await writeEdgeCache(
+    cacheKey,
+    JSON.stringify({
+      model: outcome.model,
+      recommendation: outcome.recommendation,
+      demoCandidates: usingDemoCandidates,
+    }),
+    JOB_RECOMMEND_CACHE_TTL_SEC,
+    "application/json; charset=utf-8",
+    nowMs,
+  );
+  return jsonResponse(payload, 200, cors);
 }
 
 /** 로그인한 학생에게 장학금 하나를 쉬운 말로 설명해 준다(24시간 서버 캐시 + 유저당 레이트 리밋). */
@@ -621,6 +846,334 @@ export default {
         });
       }
       return handleExplain(request, env, cors, fetch);
+    }
+
+    if (pathname === "/api/jobs") {
+      if (request.method !== "GET") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "GET",
+        });
+      }
+      const blocked = enforcePublicLimit(request, "jobs", cors);
+      if (blocked) return blocked;
+
+      const cached = await readEdgeCache(JOBS_CACHE_KEY);
+      if (cached) {
+        return new Response(cached.body, {
+          status: 200,
+          headers: {
+            ...JSON_HEADERS,
+            ...cors,
+            "cache-control": `public, max-age=${JOBS_CACHE_TTL_SEC}, stale-while-revalidate=300`,
+            "x-cache": "HIT",
+          },
+        });
+      }
+
+      const pool = await loadPublicJobPool(env, fetch, Date.now());
+      const bodyText = JSON.stringify({
+        jobs: pool.jobs,
+        count: pool.jobs.length,
+        sources: pool.sources,
+      });
+      await writeEdgeCache(JOBS_CACHE_KEY, bodyText, JOBS_CACHE_TTL_SEC);
+      return new Response(bodyText, {
+        status: 200,
+        headers: {
+          ...JSON_HEADERS,
+          ...cors,
+          "cache-control": `public, max-age=${JOBS_CACHE_TTL_SEC}, stale-while-revalidate=300`,
+          "x-cache": "MISS",
+        },
+      });
+    }
+
+    if (pathname === "/api/jobs/recommend") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "POST",
+        });
+      }
+      return handleJobRecommend(request, env, cors, fetch);
+    }
+
+    if (pathname === "/api/admin/jobs/extract") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "POST",
+        });
+      }
+      const admin = await requireAdmin(request, env, cors);
+      if (!admin.ok) return admin.response;
+      const limit = checkRateLimit(`job-extract:${admin.userId ?? "token"}`, 15, 60_000);
+      if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec, cors);
+
+      const storeCheck = requireJobStore(env, cors);
+      if (!storeCheck.ok) return storeCheck.response;
+
+      const rawBody = await readJsonBody(request);
+      let candidateBody = rawBody;
+      if (
+        typeof rawBody === "object" &&
+        rawBody !== null &&
+        !(
+          "rawText" in rawBody &&
+          typeof (rawBody as { rawText?: unknown }).rawText === "string" &&
+          (rawBody as { rawText: string }).rawText.trim().length >= 10
+        ) &&
+        "sourceUrl" in rawBody &&
+        typeof (rawBody as { sourceUrl?: unknown }).sourceUrl === "string" &&
+        env.FIRECRAWL_API_KEY?.trim()
+      ) {
+        const urlStr = (rawBody as { sourceUrl: string }).sourceUrl.trim();
+        if (isRobotsBlockedHost(urlStr)) {
+          return jsonResponse(
+            {
+              error: "robots_blocked",
+              message:
+                "경기대 사이트는 robots.txt 정책을 존중해 자동 수집하지 않아요. 공고 본문을 직접 붙여 넣어 주세요.",
+            },
+            400,
+            cors,
+          );
+        }
+        if (!isSafePublicHttpUrl(urlStr)) {
+          return jsonResponse(
+            {
+              error: "invalid_source_url",
+              message: "내부 주소나 허용되지 않은 주소는 수집할 수 없어요.",
+            },
+            400,
+            cors,
+          );
+        }
+        const scraped = await fetchMarkdownViaFirecrawl(urlStr, env.FIRECRAWL_API_KEY.trim());
+        if (scraped) {
+          candidateBody = { ...(rawBody as Record<string, unknown>), rawText: scraped };
+        }
+      }
+
+      const parsed = aiJobExtractRequestSchema.safeParse(candidateBody);
+      if (!parsed.success) {
+        return jsonResponse(
+          {
+            error: "invalid_request",
+            message: parsed.error.issues[0]?.message ?? "공고 추출 요청 형식을 확인해 주세요.",
+          },
+          400,
+          cors,
+        );
+      }
+
+      const extractHash = await extractHashOf(parsed.data.sourceUrl, parsed.data.rawText);
+      let existing;
+      try {
+        existing = await storeCheck.store.findByExtractHash(extractHash);
+      } catch (error) {
+        return storeFailure(error, cors);
+      }
+      if (existing) {
+        return jsonResponse(
+          { engine: "duplicate", duplicate: true, job: existing },
+          200,
+          cors,
+        );
+      }
+
+      const config = readGeminiConfig(env);
+      if (!config) {
+        return jsonResponse(
+          {
+            error: "ai_not_configured",
+            message: "AI 키가 아직 설정되지 않았어요. 직접 등록 폼을 이용해 주세요.",
+          },
+          503,
+          cors,
+        );
+      }
+
+      const extracted = await extractJobPostingWithGemini(parsed.data, config, fetch);
+      if (extracted.status === "failed") {
+        return jsonResponse(
+          {
+            error: "ai_failed",
+            message: "AI로 공고 초안을 뽑지 못했어요. 직접 등록으로 입력해 주세요.",
+            reason: extracted.reason,
+          },
+          502,
+          cors,
+        );
+      }
+
+      let created;
+      try {
+        created = await storeCheck.store.addDraft(
+          extracted.draft,
+          parsed.data.sourceUrl,
+          extractHash,
+          admin.userId,
+        );
+      } catch (error) {
+        return storeFailure(error, cors);
+      }
+
+      return jsonResponse(
+        { engine: "gemini", model: extracted.model, duplicate: false, job: created },
+        200,
+        cors,
+      );
+    }
+
+    if (pathname === "/api/admin/jobs") {
+      const admin = await requireAdmin(request, env, cors);
+      if (!admin.ok) return admin.response;
+      const storeCheck = requireJobStore(env, cors);
+      if (!storeCheck.ok) return storeCheck.response;
+
+      if (request.method === "GET") {
+        const statusParam = new URL(request.url).searchParams.get("status") ?? "all";
+        const filterStatus =
+          statusParam === "draft" || statusParam === "verified" || statusParam === "hidden"
+            ? statusParam
+            : "all";
+        let allJobs: JobPosting[];
+        try {
+          allJobs = await storeCheck.store.list("all");
+        } catch (error) {
+          return storeFailure(error, cors);
+        }
+        const nowMs = Date.now();
+        const counts = {
+          all: allJobs.length,
+          draft: allJobs.filter((item) => item.status === "draft").length,
+          verified: allJobs.filter((item) => item.status === "verified").length,
+          hidden: allJobs.filter((item) => item.status === "hidden").length,
+          expiredVerified: allJobs.filter(
+            (item) => item.status === "verified" && item.endsAt !== null && Date.parse(item.endsAt) < nowMs,
+          ).length,
+        };
+        const jobs =
+          filterStatus === "all"
+            ? allJobs
+            : allJobs.filter((item) => item.status === filterStatus);
+        return jsonResponse({ jobs, count: jobs.length, counts }, 200, cors);
+      }
+
+      if (request.method === "POST") {
+        const rawBody = await readJsonBody(request);
+        const parsed = manualJobCreateSchema.safeParse(rawBody);
+        if (!parsed.success) {
+          return jsonResponse(
+            {
+              error: "invalid_request",
+              message: parsed.error.issues[0]?.message ?? "입력한 공고 형식을 확인해 주세요.",
+            },
+            400,
+            cors,
+          );
+        }
+        let created;
+        try {
+          created = await storeCheck.store.addManual(parsed.data, admin.userId);
+        } catch (error) {
+          return storeFailure(error, cors);
+        }
+        await deleteEdgeCache(JOBS_CACHE_KEY);
+        return jsonResponse({ job: created }, 201, cors);
+      }
+
+      return jsonResponse({ error: "method_not_allowed" }, 405, {
+        ...cors,
+        allow: "GET, POST",
+      });
+    }
+
+    const adminJobStatusMatch = pathname.match(/^\/api\/admin\/jobs\/([^/]+)\/status$/);
+    if (adminJobStatusMatch) {
+      if (request.method !== "PATCH") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "PATCH",
+        });
+      }
+      const admin = await requireAdmin(request, env, cors);
+      if (!admin.ok) return admin.response;
+      const storeCheck = requireJobStore(env, cors);
+      if (!storeCheck.ok) return storeCheck.response;
+
+      const rawBody = await readJsonBody(request);
+      const parsed = jobStatusPatchSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return jsonResponse(
+          { error: "invalid_request", message: "상태 변경 형식이 올바르지 않아요." },
+          400,
+          cors,
+        );
+      }
+      let updated;
+      try {
+        updated = await storeCheck.store.setStatus(
+          adminJobStatusMatch[1] ?? "",
+          parsed.data.status,
+          admin.userId,
+          parsed.data.reason,
+        );
+      } catch (error) {
+        return storeFailure(error, cors);
+      }
+      if (!updated) return jsonResponse({ error: "not_found" }, 404, cors);
+      await deleteEdgeCache(JOBS_CACHE_KEY);
+      return jsonResponse({ job: updated }, 200, cors);
+    }
+
+    const adminJobMatch = pathname.match(/^\/api\/admin\/jobs\/([^/]+)$/);
+    if (adminJobMatch) {
+      const admin = await requireAdmin(request, env, cors);
+      if (!admin.ok) return admin.response;
+      const storeCheck = requireJobStore(env, cors);
+      if (!storeCheck.ok) return storeCheck.response;
+      const jobId = adminJobMatch[1] ?? "";
+
+      if (request.method === "PATCH") {
+        const rawBody = await readJsonBody(request);
+        const parsed = jobPatchSchema.safeParse(rawBody);
+        if (!parsed.success) {
+          return jsonResponse(
+            { error: "invalid_request", message: "수정할 공고 형식이 올바르지 않아요." },
+            400,
+            cors,
+          );
+        }
+        let updated;
+        try {
+          updated = await storeCheck.store.update(jobId, parsed.data, admin.userId);
+        } catch (error) {
+          return storeFailure(error, cors);
+        }
+        if (!updated) return jsonResponse({ error: "not_found" }, 404, cors);
+        await deleteEdgeCache(JOBS_CACHE_KEY);
+        return jsonResponse({ job: updated }, 200, cors);
+      }
+
+      if (request.method === "DELETE") {
+        let deleted;
+        try {
+          deleted = await storeCheck.store.remove(jobId);
+        } catch (error) {
+          return storeFailure(error, cors);
+        }
+        if (!deleted) return jsonResponse({ error: "not_found" }, 404, cors);
+        await deleteEdgeCache(JOBS_CACHE_KEY);
+        return jsonResponse({ ok: true }, 200, cors);
+      }
+
+      return jsonResponse({ error: "method_not_allowed" }, 405, {
+        ...cors,
+        allow: "PATCH, DELETE",
+      });
     }
 
     if (pathname === "/api/kosaf") {

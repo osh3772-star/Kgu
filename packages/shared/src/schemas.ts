@@ -3,6 +3,9 @@ import { z } from "zod";
 import { isValidKstIso } from "./ai-extraction.ts";
 import {
   adminRoleSchema,
+  jobDeadlineTypeSchema,
+  jobEmploymentTypeSchema,
+  jobStatusSchema,
   reportKindSchema,
   reportReasonSchema,
   reportStatusSchema,
@@ -425,3 +428,47 @@ export const authUsersListSchema = z.object({
 });
 
 export type ReportPublicRow = z.infer<typeof reportPublicRowSchema>;
+
+/** SQL 테이블 `public.job_postings` 행 스키마 (checkSchemaRow 1:1 컬럼 검증용). */
+export const jobPostingRowSchema = z
+  .object({
+    id: uuidSchema,
+    source: z.enum(["curated_db", "job_alio", "saramin"]),
+    company: nonEmptyTextSchema.max(120),
+    title: nonEmptyTextSchema.max(200),
+    employment_type: jobEmploymentTypeSchema,
+    job_categories: z.array(z.string()),
+    majors: z.array(z.string()),
+    fields: z.array(z.string()),
+    regions: z.array(z.string()),
+    target_grades: z.array(z.number().int().min(1).max(6)),
+    allowed_statuses: z.array(z.string()),
+    min_gpa: z.number().min(0).max(4.5).nullable(),
+    required_specs: z.array(z.string()),
+    preferred_skills: z.array(z.string()),
+    required_certs: z.array(z.string()),
+    required_lang: z.string().nullable(),
+    starts_at: isoDateTimeSchema.nullable(),
+    ends_at: isoDateTimeSchema.nullable(),
+    deadline_type: jobDeadlineTypeSchema,
+    compensation: z.string().nullable(),
+    summary: z.string(),
+    requirements: z.array(z.string()),
+    preferred: z.array(z.string()),
+    evidence_quote: z.string(),
+    source_url: httpUrlSchema,
+    extract_hash: z.string().nullable(),
+    status: jobStatusSchema,
+    reject_reason: z.string().nullable(),
+    verified_by: uuidSchema.nullable(),
+    verified_at: isoDateTimeSchema.nullable(),
+    updated_by: uuidSchema.nullable(),
+    created_at: isoDateTimeSchema,
+    updated_at: isoDateTimeSchema,
+  })
+  .refine(isOrderedRange, {
+    message: "ends_at이 starts_at보다 빠를 수 없습니다.",
+    path: ["ends_at"],
+  });
+
+export type JobPostingRow = z.infer<typeof jobPostingRowSchema>;

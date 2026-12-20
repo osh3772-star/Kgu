@@ -1,0 +1,320 @@
+import {
+  aiJobRecommendationSchema,
+  careerProfileSchema,
+  jobPostingSchema,
+  jobSourcesMetaSchema,
+  type AiJobRecommendation,
+  type AiJobRecommendRequest,
+  type CareerProfile,
+  type CareerSpecKey,
+  type JobPosting,
+  type JobSourcesMeta,
+} from "@kgu/shared";
+
+import { DEMO_JOB_POSTINGS } from "../content/job-catalog.ts";
+import { findCertificate } from "./certificates.ts";
+import type { ManagerProfile } from "./manager-engine.ts";
+
+/**
+ * 인턴·취업 공고 피드 조회 & 비식별 AI 추천 클라이언트.
+ *
+ * 보안 원칙(AGENTS.md 5장):
+ * - 이름(realName)·학번(studentId)·연락처(phone)·캠퍼스(campus)·소득분위·취약계층 플래그는
+ *   buildCareerProfilePayload에서 절대 읽지 않는다.
+ * - 경험 메모(bio)에 실수로 적은 이메일·전화번호 패턴은 전송 전 자동 마스킹한다.
+ */
+
+const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const PHONE_PATTERN = /\b01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}\b/g;
+
+export function sanitizeCareerBio(raw: string): string {
+  return raw
+    .replace(EMAIL_PATTERN, "[이메일 제외]")
+    .replace(PHONE_PATTERN, "[연락처 제외]")
+    .trim()
+    .slice(0, 300);
+}
+
+function readCareerSpecs(profile: ManagerProfile): CareerSpecKey[] {
+  const specs: CareerSpecKey[] = [];
+  if (profile.hasCert || profile.certs.length > 0) specs.push("cert");
+  if (profile.hasLang || profile.langScores.length > 0) specs.push("lang");
+  for (const key of ["folio", "award", "intern"] as const) {
+    if (profile.plan.specs.includes(key)) specs.push(key);
+  }
+  return specs;
+}
+
+/**
+ * ManagerProfile에서 비식별 커리어 매칭/AI 전송용 객체만 생성한다.
+ * 개인 식별자(realName/studentId/phone/campus) 및 소득/취약계층 정보는 구조적으로 포함되지 않는다.
+ */
+export function buildCareerProfilePayload(profile: ManagerProfile): CareerProfile {
+  const yearNum = Number(profile.year);
+  const year = Number.isInteger(yearNum) && yearNum >= 1 && yearNum <= 6 ? yearNum : null;
+  const gpaNum = Number(profile.gpa);
+  const gpa =
+    profile.gpa.trim() !== "" && Number.isFinite(gpaNum) && gpaNum >= 0 && gpaNum <= 4.5
+      ? Math.round(gpaNum * 100) / 100
+      : null;
+
+  const candidate = {
+    major: profile.major.trim().slice(0, 80),
+    major2: profile.doubleMajor ? profile.major2.trim().slice(0, 80) : "",
+    field: profile.field.trim().slice(0, 40),
+    year,
+    status: profile.status,
+    gpa,
+    gpaMax: profile.gpaMax,
+    certs: profile.certs.map((c) => c.trim().slice(0, 80)).filter(Boolean).slice(0, 30),
+    langScores: profile.langScores
+      .map((entry) => ({
+        test: entry.test.trim().slice(0, 40),
+        score: entry.score.trim().slice(0, 40),
+      }))
+      .filter((entry) => entry.test && entry.score)
+      .slice(0, 10),
+    specs: readCareerSpecs(profile),
+    targetRoles: [...profile.plan.career.targetRoles].slice(0, 5),
+    employmentTypes: [...profile.plan.career.employmentTypes].slice(0, 5),
+    preferredRegions: [...profile.plan.career.preferredRegions].slice(0, 5),
+    skills: profile.plan.career.skills.map((s) => s.trim().slice(0, 40)).filter(Boolean).slice(0, 20),
+    availability: profile.plan.career.availability,
+    bio: sanitizeCareerBio(profile.plan.career.bio),
+  };
+
+  return careerProfileSchema.parse(candidate);
+}
+
+export type JobsFeedResult = {
+  readonly mode: "live" | "demo";
+  readonly jobs: readonly JobPosting[];
+  readonly sources: JobSourcesMeta | null;
+  readonly error?: string;
+};
+
+const EMPTY_SOURCES: JobSourcesMeta = {
+  db: 0,
+  alio: { status: "not_configured", count: 0 },
+  saramin: { status: "not_configured", count: 0 },
+};
+
+/**
+ * Workers API GET /api/jobs 호출. 서버가 미설정이거나 실제 공고가 0건이면
+ * 명시적 demo 모드로 DEMO_JOB_POSTINGS를 반환한다(UI에 "예시 체험" 배지 필수 표시).
+ */
+export async function fetchLiveJobs(
+  apiBase: string | undefined,
+  fetchImpl: typeof fetch = fetch,
+): Promise<JobsFeedResult> {
+  const base = apiBase?.trim().replace(/\/+$/, "");
+  if (!base) {
+    return { mode: "demo", jobs: DEMO_JOB_POSTINGS, sources: EMPTY_SOURCES };
+  }
+  try {
+    const response = await fetchImpl(`${base}/api/jobs`, {
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) {
+      return {
+        mode: "demo",
+        jobs: DEMO_JOB_POSTINGS,
+        sources: null,
+        error: "실시간 공고를 불러오지 못해 예시 공고로 보여 드려요.",
+      };
+    }
+    const raw: unknown = await response.json().catch(() => null);
+    if (typeof raw !== "object" || raw === null || !("jobs" in raw)) {
+      return {
+        mode: "demo",
+        jobs: DEMO_JOB_POSTINGS,
+        sources: null,
+        error: "공고 응답 형식이 올바르지 않아 예시 공고로 보여 드려요.",
+      };
+    }
+    const record = raw as { jobs?: unknown; sources?: unknown };
+    const jobs: JobPosting[] = [];
+    if (Array.isArray(record.jobs)) {
+      for (const item of record.jobs) {
+        const parsed = jobPostingSchema.safeParse(item);
+        if (parsed.success) jobs.push(parsed.data);
+      }
+    }
+    const parsedSources = jobSourcesMetaSchema.safeParse(record.sources);
+    const sources = parsedSources.success ? parsedSources.data : EMPTY_SOURCES;
+
+    if (jobs.length === 0) {
+      return { mode: "demo", jobs: DEMO_JOB_POSTINGS, sources };
+    }
+    return { mode: "live", jobs, sources };
+  } catch {
+    return {
+      mode: "demo",
+      jobs: DEMO_JOB_POSTINGS,
+      sources: null,
+      error: "네트워크 연결 문제로 예시 공고를 먼저 보여 드려요.",
+    };
+  }
+}
+
+export type AiJobRecommendResult =
+  | {
+      readonly ok: true;
+      readonly model: string;
+      readonly recommendation: AiJobRecommendation;
+      readonly demoCandidates: boolean;
+      readonly cached: boolean;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "unauthorized" | "rate_limited" | "not_configured" | "unavailable";
+      readonly message: string;
+    };
+
+const sessionJobRecCache = new Map<string, Extract<AiJobRecommendResult, { readonly ok: true }>>();
+
+export async function requestAiJobRecommendations(
+  apiBase: string | undefined,
+  userJwt: string,
+  payload: AiJobRecommendRequest,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AiJobRecommendResult> {
+  const base = apiBase?.trim().replace(/\/+$/, "");
+  if (!base) {
+    return {
+      ok: false,
+      reason: "not_configured",
+      message: "AI 서버 주소가 설정되지 않아 지금은 규칙 추천만 보여 드려요.",
+    };
+  }
+  const token = userJwt.trim();
+  if (!token) {
+    return {
+      ok: false,
+      reason: "unauthorized",
+      message: "로그인하면 AI 맞춤 공고 추천과 스펙 로드맵을 받을 수 있어요.",
+    };
+  }
+  const cacheKey = JSON.stringify(payload);
+  const hit = sessionJobRecCache.get(cacheKey);
+  if (hit) return { ...hit, cached: true };
+
+  try {
+    const response = await fetchImpl(`${base}/api/jobs/recommend`, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const raw: unknown = await response.json().catch(() => null);
+    const serverMsg =
+      typeof raw === "object" &&
+      raw !== null &&
+      "message" in raw &&
+      typeof (raw as { message?: unknown }).message === "string"
+        ? (raw as { message: string }).message.trim()
+        : "";
+    if (!response.ok) {
+      if (response.status === 401) {
+        return {
+          ok: false,
+          reason: "unauthorized",
+          message: serverMsg || "로그인이 만료됐어요. 다시 로그인해 주세요.",
+        };
+      }
+      if (response.status === 429) {
+        return {
+          ok: false,
+          reason: "rate_limited",
+          message: serverMsg || "요청이 많았어요. 잠시 뒤 다시 시도해 주세요.",
+        };
+      }
+      if (response.status === 503) {
+        return {
+          ok: false,
+          reason: "not_configured",
+          message: serverMsg || "AI 추천 기능이 아직 준비되지 않았어요.",
+        };
+      }
+      return {
+        ok: false,
+        reason: "unavailable",
+        message: serverMsg || "AI 추천을 만들지 못했어요. 규칙 추천 목록을 확인해 주세요.",
+      };
+    }
+
+    if (
+      typeof raw !== "object" ||
+      raw === null ||
+      (raw as { status?: unknown }).status !== "ok"
+    ) {
+      return {
+        ok: false,
+        reason: "unavailable",
+        message: "AI 응답 형식을 읽지 못했어요.",
+      };
+    }
+    const recRecord = raw as {
+      model?: unknown;
+      recommendation?: unknown;
+      demoCandidates?: unknown;
+      cached?: unknown;
+    };
+    const parsedRec = aiJobRecommendationSchema.safeParse(recRecord.recommendation);
+    if (!parsedRec.success) {
+      return {
+        ok: false,
+        reason: "unavailable",
+        message: "AI 추천 형식이 올바르지 않아요.",
+      };
+    }
+    const success: Extract<AiJobRecommendResult, { readonly ok: true }> = {
+      ok: true,
+      model: typeof recRecord.model === "string" ? recRecord.model : "gemini-4-hydrogen",
+      recommendation: parsedRec.data,
+      demoCandidates: recRecord.demoCandidates === true,
+      cached: recRecord.cached === true,
+    };
+    sessionJobRecCache.set(cacheKey, success);
+    return success;
+  } catch {
+    return {
+      ok: false,
+      reason: "unavailable",
+      message: "네트워크 오류로 AI 추천을 불러오지 못했어요.",
+    };
+  }
+}
+
+export type MiraeBenefitLink = {
+  readonly label: string;
+  readonly detail: string;
+  readonly href: "/recommend";
+};
+
+const LANG_KEYWORD = /(토익|toeic|토스|토익스피킹|오픽|opic|teps|텝스|ielts|jlpt|hsk|어학)/i;
+
+/**
+ * AI가 추천하거나 부족 스펙으로 뜬 자격증·어학 항목을 경기대 미래잡끼 유형Ⅰ 장학금과 연결한다.
+ */
+export function findMiraeJobkkiBenefitForItem(label: string): MiraeBenefitLink | null {
+  const cert = findCertificate(label);
+  if (cert) {
+    return {
+      label: `미래잡끼 유형Ⅰ ${cert.grade}등급 · ${cert.amount / 10_000}만원`,
+      detail: `${cert.name} 취득 시 신청 가능(입학 후 취득·예산 내 선착순)`,
+      href: "/recommend",
+    };
+  }
+  if (LANG_KEYWORD.test(label)) {
+    return {
+      label: "미래잡끼 유형Ⅰ 어학 장학금 최대 60만원",
+      detail: "학번·계열별 등급 기준 충족 시 장학금 신청 가능",
+      href: "/recommend",
+    };
+  }
+  return null;
+}

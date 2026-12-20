@@ -18,6 +18,11 @@ export const MY_META = {
   description: "지금 할 일과 남은 학점, 필수과목, 장학금, 인턴·취업, 마감일을 한 화면에서 챙겨요.",
 } as const;
 
+export const JOBS_META = {
+  title: `인턴·취업 AI 추천 · ${ZIP_NAME}`,
+  description: "내 전공·스펙·희망 직무에 맞는 인턴과 채용 공고를 AI가 골라 주고 부족한 스펙까지 알려 줘요.",
+} as const;
+
 export type TopicKey = "credits" | "books" | "coins" | "career" | "calendar";
 
 export type Topic = {

@@ -1,5 +1,5 @@
-import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import {
@@ -7,7 +7,9 @@ import {
   signInWithKakao,
   type OAuthSignInResult,
 } from "@/lib/kakao-auth";
+import { consumeReturnTo, saveReturnTo } from "@/lib/return-to";
 import { useAppStore } from "@/state/app-store";
+import { useManager } from "@/state/manager-store";
 import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
 
 type LoginViewProps = {
@@ -16,8 +18,21 @@ type LoginViewProps = {
 
 export function LoginView({ compact }: LoginViewProps) {
   const router = useRouter();
+  const params = useLocalSearchParams<{ next?: string }>();
   const { user, signIn, signOut } = useAppStore();
+  const { state } = useManager();
   const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
+
+  useEffect(() => {
+    if (typeof params.next === "string" && params.next.trim()) {
+      saveReturnTo(params.next);
+    }
+  }, [params.next]);
+
+  const navigateAfterDemoLogin = () => {
+    const target = consumeReturnTo() ?? (state.profile.plan.answered ? "/my" : "/calendar");
+    router.push(target as Href);
+  };
 
   const [pending, setPending] = useState<"kakao" | "google" | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -35,7 +50,7 @@ export function LoginView({ compact }: LoginViewProps) {
       // Supabase 설정이 없으면 데모 로그인으로 둘러본다.
       setPending(null);
       signIn(provider);
-      router.push("/calendar");
+      navigateAfterDemoLogin();
       return;
     }
     if (result.status === "error") {
@@ -50,7 +65,7 @@ export function LoginView({ compact }: LoginViewProps) {
 
   const handleDemoStart = () => {
     signIn("demo");
-    router.push("/calendar");
+    navigateAfterDemoLogin();
   };
 
   return (

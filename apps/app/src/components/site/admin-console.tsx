@@ -7,6 +7,7 @@ import type {
 } from "@kgu/shared";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
+import { AdminJobsPanel } from "@/components/site/admin-jobs-panel";
 import { Dropdown } from "@/components/site/dropdown";
 import { ExternalLink } from "@/components/site/nav-link";
 import { CATALOG_LINK_OPTIONS } from "@/content/scholarship-catalog";
@@ -48,7 +49,7 @@ import { adminFailureMessage, parseScheduleRow } from "@/lib/live-data";
 import { getSupabase } from "@/lib/supabase";
 import { useAppStore } from "@/state/app-store";
 
-type AdminTab = "create" | "drafts" | "published" | "reports" | "owner";
+type AdminTab = "create" | "drafts" | "published" | "reports" | "jobs" | "owner";
 type PublishedFilter = "verified" | "expired" | "hidden" | "all";
 
 type ScheduleFormDraft = {
@@ -1127,6 +1128,9 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
         <button type="button" role="tab" aria-selected={tab === "reports"} onClick={() => setTab("reports")}>
           학생 제보함 <span className="badge">{pendingReportCount}</span>
         </button>
+        <button type="button" role="tab" aria-selected={tab === "jobs"} onClick={() => setTab("jobs")}>
+          인턴·취업 공고
+        </button>
         {role === "owner" ? (
           <button type="button" role="tab" aria-selected={tab === "owner"} onClick={() => setTab("owner")}>
             총괄 관리
@@ -1654,6 +1658,15 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
             })
           )}
         </section>
+      ) : null}
+
+      {/* ── 탭: 인턴·취업 공고 ───────────────────────────────────────────── */}
+      {tab === "jobs" ? (
+        <AdminJobsPanel
+          apiBase={apiBase}
+          emergencyToken={emergencyToken}
+          onNotify={(tone, text) => setGlobalMsg({ tone, text })}
+        />
       ) : null}
 
       {/* ── 탭 5: 웹 총괄 관리 (owner 전용) ────────────────────────────────── */}

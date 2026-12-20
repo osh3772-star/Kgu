@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { buildTodos, myResults } from "../src/lib/campus.ts";
+import {
+  buildCareerProfilePayload,
+  findMiraeJobkkiBenefitForItem,
+  sanitizeCareerBio,
+} from "../src/lib/jobs-client.ts";
+import { DEFAULT_PROFILE, type ManagerProfile } from "../src/lib/manager-engine.ts";
+import { sanitizeReturnTo } from "../src/lib/return-to.ts";
+import { DEFAULT_CAREER_PLAN, DEFAULT_PLAN, mergePlans, parsePlan } from "../src/lib/student-plan.ts";
+
+const NOW = Date.parse("2026-12-20T12:00:00+09:00");
+
+test("buildCareerProfilePayload는 PII 및 소득·취약계층 정보를 절대 포함하지 않는다", () => {
+  const richProfile: ManagerProfile = {
+    ...DEFAULT_PROFILE,
+    major: "AI컴퓨터공학부",
+    year: "3",
+    gpa: "3.9",
+    realName: "홍길동",
+    studentId: "202312345",
+    phone: "010-1234-5678",
+    campus: "수원",
+    bracket: "2",
+    basic: true,
+    nearPoor: true,
+    disabled: true,
+    veteran: true,
+    singleParent: true,
+    sibling: true,
+    hasCert: true,
+    certs: ["정보처리기사"],
+    plan: {
+      ...DEFAULT_PLAN,
+      answered: true,
+      specs: ["folio", "intern"],
+      career: {
+        ...DEFAULT_CAREER_PLAN,
+        targetRoles: ["it_dev"],
+        employmentTypes: ["intern_exp"],
+        preferredRegions: ["seoul"],
+        skills: ["React", "TypeScript"],
+        availability: "vacation",
+        bio: "문의 010-9999-8888 test@example.com React 프로젝트 경험 있음",
+      },
+    },
+  };
+
+  const payload = buildCareerProfilePayload(richProfile);
+  const serialized = JSON.stringify(payload);
+
+  for (const forbidden of [
+    "홍길동",
+    "202312345",
+    "010-1234-5678",
+    "010-9999-8888",
+    "test@example.com",
+    "realName",
+    "studentId",
+    "phone",
+    "campus",
+    "bracket",
+    "basic",
+    "nearPoor",
+    "disabled",
+    "veteran",
+    "singleParent",
+    "sibling",
+  ]) {
+    assert.equal(serialized.includes(forbidden), false, `금지 항목 노출: ${forbidden}`);
+  }
+  assert.equal(payload.major, "AI컴퓨터공학부");
+  assert.deepEqual(payload.targetRoles, ["it_dev"]);
+  assert.deepEqual(payload.specs, ["cert", "folio", "intern"]);
+  assert.match(sanitizeCareerBio("연락처 010-1234-5678 a@b.co"), /연락처 제외/);
+});
+
+test("parsePlan과 mergePlans는 기존 저장값과 하위 호환되고 커리어 필드를 병합한다", () => {
+  const legacy = parsePlan({ answered: true, earned: 60, load: 18, specs: ["folio"], required: [], done: [] });
+  assert.deepEqual(legacy.career, DEFAULT_CAREER_PLAN);
+  assert.deepEqual(legacy.savedJobs, []);
+
+  const parsed = parsePlan({
+    answered: true,
+    career: {
+      targetRoles: ["it_dev", "invalid_role"],
+      skills: [" React ", "React", ""],
+      availability: "vacation",
+      bio: "캡스톤 경험",
+      aiConsent: true,
+    },
+    savedJobs: [
+      {
+        id: "j1",
+        company: "기업A",
+        title: "인턴",
+        sourceUrl: "https://example.org/j1",
+        deadline: "2027-01-05",
+        stage: "preparing",
+        savedAt: "2026-12-20T00:00:00.000Z",
+      },
+      {
+        id: "bad",
+        company: "불량",
+        title: "XSS",
+        sourceUrl: "javascript:alert(1)",
+        deadline: null,
+        stage: "saved",
+        savedAt: "2026-12-20T00:00:00.000Z",
+      },
+    ],
+  });
+  assert.deepEqual(parsed.career.targetRoles, ["it_dev"]);
+  assert.deepEqual(parsed.career.skills, ["React"]);
+  assert.equal(parsed.savedJobs.length, 1);
+
+  const merged = mergePlans(legacy, parsed);
+  assert.deepEqual(merged.career.targetRoles, ["it_dev"]);
+  assert.equal(merged.savedJobs.length, 1);
+  assert.equal(merged.career.aiConsent, true);
+});
+
+test("sanitizeReturnTo는 오픈 리다이렉트를 차단하고 안전한 내부 경로만 허용한다", () => {
+  assert.equal(sanitizeReturnTo("/jobs"), "/jobs");
+  assert.equal(sanitizeReturnTo("/my#jobs"), "/my#jobs");
+  assert.equal(sanitizeReturnTo("/"), "/");
+  assert.equal(sanitizeReturnTo("https://evil.example/jobs"), null);
+  assert.equal(sanitizeReturnTo("//evil.example/jobs"), null);
+  assert.equal(sanitizeReturnTo("/admin"), null);
+  assert.equal(sanitizeReturnTo("javascript:alert(1)"), null);
+  assert.equal(sanitizeReturnTo("/jobs?foo=bar"), null);
+});
+
+test("저장한 공고 마감일이 buildTodos와 myResults에 연동된다", () => {
+  const profile: ManagerProfile = {
+    ...DEFAULT_PROFILE,
+    major: "경영학전공",
+    year: "3",
+    plan: {
+      ...DEFAULT_PLAN,
+      answered: true,
+      earned: 90,
+      savedJobs: [
+        {
+          id: "job-save-1",
+          company: "경기테크",
+          title: "기획 인턴",
+          sourceUrl: "https://job.kyonggi.ac.kr/ko/intro/notice",
+          deadline: "2026-12-26",
+          stage: "preparing",
+          savedAt: "2026-12-20T00:00:00.000Z",
+        },
+      ],
+    },
+  };
+  const todos = buildTodos({ profile, schedules: [], prepared: [], nameOf: () => null, nowMs: NOW });
+  const jobTodo = todos.now.find((item) => item.id === "job:job-save-1");
+  assert.ok(jobTodo);
+  assert.equal(jobTodo.topic, "career");
+  assert.equal(jobTodo.hot, true);
+  assert.equal(jobTodo.action?.href, "/jobs");
+
+  const results = myResults(profile, null, [], "2026-12-20", {
+    count: 5,
+    topTitle: "기획 인턴",
+    demo: true,
+  });
+  assert.equal(results.career.value, "5곳");
+  assert.equal(results.career.detail, "[예시] 기획 인턴");
+});
+
+test("findMiraeJobkkiBenefitForItem은 자격증·어학을 미래잡끼 유형Ⅰ과 연결한다", () => {
+  const cert = findMiraeJobkkiBenefitForItem("정보처리기사");
+  assert.ok(cert);
+  assert.match(cert.label, /미래잡끼 유형Ⅰ/);
+  assert.equal(cert.href, "/recommend");
+
+  const lang = findMiraeJobkkiBenefitForItem("토익 700점");
+  assert.ok(lang);
+  assert.match(lang.label, /어학/);
+
+  assert.equal(findMiraeJobkkiBenefitForItem("Figma"), null);
+});

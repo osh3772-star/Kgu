@@ -84,7 +84,10 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 
 /* 머리말 */
 .site-header { position: relative; z-index: 5; padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
-.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.hub-links { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hub-links a { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; border-radius: 999px; background: rgba(20, 83, 45, .08); color: var(--brand) !important; text-decoration: none; font-size: 14px; white-space: nowrap; }
+.hub-links a:hover { background: rgba(20, 83, 45, .16); }
 .logo-link { display: inline-flex; border-radius: 10px; }
 .logo { height: 34px; width: auto; display: block; }
 .tabs { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }

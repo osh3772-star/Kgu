@@ -15,7 +15,7 @@ import {
   SITE_NAME,
 } from "../src/content/screens.ts";
 import { PRIVACY, TERMS } from "../src/content/legal.ts";
-import { MY_META, ZIP_META } from "../src/content/zip.ts";
+import { JOBS_META, MY_META, ZIP_META } from "../src/content/zip.ts";
 
 /**
  * 정적 웹 내보내기 뒤처리.
@@ -36,7 +36,7 @@ const ADMIN_META = {
   description: "장학닷컴 관리자 전용 화면이에요.",
 } as const;
 /** 대학생zip 화면과 장학닷컴 처음 화면: 장학닷컴 내비게이션이 없다 */
-const ZIP_FILES = ["index.html", "my.html", "scholarship.html"] as const;
+const ZIP_FILES = ["index.html", "my.html", "jobs.html", "scholarship.html"] as const;
 const requiredFiles = [...ZIP_FILES, ...screenFiles, ...legalFiles, ADMIN_META.file, "+not-found.html"];
 const FONT_FILE = "fonts/baskinrobbins-r.otf";
 const LOGO_FILE = "brand/jangak-logo.png";
@@ -50,6 +50,7 @@ type RouteMeta = {
 const routeMeta: readonly RouteMeta[] = [
   { file: "index.html", title: ZIP_META.title, description: ZIP_META.description },
   { file: "my.html", title: MY_META.title, description: MY_META.description },
+  { file: "jobs.html", title: JOBS_META.title, description: JOBS_META.description },
   { file: "scholarship.html", title: HOME_META.title, description: HOME_META.description },
   ...SCREEN_ORDER.map((key) => ({
     file: `${key}.html`,

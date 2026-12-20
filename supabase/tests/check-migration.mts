@@ -9,6 +9,7 @@ import {
   graduationCheckSchema,
   graduationRequirementSchema,
   interestSchema,
+  jobPostingRowSchema,
   noticeSchema,
   notificationSchema,
   profileSchema,
@@ -410,6 +411,8 @@ const expectedTables = [
   "graduation_checks",
   "graduation_requirements",
   "interests",
+  // 20261222000000_job_postings.sql: 검수 기반 인턴·취업 공고
+  "job_postings",
   // 20261219000000_manager_storage.sql: 장학닷컴 내 정보·준비함(manager_states), 서류함 파일 정보(vault_files)
   "manager_states",
   "notices",
@@ -1503,6 +1506,142 @@ check(
   new Date(row0(newProfile.rows).updated_at).getTime() >
     new Date(row0(oldProfile.rows).updated_at).getTime(),
   `${row0(oldProfile.rows).updated_at} -> ${row0(newProfile.rows).updated_at}`,
+);
+
+// ── 10. job_postings RLS · 제약 · 공유 스키마 1:1 ─────────────────────────────
+console.log("\n[10] job_postings RLS · 제약 · 공유 스키마");
+const seededJobs = await as("service_role", null, async () => {
+  const verified = await runQuery<{ id: string }>(
+    `insert into public.job_postings
+       (source, company, title, employment_type, job_categories, regions, required_specs,
+        preferred_skills, min_gpa, starts_at, ends_at, deadline_type, summary,
+        evidence_quote, source_url, status, verified_by, verified_at)
+     values
+       ('curated_db', '테스트기업', '프론트엔드 체험형 인턴', 'intern_exp',
+        '["it_dev"]'::jsonb, '["seoul"]'::jsonb, '["folio"]'::jsonb,
+        '["React"]'::jsonb, 3.0, '2026-12-01T09:00:00+09:00',
+        '2027-01-10T18:00:00+09:00', 'fixed', '테스트 인턴 공고',
+        '마감 2027-01-10', 'https://job.kyonggi.ac.kr/ko/intro/notice',
+        'verified', $1, now())
+     returning id`,
+    [USERS.admin],
+  );
+  const draft = await runQuery<{ id: string }>(
+    `insert into public.job_postings
+       (company, title, employment_type, source_url, extract_hash)
+     values
+       ('초안기업', '비공개 초안 공고', 'intern_hire', 'https://example.test/job/draft', 'job-hash-1')
+     returning id`,
+  );
+  const hidden = await runQuery<{ id: string }>(
+    `insert into public.job_postings
+       (company, title, employment_type, source_url, status, reject_reason)
+     values
+       ('숨김기업', '반려된 공고', 'contract', 'https://example.test/job/hidden', 'hidden', '마감됨')
+     returning id`,
+  );
+  return {
+    verifiedId: row0(verified.rows).id,
+    draftId: row0(draft.rows).id,
+    hiddenId: row0(hidden.rows).id,
+  };
+});
+
+await as("service_role", null, async () => {
+  await checkSchemaRow(
+    "jobPosting",
+    "job_postings",
+    "id = $1",
+    [seededJobs.verifiedId],
+    jobPostingRowSchema,
+  );
+});
+
+const anonJobRows = await as("anon", null, () =>
+  runQuery<{ id: string }>("select id from public.job_postings"),
+);
+check(
+  "anon은 verified job_postings만 볼 수 있다",
+  anonJobRows.rows.length === 1 && row0(anonJobRows.rows).id === seededJobs.verifiedId,
+  JSON.stringify(anonJobRows.rows),
+);
+
+const studentJobRows = await as("authenticated", USERS.alice, () =>
+  runQuery<{ id: string }>("select id from public.job_postings"),
+);
+check(
+  "일반 학생은 verified job_postings만 볼 수 있다",
+  studentJobRows.rows.length === 1 && row0(studentJobRows.rows).id === seededJobs.verifiedId,
+  JSON.stringify(studentJobRows.rows),
+);
+
+await expectDenied("일반 학생은 job_postings에 INSERT할 수 없다", () =>
+  as("authenticated", USERS.alice, () =>
+    runQuery(
+      `insert into public.job_postings (company, title, employment_type, source_url)
+       values ('침입', '불가', 'intern_exp', 'https://example.test/bad')`,
+    ),
+  ),
+);
+
+const studentUpdateJobs = await as("authenticated", USERS.alice, () =>
+  runQuery("update public.job_postings set title = '변조' where id = $1 returning id", [
+    seededJobs.verifiedId,
+  ]),
+);
+check("일반 학생은 job_postings를 UPDATE할 수 없다", studentUpdateJobs.rows.length === 0);
+
+const staffDraftInsert = await as("authenticated", USERS.staff, () =>
+  runQuery<{ id: string }>(
+    `insert into public.job_postings (company, title, employment_type, source_url)
+     values ('장학팀등록', '현장실습 초안', 'field_practice', 'https://example.test/job/staff')
+     returning id`,
+  ),
+);
+check("staff 관리자는 job_postings 초안을 등록할 수 있다", staffDraftInsert.rows.length === 1);
+
+const staffJobRows = await as("authenticated", USERS.staff, () =>
+  runQuery<{ id: string }>("select id from public.job_postings"),
+);
+check(
+  "staff 관리자는 draft·hidden을 포함한 전체 job_postings를 볼 수 있다",
+  staffJobRows.rows.length === 4,
+  `count=${staffJobRows.rows.length}`,
+);
+
+const staffVerify = await as("authenticated", USERS.staff, () =>
+  runQuery(
+    "update public.job_postings set status = 'verified', verified_by = $2, verified_at = now() where id = $1 returning id",
+    [row0(staffDraftInsert.rows).id, USERS.staff],
+  ),
+);
+check("staff 관리자는 job_postings를 verified로 승인할 수 있다", staffVerify.rows.length === 1);
+
+await expectDenied("잘못된 source_url은 거부된다", () =>
+  as("service_role", null, () =>
+    runQuery(
+      `insert into public.job_postings (company, title, employment_type, source_url)
+       values ('오류기업', '잘못된 URL', 'intern_exp', 'javascript:alert(1)')`,
+    ),
+  ),
+);
+
+await expectDenied("마감 시각이 시작 시각보다 빠르면 거부된다", () =>
+  as("service_role", null, () =>
+    runQuery(
+      `insert into public.job_postings (company, title, employment_type, starts_at, ends_at, source_url)
+       values ('오류기업', '역전 날짜', 'intern_exp', '2027-02-01T09:00:00+09:00', '2027-01-01T09:00:00+09:00', 'https://example.test/date')`,
+    ),
+  ),
+);
+
+await expectDenied("동일 extract_hash 중복 초안은 거부된다", () =>
+  as("service_role", null, () =>
+    runQuery(
+      `insert into public.job_postings (company, title, employment_type, source_url, extract_hash)
+       values ('중복기업', '중복 공고', 'intern_exp', 'https://example.test/dup', 'job-hash-1')`,
+    ),
+  ),
 );
 
 await db.close();
