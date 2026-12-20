@@ -1,14 +1,24 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import { ExternalLink } from "@/components/site/nav-link";
 import { topicOf, type TopicKey } from "@/content/zip";
 import { monthDay, type CampusDate, type Result, type Term } from "@/lib/campus";
 import { buildMonth, shiftMonth, WEEKDAYS } from "@/lib/month-grid";
-import { openAfter, SMALL_WIDTH, zipInside, zipRails } from "@/lib/zipper";
+import { draggedCredits, openAfter, SMALL_WIDTH, zipInside, zipRails } from "@/lib/zipper";
 import { ZIP_CSS } from "@/theme/zip-css";
 
 /** 두 화면의 겉 틀. 스타일은 이 화면이 떠 있을 때만 넣는다. */
 export function ZipStyle() {
+  // 휴대폰 주소창 색도 천 색에 맞추고, 장학닷컴으로 넘어가면 되돌린다
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const before = meta?.content;
+    if (!meta || before === undefined) return undefined;
+    meta.content = "#F3E8D2";
+    return () => {
+      meta.content = before;
+    };
+  }, []);
   return <style dangerouslySetInnerHTML={{ __html: ZIP_CSS }} />;
 }
 
@@ -100,22 +110,44 @@ function SmallPuller({ x, y, scale }: { readonly x: number; readonly y: number; 
 const sidePad = (width: number): number =>
   width <= SMALL_WIDTH ? 20 : Math.max(width * 0.044, (width - 1300) / 2);
 
-/** 첫 화면의 학점 지퍼: 들은 만큼 잠기고 남은 만큼 벌어진다. 끌어서 바꿔 본다. */
+/**
+ * 학점 지퍼: 들은 만큼 잠기고 남은 만큼 벌어진다. 옆으로 밀거나 눌러서 바꾼다.
+ * 위아래로 미는 손짓은 화면 넘기기로 두어(touch-action: pan-y) 지나가다 값이 바뀌지 않는다.
+ * compact: 질문 화면처럼 숫자가 따로 보일 때. 낮게 그리고 글자를 뺀다.
+ */
 export function CreditZipper({
   earned,
   total,
   onChange,
+  compact = false,
 }: {
   readonly earned: number;
   readonly total: number;
   readonly onChange: (next: number) => void;
+  readonly compact?: boolean;
 }) {
   const [ref, width] = useWidth();
+  const drag = useRef<{ x: number; y: number; from: number; on: boolean } | null>(null);
+  const swallow = useRef(false);
   const small = width <= SMALL_WIDTH;
-  const y = (small ? 220 : 290) * 0.46;
-  const pad = sidePad(width);
-  const x = pad + ((width - 2 * pad) * earned) / total;
-  const depth = Math.min(1, (total - earned) / 24) * (small ? 46 : 74);
+  const y = compact ? 56 : (small ? 220 : 290) * 0.46;
+  const pad = compact ? 34 : sidePad(width);
+  const track = width - 2 * pad;
+  const x = pad + (track * Math.min(earned, total)) / total;
+  const depth = Math.min(1, Math.max(0, total - earned) / 24) * (compact ? 26 : small ? 46 : 74);
+  const onMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const now = drag.current;
+    if (!now) return;
+    const dx = event.clientX - now.x;
+    if (!now.on) {
+      if (Math.abs(dx) < 7 || Math.abs(dx) < Math.abs(event.clientY - now.y)) return;
+      now.on = true;
+      now.x = event.clientX;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      return;
+    }
+    onChange(draggedCredits(now.from, dx, track, total));
+  };
   const gape = (at: number): readonly [number, number] => {
     const open = openAfter(at, x, small ? 170 : 420, depth, 0.9);
     return [open, open];
@@ -126,7 +158,7 @@ export function CreditZipper({
   const labelWidth = 130;
   const left = Math.min(width - labelWidth - 16, Math.max(16, x - labelWidth / 2));
   return (
-    <div className="z-cz" ref={ref}>
+    <div className={`z-cz${compact ? " z-low" : ""}`} ref={ref}>
       <svg aria-hidden="true">
         <path d={zipInside(upper, lower)} fill="#A9C2B2" />
         <g fill="none">
@@ -151,12 +183,37 @@ export function CreditZipper({
         max={total}
         value={earned}
         aria-label="지금까지 들은 학점"
-        style={{ left: pad - 30, width: width - 2 * pad + 60, top: y - 45 }}
         onChange={(event) => onChange(Number(event.target.value))}
       />
-      <span className="z-got" style={{ transform: `translateX(${left}px)`, width: labelWidth, textAlign: "center" }}>
-        {earned}학점 들었어요
-      </span>
+      <div
+        className="z-grip"
+        aria-hidden="true"
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          swallow.current = false;
+          drag.current = { x: event.clientX, y: event.clientY, from: Math.min(earned, total), on: false };
+        }}
+        onPointerMove={onMove}
+        onPointerUp={() => {
+          swallow.current = drag.current?.on ?? false;
+          drag.current = null;
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+        }}
+        onClick={(event) => {
+          if (swallow.current) {
+            swallow.current = false;
+            return;
+          }
+          onChange(draggedCredits(0, event.clientX - event.currentTarget.getBoundingClientRect().left - pad, track, total));
+        }}
+      />
+      {compact ? null : (
+        <span className="z-got" style={{ transform: `translateX(${left}px)`, width: labelWidth, textAlign: "center" }}>
+          {earned}학점 들었어요
+        </span>
+      )}
     </div>
   );
 }
@@ -231,6 +288,8 @@ export function GradZipper({
         {about}
         {left}학점 남았어요
       </span>
+      {/* 지퍼를 누르면 학점을 고치는 칸으로 간다 */}
+      <a href="#credits" aria-label="남은 학점 보기" />
     </div>
   );
 }

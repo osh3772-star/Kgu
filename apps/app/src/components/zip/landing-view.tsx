@@ -154,8 +154,8 @@ export function LandingView() {
                 </div>
               </div>
             </div>
-            <p className="z-foot z-sole">학점, 필수과목, 장학금, 인턴, 마감일까지</p>
-            <button className="z-pull" type="button" aria-label="지퍼 닫기">
+            <p className="z-foot z-sole">지퍼를 당기면 예시가 나와요</p>
+            <button className="z-pull" type="button" aria-label="지퍼 열고 예시 보기">
               <PullerArt />
             </button>
           </header>
@@ -215,6 +215,7 @@ export function LandingView() {
               "졸업 학점을 다 채웠어요"
             )}
           </h2>
+          <p className="z-slide">지퍼를 밀어 학점을 바꿔 보세요</p>
           <CreditZipper earned={student.earned} total={GRADUATION_CREDITS} onChange={(earned) => change({ earned })} />
           <div className="z-plan" id="plan">
             <div className="z-ph">
@@ -359,9 +360,10 @@ export function LandingView() {
                 <span>이제 내 정보로</span> <span>세팅해 볼까요?</span>
               </h2>
             </div>
-            <div className="z-pull" aria-hidden="true">
+            <p className="z-tug z-sole">오른쪽으로 당겨 보세요</p>
+            <button className="z-pull" type="button" aria-label="지퍼 열고 세팅 시작하기">
               <PullerArt />
-            </div>
+            </button>
           </div>
           <div className="z-last" id="ask" data-zip="ask">
             <AskFlow now={now} />
@@ -380,6 +382,18 @@ export function LandingView() {
           </div>
         </div>
       </main>
+      {/* 좁은 화면: 어디까지 내려왔든 엄지 자리에서 바로 시작한다 */}
+      <div className="z-dock">
+        {answered ? (
+          <NavLink className="z-btn z-n" href="/my">
+            내 대학생활 보기
+          </NavLink>
+        ) : (
+          <a className="z-btn z-n" href="#ask" onClick={begin}>
+            내 정보로 세팅하기
+          </a>
+        )}
+      </div>
     </div>
   );
 }

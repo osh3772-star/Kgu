@@ -21,6 +21,7 @@ const PANEL_MAX = 320;
 export function DepartmentPicker({
   value,
   onChange,
+  onPick,
   placeholder = "예: 경영학부, AI컴퓨터공학부",
   maxLength = 60,
   id,
@@ -28,6 +29,8 @@ export function DepartmentPicker({
 }: {
   readonly value: string;
   readonly onChange: (next: string) => void;
+  /** 목록에서 하나를 골랐을 때만(직접 입력은 제외) */
+  readonly onPick?: (name: string) => void;
   readonly placeholder?: string;
   readonly maxLength?: number;
   readonly id?: string;
@@ -47,8 +50,10 @@ export function DepartmentPicker({
     const panel = panelRef.current;
     if (!input || !panel) return;
     const rect = input.getBoundingClientRect();
-    const below = window.innerHeight - rect.bottom - 10;
-    const above = rect.top - 10;
+    // 휴대폰 자판이 올라오면 보이는 높이는 visualViewport에만 반영된다
+    const view = window.visualViewport;
+    const below = (view ? view.offsetTop + view.height : window.innerHeight) - rect.bottom - 10;
+    const above = rect.top - (view?.offsetTop ?? 0) - 10;
     const wanted = Math.min(panel.scrollHeight, PANEL_MAX);
     const up = wanted > below && above > below;
     const maxHeight = Math.max(120, Math.min(PANEL_MAX, up ? above : below));
@@ -73,6 +78,7 @@ export function DepartmentPicker({
   const pick = (dept: KguDepartment) => {
     onChange(dept.name);
     close();
+    onPick?.(dept.name);
   };
 
   useLayoutEffect(() => {
@@ -102,14 +108,15 @@ export function DepartmentPicker({
       const target = event.target as Node | null;
       if (!target || !panelRef.current?.contains(target)) placePanel();
     };
-    const onResize = () => close();
     document.addEventListener("mousedown", outside, true);
     window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onResize);
+    window.addEventListener("resize", placePanel);
+    window.visualViewport?.addEventListener("resize", placePanel);
     return () => {
       document.removeEventListener("mousedown", outside, true);
       window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onResize);
+      window.removeEventListener("resize", placePanel);
+      window.visualViewport?.removeEventListener("resize", placePanel);
     };
   }, [open, close, placePanel]);
 

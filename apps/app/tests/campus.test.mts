@@ -29,7 +29,7 @@ import {
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
 import { analyze, DEFAULT_PROFILE, DEFAULT_STATE, parseProfile, type ManagerProfile } from "../src/lib/manager-engine.ts";
 import { DEFAULT_PLAN, parsePlan } from "../src/lib/student-plan.ts";
-import { mouthShape } from "../src/lib/zipper.ts";
+import { draggedCredits, mouthShape, pullOpens } from "../src/lib/zipper.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00+09:00");
 
@@ -206,4 +206,19 @@ test("글과 자료가 서로 맞는다", () => {
     assert.ok(date.from <= date.to, date.id);
     assert.match(date.sourceUrl, /^https:\/\//);
   }
+});
+
+test("지퍼는 충분히 당기거나 빠르게 튕겼을 때만 열린다", () => {
+  assert.equal(pullOpens(60, 0.1, 390), true);
+  assert.equal(pullOpens(25, 0.9, 390), true);
+  assert.equal(pullOpens(25, 0.1, 390), false);
+  assert.equal(pullOpens(-120, -1, 390), false);
+  assert.equal(pullOpens(60, 0.1, 1440), false);
+});
+
+test("학점 지퍼는 민 만큼만 바뀌고 0과 졸업 학점을 넘지 않는다", () => {
+  assert.equal(draggedCredits(89, 0, 350, 130), 89);
+  assert.equal(draggedCredits(89, -35, 350, 130), 76);
+  assert.equal(draggedCredits(89, 900, 350, 130), 130);
+  assert.equal(draggedCredits(10, -900, 350, 130), 0);
 });

@@ -72,8 +72,9 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-start{display:flex;align-items:center;gap:22px;margin-top:clamp(18px,3svh,30px)}
 .zip .z-start .z-btn{min-height:68px;padding:0 46px;font-size:23px}
 .zip .z-start p{font-size:19px;font-weight:600}
-.zip .z-foot{display:none}
-.zip .z-pull{position:absolute;z-index:5;left:0;top:0;width:96px;height:150px;margin:-34px 0 0 -48px;border:0;background:none;padding:0;cursor:grab;touch-action:none;will-change:transform}
+.zip .z-foot{position:absolute;z-index:3;right:var(--pad);bottom:3svh;font-size:19px;font-weight:600}
+.zip .z-tug{position:absolute;z-index:3;left:calc(10% + 74px);top:calc(72.5% + 62px);font-size:21px;font-weight:650;color:var(--deep)}
+.zip .z-pull{position:absolute;z-index:5;left:0;top:0;width:96px;height:150px;margin:-34px 0 0 -48px;border:0;background:none;padding:0;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;will-change:transform}
 .zip button.z-pull{pointer-events:auto}
 .zip .z-pull:active{cursor:grabbing}
 .zip .z-pull svg{width:100%;height:100%;overflow:visible}
@@ -104,9 +105,11 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-credits h2 b{font-weight:inherit;white-space:nowrap}
 .zip .z-cz{position:relative;height:290px;margin-top:20px}
 .zip .z-cz svg{position:absolute;inset:0;width:100%;height:100%}
-.zip .z-cz input{position:absolute;height:130px;opacity:0;z-index:2}
-.zip .z-cz input::-webkit-slider-thumb{-webkit-appearance:none;width:60px;height:130px}
-.zip .z-cz input::-moz-range-thumb{width:60px;height:130px}
+.zip .z-cz input{position:absolute;inset:0;height:100%;opacity:0;pointer-events:none}
+.zip .z-grip{position:absolute;inset:0;z-index:2;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.zip .z-grip:active{cursor:grabbing}
+.zip .z-slide{text-align:center;font-weight:600;margin-top:14px}
+.zip .z-cz.z-low,.zip .z-ask .z-cz.z-low{height:126px;margin:10px 0 -8px;border-radius:18px;overflow:hidden}
 .zip .z-cz:has(input:focus-visible) svg{outline:3px solid #2F7FD1;outline-offset:-6px}
 .zip .z-got{position:absolute;left:0;bottom:14px;font-weight:750;font-size:19px;white-space:nowrap}
 .zip .z-plan{max-width:1300px;margin:34px auto 0;padding:0 var(--pad);box-sizing:content-box}
@@ -237,7 +240,8 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-start{display:grid;gap:10px;margin-top:20px}
 .zip .z-start .z-btn{min-height:62px;font-size:21px}
 .zip .z-start p{font-size:17px}
-.zip .z-foot{display:block;position:absolute;z-index:3;left:var(--pad);right:var(--pad);bottom:max(14px,2.2svh);color:#fff;font-size:16px;font-weight:600;text-align:center}
+.zip .z-foot{left:var(--pad);bottom:max(14px,2.6svh);font-size:17px;text-align:center}
+.zip .z-tug{left:calc(21% + 50px);top:calc(73.5% + 56px);font-size:18px}
 .zip .z-pull{width:76px;height:119px;margin:-27px 0 0 -38px}
 .zip .z-obj span{font-size:16px;margin-bottom:3px}
 .zip .z-me{padding-top:70px}
@@ -322,6 +326,7 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-nowimg{width:clamp(150px,17vw,236px);height:auto;max-height:230px;object-fit:contain;filter:drop-shadow(0 4px 0 rgba(0,0,0,.28))}
 .zip .z-grad{position:relative;height:158px;overflow:hidden}
 .zip .z-grad svg{position:absolute;inset:0;width:100%;height:100%}
+.zip .z-grad a{position:absolute;inset:0}
 .zip .z-grad span{position:absolute;left:0;top:0;font-weight:750;white-space:nowrap;color:var(--ink);line-height:1.3}
 .zip .z-gr.z-in{font-size:26px;font-weight:850;letter-spacing:-.02em;color:var(--deep)}
 /* 다른 내용을 볼 때는 한 줄로 줄인다 */
@@ -719,5 +724,32 @@ html body .zip :is(h1,h2,h3,.z-btn,.z-did,.z-opt,.z-obj span,.z-set strong,.z-ra
 .zip .z-say h1,.zip .z-say .z-big{font-size:min(7.1vw,11.4svh,112px);line-height:1.15;letter-spacing:-.01em}
 .zip .z-obj span{font-size:clamp(17px,1.75vw,27px)} .zip .z-btn{font-size:22px} .zip .z-start .z-btn{font-size:26px} .zip .z-did{font-size:21px} .zip .z-opt{font-size:23px}
 .zip .z-tier h3 span{font-size:1.9em} .zip .z-t-high li b{font-size:clamp(27px,2.5vw,37px)} .zip .z-rail strong{font-size:24px} .zip .z-gr.z-in{font-size:27px}
-@media (max-width:820px){.zip .z-say h1,.zip .z-say .z-big{font-size:min(11.2vw,6.9svh)} .zip .z-obj span{font-size:17px} .zip .z-start .z-btn{font-size:23px} .zip .z-opt{font-size:21px} .zip .z-three .z-opt,.zip .z-five .z-opt{font-size:18px} .zip .z-gr.z-in{font-size:18px} .zip .z-t-high li b{font-size:28px} .zip .z-head{background-size:100% calc(100% - 84px)}}
+@media (max-width:820px){.zip .z-say h1,.zip .z-say .z-big{font-size:min(10.7vw,6.9svh)} .zip .z-obj span{font-size:17px} .zip .z-start .z-btn{font-size:23px} .zip .z-opt{font-size:21px} .zip .z-three .z-opt,.zip .z-five .z-opt{font-size:18px} .zip .z-gr.z-in{font-size:18px} .zip .z-t-high li b{font-size:28px} .zip .z-head{background-size:100% calc(100% - 84px)}}
+/* 손가락으로 쓰는 화면 */
+/* 휴대폰에서 끝까지 당기면 문서 바탕이 비친다. 장학닷컴의 연두색 대신 천 색으로 */
+html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
+.zip .z-tug{transition:opacity .15s} .zip .z-tugged .z-tug{opacity:0}
+.zip{-webkit-tap-highlight-color:transparent}
+.zip .z-chips button:active,.zip .z-seg button:active,.zip .z-count button:active,.zip .z-more:active{transform:scale(.96)}
+.zip .z-dock,.zip .z-more{display:none}
+@media (hover:none){
+.zip .z-opt:not([aria-pressed=true]):hover,.zip .z-count button:hover,.zip .z-did:hover{background:#fff}
+.zip .z-pane .z-count button:hover{background:var(--mist)}
+}
+@media (max-width:820px){
+.zip .z-dock{display:block;position:fixed;z-index:15;left:var(--pad);right:var(--pad);bottom:max(14px,env(safe-area-inset-bottom));transform:translateY(120px);visibility:hidden;transition:transform .28s cubic-bezier(.2,.8,.2,1),visibility .28s}
+.zip.z-docked .z-dock{transform:none;visibility:visible}
+.zip .z-dock .z-btn{width:100%;min-height:56px;box-shadow:0 0 0 4px var(--tape),0 10px 24px rgba(16,42,70,.28)}
+.zip .z-quicklinks a{min-height:44px;font-size:16px} .zip .z-quicklinks{gap:0 16px}
+.zip .z-me select{min-height:46px}
+.zip .z-later{display:none !important}
+.zip .z-more{display:block;width:100%;min-height:52px;margin-top:22px;border:0;border-radius:14px;background:rgba(255,255,255,.5);font-weight:750;font-size:18px}
+.zip .z-tier:not(.z-t-high) h3 span{display:block;line-height:1.15}
+.zip .z-fits{gap:32px;min-height:0}
+.zip .z-whoami a[href="/jobs"],.zip .z-whoami a[href="/recommend"]{display:none}
+.zip .z-ask h2{scroll-margin-top:14px}
+.zip .z-typing{padding-bottom:46svh} .zip .z-typing .z-mine,.zip .z-typing .z-hint{display:none} .zip .z-typing .z-qbox{min-height:0}
+}
+/* 낮은 화면(작은 휴대폰): 링크가 지퍼에 닿지 않게 줄인다 */
+@media (max-width:820px) and (max-height:640px){.zip .z-say{top:72px} .zip .z-start{margin-top:14px;gap:4px} .zip .z-start-side p{display:none}}
 `;

@@ -3,12 +3,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { DepartmentPicker } from "@/components/site/department-picker";
 import { NavLink } from "@/components/site/nav-link";
-import { ResultText, Sticker } from "@/components/zip/parts";
+import { CreditZipper, ResultText, Sticker } from "@/components/zip/parts";
 import { SPECS, TOPICS, type TopicKey } from "@/content/zip";
 import {
   buildDates,
   finaleLines,
   fitGroups,
+  graduationCredits,
   myResults,
   specLabel,
   specsOf,
@@ -19,6 +20,7 @@ import { analyze, effectiveBracket, withoutReceived, type ManagerProfile } from 
 import { todayKst } from "@/lib/month-grid";
 import { prefersReducedMotion } from "@/lib/page-motion";
 import { EARNED_MAX } from "@/lib/student-plan";
+import { SMALL_WIDTH } from "@/lib/zipper";
 import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
 
@@ -28,7 +30,7 @@ const STEPS: readonly Step[] = ["major", "year", "earned", "bracket", "specs"];
 const QUESTION: Readonly<Record<Step, { readonly title: string; readonly hint: string }>> = {
   major: { title: "전공이 뭐예요?", hint: "" },
   year: { title: "몇 학년이에요?", hint: "" },
-  earned: { title: "지금까지 몇 학점 들었어요?", hint: "정확하지 않아도 돼요. 나중에 고칠 수 있어요." },
+  earned: { title: "지금까지 몇 학점 들었어요?", hint: "지퍼를 밀어 맞춰요. 정확하지 않아도 돼요." },
   bracket: { title: "학자금 지원구간을 알아요?", hint: "한국장학재단에서 알려 주는 소득구간이에요." },
   specs: { title: "가진 스펙을 모두 골라요", hint: "" },
 };
@@ -69,6 +71,7 @@ export function AskFlow({ now }: { readonly now: number | null }) {
   const [major, setMajor] = useState("");
   const [earned, setEarned] = useState("");
   const [moved, setMoved] = useState(0);
+  const [typing, setTyping] = useState(false);
   const loaded = useRef(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -96,7 +99,10 @@ export function AskFlow({ now }: { readonly now: number | null }) {
     if (moved === 0) return;
     titleRef.current?.focus({ preventScroll: true });
     const box = boxRef.current;
-    if (box && box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: "start", behavior: "instant" });
+    const screen = window.innerWidth <= SMALL_WIDTH ? box?.closest("[data-zip]") : box;
+    if (screen && (screen !== box || screen.getBoundingClientRect().top < 0)) {
+      screen.scrollIntoView({ block: "start", behavior: "instant" });
+    }
     if (prefersReducedMotion()) return;
     for (const element of [titleRef.current, bodyRef.current]) {
       element?.animate(
@@ -109,7 +115,34 @@ export function AskFlow({ now }: { readonly now: number | null }) {
     }
   }, [moved]);
 
+  /** 휴대폰 자판이 올라오면 화면이 반으로 준다. 질문을 맨 위로 올려 입력칸과 목록이 가려지지 않게 한다 */
+  const lift = (): void => {
+    if (window.innerWidth > SMALL_WIDTH || !window.matchMedia("(pointer: coarse)").matches) return;
+    setTyping(true);
+    setTimeout(() => titleRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 280);
+  };
+
+  // 앱 안 브라우저(카카오톡 등)는 자판이 뜨고 질 때 화면 높이 자체를 바꾼다. 보던 질문을 다시 제자리에 둔다
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const keep = (): void => {
+      const box = boxRef.current;
+      if (window.innerWidth > SMALL_WIDTH || !box?.contains(document.activeElement)) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const target = typing ? titleRef.current : box.closest("[data-zip]");
+        target?.scrollIntoView({ block: "start", behavior: "instant" });
+      }, 60);
+    };
+    window.addEventListener("resize", keep);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", keep);
+    };
+  }, [typing]);
+
   const go = (index: number): void => {
+    setTyping(false);
     if (STEPS[index] === "earned") setEarned(String(profile.plan.earned ?? typicalEarned(year || 1)));
     setAt(index);
     setMoved((value) => value + 1);
@@ -124,6 +157,7 @@ export function AskFlow({ now }: { readonly now: number | null }) {
     const finished = index >= STEPS.length;
     setProfile(finished || patch.plan ? { ...patch, plan: { ...plan, answered: plan.answered || finished } } : patch);
     setAnswered(next);
+    setTyping(false);
     if (STEPS[index] === "earned") {
       setEarned(String(plan.earned ?? typicalEarned(Number(patch.year ?? profile.year) || 1)));
     }
@@ -131,8 +165,8 @@ export function AskFlow({ now }: { readonly now: number | null }) {
     setMoved((value) => value + 1);
   };
 
-  const submitMajor = (): void => {
-    const name = major.trim();
+  const submitMajor = (picked: string = major): void => {
+    const name = picked.trim();
     if (!name) {
       boxRef.current?.querySelector<HTMLInputElement>("input")?.focus();
       return;
@@ -170,7 +204,7 @@ export function AskFlow({ now }: { readonly now: number | null }) {
   const lines = finaleLines(profile);
 
   return (
-    <section className="z-ask" aria-labelledby="zip-question">
+    <section className={`z-ask${typing ? " z-typing" : ""}`} aria-labelledby="zip-question">
       <form
         ref={boxRef}
         className={`z-qbox${done ? " z-done" : ""}`}
@@ -198,10 +232,21 @@ export function AskFlow({ now }: { readonly now: number | null }) {
           )}
         </h2>
         <p className="z-hint">{step ? QUESTION[step].hint : "아래 답을 누르면 고칠 수 있어요."}</p>
-        <div ref={bodyRef}>
+        <div
+          ref={bodyRef}
+          onFocus={(event) => {
+            if (event.target instanceof HTMLInputElement && event.target.type === "text") lift();
+          }}
+        >
           {step === "major" ? (
             <>
-              <DepartmentPicker value={major} onChange={setMajor} ariaLabel="전공" placeholder="예: 경영학전공" />
+              <DepartmentPicker
+                value={major}
+                onChange={setMajor}
+                onPick={submitMajor}
+                ariaLabel="전공"
+                placeholder="예: 경영학전공"
+              />
               <div className="z-row">
                 <button type="submit" className="z-btn z-n">
                   다음
@@ -229,8 +274,8 @@ export function AskFlow({ now }: { readonly now: number | null }) {
               <div className="z-count">
                 <button
                   type="button"
-                  aria-label="3학점 빼기"
-                  onClick={() => setEarned(String(Math.max(0, earnedNumber - 3)))}
+                  aria-label="1학점 빼기"
+                  onClick={() => setEarned(String(Math.max(0, earnedNumber - 1)))}
                 >
                   −
                 </button>
@@ -248,12 +293,18 @@ export function AskFlow({ now }: { readonly now: number | null }) {
                 </label>
                 <button
                   type="button"
-                  aria-label="3학점 더하기"
-                  onClick={() => setEarned(String(Math.min(EARNED_MAX, earnedNumber + 3)))}
+                  aria-label="1학점 더하기"
+                  onClick={() => setEarned(String(Math.min(EARNED_MAX, earnedNumber + 1)))}
                 >
                   +
                 </button>
               </div>
+              <CreditZipper
+                compact
+                earned={earnedNumber}
+                total={graduationCredits(profile.major)}
+                onChange={(next) => setEarned(String(next))}
+              />
               <div className="z-row">
                 <button type="submit" className="z-btn z-n">
                   다음

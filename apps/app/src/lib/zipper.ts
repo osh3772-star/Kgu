@@ -19,7 +19,8 @@ export function zipRails(
   extra: readonly number[],
 ): readonly [string, string] {
   const xs = [...extra];
-  for (let index = 0; index <= 120; index += 1) xs.push(-20 + ((width + 40) * index) / 120);
+  const steps = clamp(Math.round(width / 9), 56, 120);
+  for (let index = 0; index <= steps; index += 1) xs.push(-20 + ((width + 40) * index) / steps);
   xs.sort((a, b) => a - b);
   const upper: string[] = [];
   const lower: string[] = [];
@@ -69,6 +70,16 @@ export function mouthShape(width: number, height: number, slider: number, progre
     start: -width * 0.22 - ease * width * 0.6,
     power: 0.62 - 0.5 * ease,
   };
+}
+
+/** 손을 뗐을 때 지퍼를 마저 열지. dx는 오른쪽으로 당긴 거리(px), speed는 손을 떼는 순간의 빠르기(px/ms) */
+export function pullOpens(dx: number, speed: number, width: number): boolean {
+  return dx > clamp(width * 0.1, 40, 90) || (dx > 14 && speed > 0.45);
+}
+
+/** 학점 지퍼를 민 거리만큼 바뀐 학점 */
+export function draggedCredits(from: number, dx: number, track: number, total: number): number {
+  return Math.round(clamp(from + (dx / Math.max(1, track)) * total, 0, total));
 }
 
 /** x 자리가 벌어진 비율(0~1) */

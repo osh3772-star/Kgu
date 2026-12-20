@@ -13,11 +13,14 @@ const PURSE = {
   low: { src: "/zip/purse-closed.webp", width: 588, height: 362 },
 } as const;
 
+/** 좁은 화면에서 먼저 보여 줄 개수. 나머지는 "더 보기"로 편다 */
+const FIRST = { high: 3, mid: 1, low: 2 } as const;
+
 /** small: "하" 목록처럼 작게 늘어놓을 때는 이름을 앞에 둔다 */
-function FitRow({ item, small }: { readonly item: FitItem; readonly small: boolean }) {
+function FitRow({ item, small, later }: { readonly item: FitItem; readonly small: boolean; readonly later: boolean }) {
   const known = !small && /\d|전액/.test(item.amount);
   return (
-    <li data-fit={item.id}>
+    <li data-fit={item.id} className={later ? "z-later" : undefined}>
       {/* 금액을 모르면 이름을 크게 보여 준다 */}
       <b>{known ? item.amount : item.name}</b>
       <strong>{known ? item.name : item.amount}</strong>
@@ -40,6 +43,7 @@ function FitRow({ item, small }: { readonly item: FitItem; readonly small: boole
  */
 export function FitBoard({ groups }: { readonly groups: FitGroups }) {
   const [kind, setKind] = useState<Kind>("전체");
+  const [wide, setWide] = useState<readonly string[]>([]);
   const boxRef = useRef<HTMLDivElement>(null);
   const places = useRef(new Map<string, { x: number; y: number }>());
   const keep = (items: readonly FitItem[], by: Kind = kind): readonly FitItem[] =>
@@ -56,6 +60,7 @@ export function FitBoard({ groups }: { readonly groups: FitGroups }) {
     for (const row of box.querySelectorAll<HTMLElement>("[data-fit]")) {
       const id = row.dataset["fit"] ?? "";
       const rect = row.getBoundingClientRect();
+      if (rect.height === 0) continue;
       const place = { x: rect.left - origin.left, y: rect.top - origin.top };
       const before = places.current.get(id);
       next.set(id, place);
@@ -70,7 +75,7 @@ export function FitBoard({ groups }: { readonly groups: FitGroups }) {
       }
     }
     places.current = next;
-  }, [groups, kind]);
+  }, [groups, kind, wide]);
 
   return (
     <div className="z-fits" ref={boxRef}>
@@ -83,6 +88,8 @@ export function FitBoard({ groups }: { readonly groups: FitGroups }) {
       </div>
       {FIT_GROUPS.map((group) => {
         const items = keep(groups[group.key]);
+        const all = wide.includes(group.key);
+        const more = items.length - FIRST[group.tone];
         return (
           <section key={group.key} className={`z-tier z-t-${group.tone}`} aria-label={`적합도 ${group.key}`}>
             <header>
@@ -93,11 +100,30 @@ export function FitBoard({ groups }: { readonly groups: FitGroups }) {
               <p>{items.length}개</p>
             </header>
             {items.length > 0 ? (
-              <ul>
-                {items.map((item) => (
-                  <FitRow key={item.id} item={item} small={group.tone === "low"} />
-                ))}
-              </ul>
+              <>
+                <ul>
+                  {items.map((item, index) => (
+                    <FitRow
+                      key={item.id}
+                      item={item}
+                      small={group.tone === "low"}
+                      later={!all && index >= FIRST[group.tone]}
+                    />
+                  ))}
+                </ul>
+                {more > 0 ? (
+                  <button
+                    type="button"
+                    className="z-more"
+                    aria-expanded={all}
+                    onClick={() =>
+                      setWide((keys) => (all ? keys.filter((key) => key !== group.key) : [...keys, group.key]))
+                    }
+                  >
+                    {all ? "접기" : `${more}개 더 보기`}
+                  </button>
+                ) : null}
+              </>
             ) : (
               <p className="z-none">
                 {group.tone === "high" && labels.length > 0

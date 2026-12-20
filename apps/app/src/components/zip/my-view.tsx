@@ -153,6 +153,21 @@ export function MyView() {
     setUndo(done ? todo : null);
   };
 
+  // 훅은 아래의 이른 return보다 먼저 불러야 한다
+  const rankedJobs = useMemo(
+    () =>
+      rankJobPostings(
+        jobList,
+        buildCareerProfilePayload(profile),
+        now === null ? "2026-12-20T09:00:00+09:00" : new Date(now).toISOString(),
+      ),
+    [jobList, profile, now],
+  );
+  const openRankedJobs = useMemo(
+    () => rankedJobs.filter((entry) => entry.phase !== "closed"),
+    [rankedJobs],
+  );
+
   if (!ready || !plan.answered) {
     return (
       <div className="zip z-mypage">
@@ -184,19 +199,6 @@ export function MyView() {
     );
   }
 
-  const rankedJobs = useMemo(
-    () =>
-      rankJobPostings(
-        jobList,
-        buildCareerProfilePayload(profile),
-        now === null ? "2026-12-20T09:00:00+09:00" : new Date(now).toISOString(),
-      ),
-    [jobList, profile, now],
-  );
-  const openRankedJobs = useMemo(
-    () => rankedJobs.filter((entry) => entry.phase !== "closed"),
-    [rankedJobs],
-  );
   const first = todos.now[0];
   const after = todos.soon[0];
   const results = myResults(profile, groups, dates, today, {
