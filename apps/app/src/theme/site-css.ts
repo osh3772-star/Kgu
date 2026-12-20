@@ -538,6 +538,10 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 .sub-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
 .sub-copy .meta { flex: 0 0 64px; }
 .sub-copy code { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; padding: 6px 10px; border-radius: 10px; background: var(--surface, #fff); border: 2px solid var(--line); font-size: 14px; }
+@media (max-width: 640px) {
+  .sub-copy .meta { flex: 1 1 100%; }
+  .sub-copy code { flex: 1 1 0; }
+}
 .sub-uploads { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .sub-order li > :nth-child(2) { flex: 0 1 200px; min-width: 150px; }
 .sub-helper .btn.primary { margin-top: 10px; white-space: normal; }

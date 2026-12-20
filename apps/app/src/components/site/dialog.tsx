@@ -38,6 +38,11 @@ export function Dialog({
       className="modal"
       aria-labelledby={titleId}
       style={wide ? { width: "min(960px, calc(100vw - 32px))" } : undefined}
+      onCancel={(event) => {
+        if (ref.current?.querySelector(".dd.open")) {
+          event.preventDefault();
+        }
+      }}
       onClose={() => {
         if (opener.current instanceof HTMLElement) {
           opener.current.focus();

@@ -182,6 +182,19 @@ export function MiraeSubmitHelper({
           />
         </label>
         <label className="btn sm">
+          어학·자격증 사본 넣기
+          <input
+            type="file"
+            accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+            multiple
+            className="sr-only"
+            onChange={(event) => {
+              addUploads(event.target.files, "copy");
+              event.target.value = "";
+            }}
+          />
+        </label>
+        <label className="btn sm">
           통장사본 넣기
           <input
             type="file"

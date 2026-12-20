@@ -132,11 +132,20 @@ export function Dropdown({
       if (!target || !panelRef.current?.contains(target)) placePanel();
     };
     const onResize = () => close(false);
+    const onDocKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        close(true);
+      }
+    };
     document.addEventListener("mousedown", outside, true);
+    document.addEventListener("keydown", onDocKeyDown, true);
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", onResize);
     return () => {
       document.removeEventListener("mousedown", outside, true);
+      document.removeEventListener("keydown", onDocKeyDown, true);
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", onResize);
     };
