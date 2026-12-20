@@ -9,6 +9,7 @@
  * 브라우저·React에 기대지 않는 순수 함수만 둔다. node --test로 바로 검사한다.
  */
 
+import { findKguDepartment } from "@kgu/scholarship-data/departments";
 import { kguPlusScholarship } from "@kgu/scholarship-data/kgu-plus";
 import { googleCalendarLink, normalizeReminderDays } from "@kgu/shared/ics";
 
@@ -27,6 +28,7 @@ export type FlagKey =
 
 export type ManagerProfile = {
   school: string;
+  college: string;
   major: string;
   /** 복수전공 여부와 복수전공 학과 */
   doubleMajor: boolean;
@@ -87,6 +89,7 @@ export const LANG_GROUPS: readonly string[] = ["1", "2", "3"];
 
 export const DEFAULT_PROFILE: ManagerProfile = {
   school: "경기대학교",
+  college: "",
   major: "",
   doubleMajor: false,
   major2: "",
@@ -483,17 +486,33 @@ export function evaluateScholarship(
   }
 
   if (rules.majors && rules.majors.length > 0) {
-    const actualMajors = [
-      profile.major.trim(),
-      profile.doubleMajor ? profile.major2.trim() : "",
-    ].filter(Boolean);
+    const primaryMajor = profile.major.trim();
+    const secondMajor = profile.doubleMajor ? profile.major2.trim() : "";
+    const primaryDept = primaryMajor ? findKguDepartment(primaryMajor) : null;
+    const secondDept = secondMajor ? findKguDepartment(secondMajor) : null;
+    const actualMajors = [primaryMajor, secondMajor].filter(Boolean);
+    const matchCandidates = [
+      ...new Set(
+        [
+          primaryMajor,
+          primaryDept?.name ?? "",
+          primaryDept?.school ?? "",
+          primaryDept?.college ?? "",
+          profile.college.trim(),
+          secondMajor,
+          secondDept?.name ?? "",
+          secondDept?.school ?? "",
+          secondDept?.college ?? "",
+        ].filter(Boolean),
+      ),
+    ];
     if (actualMajors.length === 0) {
       add("need", `대상 학과(${rules.majors.join("·")}) — 학과·전공을 입력해 주세요`);
     } else {
-      const matched = actualMajors.find((major) =>
+      const matched = matchCandidates.find((candidate) =>
         rules.majors!.some((item) => {
           const needle = item.trim().toLowerCase();
-          const actual = major.toLowerCase();
+          const actual = candidate.toLowerCase();
           return needle.length > 0 && (actual.includes(needle) || needle.includes(actual));
         }),
       );
@@ -506,13 +525,21 @@ export function evaluateScholarship(
   }
 
   if (rules.fields && rules.fields.length > 0) {
-    const field = profile.field.trim();
-    if (!field) {
-      add("need", `대상 계열(${rules.fields.join("·")}) — 계열을 골라 주세요`);
-    } else if (rules.fields.includes(field)) {
-      add("pass", `계열 일치 (${field})`);
+    const secondField = profile.doubleMajor
+      ? (findKguDepartment(profile.major2)?.field ?? "")
+      : "";
+    const actualFields = [
+      ...new Set([profile.field.trim(), secondField].filter(Boolean)),
+    ];
+    if (actualFields.length === 0) {
+      add("need", `대상 계열(${rules.fields.join("·")}) — 학과를 경기대 목록에서 고르면 자동 입력돼요`);
     } else {
-      add("fail", `대상 계열: ${rules.fields.join("·")} (지금: ${field})`);
+      const matchedField = actualFields.find((field) => rules.fields!.includes(field));
+      if (matchedField) {
+        add("pass", `계열 일치 (${matchedField})`);
+      } else {
+        add("fail", `대상 계열: ${rules.fields.join("·")} (지금: ${actualFields.join(", ")})`);
+      }
     }
   }
 
@@ -1394,12 +1421,15 @@ function strings(value: unknown): string[] {
 export function parseProfile(raw: unknown): ManagerProfile {
   const record = isRecord(raw) ? raw : {};
   const base = DEFAULT_PROFILE;
+  const major = str(record["major"]);
+  const matchedDept = findKguDepartment(major);
   return {
     school: str(record["school"], base.school),
-    major: str(record["major"]),
+    college: str(record["college"]).trim().slice(0, 60) || (matchedDept?.college ?? ""),
+    major,
     doubleMajor: bool(record["doubleMajor"]),
     major2: bool(record["doubleMajor"]) ? str(record["major2"]).trim().slice(0, 60) : "",
-    field: str(record["field"]),
+    field: str(record["field"]) || (matchedDept?.field ?? ""),
     year: str(record["year"]),
     semesters: str(record["semesters"]),
     status: oneOf(record["status"], STATUSES, "재학"),

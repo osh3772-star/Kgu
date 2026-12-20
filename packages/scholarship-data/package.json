@@ -11,11 +11,12 @@
     "./kgu-plus": "./src/kgu-plus.ts",
     "./type1": "./src/mirae-jobkki-type1.ts",
     "./language-match": "./src/language-match.ts",
+    "./departments": "./src/kgu-departments.ts",
     "./sources": "./src/sources.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/data.test.ts src/type1.test.ts",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/data.test.ts src/type1.test.ts src/departments.test.ts",
     "gen:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/gen-seed.ts"
   },
   "dependencies": {

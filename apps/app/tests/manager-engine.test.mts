@@ -538,3 +538,33 @@ test("scheduleToScholarship은 빈 조건을 적합도 중으로 낮추고 제�
   assert.equal(prep.docs[0]?.fileId, "t1");
   assert.equal(prep.docs[1]?.fileId, "b1");
 });
+
+test("parseProfile은 경기대 학과로 단과대학과 내부 계열을 자동 백필하고 단과대·복수전공 판정에 쓴다", async () => {
+  const { parseProfile } = await import("../src/lib/manager-engine.ts");
+  const biz = parseProfile({ major: "경영학부" });
+  assert.equal(biz.college, "소프트웨어경영대학");
+  assert.equal(biz.field, "인문·사회");
+
+  const cs = parseProfile({ major: "컴퓨터공학부" });
+  assert.equal(cs.college, "소프트웨어경영대학");
+  assert.equal(cs.field, "이공·자연");
+
+  const collegeRule: Scholarship = {
+    ...byId("cmerit"),
+    id: "c_college",
+    rules: { majors: ["소프트웨어경영대학"] },
+  };
+  assert.equal(evaluateScholarship(collegeRule, student({ major: "경영학부", college: "소프트웨어경영대학" })).eligible, true);
+  assert.equal(evaluateScholarship(collegeRule, student({ major: "컴퓨터공학전공" })).eligible, true);
+  assert.equal(evaluateScholarship(collegeRule, student({ major: "국어국문학과" })).eligible, false);
+
+  const humRule: Scholarship = {
+    ...byId("cmerit"),
+    id: "c_hum",
+    rules: { fields: ["인문·사회"] },
+  };
+  assert.equal(
+    evaluateScholarship(humRule, student({ major: "AI컴퓨터공학부", field: "이공·자연", doubleMajor: true, major2: "경영학부" })).eligible,
+    true,
+  );
+});

@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { findKguDepartment, inferLangGroupForDepartment } from "@kgu/scholarship-data/departments";
 import { LANGUAGE_TESTS, languageTestInfo } from "@kgu/scholarship-data/language-match";
 
 import { Dropdown } from "@/components/site/dropdown";
@@ -27,6 +28,8 @@ export function CertLangEditor({
   const [test, setTest] = useState<string>(LANGUAGE_TESTS[0]?.key ?? "toeic");
   const [score, setScore] = useState("");
   const groups = langGroupOptions(profile.admissionYear);
+  const dept = findKguDepartment(profile.major);
+  const suggestedGroup = dept ? inferLangGroupForDepartment(dept, profile.admissionYear) : null;
 
   const addCert = () => {
     const name = certName.trim();
@@ -124,6 +127,13 @@ export function CertLangEditor({
               ...groups.map((label, index) => ({ value: String(index + 1), label: `${index + 1}그룹: ${label}` })),
             ]}
           />
+          {dept?.langGroupNote ? (
+            <span className="small">{dept.langGroupNote}</span>
+          ) : dept && suggestedGroup ? (
+            <span className="small">
+              {dept.name}({dept.college}) 기준 {suggestedGroup}그룹으로 자동 추천돼요. 필요하면 바꿀 수 있어요.
+            </span>
+          ) : null}
         </label>
       ) : (
         <p className="meta small">

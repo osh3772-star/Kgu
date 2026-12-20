@@ -5,5 +5,6 @@ export * from "./mirae-jobkki-language.ts";
 export * from "./kgu-plus.ts";
 export * from "./mirae-jobkki-type1.ts";
 export * from "./language-match.ts";
+export * from "./kgu-departments.ts";
 export * from "./national.ts";
 export * from "./seed.ts";

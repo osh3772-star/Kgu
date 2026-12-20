@@ -379,7 +379,11 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 .dd-opt { display: block; padding: 9px 12px; border-radius: 9px; cursor: pointer; word-break: break-all; }
 .dd-opt.hi { background: var(--brand-soft); }
 .dd-opt.sel { background: var(--brand); color: var(--on-brand); }
-@media (max-width: 640px) { .dd-opt { min-height: 44px; display: flex; align-items: center; } }
+.dd-opt-row { display: flex; flex-direction: column; gap: 2px; word-break: keep-all; }
+.dd-sub { font-size: 13px; color: var(--muted); }
+.dd-opt.sel .dd-sub { color: rgba(255, 255, 255, .86); }
+.site input[readonly].auto-field { background: var(--card2); color: var(--brand); }
+@media (max-width: 640px) { .dd-opt { min-height: 44px; display: flex; align-items: center; } .dd-opt-row { align-items: flex-start; justify-content: center; } }
 
 /* 시작 화면 버튼이 다음 화면 카드로 늘어나는 전환(받은 디자인의 morph) */
 .morph { position: fixed; z-index: 200; display: grid; place-items: center; box-sizing: border-box; background: var(--brand); border: 2px solid var(--brand); border-radius: 18px; color: var(--on-brand); font-size: 23px; pointer-events: none; overflow: hidden; white-space: nowrap;
