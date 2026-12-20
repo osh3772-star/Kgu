@@ -4,13 +4,14 @@ import { NavLink } from "@/components/site/nav-link";
 import { AskFlow } from "@/components/zip/ask-flow";
 import { FitBoard } from "@/components/zip/fit-board";
 import {
-  CreditZipper,
+  BagMouth,
   DeskCalendar,
   FabricArt,
   PullerArt,
   ResultText,
   Sticker,
   TermList,
+  Thread,
   useNow,
   ZipStyle,
 } from "@/components/zip/parts";
@@ -46,7 +47,7 @@ import {
 import { SCHOLARSHIP_CATALOG } from "@/content/scholarship-catalog";
 import { analyze } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
-import { mountZipStage, type ZipStage } from "@/lib/zip-stage";
+import { mountZip, type ZipStage } from "@/lib/zip-stage";
 import { LOADS } from "@/lib/student-plan";
 import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
@@ -67,7 +68,7 @@ export function LandingView() {
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
-    const stage = mountZipStage(root);
+    const stage = mountZip(root);
     stageRef.current = stage;
     return () => {
       stage.destroy();
@@ -107,7 +108,7 @@ export function LandingView() {
       <main id="main-content" tabIndex={-1} style={{ outline: 0 }}>
         <div className="z-open" data-zip="hero">
           <header className="z-stage">
-            <div>
+            <div className="z-objs">
               {TOPICS.map((topic) => (
                 <a key={topic.key} className="z-obj" data-topic={topic.key} href={`#${topic.anchor}`}>
                   <span>{topic.name}</span>
@@ -159,6 +160,13 @@ export function LandingView() {
               <PullerArt />
             </button>
           </header>
+          {/* 휴대폰: 가방이 열리고, 안에 든 것이 보인 채 그대로 아래로 이어진다 */}
+          <div className="z-bag" aria-hidden="true">
+            {TOPICS.map((topic) => (
+              <Sticker key={topic.key} topic={topic.key} className={`z-in-${topic.key}`} />
+            ))}
+            <BagMouth falling />
+          </div>
 
           <section className="z-me" aria-labelledby="zip-example">
             <h2 id="zip-example">
@@ -215,8 +223,6 @@ export function LandingView() {
               "졸업 학점을 다 채웠어요"
             )}
           </h2>
-          <p className="z-slide">지퍼를 밀어 학점을 바꿔 보세요</p>
-          <CreditZipper earned={student.earned} total={GRADUATION_CREDITS} onChange={(earned) => change({ earned })} />
           <div className="z-plan" id="plan">
             <div className="z-ph">
               <Sticker topic="books" className="z-stick" />
@@ -244,11 +250,15 @@ export function LandingView() {
         </section>
 
         <section className="z-find" id="money" aria-labelledby="zip-money">
+          <Thread to="right" />
           <div className="z-in">
             <div>
               <Sticker topic="coins" className="z-stick" />
               <h2 id="zip-money">내 조건에 맞는 장학금부터 보여 줘요</h2>
-              <p className="z-why">지갑이 활짝 열릴수록 조건이 잘 맞는 장학금이에요. 아는 정보를 켜고 꺼 보세요.</p>
+              <p className="z-why">
+                지갑이 활짝 열릴수록 조건이 잘 맞는 장학금이에요.{" "}
+                <span className="z-wide-only">아는 정보를 켜고 꺼 보세요.</span>
+              </p>
               <div className="z-chips z-facts">
                 {DEMO_FACTS.map((fact) => {
                   const on = student.facts.includes(fact.key);
@@ -278,6 +288,7 @@ export function LandingView() {
         </section>
 
         <section className="z-jobs" id="jobs" aria-labelledby="zip-jobs">
+          <Thread to="left" />
           <div className="z-in">
             <div className="z-jl">
               <Sticker topic="career" className="z-stick" />
@@ -323,6 +334,7 @@ export function LandingView() {
         </section>
 
         <section className="z-days" id="days" aria-labelledby="zip-days">
+          <Thread to="right" />
           <div className="z-in">
             <DeskCalendar
               dates={dates}
@@ -359,11 +371,15 @@ export function LandingView() {
               <h2 className="z-big">
                 <span>이제 내 정보로</span> <span>세팅해 볼까요?</span>
               </h2>
+              <p className="z-safe">학교 포털 비밀번호, 주민등록번호, 계좌번호는 묻지 않아요.</p>
             </div>
             <p className="z-tug z-sole">오른쪽으로 당겨 보세요</p>
             <button className="z-pull" type="button" aria-label="지퍼 열고 세팅 시작하기">
               <PullerArt />
             </button>
+          </div>
+          <div className="z-bag z-bag-end" aria-hidden="true">
+            <BagMouth />
           </div>
           <div className="z-last" id="ask" data-zip="ask">
             <AskFlow now={now} />

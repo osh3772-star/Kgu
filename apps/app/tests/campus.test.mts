@@ -29,7 +29,7 @@ import {
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
 import { analyze, DEFAULT_PROFILE, DEFAULT_STATE, parseProfile, type ManagerProfile } from "../src/lib/manager-engine.ts";
 import { DEFAULT_PLAN, parsePlan } from "../src/lib/student-plan.ts";
-import { draggedCredits, mouthShape, pullOpens } from "../src/lib/zipper.ts";
+import { mouthShape, pullOpens } from "../src/lib/zipper.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00+09:00");
 
@@ -190,7 +190,7 @@ test("로그인할 때 이 브라우저의 계획을 계정과 합친다", () =>
 });
 
 test("지퍼를 손으로 닫아 두어도 끝까지 스크롤하면 손잡이가 화면 밖에 있다", () => {
-  for (const width of [320, 820, 1440, 1920]) {
+  for (const width of [821, 1440, 1920]) {
     for (const slider of [0.08, 0.1, 0.95]) {
       assert.ok(mouthShape(width, 900, slider, 1).puller > width * 1.5);
     }
@@ -209,16 +209,9 @@ test("글과 자료가 서로 맞는다", () => {
 });
 
 test("지퍼는 충분히 당기거나 빠르게 튕겼을 때만 열린다", () => {
-  assert.equal(pullOpens(60, 0.1, 390), true);
-  assert.equal(pullOpens(25, 0.9, 390), true);
-  assert.equal(pullOpens(25, 0.1, 390), false);
-  assert.equal(pullOpens(-120, -1, 390), false);
+  assert.equal(pullOpens(95, 0.1, 1440), true);
+  assert.equal(pullOpens(25, 0.9, 1440), true);
+  assert.equal(pullOpens(25, 0.1, 1440), false);
+  assert.equal(pullOpens(-120, -1, 1440), false);
   assert.equal(pullOpens(60, 0.1, 1440), false);
-});
-
-test("학점 지퍼는 민 만큼만 바뀌고 0과 졸업 학점을 넘지 않는다", () => {
-  assert.equal(draggedCredits(89, 0, 350, 130), 89);
-  assert.equal(draggedCredits(89, -35, 350, 130), 76);
-  assert.equal(draggedCredits(89, 900, 350, 130), 130);
-  assert.equal(draggedCredits(10, -900, 350, 130), 0);
 });

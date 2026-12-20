@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { ExternalLink } from "@/components/site/nav-link";
-import { topicOf, type TopicKey } from "@/content/zip";
+import { topicOf, ZIP_FABRIC, type TopicKey } from "@/content/zip";
 import { monthDay, type CampusDate, type Result, type Term } from "@/lib/campus";
 import { buildMonth, shiftMonth, WEEKDAYS } from "@/lib/month-grid";
-import { draggedCredits, openAfter, SMALL_WIDTH, zipInside, zipRails } from "@/lib/zipper";
+import { openAfter, SMALL_WIDTH, zipInside, zipRails } from "@/lib/zipper";
+import { colors } from "@/theme/tokens";
 import { ZIP_CSS } from "@/theme/zip-css";
 
 /** 두 화면의 겉 틀. 스타일은 이 화면이 떠 있을 때만 넣는다. */
@@ -12,11 +13,10 @@ export function ZipStyle() {
   // 휴대폰 주소창 색도 천 색에 맞추고, 장학닷컴으로 넘어가면 되돌린다
   useEffect(() => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    const before = meta?.content;
-    if (!meta || before === undefined) return undefined;
-    meta.content = "#F3E8D2";
+    if (!meta) return undefined;
+    meta.content = ZIP_FABRIC;
     return () => {
-      meta.content = before;
+      meta.content = colors.paper;
     };
   }, []);
   return <style dangerouslySetInnerHTML={{ __html: ZIP_CSS }} />;
@@ -110,111 +110,56 @@ function SmallPuller({ x, y, scale }: { readonly x: number; readonly y: number; 
 const sidePad = (width: number): number =>
   width <= SMALL_WIDTH ? 20 : Math.max(width * 0.044, (width - 1300) / 2);
 
+/** 가방 입구의 윗줄. 오른쪽 끝에서 닫힌 지퍼로 이어진다 */
+const LIP = "M-14 92C44 44 108 24 164 24C232 24 288 44 320 70L374 70";
+const LIP_LOW = "M-14 50C44 98 108 122 164 122C232 122 288 100 320 72L374 72";
+
 /**
- * 학점 지퍼: 들은 만큼 잠기고 남은 만큼 벌어진다. 옆으로 밀거나 눌러서 바꾼다.
- * 위아래로 미는 손짓은 화면 넘기기로 두어(touch-action: pan-y) 지나가다 값이 바뀌지 않는다.
- * compact: 질문 화면처럼 숫자가 따로 보일 때. 낮게 그리고 글자를 뺀다.
+ * 휴대폰용 가방 입구. 멈춰 있는 그림이라 스크롤할 때 다시 그리지 않는다.
+ * falling: 처음 한 번 아래쪽 천이 흘러내리며 가방이 열린다(CSS).
  */
-export function CreditZipper({
-  earned,
-  total,
-  onChange,
-  compact = false,
-}: {
-  readonly earned: number;
-  readonly total: number;
-  readonly onChange: (next: number) => void;
-  readonly compact?: boolean;
-}) {
-  const [ref, width] = useWidth();
-  const drag = useRef<{ x: number; y: number; from: number; on: boolean } | null>(null);
-  const swallow = useRef(false);
-  const small = width <= SMALL_WIDTH;
-  const y = compact ? 56 : (small ? 220 : 290) * 0.46;
-  const pad = compact ? 34 : sidePad(width);
-  const track = width - 2 * pad;
-  const x = pad + (track * Math.min(earned, total)) / total;
-  const depth = Math.min(1, Math.max(0, total - earned) / 24) * (compact ? 26 : small ? 46 : 74);
-  const onMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    const now = drag.current;
-    if (!now) return;
-    const dx = event.clientX - now.x;
-    if (!now.on) {
-      if (Math.abs(dx) < 7 || Math.abs(dx) < Math.abs(event.clientY - now.y)) return;
-      now.on = true;
-      now.x = event.clientX;
-      event.currentTarget.setPointerCapture(event.pointerId);
-      return;
-    }
-    onChange(draggedCredits(now.from, dx, track, total));
-  };
-  const gape = (at: number): readonly [number, number] => {
-    const open = openAfter(at, x, small ? 170 : 420, depth, 0.9);
-    return [open, open];
-  };
-  const [upper, lower] = zipRails(width, y, gape, 0, [x]);
-  const [tapeUp, tapeDown] = zipRails(width, y, gape, 15, [x]);
-  const dash = small ? 6 : 8;
-  const labelWidth = 130;
-  const left = Math.min(width - labelWidth - 16, Math.max(16, x - labelWidth / 2));
+export function BagMouth({ falling = false }: { readonly falling?: boolean }) {
   return (
-    <div className={`z-cz${compact ? " z-low" : ""}`} ref={ref}>
-      <svg aria-hidden="true">
-        <path d={zipInside(upper, lower)} fill="#A9C2B2" />
+    <div className="z-mouth" aria-hidden="true">
+      <svg className="z-lip" viewBox="0 0 360 130">
+        <path className="z-shade" d={LIP} transform="translate(0 16)" fill="none" strokeOpacity=".34" strokeWidth="34" />
+        <path className="z-cloth" d={`${LIP}V-24H-14Z`} />
         <g fill="none">
-          <g className="z-edge" strokeWidth="44">
-            <path d={tapeUp} />
-            <path d={tapeDown} />
-          </g>
-          <g className="z-tape" strokeWidth="37">
-            <path d={tapeUp} />
-            <path d={tapeDown} />
-          </g>
-          <g className="z-teeth" strokeWidth={small ? 13 : 17} strokeDasharray={dash}>
-            <path d={upper} />
-            <path d={lower} strokeDashoffset={dash} />
-          </g>
+          <path className="z-tape" d={LIP} transform="translate(0 -14)" strokeWidth="26" />
+          <path className="z-seam" d={LIP} transform="translate(0 -35)" strokeWidth="2" strokeDasharray="9 7" />
+          <path className="z-teeth" d={LIP} strokeWidth="14" strokeDasharray="7 7" />
         </g>
-        <SmallPuller x={x} y={y} scale={small ? 0.75 : 1} />
       </svg>
-      <input
-        type="range"
-        min={0}
-        max={total}
-        value={earned}
-        aria-label="지금까지 들은 학점"
-        onChange={(event) => onChange(Number(event.target.value))}
-      />
-      <div
-        className="z-grip"
-        aria-hidden="true"
-        onPointerDown={(event) => {
-          if (event.button !== 0) return;
-          swallow.current = false;
-          drag.current = { x: event.clientX, y: event.clientY, from: Math.min(earned, total), on: false };
-        }}
-        onPointerMove={onMove}
-        onPointerUp={() => {
-          swallow.current = drag.current?.on ?? false;
-          drag.current = null;
-        }}
-        onPointerCancel={() => {
-          drag.current = null;
-        }}
-        onClick={(event) => {
-          if (swallow.current) {
-            swallow.current = false;
-            return;
-          }
-          onChange(draggedCredits(0, event.clientX - event.currentTarget.getBoundingClientRect().left - pad, track, total));
-        }}
-      />
-      {compact ? null : (
-        <span className="z-got" style={{ transform: `translateX(${left}px)`, width: labelWidth, textAlign: "center" }}>
-          {earned}학점 들었어요
-        </span>
-      )}
+      {falling ? (
+        <svg className="z-lip z-fall" viewBox="0 0 360 520">
+          <path className="z-cloth" d={`${LIP_LOW}V520H-14Z`} />
+          <g fill="none">
+            <path className="z-tape" d={LIP_LOW} transform="translate(0 14)" strokeWidth="26" />
+            <path className="z-seam" d={LIP_LOW} transform="translate(0 35)" strokeWidth="2" strokeDasharray="9 7" />
+            <path className="z-teeth" d={LIP_LOW} strokeWidth="14" strokeDasharray="7 7" strokeDashoffset="7" />
+          </g>
+        </svg>
+      ) : null}
+      <span className="z-hang">
+        <PullerArt />
+      </span>
     </div>
+  );
+}
+
+/** 주제 사이를 잇는 바느질 실(휴대폰). 다음 그림이 있는 쪽으로 눈길을 데려간다 */
+export function Thread({ to }: { readonly to: "left" | "right" }) {
+  return (
+    <svg className={`z-thread z-to-${to}`} viewBox="0 0 360 96" preserveAspectRatio="none" aria-hidden="true">
+      <path
+        d="M36 0C36 62 300 28 300 96"
+        fill="none"
+        strokeWidth="2.5"
+        strokeDasharray="10 8"
+        strokeLinecap="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
   );
 }
 

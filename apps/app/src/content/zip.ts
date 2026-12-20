@@ -5,6 +5,9 @@
  * - DEMO_* 는 첫 화면에서 예시 학생을 보여 줄 때만 쓴다. 학생 본인의 결과처럼 보여 주면 안 된다(AGENTS.md 4-5 추측 금지).
  */
 
+/** 천 색. 휴대폰 주소창 색도 여기에 맞춘다(theme/zip-css.ts의 --fabric과 같은 값) */
+export const ZIP_FABRIC = "#F3E8D2";
+
 export const ZIP_NAME = "대학생zip";
 
 export const ZIP_META = {

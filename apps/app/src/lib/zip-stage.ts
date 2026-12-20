@@ -2,15 +2,17 @@ import { prefersReducedMotion } from "./page-motion";
 import { clamp, mouthGap, mouthShape, pullOpens, SMALL_WIDTH, zipRails, type MouthShape } from "./zipper";
 
 /**
- * 첫 화면의 움직임: 지퍼가 달린 천 두 장.
+ * 첫 화면의 움직임.
+ * 좁은 화면(mountFlow): 스크롤에는 손대지 않는다. 가방이 열리는 그림은 CSS가 한 번만 보여 준다.
+ * 넓은 화면(mountStage): 지퍼가 달린 천 두 장을 스크롤에 맞춰 연다.
  * - 첫 천(hero): 손잡이를 당기거나 누르거나 화면을 내리면 열리며 예시 결과가 나온다.
  * - 끝 천(gate): 같은 방법으로 열리며 질문으로 이어진다. "세팅하기"를 누르면 곧장 여기로 온다.
  * React가 그린 DOM을 매 프레임 직접 움직인다(리렌더 없이). 움직임 줄이기 설정이면 바로 결과를 보여 준다.
  */
 
-/** 손잡이 자리(화면 비율). 좁은 화면에서는 양 끝의 "뒤로 가기" 밀기와 겹치지 않게 안쪽에 둔다 */
-const OPEN = { wide: 0.86, slim: 0.75 } as const;
-const SHUT = { wide: 0.1, slim: 0.21 } as const;
+/** 손잡이 자리(화면 비율) */
+const OPEN = 0.86;
+const SHUT = 0.1;
 
 /** 그림마다 [가로 자리(화면 비율), 너비, 기울기, 아래 천에 숨는 비율] */
 type Rest = readonly [number, number, number, number];
@@ -20,11 +22,6 @@ const WIDE: Readonly<Record<string, Rest>> = {
   coins: [0.425, 186, 3, 0.14],
   career: [0.59, 152, -4, 0.16],
   calendar: [0.73, 140, 4, 0.2],
-};
-const SLIM: Readonly<Record<string, Rest>> = {
-  credits: [0.125, 80, 4, 0.14],
-  books: [0.345, 98, -3, 0.12],
-  coins: [0.57, 86, 3, 0.16],
 };
 
 const easeOut = (t: number): number => 1 - (1 - t) ** 3;
@@ -120,9 +117,9 @@ export type ZipStage = {
   readonly destroy: () => void;
 };
 
-export function mountZipStage(root: HTMLElement): ZipStage {
-  const hero = new Fabric(must<HTMLElement>(root, '[data-zip="hero"]'), SHUT.wide);
-  const gate = new Fabric(must<HTMLElement>(root, '[data-zip="gate"]'), SHUT.wide);
+function mountStage(root: HTMLElement): ZipStage {
+  const hero = new Fabric(must<HTMLElement>(root, '[data-zip="hero"]'), SHUT);
+  const gate = new Fabric(must<HTMLElement>(root, '[data-zip="gate"]'), SHUT);
   const example = must<HTMLElement>(root, ".z-me");
   const ask = must<HTMLElement>(root, '[data-zip="ask"]');
   const stickers = [...hero.stage.querySelectorAll<HTMLElement>("[data-topic]")].map((element) => ({
@@ -139,31 +136,24 @@ export function mountZipStage(root: HTMLElement): ZipStage {
   const abort = new AbortController();
   const { signal } = abort;
   /** 손을 떼면 돌아갈 손잡이 자리 */
-  const home = (fabric: Fabric): number => (fabric === hero ? OPEN : SHUT)[width <= SMALL_WIDTH ? "slim" : "wide"];
+  const home = (fabric: Fabric): number => (fabric === hero ? OPEN : SHUT);
 
   const draw = (): void => {
     const { ease } = hero.draw(width, height);
     gate.draw(width, height);
     if (!held && !intro) for (const fabric of [hero, gate]) if (fabric.progress === 1) fabric.slider = home(fabric);
     root.classList.toggle("z-flying", hero.progress < 1);
-    // 좁은 화면: 첫 천이 걷힌 뒤부터 끝 천이 나오기 전까지 아래에 "세팅하기"를 띄운다
-    root.classList.toggle("z-docked", hero.progress === 1 && gate.top > height * 0.8);
     hero.stage.classList.toggle("z-moving", hero.progress > 0.06);
     // 손잡이가 안내 글자 위로 지나가면 글자를 감춘다
     gate.stage.classList.toggle("z-tugged", gate.slider > home(gate) + 0.1);
     if (hero.progress === 1) return;
     for (const { element, image, target, rest } of stickers) {
       if (!rest) continue;
-      let x = rest.x;
-      let y = rest.y + height; // 좁은 화면에서는 아래 천과 함께 내려간다
-      let scale = 1;
-      if (width > SMALL_WIDTH) {
-        const box = target.getBoundingClientRect();
-        scale = Math.min(box.width / rest.width, box.height / rest.height);
-        // 결과 그림은 칸의 왼쪽 아래에 붙어 있다(object-position: left bottom)
-        x = box.left + (rest.width * scale) / 2 - rest.width / 2;
-        y = box.bottom - (rest.height * scale) / 2 - rest.height / 2;
-      }
+      const box = target.getBoundingClientRect();
+      const scale = Math.min(box.width / rest.width, box.height / rest.height);
+      // 결과 그림은 칸의 왼쪽 아래에 붙어 있다(object-position: left bottom)
+      const x = box.left + (rest.width * scale) / 2 - rest.width / 2;
+      const y = box.bottom - (rest.height * scale) / 2 - rest.height / 2;
       element.style.transform = `translate(${rest.x + (x - rest.x) * ease}px,${rest.y + (y - rest.y) * ease}px) scale(${1 + (scale - 1) * ease})`;
       image.style.transform = `rotate(${rest.tilt * (1 - ease)}deg)`;
     }
@@ -174,16 +164,13 @@ export function mountZipStage(root: HTMLElement): ZipStage {
     height = hero.stage.clientHeight;
     hero.stale = true;
     gate.stale = true;
-    const small = width <= SMALL_WIDTH;
-    const kept = intro ? (small ? SHUT.slim : SHUT.wide) : home(hero);
+    const kept = intro ? SHUT : OPEN;
     hero.slider = home(hero);
     gate.slider = home(gate);
     const shape = hero.shape(width, height, 0);
-    const zoom = small
-      ? clamp(Math.min(width / 390, height / 800), 0.74, 1.6)
-      : clamp(Math.min(width / 1440, height / 900), 0.56, 1.25);
+    const zoom = clamp(Math.min(width / 1440, height / 900), 0.56, 1.25);
     for (const sticker of stickers) {
-      const place = (small ? SLIM : WIDE)[sticker.key];
+      const place = WIDE[sticker.key];
       sticker.element.style.display = place ? "" : "none";
       sticker.rest = null;
       if (!place) continue;
@@ -394,25 +381,14 @@ export function mountZipStage(root: HTMLElement): ZipStage {
   for (const type of ["wheel", "touchstart", "keydown"] as const) {
     window.addEventListener(type, halt, { passive: true, signal });
   }
-  let lastY = window.scrollY;
-  let touching = false;
   let nudged = false;
   let queued = false;
   let idle: ReturnType<typeof setTimeout> | undefined;
-  window.addEventListener("touchstart", () => (touching = true), { passive: true, signal });
-  for (const type of ["touchend", "touchcancel"] as const) {
-    window.addEventListener(type, () => (touching = false), { passive: true, signal });
-  }
-  /** 화면이 멈추면: 반쯤 열린 지퍼는 가던 쪽으로 마저 움직이고, 끝 지퍼는 당길 수 있다고 한 번 들썩인다 */
-  const rest = (down: boolean): void => {
-    if (touching || held || riding) return;
-    if (gate.progress > 0.22 && gate.progress < 1 && down) glide(topOf(ask), 600);
-    else if (hero.progress > 0.22 && hero.progress < 1 && down) glide(topOf(example), 600);
-    else if (hero.progress > 0 && hero.progress < 0.78 && !down) glide(0, 500);
-    else if (!nudged && gate.progress < 0.1 && gate.top < height * 0.3 && !prefersReducedMotion()) {
-      nudged = true;
-      slide(gate, home(gate) + 0.09, 320, () => slide(gate, home(gate), 480));
-    }
+  /** 끝 지퍼가 보이면 당길 수 있다고 한 번 들썩인다. 화면은 움직이지 않는다 */
+  const nudge = (): void => {
+    if (held || riding || nudged || gate.progress >= 0.1 || gate.top > height * 0.3 || prefersReducedMotion()) return;
+    nudged = true;
+    slide(gate, home(gate) + 0.09, 320, () => slide(gate, home(gate), 480));
   };
   window.addEventListener(
     "scroll",
@@ -424,10 +400,8 @@ export function mountZipStage(root: HTMLElement): ZipStage {
           if (!signal.aborted) draw();
         });
       }
-      const down = window.scrollY > lastY;
-      lastY = window.scrollY;
       clearTimeout(idle);
-      if (!riding) idle = setTimeout(() => rest(down), 130);
+      if (!nudged) idle = setTimeout(nudge, 130);
     },
     { passive: true, signal },
   );
@@ -466,10 +440,69 @@ export function mountZipStage(root: HTMLElement): ZipStage {
     begin,
     destroy: () => {
       abort.abort();
+      // 좁은 화면으로 바뀌면 여기서 준 자리값이 남지 않게 지운다
+      root.classList.remove("z-flying");
+      for (const element of root.querySelectorAll<HTMLElement>(".z-stage, .z-obj, .z-obj img, .z-lid, .z-sole, .z-pull")) {
+        element.removeAttribute("style");
+      }
       cancelAnimationFrame(hero.frame);
       cancelAnimationFrame(gate.frame);
       halt();
       clearTimeout(idle);
+    },
+  };
+}
+
+/** 좁은 화면: 스크롤은 브라우저에 맡기고, 떠 있는 "세팅하기" 단추만 켜고 끈다 */
+function mountFlow(root: HTMLElement): ZipStage {
+  const ask = must<HTMLElement>(root, '[data-zip="ask"]');
+  const start = must<HTMLElement>(root, ".z-start");
+  const seen = new Map<Element, boolean>();
+  root.classList.remove("z-flying");
+  const watch = new IntersectionObserver((entries) => {
+    for (const entry of entries) seen.set(entry.target, entry.isIntersecting);
+    root.classList.toggle("z-docked", seen.get(start) === false && seen.get(ask) === false);
+  });
+  watch.observe(start);
+  watch.observe(ask);
+  const topOf = (element: Element): number => element.getBoundingClientRect().top + window.scrollY;
+  if (window.location.hash === "#ask") window.scrollTo({ top: topOf(ask), behavior: "instant" });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return {
+    begin: () => {
+      const calm = prefersReducedMotion();
+      // 긴 내용을 휙 지나치지 않게 질문 바로 앞까지 옮긴 뒤 부드럽게 들어간다
+      if (!calm) window.scrollTo({ top: Math.max(window.scrollY, topOf(ask) - window.innerHeight * 0.7), behavior: "instant" });
+      window.scrollTo({ top: topOf(ask), behavior: calm ? "instant" : "smooth" });
+      clearTimeout(timer);
+      timer = setTimeout(
+        () => ask.querySelector<HTMLElement>("[data-question]")?.focus({ preventScroll: true }),
+        calm ? 0 : 700,
+      );
+    },
+    destroy: () => {
+      clearTimeout(timer);
+      watch.disconnect();
+      root.classList.remove("z-docked");
+    },
+  };
+}
+
+/** 화면 너비에 맞는 쪽을 붙인다. 창 크기나 방향이 바뀌면 갈아 끼운다 */
+export function mountZip(root: HTMLElement): ZipStage {
+  const narrow = window.matchMedia(`(max-width: ${SMALL_WIDTH}px)`);
+  const mount = (): ZipStage => (narrow.matches ? mountFlow(root) : mountStage(root));
+  let current = mount();
+  const swap = (): void => {
+    current.destroy();
+    current = mount();
+  };
+  narrow.addEventListener("change", swap);
+  return {
+    begin: () => current.begin(),
+    destroy: () => {
+      narrow.removeEventListener("change", swap);
+      current.destroy();
     },
   };
 }

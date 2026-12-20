@@ -56,11 +56,10 @@ export const SMALL_WIDTH = 820;
  * 손으로 닫아 둔 상태(slider가 작음)여도 progress가 1이면 손잡이는 반드시 화면 밖에 있다.
  */
 export function mouthShape(width: number, height: number, slider: number, progress: number): MouthShape {
-  const small = width <= SMALL_WIDTH;
-  const y = height * (small ? 0.735 : 0.725);
+  const y = height * 0.725;
   const ease = progress * progress * (3 - 2 * progress);
-  const up = height * (small ? 0.135 : 0.185);
-  const down = height * (small ? 0.125 : 0.17);
+  const up = height * 0.185;
+  const down = height * 0.17;
   return {
     ease,
     y,
@@ -75,11 +74,6 @@ export function mouthShape(width: number, height: number, slider: number, progre
 /** 손을 뗐을 때 지퍼를 마저 열지. dx는 오른쪽으로 당긴 거리(px), speed는 손을 떼는 순간의 빠르기(px/ms) */
 export function pullOpens(dx: number, speed: number, width: number): boolean {
   return dx > clamp(width * 0.1, 40, 90) || (dx > 14 && speed > 0.45);
-}
-
-/** 학점 지퍼를 민 거리만큼 바뀐 학점 */
-export function draggedCredits(from: number, dx: number, track: number, total: number): number {
-  return Math.round(clamp(from + (dx / Math.max(1, track)) * total, 0, total));
 }
 
 /** x 자리가 벌어진 비율(0~1) */

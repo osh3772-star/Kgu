@@ -3,13 +3,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { DepartmentPicker } from "@/components/site/department-picker";
 import { NavLink } from "@/components/site/nav-link";
-import { CreditZipper, ResultText, Sticker } from "@/components/zip/parts";
+import { ResultText, Sticker } from "@/components/zip/parts";
 import { SPECS, TOPICS, type TopicKey } from "@/content/zip";
 import {
   buildDates,
   finaleLines,
   fitGroups,
-  graduationCredits,
   myResults,
   specLabel,
   specsOf,
@@ -30,7 +29,7 @@ const STEPS: readonly Step[] = ["major", "year", "earned", "bracket", "specs"];
 const QUESTION: Readonly<Record<Step, { readonly title: string; readonly hint: string }>> = {
   major: { title: "전공이 뭐예요?", hint: "" },
   year: { title: "몇 학년이에요?", hint: "" },
-  earned: { title: "지금까지 몇 학점 들었어요?", hint: "지퍼를 밀어 맞춰요. 정확하지 않아도 돼요." },
+  earned: { title: "지금까지 몇 학점 들었어요?", hint: "정확하지 않아도 돼요. 나중에 고칠 수 있어요." },
   bracket: { title: "학자금 지원구간을 알아요?", hint: "한국장학재단에서 알려 주는 소득구간이에요." },
   specs: { title: "가진 스펙을 모두 골라요", hint: "" },
 };
@@ -274,8 +273,8 @@ export function AskFlow({ now }: { readonly now: number | null }) {
               <div className="z-count">
                 <button
                   type="button"
-                  aria-label="1학점 빼기"
-                  onClick={() => setEarned(String(Math.max(0, earnedNumber - 1)))}
+                  aria-label="3학점 빼기"
+                  onClick={() => setEarned(String(Math.max(0, earnedNumber - 3)))}
                 >
                   −
                 </button>
@@ -293,18 +292,12 @@ export function AskFlow({ now }: { readonly now: number | null }) {
                 </label>
                 <button
                   type="button"
-                  aria-label="1학점 더하기"
-                  onClick={() => setEarned(String(Math.min(EARNED_MAX, earnedNumber + 1)))}
+                  aria-label="3학점 더하기"
+                  onClick={() => setEarned(String(Math.min(EARNED_MAX, earnedNumber + 3)))}
                 >
                   +
                 </button>
               </div>
-              <CreditZipper
-                compact
-                earned={earnedNumber}
-                total={graduationCredits(profile.major)}
-                onChange={(next) => setEarned(String(next))}
-              />
               <div className="z-row">
                 <button type="submit" className="z-btn z-n">
                   다음

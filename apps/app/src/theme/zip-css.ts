@@ -103,15 +103,6 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-credits>.z-stick{margin:0 auto 18px}
 .zip .z-credits h2{text-align:center;font-size:clamp(38px,6.4vw,96px);padding:0 var(--pad)}
 .zip .z-credits h2 b{font-weight:inherit;white-space:nowrap}
-.zip .z-cz{position:relative;height:290px;margin-top:20px}
-.zip .z-cz svg{position:absolute;inset:0;width:100%;height:100%}
-.zip .z-cz input{position:absolute;inset:0;height:100%;opacity:0;pointer-events:none}
-.zip .z-grip{position:absolute;inset:0;z-index:2;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.zip .z-grip:active{cursor:grabbing}
-.zip .z-slide{text-align:center;font-weight:600;margin-top:14px}
-.zip .z-cz.z-low,.zip .z-ask .z-cz.z-low{height:126px;margin:10px 0 -8px;border-radius:18px;overflow:hidden}
-.zip .z-cz:has(input:focus-visible) svg{outline:3px solid #2F7FD1;outline-offset:-6px}
-.zip .z-got{position:absolute;left:0;bottom:14px;font-weight:750;font-size:19px;white-space:nowrap}
 .zip .z-plan{max-width:1300px;margin:34px auto 0;padding:0 var(--pad);box-sizing:content-box}
 .zip .z-ph{display:flex;justify-content:space-between;align-items:center;gap:20px 40px;flex-wrap:wrap}
 .zip .z-ph .z-stick{margin:0;width:128px}
@@ -240,9 +231,6 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-start{display:grid;gap:10px;margin-top:20px}
 .zip .z-start .z-btn{min-height:62px;font-size:21px}
 .zip .z-start p{font-size:17px}
-.zip .z-foot{left:var(--pad);bottom:max(14px,2.6svh);font-size:17px;text-align:center}
-.zip .z-tug{left:calc(21% + 50px);top:calc(73.5% + 56px);font-size:18px}
-.zip .z-pull{width:76px;height:119px;margin:-27px 0 0 -38px}
 .zip .z-obj span{font-size:16px;margin-bottom:3px}
 .zip .z-me{padding-top:70px}
 .zip .z-me h2{font-size:min(8.6vw,44px)}
@@ -250,9 +238,7 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-board a{display:grid;grid-template-columns:88px minmax(0,1fr);gap:20px;align-items:center}
 .zip .z-board img{height:80px;margin:0;object-position:center}
 .zip .z-board strong{font-size:33px;margin:0}
-.zip.z-flying .z-board img{visibility:visible}
 .zip .z-find .z-in{grid-template-columns:minmax(0,1fr)}
-.zip .z-cz{height:220px}
 .zip .z-ph .z-stick{width:104px}
 .zip .z-ph p{font-size:18px}
 .zip .z-load{width:100%}
@@ -720,7 +706,7 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-t-high{background:var(--orange);color:var(--deep)} .zip .z-t-high:before{border-color:#B9690F} .zip .z-t-high li span{color:#4A2C05} .zip .z-t-high li .z-hot{background:var(--deep);color:#fff}
 .zip .z-t-low{background:#EADFC8} .zip .z-t-low:before{border-color:#C2A876} .zip .z-quick{background:var(--mist)}
 /* 제목·버튼·큰 숫자는 장학닷컴과 같은 배스킨라빈스 R(굵기 한 가지라 크기로 강약을 준다) */
-html body .zip :is(h1,h2,h3,.z-btn,.z-did,.z-opt,.z-obj span,.z-set strong,.z-rail strong,.z-tier li b,.z-tier>header p,.z-got,.z-grad span,.z-count input,.z-pane h2,.z-first h1),html body .zip :is(h1,h2,h3) *{font-family:'BRR',"Wanted Sans Variable",sans-serif !important;font-weight:400;letter-spacing:-.005em;font-synthesis:none}
+html body .zip :is(h1,h2,h3,.z-btn,.z-did,.z-opt,.z-obj span,.z-set strong,.z-rail strong,.z-tier li b,.z-tier>header p,.z-grad span,.z-count input,.z-pane h2,.z-first h1),html body .zip :is(h1,h2,h3) *{font-family:'BRR',"Wanted Sans Variable",sans-serif !important;font-weight:400;letter-spacing:-.005em;font-synthesis:none}
 .zip .z-say h1,.zip .z-say .z-big{font-size:min(7.1vw,11.4svh,112px);line-height:1.15;letter-spacing:-.01em}
 .zip .z-obj span{font-size:clamp(17px,1.75vw,27px)} .zip .z-btn{font-size:22px} .zip .z-start .z-btn{font-size:26px} .zip .z-did{font-size:21px} .zip .z-opt{font-size:23px}
 .zip .z-tier h3 span{font-size:1.9em} .zip .z-t-high li b{font-size:clamp(27px,2.5vw,37px)} .zip .z-rail strong{font-size:24px} .zip .z-gr.z-in{font-size:27px}
@@ -739,17 +725,90 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 @media (max-width:820px){
 .zip .z-dock{display:block;position:fixed;z-index:15;left:var(--pad);right:var(--pad);bottom:max(14px,env(safe-area-inset-bottom));transform:translateY(120px);visibility:hidden;transition:transform .28s cubic-bezier(.2,.8,.2,1),visibility .28s}
 .zip.z-docked .z-dock{transform:none;visibility:visible}
-.zip .z-dock .z-btn{width:100%;min-height:56px;box-shadow:0 0 0 4px var(--tape),0 10px 24px rgba(16,42,70,.28)}
+.zip .z-dock .z-btn{width:100%;min-height:54px;font-size:20px;box-shadow:0 0 0 3px var(--tape),0 8px 20px rgba(16,42,70,.24)}
 .zip .z-quicklinks a{min-height:44px;font-size:16px} .zip .z-quicklinks{gap:0 16px}
 .zip .z-me select{min-height:46px}
 .zip .z-later{display:none !important}
 .zip .z-more{display:block;width:100%;min-height:52px;margin-top:22px;border:0;border-radius:14px;background:rgba(255,255,255,.5);font-weight:750;font-size:18px}
 .zip .z-tier:not(.z-t-high) h3 span{display:block;line-height:1.15}
-.zip .z-fits{gap:32px;min-height:0}
 .zip .z-whoami a[href="/jobs"],.zip .z-whoami a[href="/recommend"]{display:none}
 .zip .z-ask h2{scroll-margin-top:14px}
 .zip .z-typing{padding-bottom:46svh} .zip .z-typing .z-mine,.zip .z-typing .z-hint{display:none} .zip .z-typing .z-qbox{min-height:0}
 }
-/* 낮은 화면(작은 휴대폰): 링크가 지퍼에 닿지 않게 줄인다 */
-@media (max-width:820px) and (max-height:640px){.zip .z-say{top:72px} .zip .z-start{margin-top:14px;gap:4px} .zip .z-start-side p{display:none}}
+.zip .z-bag,.zip .z-thread,.zip .z-safe{display:none}
+/* 휴대폰 첫 화면: 가방 하나 안으로 계속 내려간다.
+   붙박이(sticky) 화면과 스크롤에 맞춘 다시 그리기가 없다. 움직이는 것은 처음 한 번 열리는 천과, 브라우저가 알아서 하는 그림 들썩임뿐 */
+@media (max-width:820px){
+.zip .z-wide-only,.zip .z-stage>.z-objs,.zip .z-stage>.z-zip,.zip .z-stage>.z-pull,.zip .z-foot,.zip .z-tug{display:none}
+.zip .z-stage{display:flow-root;position:relative;height:auto;min-height:0;overflow:visible;background:var(--fabric);pointer-events:auto}
+.zip .z-top,.zip .z-say{position:relative;inset:auto;top:auto;right:auto;will-change:auto}
+.zip .z-top{padding:14px var(--pad) 0}
+.zip .z-say{left:0;padding:22px var(--pad) 0}
+.zip .z-say h1,.zip .z-say .z-big{font-size:min(10.7vw,52px)}
+.zip .z-start{margin-top:18px;gap:6px}
+.zip .z-start-side p{font-size:17px}
+/* 가방 입구와 안에 든 것 */
+.zip .z-bag{display:block;position:relative;height:calc(100vw*.7);margin-top:-1px;background:var(--lining);z-index:2}
+.zip .z-bag>img{position:absolute;height:auto;filter:drop-shadow(0 3px 0 rgba(16,42,70,.2))}
+.zip .z-in-credits{width:24%;left:5%;top:27%;transform:rotate(-7deg)} .zip .z-in-career{width:25%;left:38%;top:18%;transform:rotate(3deg)} .zip .z-in-calendar{width:22%;left:75%;top:60%;transform:rotate(8deg)}
+.zip .z-in-books{width:31%;left:13%;top:60%;transform:rotate(-3deg)} .zip .z-in-coins{width:28%;left:46%;top:58%;transform:rotate(4deg)}
+.zip .z-mouth{position:absolute;inset:18px 0 0}
+.zip .z-lip{position:absolute;left:0;top:0;width:100%;max-width:none;height:auto;overflow:visible}
+.zip .z-lip .z-seam{stroke:var(--seam)}
+.zip .z-hang{position:absolute;left:89%;top:calc(100vw*.195);width:15.5vw;margin:calc(100vw*-.055) 0 0 -7.75vw;transform-origin:50% 28%}
+.zip .z-fall{animation:z-unzip .95s cubic-bezier(.6,0,.3,1) .45s both}
+.zip .z-hang .z-tab{transform-origin:48px 42px;animation:z-swing 1.5s ease-out .45s both}
+.zip .z-bag-end{height:calc(100vw*.43)}
+@keyframes z-unzip{to{transform:translateY(100%);visibility:hidden}}
+@keyframes z-swing{0%{transform:none}25%{transform:rotate(24deg)}50%{transform:rotate(-14deg)}72%{transform:rotate(7deg)}88%{transform:rotate(-3deg)}to{transform:none}}
+/* 예시 한 명: 영수증처럼 한 줄에 하나 */
+.zip .z-me{margin-top:0;padding:22px var(--pad) 76px}
+.zip .z-me h2{font-size:min(8.2vw,42px)}
+.zip.z-flying .z-set img{visibility:visible}
+.zip .z-board{gap:0;margin-top:22px}
+.zip .z-board a{display:block;padding:13px 0 12px;border-top:2px dashed rgba(16,42,70,.34)}
+.zip .z-board a:last-child{border-bottom:2px dashed rgba(16,42,70,.34)}
+.zip .z-board img{display:none}
+.zip .z-board span{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 16px;align-items:baseline}
+.zip .z-board em{font-size:18px} .zip .z-board strong{font-size:30px;text-align:right} .zip .z-board i{grid-column:1/-1;font-size:16px;text-align:right}
+.zip .z-note{margin-top:16px;font-size:16px}
+/* 안주머니: 주제 넷이 한 장의 천 위에서 이어진다 */
+.zip .z-credits,.zip .z-find,.zip .z-jobs,.zip .z-days{display:flow-root;background:var(--fabric);padding:0 var(--pad);color:var(--deep)}
+.zip .z-credits{position:relative;overflow:visible;margin-top:-30px;padding-top:52px;border-radius:30px 30px 0 0}
+.zip .z-credits:before{content:"";position:absolute;left:10px;right:10px;top:10px;height:34px;border:2px dashed var(--seam);border-bottom:0;border-radius:22px 22px 0 0}
+.zip .z-thread{display:block;width:100%;height:104px;margin:18px 0 10px;stroke:var(--seam)} .zip .z-to-left{transform:scaleX(-1)}
+.zip .z-stick{width:104px;margin:0 0 12px} .zip .z-credits>.z-stick{margin:0 0 12px}
+.zip .z-find .z-stick,.zip .z-days .z-stick{margin-left:auto}
+.zip .z-credits h2,.zip .z-find h2,.zip .z-jl h2,.zip .z-days h2{font-size:min(8.8vw,42px);text-align:left;padding:0}
+.zip .z-plan{margin:10px 0 0;padding:0} .zip .z-ph{display:block} .zip .z-ph .z-stick,.zip .z-ph h3,.zip .z-load{display:none} .zip .z-ph p{font-size:17px;margin:0}
+.zip .z-terms{margin-top:20px;gap:18px} .zip .z-pile span{animation:none} .zip .z-pile span:not(.z-r){background:var(--tape)}
+.zip .z-find .z-in,.zip .z-jobs .z-in,.zip .z-days .z-in{gap:22px}
+.zip .z-find .z-why{font-size:17px;margin-top:12px}
+.zip .z-find .z-facts,.zip .z-find .z-kinds,.zip .z-find .z-more,.zip .z-find .z-none,.zip .z-find .z-ready,.zip .z-find .z-tier:not(.z-t-high) ul{display:none}
+.zip .z-find .z-fits{gap:10px;min-height:0;margin-top:30px}
+.zip .z-find .z-tier:not(.z-t-high){padding:10px 16px;border-radius:22px} .zip .z-find .z-tier:not(.z-t-high):before{display:none}
+.zip .z-find .z-tier:not(.z-t-high)>header img{width:58px;margin:0} .zip .z-find .z-tier:not(.z-t-high) h3{font-size:17px;white-space:nowrap} .zip .z-find .z-tier:not(.z-t-high) h3 span{display:inline;font-size:1.5em}
+.zip .z-find .z-tier:not(.z-t-high):has(.z-none){display:none} .zip .z-fit .z-need i.z-y{color:var(--deep)}
+.zip .z-jobs .z-in{display:flex;flex-direction:column;align-items:stretch} .zip .z-jl{display:contents}
+.zip .z-jobs .z-stick{margin:0 0 -10px;align-self:flex-start}
+.zip .z-jobs .z-q,.zip .z-jobs .z-chips,.zip .z-jobs .z-tip,.zip .z-list li:nth-child(n+4){display:none}
+.zip .z-jobs .z-act{order:3;margin-top:-10px} .zip .z-ex{margin-top:12px}
+.zip .z-jobs .z-act .z-btn{min-height:48px;padding:0;background:none;color:var(--deep);font-size:20px;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}
+.zip .z-days .z-desk{display:none} .zip .z-days ul{margin:20px 0 6px;min-height:0}
+.zip .z-days li{grid-template-columns:58px minmax(0,1fr) auto;gap:12px;padding:11px 0} .zip .z-days li .z-src{grid-column:auto} .zip .z-days li strong{font-size:18px} .zip .z-days time{font-size:19px}
+.zip .z-no{display:none}
+/* 끝: 같은 가방 입구가 다시 나오고, 그 안이 질문이다 */
+.zip [data-zip=gate] .z-say{padding-top:84px;padding-bottom:22px} .zip .z-safe{display:block;margin-top:14px;font-weight:600;text-wrap:balance}
+.zip .z-last{margin-top:0} .zip .z-ask{padding-top:8px}
+/* 내 대학생활: 할 일이 먼저 보이게 학점 지퍼 대신 이빨 한 줄만 */
+.zip .z-grad{display:none} .zip .z-head{background:var(--fabric);margin-bottom:22px}
+.zip .z-head:after{content:"";display:block;height:14px;margin-bottom:-7px;background:repeating-linear-gradient(90deg,var(--teeth) 0 7px,transparent 7px 14px) 0 0/100% 7px no-repeat,repeating-linear-gradient(90deg,transparent 0 7px,var(--teeth) 7px 14px) 0 100%/100% 7px no-repeat}
+}
+/* 손가락을 따라 그림이 들썩인다. 브라우저가 스크롤과 함께 처리해서 끊기지 않고, 모르는 브라우저는 그냥 멈춘 그림이다 */
+@supports (animation-timeline:view()){
+@media (max-width:820px) and (prefers-reduced-motion:no-preference){
+.zip .z-credits>.z-stick,.zip .z-find .z-stick,.zip .z-jobs .z-stick,.zip .z-days .z-stick{animation:z-lift linear both;animation-timeline:view();animation-range:entry 0% cover 42%}
+@keyframes z-lift{from{transform:translateY(34px) rotate(-11deg)}to{transform:none}}
+}
+}
 `;

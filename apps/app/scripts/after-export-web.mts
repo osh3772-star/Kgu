@@ -15,7 +15,7 @@ import {
   SITE_NAME,
 } from "../src/content/screens.ts";
 import { PRIVACY, TERMS } from "../src/content/legal.ts";
-import { JOBS_META, MY_META, ZIP_META } from "../src/content/zip.ts";
+import { JOBS_META, MY_META, ZIP_FABRIC, ZIP_META } from "../src/content/zip.ts";
 
 /**
  * 정적 웹 내보내기 뒤처리.
@@ -45,12 +45,14 @@ type RouteMeta = {
   readonly file: string;
   readonly title: string;
   readonly description: string;
+  /** 휴대폰 주소창 색. 없으면 장학닷컴 색 그대로 */
+  readonly themeColor?: string;
 };
 
 const routeMeta: readonly RouteMeta[] = [
-  { file: "index.html", title: ZIP_META.title, description: ZIP_META.description },
-  { file: "my.html", title: MY_META.title, description: MY_META.description },
-  { file: "jobs.html", title: JOBS_META.title, description: JOBS_META.description },
+  { file: "index.html", title: ZIP_META.title, description: ZIP_META.description, themeColor: ZIP_FABRIC },
+  { file: "my.html", title: MY_META.title, description: MY_META.description, themeColor: ZIP_FABRIC },
+  { file: "jobs.html", title: JOBS_META.title, description: JOBS_META.description, themeColor: ZIP_FABRIC },
   { file: "scholarship.html", title: HOME_META.title, description: HOME_META.description },
   ...SCREEN_ORDER.map((key) => ({
     file: `${key}.html`,
@@ -111,6 +113,14 @@ function applyRouteMeta(file: string, meta: RouteMeta): void {
     `<meta property="og:description" content="${description}"/>`,
     `${file} og:description`,
   );
+  if (meta.themeColor) {
+    html = replaceMeta(
+      html,
+      /<meta name="theme-color" content="[^"]*"\/>/,
+      `<meta name="theme-color" content="${meta.themeColor}"/>`,
+      `${file} theme-color`,
+    );
+  }
   writeFileSync(path, html);
 }
 

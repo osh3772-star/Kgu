@@ -17,6 +17,7 @@ const CSP =
 const head = `<!DOCTYPE html><html lang="ko"><head>
 <title>장학닷컴</title>
 <meta name="referrer" content="no-referrer"/>
+<meta name="theme-color" content="#D6F0A0"/>
 <meta name="description" content="기본 설명"/>
 <meta property="og:title" content="장학닷컴"/>
 <meta property="og:description" content="기본 설명"/>
@@ -129,6 +130,7 @@ test("정적 HTML을 확인하고 화면별 메타와 404.html을 만든다", (t
   const info = readFileSync(join(dist, "info.html"), "utf8");
   assert.match(info, /<title>내 정보 · 장학닷컴<\/title>/);
   assert.match(info, /<meta property="og:title" content="내 정보 · 장학닷컴"\/>/);
+  assert.match(info, /<meta name="theme-color" content="#D6F0A0"\/>/);
 
   const login = readFileSync(join(dist, "login.html"), "utf8");
   assert.match(login, /<meta name="description" content="구글·카카오 계정으로 시작해요\. 학교 포털 계정은 받지 않아요\."\/>/);
