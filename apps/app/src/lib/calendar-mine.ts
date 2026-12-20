@@ -10,6 +10,7 @@ import type { PublicScholarship } from "./live-data.ts";
 import type { CalendarEntry, ManagerState } from "./manager-engine.ts";
 import { activeEntries, CERTS_MAX, DEFAULT_CATEGORIES, LANG_SCORES_MAX, parseEntries, parseReceived } from "./manager-engine.ts";
 import type { CalendarEvent } from "./month-grid.ts";
+import { mergePlans } from "./student-plan.ts";
 
 /** 그날(YYYY-MM-DD)에 걸친 내 일정·메모. 날짜순, 같으면 제목순 */
 export function entriesOn(entries: readonly CalendarEntry[], date: string): CalendarEntry[] {
@@ -54,6 +55,7 @@ export function mergeManagerStates(remote: ManagerState, local: ManagerState): M
       mutableProfile[key] = true;
     }
   }
+  profile.plan = mergePlans(remote.profile.plan, local.profile.plan);
   profile.certs = [...new Set([...remote.profile.certs, ...local.profile.certs])].slice(0, CERTS_MAX);
   const existingTests = new Set(remote.profile.langScores.map((item) => item.test));
   profile.langScores = [

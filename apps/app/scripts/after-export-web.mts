@@ -15,6 +15,7 @@ import {
   SITE_NAME,
 } from "../src/content/screens.ts";
 import { PRIVACY, TERMS } from "../src/content/legal.ts";
+import { MY_META, ZIP_META } from "../src/content/zip.ts";
 
 /**
  * 정적 웹 내보내기 뒤처리.
@@ -34,7 +35,9 @@ const ADMIN_META = {
   title: `관리자 검수 · ${SITE_NAME}`,
   description: "장학닷컴 관리자 전용 화면이에요.",
 } as const;
-const requiredFiles = ["index.html", ...screenFiles, ...legalFiles, ADMIN_META.file, "+not-found.html"];
+/** 대학생zip 화면과 장학닷컴 처음 화면: 장학닷컴 내비게이션이 없다 */
+const ZIP_FILES = ["index.html", "my.html", "scholarship.html"] as const;
+const requiredFiles = [...ZIP_FILES, ...screenFiles, ...legalFiles, ADMIN_META.file, "+not-found.html"];
 const FONT_FILE = "fonts/baskinrobbins-r.otf";
 const LOGO_FILE = "brand/jangak-logo.png";
 
@@ -45,7 +48,9 @@ type RouteMeta = {
 };
 
 const routeMeta: readonly RouteMeta[] = [
-  { file: "index.html", title: HOME_META.title, description: HOME_META.description },
+  { file: "index.html", title: ZIP_META.title, description: ZIP_META.description },
+  { file: "my.html", title: MY_META.title, description: MY_META.description },
+  { file: "scholarship.html", title: HOME_META.title, description: HOME_META.description },
   ...SCREEN_ORDER.map((key) => ({
     file: `${key}.html`,
     title: pageTitle(key),
@@ -154,7 +159,7 @@ function assertStaticMarkers() {
         throw new Error(`${file}에 ${marker} 표식이 없습니다.`);
       }
     }
-    if (file !== "index.html" && !html.includes('href="#main-content"')) {
+    if (file !== "index.html" && file !== "scholarship.html" && !html.includes('href="#main-content"')) {
       throw new Error(`${file}에 본문 건너뛰기 링크(href="#main-content")가 없습니다.`);
     }
     if (screenFiles.includes(file)) {
@@ -269,6 +274,10 @@ function assertStaticMarkers() {
   }
   requireFile(FONT_FILE, "글꼴 파일");
   requireFile(LOGO_FILE, "로고 이미지");
+  requireFile("fonts/wanted-sans-variable.woff2", "대학생zip 글꼴");
+  requireFile("fonts/wanted-sans-OFL.txt", "대학생zip 글꼴 라이선스");
+  requireFile("zip/logo-light.webp", "대학생zip 로고");
+  for (const purse of ["open", "half", "closed"]) requireFile(`zip/purse-${purse}.webp`, "장학금 지갑 그림");
 
   // 관리자 검수 화면은 정적 HTML에 검수 도구를 담지 않는다(권한 확인 뒤 브라우저에서만 그린다).
   const admin = readFileSync(join(outDir, ADMIN_META.file), "utf8");

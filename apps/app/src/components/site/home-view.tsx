@@ -113,6 +113,8 @@ export function HomeView() {
           </ol>
 
           <nav className="home-links" aria-label="다른 화면">
+            <NavLink href="/">대학생zip</NavLink>
+            <NavLink href="/my">내 대학생활</NavLink>
             <NavLink href="/calendar">일정 캘린더</NavLink>
             <NavLink href="/login">로그인</NavLink>
             <NavLink href="/privacy">개인정보처리방침</NavLink>
