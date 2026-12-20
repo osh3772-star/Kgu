@@ -330,3 +330,46 @@ test("관리자 승인은 DB의 없는 행에 404를 돌려준다", async () => 
     },
   );
 });
+
+test("requiredDocuments·eligibility·howToApply는 addDraft·rowToSchedule·updateSchedule 왕복으로 보존되고 비울 수 있다", async () => {
+  const richDraft: ExtractedDraft = {
+    ...draft,
+    requiredDocuments: ["성적증명서", " 재학증명서 ", "성적증명서"],
+    eligibility: ["평점 3.5 이상"],
+    howToApply: "이메일 제출",
+  };
+  let storedTarget: Record<string, unknown> = {};
+  await withFetch(
+    (call) => {
+      if (call.init.method === "POST") {
+        const body = JSON.parse(String(call.init.body)) as { target: Record<string, unknown> };
+        storedTarget = body.target;
+        return Response.json([dbRow({ target: storedTarget })], { status: 201 });
+      }
+      if (call.init.method === "GET") {
+        return Response.json([dbRow({ target: storedTarget })]);
+      }
+      const body = JSON.parse(String(call.init.body)) as { target: Record<string, unknown> };
+      storedTarget = body.target;
+      return Response.json([dbRow({ target: storedTarget })]);
+    },
+    async () => {
+      const store = createScheduleStore(DB_ENV);
+      assert.ok(store);
+      const created = await store.addDraft(richDraft);
+      assert.deepEqual(created.requiredDocuments, ["성적증명서", "재학증명서"]);
+      assert.deepEqual(created.eligibility, ["평점 3.5 이상"]);
+      assert.equal(created.howToApply, "이메일 제출");
+
+      const updated = await store.updateSchedule(SCHEDULE_ID, {
+        requiredDocuments: ["통장 사본"],
+        eligibility: [],
+        howToApply: null,
+      });
+      assert.ok(updated);
+      assert.deepEqual(updated.requiredDocuments, ["통장 사본"]);
+      assert.equal(updated.eligibility, undefined);
+      assert.equal(updated.howToApply, undefined);
+    },
+  );
+});

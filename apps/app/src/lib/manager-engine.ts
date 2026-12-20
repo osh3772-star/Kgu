@@ -60,6 +60,8 @@ export type ManagerProfile = {
   studentId: string;
   phone: string;
   campus: "" | Campus;
+  /** 학생용 AI 쉽게 보기 최초 동의 및 전송 범위 선택("" | "with_profile" | "notice_only") */
+  aiExplainConsent: AiExplainConsent;
   /** 아르바이트 등 근로소득이 있다(일정 캘린더의 근로장려금 판단에 쓴다) */
   hasJob: boolean;
   bracket: string;
@@ -77,6 +79,7 @@ export type LangScore = { test: string; score: string };
 
 export type Campus = "수원" | "서울";
 export const CAMPUSES: readonly Campus[] = ["수원", "서울"];
+export type AiExplainConsent = "" | "with_profile" | "notice_only";
 
 export const CERTS_MAX = 30;
 export const LANG_SCORES_MAX = 10;
@@ -108,6 +111,7 @@ export const DEFAULT_PROFILE: ManagerProfile = {
   studentId: "",
   phone: "",
   campus: "",
+  aiExplainConsent: "",
   hasJob: false,
   bracket: "",
   region: "",
@@ -196,13 +200,46 @@ const SINGLE_DOC_CATEGORIES = new Set([
   "bank",
 ]);
 
-/** 서류 이름으로 기본 카테고리를 고른다. 모르는 이름은 기타. */
+const REGION_ALIASES: Readonly<Record<string, string>> = {
+  충청북도: "충북",
+  충청남도: "충남",
+  전라북도: "전북",
+  전북특별자치도: "전북",
+  전라남도: "전남",
+  경상북도: "경북",
+  경상남도: "경남",
+  강원특별자치도: "강원",
+  제주특별자치도: "제주",
+};
+
+function toRegionKey(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (REGION_ALIASES[trimmed]) return REGION_ALIASES[trimmed];
+  const stripped = trimmed.replace(/(?:특별자치시|특별자치도|특별시|광역시|시|도)$/, "").trim();
+  return REGIONS.includes(stripped) ? stripped : null;
+}
+
+/** 서류 이름으로 기본 카테고리를 고른다. 정확 일치가 없으면 자주 쓰이는 키워드로 맞춘다. */
 export function categoryForDocName(name: string): string {
+  const trimmed = name.trim();
   for (const [id, names] of Object.entries(DOC_SUGGESTIONS)) {
-    if (names.includes(name)) {
+    if (names.includes(trimmed)) {
       return id;
     }
   }
+  const compact = trimmed.replace(/\s+/g, "").toLowerCase();
+  if (!compact) return "etc";
+  if (/어학|토익|toeic|토플|toefl|오픽|opic|텝스|teps|ielts/.test(compact)) return "lang";
+  if (/성적증명|성적표/.test(compact)) return "transcript";
+  if (/재학증명|휴학증명|졸업예정|수료증명/.test(compact)) return "enrollment";
+  if (/자기소개|자소서|학업계획|활동계획/.test(compact)) return "essay";
+  if (/자격증/.test(compact)) return "cert";
+  if (/통장|계좌/.test(compact)) return "bank";
+  if (/신청서|추천서|지원서|동의서|서약서/.test(compact)) return "form";
+  if (/소득|지원구간|가족관계|주민등록|등본|초본|건강보험|세목별/.test(compact)) return "income";
+  if (/기초생활|차상위|장애|보훈|유공|한부모/.test(compact)) return "proof";
+  if (/봉사|활동|수상|경력/.test(compact)) return "activity";
   return "etc";
 }
 
@@ -258,14 +295,20 @@ export type ScholarshipRules = {
   readonly status?: readonly AcademicStatus[];
   readonly years?: readonly number[];
   readonly minSemesters?: number;
+  readonly maxSemesters?: number;
   /** 대상 학과·전공 키워드 목록 */
   readonly majors?: readonly string[];
   /** 대상 계열 목록(인문·사회, 이공·자연 등) */
   readonly fields?: readonly string[];
+  /** 근로소득(아르바이트 등) 필수 여부 */
+  readonly requiresParttimeJob?: boolean;
+  /** 거주지 제한 지역 목록 */
+  readonly regions?: readonly string[];
   /** 평점 기준: 만점 대비 비율(예: 0.45 → 4.5 만점에서 약 2.03) */
   readonly minGpaRatio?: number;
-  /** 평점 기준: 절대값(직접 추가한 장학금). 학생이 고른 만점 기준으로 비교한다. */
+  /** 평점 기준: 절대값(직접 추가 또는 공고 추출). minGpaScale이 있으면 만점 비율로 환산 비교한다. */
   readonly minGpa?: number;
+  readonly minGpaScale?: GpaScale;
   /** 입학 후 첫 학기는 성적·이수학점 기준 면제 */
   readonly exemptFirst?: boolean;
   readonly minCredits?: number;
@@ -278,6 +321,8 @@ export type ScholarshipRules = {
   readonly minVolunteer?: number;
   /** 거주지 지자체 공고 확인이 필요한 유형 */
   readonly regionCheck?: boolean;
+  /** 공고의 구조화 자격 조건이 아직 정리되지 않음(적합도 '상' 부풀림 방지) */
+  readonly unverifiedCriteria?: boolean;
   /** 지금 자격·어학·학기·포인트를 준비하면 도전 가능한 핵심 교내 장학금 */
   readonly preparable?: boolean;
 };
@@ -307,6 +352,10 @@ export type Scholarship = {
   readonly custom?: boolean;
   readonly rules: ScholarshipRules;
   readonly docs: readonly RequiredDoc[];
+  /** 공고에서 뽑은 자격 조건 요약 줄(있을 때 상세 모달에 표시) */
+  readonly eligibilityLines?: readonly string[];
+  /** 신청 방법(있을 때 상세 모달에 표시) */
+  readonly howToApply?: string | null;
 };
 
 export type CheckTone = "pass" | "need" | "fail" | "info";
@@ -414,6 +463,25 @@ export function evaluateScholarship(
     }
   }
 
+  if (rules.maxSemesters !== undefined) {
+    const semesters = num(profile.semesters);
+    if (semesters === null) {
+      add("need", `정규학기 ${rules.maxSemesters}학기 이하 대상 — 재학 학기 수를 입력해 주세요`);
+    } else if (semesters <= rules.maxSemesters) {
+      add("pass", `${semesters}학기 재학 (기준 ${rules.maxSemesters}학기 이하)`);
+    } else {
+      add("fail", `정규학기 ${rules.maxSemesters}학기 이하 대상 (지금 ${semesters}학기)`);
+    }
+  }
+
+  if (rules.requiresParttimeJob === true) {
+    if (profile.hasJob) {
+      add("pass", "근로·아르바이트 소득 있음");
+    } else {
+      add("fail", "근로·아르바이트 소득이 있는 학생 대상이에요");
+    }
+  }
+
   if (rules.majors && rules.majors.length > 0) {
     const actualMajors = [
       profile.major.trim(),
@@ -457,7 +525,24 @@ export function evaluateScholarship(
       if (gpa === null) {
         add("need", "직전학기 평점을 입력해 주세요");
       } else if (rules.minGpa !== undefined) {
-        if (gpa >= rules.minGpa) {
+        if (rules.minGpaScale) {
+          const scale = Number(rules.minGpaScale);
+          const ratioOk = gpa / max >= rules.minGpa / scale - 1e-9;
+          if (max === scale) {
+            if (ratioOk) {
+              add("pass", `성적 ${gpa}/${max} (기준 ${rules.minGpa}/${scale} 이상)`);
+            } else {
+              add("fail", `성적 ${rules.minGpa}/${scale} 이상 필요 (지금 ${gpa}/${max})`);
+            }
+          } else {
+            const converted = formatGpa((rules.minGpa / scale) * max);
+            if (ratioOk) {
+              add("pass", `성적 ${gpa}/${max} (환산 기준 ${rules.minGpa}/${scale} 이상, 약 ${converted}/${max})`);
+            } else {
+              add("fail", `환산 성적 ${rules.minGpa}/${scale} 이상 필요 (약 ${converted}/${max}, 지금 ${gpa}/${max})`);
+            }
+          }
+        } else if (gpa >= rules.minGpa) {
           add("pass", `성적 ${gpa} (기준 ${rules.minGpa} 이상)`);
         } else {
           add("fail", `성적 ${rules.minGpa} 이상 필요 (지금 ${gpa})`);
@@ -560,12 +645,33 @@ export function evaluateScholarship(
     }
   }
 
+  if (rules.regions && rules.regions.length > 0) {
+    if (!profile.region) {
+      add("need", `대상 지역(${rules.regions.join("·")}) — 거주지를 입력해 주세요`);
+    } else {
+      const keys = rules.regions.map(toRegionKey);
+      const hasSubRegion = keys.some((key) => key === null);
+      const matched = keys.some((key) => key === profile.region);
+      if (matched) {
+        add("pass", `거주지 일치 (${profile.region})`);
+      } else if (hasSubRegion) {
+        add("need", `거주지 세부 조건(${rules.regions.join("·")})을 공고 원문에서 확인해 주세요`);
+      } else {
+        add("fail", `대상 지역: ${rules.regions.join("·")} (지금: ${profile.region})`);
+      }
+    }
+  }
+
   if (rules.regionCheck) {
     if (profile.region) {
       add("info", `거주지(${profile.region}) 지자체·장학재단 공고에서 세부 요건 확인`);
     } else {
       add("need", "거주지를 입력해 주세요");
     }
+  }
+
+  if (rules.unverifiedCriteria) {
+    add("need", "공고의 세부 자격 조건을 아직 정리하지 못했어요. 원문에서 대상 조건을 확인해 주세요");
   }
 
   if (scholarship.kguPlus) {
@@ -616,20 +722,40 @@ export function evaluateScholarship(
 
 const FIT_ORDER: Readonly<Record<Fit, number>> = { 상: 0, 중: 1, 하: 2 };
 
-/** 마감까지 남은 날(KST 기준). 마감일이 없으면 null. */
-export function daysUntil(deadline: string | null, nowMs: number): number | null {
+function kstDateStr(nowMs: number): string {
+  return new Date(nowMs + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** 마감까지 남은 날(KST 날짜 기준). 마감 당일이라도 deadlineTime이 지났으면 -1을 돌려준다. */
+export function daysUntil(
+  deadline: string | null,
+  nowMs: number,
+  deadlineTime?: string | null,
+): number | null {
   if (!deadline || !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) {
     return null;
   }
-  const end = Date.parse(`${deadline}T23:59:59+09:00`);
-  if (Number.isNaN(end)) {
+  const deadlineDayMs = Date.parse(`${deadline}T00:00:00Z`);
+  if (Number.isNaN(deadlineDayMs) || new Date(deadlineDayMs).toISOString().slice(0, 10) !== deadline) {
     return null;
   }
-  return Math.ceil((end - nowMs) / 86_400_000);
+  const todayDayMs = Date.parse(`${kstDateStr(nowMs)}T00:00:00Z`);
+  const diffDays = Math.round((deadlineDayMs - todayDayMs) / 86_400_000);
+  if (diffDays === 0 && deadlineTime && /^\d{2}:\d{2}$/.test(deadlineTime)) {
+    const exactEnd = Date.parse(`${deadline}T${deadlineTime}:00+09:00`);
+    if (!Number.isNaN(exactEnd) && nowMs > exactEnd) {
+      return -1;
+    }
+  }
+  return diffDays;
 }
 
-export function ddayLabel(deadline: string | null, nowMs: number): string | null {
-  const days = daysUntil(deadline, nowMs);
+export function ddayLabel(
+  deadline: string | null,
+  nowMs: number,
+  deadlineTime?: string | null,
+): string | null {
+  const days = daysUntil(deadline, nowMs, deadlineTime);
   if (days === null) {
     return null;
   }
@@ -656,8 +782,8 @@ export function analyze(
       if (a.fit && b.fit && a.fit !== b.fit) {
         return FIT_ORDER[a.fit] - FIT_ORDER[b.fit];
       }
-      const aDays = daysUntil(a.scholarship.deadline, nowMs);
-      const bDays = daysUntil(b.scholarship.deadline, nowMs);
+      const aDays = daysUntil(a.scholarship.deadline, nowMs, a.scholarship.deadlineTime);
+      const bDays = daysUntil(b.scholarship.deadline, nowMs, b.scholarship.deadlineTime);
       const aClosed = aDays !== null && aDays < 0;
       const bClosed = bDays !== null && bDays < 0;
       if (aClosed !== bClosed) {
@@ -712,10 +838,6 @@ export function sectionMissing(profile: ManagerProfile, section: InfoSection): s
     missing.push("거주지");
   }
   return missing;
-}
-
-function kstDateStr(nowMs: number): string {
-  return new Date(nowMs + 9 * 3_600_000).toISOString().slice(0, 10);
 }
 
 /** 학기 반복 장학금은 마감일(또는 현재 학기 말)까지, 연간 반복은 연말까지, 1회성은 영구 키를 만든다. */
@@ -1069,6 +1191,20 @@ export function scheduleToScholarship(item: CalendarScheduleItem): Scholarship {
         : startLabel
           ? `${startLabel}부터`
           : item.recurringLabel ?? "공지 원문 확인";
+  const { target } = item;
+  const hasStructuredCriteria = Boolean(
+    target.grades?.length ||
+      target.minSemester !== undefined ||
+      target.maxSemester !== undefined ||
+      target.majors?.length ||
+      target.fields?.length ||
+      target.requiresParttimeJob === true ||
+      target.maxIncomeBand !== undefined ||
+      target.minGpa !== undefined ||
+      target.minCredits !== undefined ||
+      target.regions?.length ||
+      target.needAny?.length,
+  );
   return {
     id: `sched_${item.id}`,
     kind: item.kind === "scholarship" || item.kind === "extracurricular" ? "교내" : "교외",
@@ -1086,13 +1222,23 @@ export function scheduleToScholarship(item: CalendarScheduleItem): Scholarship {
     generic: false,
     rules: {
       status: ["재학"],
-      ...(item.target.grades?.length ? { years: item.target.grades } : {}),
-      ...(item.target.minSemester !== undefined ? { minSemesters: item.target.minSemester } : {}),
-      ...(item.target.majors?.length ? { majors: item.target.majors } : {}),
-      ...(item.target.fields?.length ? { fields: item.target.fields } : {}),
-      ...(item.target.maxIncomeBand !== undefined ? { maxBracket: item.target.maxIncomeBand } : {}),
+      ...(target.grades?.length ? { years: target.grades } : {}),
+      ...(target.minSemester !== undefined ? { minSemesters: target.minSemester } : {}),
+      ...(target.maxSemester !== undefined ? { maxSemesters: target.maxSemester } : {}),
+      ...(target.majors?.length ? { majors: target.majors } : {}),
+      ...(target.fields?.length ? { fields: target.fields } : {}),
+      ...(target.requiresParttimeJob === true ? { requiresParttimeJob: true } : {}),
+      ...(target.maxIncomeBand !== undefined ? { maxBracket: target.maxIncomeBand } : {}),
+      ...(target.minGpa !== undefined ? { minGpa: target.minGpa } : {}),
+      ...(target.gpaScale !== undefined ? { minGpaScale: target.gpaScale } : {}),
+      ...(target.minCredits !== undefined ? { minCredits: target.minCredits } : {}),
+      ...(target.regions?.length ? { regions: target.regions } : {}),
+      ...(target.needAny?.length ? { needAny: target.needAny } : {}),
+      ...(hasStructuredCriteria ? {} : { unverifiedCriteria: true }),
     },
-    docs: [],
+    docs: (item.requiredDocuments ?? []).map((name) => doc(name)),
+    ...(item.eligibility?.length ? { eligibilityLines: item.eligibility } : {}),
+    ...(item.howToApply ? { howToApply: item.howToApply } : {}),
   };
 }
 
@@ -1187,7 +1333,7 @@ export function urgentDeadlines(options: {
     const item = ev.scholarship;
     if (submittedIds.has(item.id)) continue;
     if (!ev.eligible && !preparedIds.has(item.id)) continue;
-    const days = daysUntil(item.deadline, options.nowMs);
+    const days = daysUntil(item.deadline, options.nowMs, item.deadlineTime);
     if (days === null || days < 0 || days > within || !item.deadline) continue;
     seenRefs.add(`sch:${item.id}`);
     out.push({
@@ -1277,6 +1423,11 @@ export function parseProfile(raw: unknown): ManagerProfile {
     studentId: str(record["studentId"]).replace(/\D/g, "").slice(0, 12),
     phone: str(record["phone"]).replace(/[^0-9-]/g, "").slice(0, 15),
     campus: oneOf(record["campus"], ["", ...CAMPUSES] as const, ""),
+    aiExplainConsent: oneOf(
+      record["aiExplainConsent"],
+      ["", "with_profile", "notice_only"] as const,
+      "",
+    ),
     hasJob: bool(record["hasJob"]),
     bracket: str(record["bracket"]),
     region: oneOf(record["region"], REGIONS, ""),

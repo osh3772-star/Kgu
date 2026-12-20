@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { scheduleKindSchema } from "./enums.ts";
+import { targetGpaScaleSchema, targetNeedKeySchema } from "./matching.ts";
 
 /**
  * AI 모델(Gemini)이 공지 원문에서 뽑아 돌려주는 초안의 형식.
@@ -59,6 +60,11 @@ export const aiNoticeTargetSchema = z.object({
   fields: z.array(trimmedTextSchema),
   requiresParttimeJob: z.boolean().nullable(),
   maxIncomeBand: z.number().int().min(0).max(10).nullable(),
+  minGpa: z.number().min(0).max(4.5).nullable(),
+  gpaScale: targetGpaScaleSchema.nullable(),
+  minCredits: z.number().int().min(0).max(30).nullable(),
+  regions: z.array(trimmedTextSchema),
+  needAny: z.array(targetNeedKeySchema),
   note: trimmedTextSchema.nullable(),
 });
 
@@ -167,6 +173,33 @@ export const AI_NOTICE_DRAFT_JSON_SCHEMA = {
           ...nullableInteger(0, 10),
           description: "학자금 지원구간(소득분위) 상한. 기초·차상위는 0. 없으면 null.",
         },
+        minGpa: {
+          type: ["number", "null"],
+          minimum: 0,
+          maximum: 4.5,
+          description: "최소 직전학기 평점(숫자). 없으면 null.",
+        },
+        gpaScale: {
+          ...nullableString,
+          description: '평점 만점 기준("4.5", "4.3", "4.0" 중 하나). 원문에 만점 표기가 없으면 null.',
+        },
+        minCredits: {
+          ...nullableInteger(0, 30),
+          description: "직전학기 최소 이수학점. 없으면 null.",
+        },
+        regions: {
+          type: "array",
+          items: { type: "string" },
+          description: "거주지 제한 지역명(예: 경기, 수원, 서울). 제한 없거나 모르면 빈 배열.",
+        },
+        needAny: {
+          type: "array",
+          items: {
+            type: "string",
+            enum: [...targetNeedKeySchema.options],
+          },
+          description: "필수 자격 키(basic=기초수급, nearPoor=차상위, disabled=장애, veteran=보훈, singleParent=한부모, sibling=형제자매 재학). 해당 없으면 빈 배열.",
+        },
         note: { ...nullableString, description: "위 칸에 못 넣은 대상 조건 한 줄. 없으면 null." },
       },
       required: [
@@ -177,6 +210,11 @@ export const AI_NOTICE_DRAFT_JSON_SCHEMA = {
         "fields",
         "requiresParttimeJob",
         "maxIncomeBand",
+        "minGpa",
+        "gpaScale",
+        "minCredits",
+        "regions",
+        "needAny",
         "note",
       ],
     },

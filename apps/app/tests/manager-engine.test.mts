@@ -7,7 +7,10 @@ import {
   activeEntries,
   analyze,
   buildReport,
+  categoryForDocName,
   createPrepared,
+  daysUntil,
+  ddayLabel,
   DEFAULT_PROFILE,
   doc,
   evaluateScholarship,
@@ -386,4 +389,152 @@ test("복수전공은 체크했을 때만 학과를 읽는다", async () => {
   assert.equal(on.major2, "경영학과");
   const off = parseProfile({ doubleMajor: false, major2: "경영학과" });
   assert.equal(off.major2, "");
+});
+
+test("daysUntil·ddayLabel은 KST 날짜 차이를 쓰고 마감 시각 경과 시 마감 지남을 돌려준다", () => {
+  assert.equal(daysUntil("2027-01-07", Date.parse("2027-01-06T23:00:00+09:00"), "18:00"), 1);
+  assert.equal(ddayLabel("2027-01-07", Date.parse("2027-01-06T23:00:00+09:00"), "18:00"), "D-1");
+
+  assert.equal(daysUntil("2027-01-07", Date.parse("2027-01-07T09:00:00+09:00"), "18:00"), 0);
+  assert.equal(ddayLabel("2027-01-07", Date.parse("2027-01-07T09:00:00+09:00"), "18:00"), "오늘 마감");
+
+  assert.equal(daysUntil("2027-01-07", Date.parse("2027-01-07T18:00:00+09:00"), "18:00"), 0);
+  assert.equal(ddayLabel("2027-01-07", Date.parse("2027-01-07T18:00:00+09:00"), "18:00"), "오늘 마감");
+
+  assert.equal(daysUntil("2027-01-07", Date.parse("2027-01-07T19:00:00+09:00"), "18:00"), -1);
+  assert.equal(ddayLabel("2027-01-07", Date.parse("2027-01-07T19:00:00+09:00"), "18:00"), "마감 지남");
+
+  assert.equal(daysUntil("2027-01-07", Date.parse("2027-01-07T23:30:00+09:00"), null), 0);
+  assert.equal(ddayLabel("2027-01-07", Date.parse("2027-01-07T23:30:00+09:00"), null), "오늘 마감");
+
+  assert.equal(daysUntil("2027-01-07", Date.parse("2027-01-08T10:00:00+09:00"), "18:00"), -1);
+  assert.equal(ddayLabel("2027-01-07", Date.parse("2027-01-08T10:00:00+09:00"), "18:00"), "마감 지남");
+
+  assert.equal(daysUntil("2027-02-30", NOW), null);
+
+  const nat1 = byId("nat1");
+  const evals = analyze([nat1], student(), Date.parse("2027-01-07T19:00:00+09:00"));
+  assert.equal(
+    urgentDeadlines({
+      evaluations: evals,
+      prepared: [],
+      entries: [],
+      nowMs: Date.parse("2027-01-07T19:00:00+09:00"),
+    }).length,
+    0,
+  );
+});
+
+test("aiExplainConsent는 허용된 값만 읽고 나머지는 빈 문자열로 돌려준다", async () => {
+  const { parseProfile } = await import("../src/lib/manager-engine.ts");
+  assert.equal(parseProfile({ aiExplainConsent: "with_profile" }).aiExplainConsent, "with_profile");
+  assert.equal(parseProfile({ aiExplainConsent: "notice_only" }).aiExplainConsent, "notice_only");
+  assert.equal(parseProfile({ aiExplainConsent: "invalid" }).aiExplainConsent, "");
+});
+
+test("categoryForDocName은 부분 키워드로 서류함 카테고리를 맞춘다", () => {
+  assert.equal(categoryForDocName("성적증명서(직전학기)"), "transcript");
+  assert.equal(categoryForDocName("본인 통장사본"), "bank");
+  assert.equal(categoryForDocName("주민등록등본 1부"), "income");
+  assert.equal(categoryForDocName("토익 성적표"), "lang");
+  assert.equal(categoryForDocName("알 수 없는 별지"), "etc");
+});
+
+test("scheduleToScholarship은 빈 조건을 적합도 중으로 낮추고 제출 서류를 준비함 파일과 연결한다", () => {
+  const emptyTarget = scheduleToScholarship({
+    id: "empty-1",
+    kind: "scholarship",
+    title: "조건 미정 공지",
+    startsAt: null,
+    endsAt: "2027-01-10T18:00:00+09:00",
+    amount: null,
+    summary: "원문 확인",
+    evidenceQuote: "",
+    sourceUrl: "https://example.test/empty",
+    sourceLabel: "관리자 검수",
+    status: "verified",
+    target: {},
+    verifiedAt: "2026-12-20T09:00:00+09:00",
+  });
+  const emptyEval = evaluateScholarship(emptyTarget, student());
+  assert.equal(emptyEval.eligible, true);
+  assert.equal(emptyEval.fit, "중");
+
+  const richTarget = scheduleToScholarship({
+    id: "rich-1",
+    kind: "scholarship",
+    title: "지역 우수 장학금",
+    startsAt: "2026-12-18T09:00:00+09:00",
+    endsAt: "2027-01-15T18:00:00+09:00",
+    amount: "100만원",
+    summary: "설명",
+    evidenceQuote: "발췌",
+    sourceUrl: "https://example.test/rich",
+    sourceLabel: "관리자 검수",
+    status: "verified",
+    target: {
+      maxSemester: 6,
+      requiresParttimeJob: true,
+      minGpa: 3.44,
+      gpaScale: "4.3",
+      minCredits: 12,
+      regions: ["경기도", "서울"],
+      needAny: ["singleParent", "basic"],
+    },
+    requiredDocuments: ["성적증명서(직전학기)", "본인 통장사본"],
+    eligibility: ["평점 3.44/4.3 이상"],
+    howToApply: "이메일 제출",
+    verifiedAt: "2026-12-20T09:00:00+09:00",
+  });
+  assert.equal(richTarget.howToApply, "이메일 제출");
+  assert.deepEqual(richTarget.eligibilityLines, ["평점 3.44/4.3 이상"]);
+  assert.equal(
+    evaluateScholarship(richTarget, student({ hasJob: true, gpa: "3.6", gpaMax: "4.5", region: "경기", basic: true })).fit,
+    "상",
+  );
+  assert.equal(
+    evaluateScholarship(richTarget, student({ hasJob: true, gpa: "3.5", gpaMax: "4.5", region: "경기", basic: true })).eligible,
+    false,
+  );
+  assert.equal(
+    evaluateScholarship(richTarget, student({ hasJob: false, gpa: "3.6", gpaMax: "4.5", region: "경기", basic: true })).eligible,
+    false,
+  );
+  assert.equal(
+    evaluateScholarship(richTarget, student({ hasJob: true, semesters: "7", gpa: "3.6", gpaMax: "4.5", region: "경기", basic: true })).eligible,
+    false,
+  );
+  assert.equal(
+    evaluateScholarship(richTarget, student({ hasJob: true, gpa: "3.6", gpaMax: "4.5", region: "부산", basic: true })).eligible,
+    false,
+  );
+
+  const subRegion = scheduleToScholarship({
+    id: "sub-1",
+    kind: "scholarship",
+    title: "수원 장학금",
+    startsAt: null,
+    endsAt: null,
+    amount: null,
+    summary: "",
+    evidenceQuote: "",
+    sourceUrl: "https://example.test/suwon",
+    sourceLabel: "관리자 검수",
+    status: "verified",
+    target: { regions: ["수원시"] },
+    verifiedAt: null,
+  });
+  assert.equal(evaluateScholarship(subRegion, student({ region: "경기" })).fit, "중");
+
+  let seq = 0;
+  const prep = createPrepared(
+    richTarget,
+    [
+      file({ id: "t1", cat: "transcript", added: 10 }),
+      file({ id: "b1", cat: "bank", added: 20 }),
+    ],
+    () => `p${(seq += 1)}`,
+  );
+  assert.equal(prep.docs[0]?.fileId, "t1");
+  assert.equal(prep.docs[1]?.fileId, "b1");
 });

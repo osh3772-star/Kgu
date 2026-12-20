@@ -44,6 +44,22 @@ test("buildJevRequest는 공식 형식(model·state·questions)으로 공고 여
   assert.equal(Object.keys(request.questions).length, 3 + facts.length);
 });
 
+test("buildJevRequest는 최소 평점과 제출 서류도 함께 확인 질문에 넣는다", () => {
+  const { request, facts } = buildJevRequest(
+    {
+      ...draft,
+      minGpa: 3.2,
+      gpaScale: "4.5",
+      requiredDocuments: ["성적증명서", "재학증명서"],
+    },
+    "본문",
+  );
+  assert.ok(facts.some((f) => f.key === "minGpa" && f.claim === "3.2/4.5"));
+  assert.ok(facts.some((f) => f.key === "requiredDocuments" && f.claim === "성적증명서, 재학증명서"));
+  assert.match(request.questions["fact_minGpa"]?.instructions ?? "", /3\.2\/4\.5/);
+  assert.match(request.questions["fact_requiredDocuments"]?.instructions ?? "", /성적증명서, 재학증명서/);
+});
+
 test("buildJevRequest는 없는 값은 묻지 않는다", () => {
   const { facts } = buildJevRequest({ title: "x", startsAt: null, endsAt: null, amount: null }, "본문");
   assert.deepEqual(

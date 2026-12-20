@@ -263,6 +263,9 @@ export const draftPatchSchema = z
     evidenceQuote: z.string().trim().max(1000).optional(),
     sourceUrl: httpUrlSchema.max(500).optional(),
     target: scheduleTargetSchema.optional(),
+    requiredDocuments: z.array(z.string().trim().min(1).max(120)).max(30).optional(),
+    eligibility: z.array(z.string().trim().min(1).max(300)).max(30).optional(),
+    howToApply: z.string().trim().max(500).nullable().optional(),
     catalogKey: catalogKeySchema.nullable().optional(),
   })
   .strict();
@@ -280,6 +283,9 @@ export const manualScheduleCreateSchema = z
     evidenceQuote: z.string().trim().max(1000).default(""),
     sourceUrl: httpUrlSchema.max(500),
     target: scheduleTargetSchema.default({}),
+    requiredDocuments: z.array(z.string().trim().min(1).max(120)).max(30).optional(),
+    eligibility: z.array(z.string().trim().min(1).max(300)).max(30).optional(),
+    howToApply: z.string().trim().max(500).nullable().optional(),
     catalogKey: catalogKeySchema.nullable().optional(),
     publishImmediately: z.boolean().default(false),
   })

@@ -23,6 +23,9 @@ export type DraftUpdatePatch = {
   readonly evidenceQuote?: string;
   readonly sourceUrl?: string;
   readonly target?: ScheduleTarget;
+  readonly requiredDocuments?: readonly string[];
+  readonly eligibility?: readonly string[];
+  readonly howToApply?: string | null;
   readonly catalogKey?: string | null;
 };
 
@@ -182,6 +185,13 @@ const demoStore: ScheduleStore = {
       sourceLabel: status === "verified" ? "관리자 검수 완료" : "관리자 등록 초안",
       status,
       target: input.target,
+      ...(cleanTextList(input.requiredDocuments).length > 0
+        ? { requiredDocuments: cleanTextList(input.requiredDocuments) }
+        : {}),
+      ...(cleanTextList(input.eligibility).length > 0
+        ? { eligibility: cleanTextList(input.eligibility) }
+        : {}),
+      ...(input.howToApply?.trim() ? { howToApply: input.howToApply.trim() } : {}),
       confidenceNote: "관리자 직접 등록",
       verifiedAt: status === "verified" ? nowIso : null,
       catalogKey: input.catalogKey ?? null,
@@ -218,6 +228,20 @@ const demoStore: ScheduleStore = {
     if (patch.evidenceQuote !== undefined) item.evidenceQuote = patch.evidenceQuote;
     if (patch.sourceUrl !== undefined) item.sourceUrl = patch.sourceUrl;
     if (patch.target !== undefined) item.target = { ...patch.target };
+    if (patch.requiredDocuments !== undefined) {
+      const cleaned = cleanTextList(patch.requiredDocuments);
+      if (cleaned.length > 0) item.requiredDocuments = cleaned;
+      else delete item.requiredDocuments;
+    }
+    if (patch.eligibility !== undefined) {
+      const cleaned = cleanTextList(patch.eligibility);
+      if (cleaned.length > 0) item.eligibility = cleaned;
+      else delete item.eligibility;
+    }
+    if (patch.howToApply !== undefined) {
+      const trimmed = patch.howToApply?.trim() ?? "";
+      item.howToApply = trimmed ? trimmed : null;
+    }
     if (patch.catalogKey !== undefined) item.catalogKey = patch.catalogKey;
     item.updatedAt = new Date().toISOString();
     item.updatedBy = actorUserId ?? null;
@@ -304,11 +328,30 @@ export function toKstIso(value: unknown): string | null {
   return `${new Date(ms + KST_OFFSET_MS).toISOString().slice(0, 19)}+09:00`;
 }
 
+function cleanTextList(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
 /**
- * schedules에는 요약·금액·근거 문구·신뢰도 칸이 없어서 target.review에 같이 보관한다.
+ * schedules에는 요약·금액·근거 문구·신뢰도·제출 서류 칸이 없어서 target.review에 같이 보관한다.
  * TODO(확인 필요): 칸을 따로 만들 거면 마이그레이션으로 옮긴다.
  */
 function buildTarget(draft: ExtractedDraft): Record<string, unknown> {
+  const requiredDocuments = cleanTextList(draft.requiredDocuments);
+  const eligibility = cleanTextList(draft.eligibility);
+  const howToApply = draft.howToApply?.trim() ?? "";
   return {
     ...draft.target,
     review: {
@@ -316,6 +359,9 @@ function buildTarget(draft: ExtractedDraft): Record<string, unknown> {
       summary: draft.summary,
       evidenceQuote: draft.evidenceQuote,
       confidenceNote: draft.confidenceNote,
+      ...(requiredDocuments.length > 0 ? { requiredDocuments } : {}),
+      ...(eligibility.length > 0 ? { eligibility } : {}),
+      ...(howToApply ? { howToApply } : {}),
       ...(draft.aiCheck ? { aiCheck: draft.aiCheck } : {}),
     },
   };
@@ -348,6 +394,13 @@ export function rowToSchedule(row: unknown): StoredSchedule | null {
   const { review, ...rest } = row.target;
   const reviewFields = isRecord(review) ? review : {};
   const amount = reviewFields["amount"];
+  const requiredDocuments = cleanTextList(reviewFields["requiredDocuments"]);
+  const eligibility = cleanTextList(reviewFields["eligibility"]);
+  const rawHowToApply = reviewFields["howToApply"];
+  const howToApply =
+    typeof rawHowToApply === "string" && rawHowToApply.trim().length > 0
+      ? rawHowToApply.trim()
+      : null;
 
   return {
     id,
@@ -367,6 +420,9 @@ export function rowToSchedule(row: unknown): StoredSchedule | null {
           : "AI 추출 초안",
     status: status as ScheduleStatus,
     target: rest as ScheduleTarget,
+    ...(requiredDocuments.length > 0 ? { requiredDocuments } : {}),
+    ...(eligibility.length > 0 ? { eligibility } : {}),
+    ...(howToApply ? { howToApply } : {}),
     confidenceNote: readText(reviewFields, "confidenceNote"),
     aiCheck: parseAiCheck(reviewFields["aiCheck"]),
     verifiedAt: toKstIso(row.verified_at),
@@ -515,6 +571,9 @@ function createSupabaseStore(
         evidenceQuote: input.evidenceQuote,
         sourceUrl: input.sourceUrl,
         target: input.target,
+        ...(input.requiredDocuments ? { requiredDocuments: cleanTextList(input.requiredDocuments) } : {}),
+        ...(input.eligibility ? { eligibility: cleanTextList(input.eligibility) } : {}),
+        ...(input.howToApply !== undefined ? { howToApply: input.howToApply?.trim() || null } : {}),
         confidenceNote: "관리자 직접 등록",
       };
       const actorUuid = actorUserId && UUID_PATTERN.test(actorUserId) ? actorUserId : null;
@@ -567,6 +626,21 @@ function createSupabaseStore(
         ...(patch.summary !== undefined ? { summary: patch.summary } : {}),
         ...(patch.evidenceQuote !== undefined ? { evidenceQuote: patch.evidenceQuote } : {}),
       };
+      if (patch.requiredDocuments !== undefined) {
+        const cleaned = cleanTextList(patch.requiredDocuments);
+        if (cleaned.length > 0) nextReview["requiredDocuments"] = cleaned;
+        else delete nextReview["requiredDocuments"];
+      }
+      if (patch.eligibility !== undefined) {
+        const cleaned = cleanTextList(patch.eligibility);
+        if (cleaned.length > 0) nextReview["eligibility"] = cleaned;
+        else delete nextReview["eligibility"];
+      }
+      if (patch.howToApply !== undefined) {
+        const trimmed = patch.howToApply?.trim() ?? "";
+        if (trimmed) nextReview["howToApply"] = trimmed;
+        else delete nextReview["howToApply"];
+      }
       const nextTarget: Record<string, unknown> =
         patch.target !== undefined
           ? { ...patch.target, review: nextReview }

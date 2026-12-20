@@ -235,8 +235,16 @@ export function VaultView() {
   const [newCat, setNewCat] = useState("");
   const [preview, setPreview] = useState<VaultFileMeta | null>(null);
   const [editing, setEditing] = useState<VaultFileMeta | null>(null);
+  const [maskConfirmed, setMaskConfirmed] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const backupInput = useRef<HTMLInputElement>(null);
+
+  const sensitiveUpload = uploadCat === "income" || uploadCat === "bank";
+  const uploadBlocked = sensitiveUpload && !maskConfirmed;
+
+  useEffect(() => {
+    setMaskConfirmed(false);
+  }, [uploadCat]);
 
   const catName = (id: string): string => state.cats.find((cat) => cat.id === id)?.name ?? "기타";
   const shown = active === "all" ? files : files.filter((file) => file.cat === active);
@@ -381,25 +389,51 @@ export function VaultView() {
               ))}
             </datalist>
 
+            {sensitiveUpload ? (
+              <div className="warnbar" role="note" style={{ marginTop: 12 }}>
+                <p>
+                  {uploadCat === "income"
+                    ? "주민등록등본·가족관계증명서 등은 정부24 등에서 주민등록번호 뒷자리 미표시로 발급받아 올려 주세요. 서류함 파일은 AI로 보내지 않아요."
+                    : "통장 사본은 필요할 때 계좌번호 일부를 가린 사본으로 올려도 돼요. 최종 제출 전 장학금 공고 요구사항을 확인하세요."}
+                </p>
+                <label className="chk" style={{ marginTop: 6 }}>
+                  <input
+                    type="checkbox"
+                    checked={maskConfirmed}
+                    onChange={(event) => setMaskConfirmed(event.target.checked)}
+                  />
+                  위 민감정보 가림 안내를 확인했어요
+                </label>
+              </div>
+            ) : null}
+
             <label
               className={`drop${over ? " over" : ""}`}
+              onClick={() => {
+                if (uploadBlocked) notify("먼저 민감정보 가림 안내를 확인해 주세요");
+              }}
               onDragOver={(event) => {
                 event.preventDefault();
-                setOver(true);
+                if (!uploadBlocked) setOver(true);
               }}
               onDragLeave={() => setOver(false)}
               onDrop={(event) => {
                 event.preventDefault();
                 setOver(false);
+                if (uploadBlocked) {
+                  notify("먼저 민감정보 가림 안내를 확인해 주세요");
+                  return;
+                }
                 void upload(Array.from(event.dataTransfer.files));
               }}
             >
-              파일을 끌어다 놓거나 눌러서 고르세요
+              {uploadBlocked ? "위 가림 안내를 체크하면 파일을 올릴 수 있어요" : "파일을 끌어다 놓거나 눌러서 고르세요"}
               <small>PDF·이미지·문서 파일 · 여러 개 가능 · {formatSize(MAX_FILE_BYTES)}까지</small>
               <input
                 ref={fileInput}
                 type="file"
                 multiple
+                disabled={uploadBlocked}
                 className="sr-only"
                 onChange={(event) => {
                   const picked = Array.from(event.target.files ?? []);

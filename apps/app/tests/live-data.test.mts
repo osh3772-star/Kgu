@@ -405,3 +405,32 @@ test("parseScheduleRow는 판정 AI(Jev) 결과를 읽고, 모양이 틀리면 �
   assert.equal(parseScheduleRow({ ...base, aiCheck: { engine: "x" } }, "draft")?.aiCheck, undefined);
   assert.equal(parseScheduleRow(base, "draft")?.aiCheck, undefined);
 });
+
+test("parseScheduleRow는 확장 target 필드와 제출 서류·자격 요약·신청 방법을 읽는다", () => {
+  const parsed = parseScheduleRow(
+    {
+      ...DRAFT_ROW,
+      target: {
+        minGpa: 3.5,
+        gpaScale: "4.3",
+        minCredits: 15,
+        regions: ["경기", "경기", "수원시"],
+        needAny: ["basic", "invalid", "singleParent"],
+      },
+      requiredDocuments: ["성적증명서", " ", "재학증명서"],
+      eligibility: ["직전학기 15학점 이상"],
+      howToApply: "이메일 제출",
+    },
+    "draft",
+  );
+  assert.deepEqual(parsed?.target, {
+    minGpa: 3.5,
+    gpaScale: "4.3",
+    minCredits: 15,
+    regions: ["경기", "수원시"],
+    needAny: ["basic", "singleParent"],
+  });
+  assert.deepEqual(parsed?.requiredDocuments, ["성적증명서", "재학증명서"]);
+  assert.deepEqual(parsed?.eligibility, ["직전학기 15학점 이상"]);
+  assert.equal(parsed?.howToApply, "이메일 제출");
+});

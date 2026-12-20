@@ -1,4 +1,5 @@
 import type { AiCheck } from "@kgu/shared/ai-check";
+import type { TargetGpaScale, TargetNeedKey } from "@kgu/shared";
 
 export type ScheduleKind =
   | "scholarship"
@@ -16,6 +17,11 @@ export type ScheduleTarget = {
   fields?: string[];
   requiresParttimeJob?: boolean;
   maxIncomeBand?: number;
+  minGpa?: number;
+  gpaScale?: TargetGpaScale;
+  minCredits?: number;
+  regions?: string[];
+  needAny?: TargetNeedKey[];
   note?: string;
 };
 
@@ -48,6 +54,12 @@ export type CalendarScheduleItem = {
   aiCheck?: AiCheck | null;
   /** 대표 카탈로그 ID(예: nat1, mj1). 중복 카드 방지 매칭용 */
   catalogKey?: string | null;
+  /** 공고에서 추출·검수한 제출 서류 목록 */
+  requiredDocuments?: string[];
+  /** 공고 자격 조건 요약 줄 */
+  eligibility?: string[];
+  /** 신청 방법 */
+  howToApply?: string | null;
   rejectReason?: string | null;
   rejectedAt?: string | null;
   updatedAt?: string | null;

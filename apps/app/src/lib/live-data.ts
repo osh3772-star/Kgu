@@ -1,4 +1,5 @@
 import { parseAiCheck } from "@kgu/shared/ai-check";
+import type { TargetGpaScale, TargetNeedKey } from "@kgu/shared";
 import type {
   CalendarScheduleItem,
   ScheduleKind,
@@ -54,6 +55,31 @@ function trimBase(base: string | undefined): string | null {
   return candidate ? candidate.replace(/\/+$/, "") : null;
 }
 
+const VALID_NEED_KEYS: ReadonlySet<string> = new Set([
+  "basic",
+  "nearPoor",
+  "disabled",
+  "veteran",
+  "singleParent",
+  "sibling",
+]);
+
+const VALID_GPA_SCALES: ReadonlySet<string> = new Set(["4.5", "4.3", "4.0"]);
+
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
 function parseTarget(value: unknown): ScheduleTarget {
   const target: ScheduleTarget = {};
   if (!isRecord(value)) {
@@ -94,6 +120,28 @@ function parseTarget(value: unknown): ScheduleTarget {
   const maxIncomeBand = value["maxIncomeBand"];
   if (typeof maxIncomeBand === "number") {
     target.maxIncomeBand = maxIncomeBand;
+  }
+  const minGpa = value["minGpa"];
+  if (typeof minGpa === "number" && Number.isFinite(minGpa) && minGpa >= 0 && minGpa <= 4.5) {
+    target.minGpa = minGpa;
+  }
+  const gpaScale = value["gpaScale"];
+  if (typeof gpaScale === "string" && VALID_GPA_SCALES.has(gpaScale)) {
+    target.gpaScale = gpaScale as TargetGpaScale;
+  }
+  const minCredits = value["minCredits"];
+  if (typeof minCredits === "number" && Number.isInteger(minCredits) && minCredits >= 0 && minCredits <= 30) {
+    target.minCredits = minCredits;
+  }
+  const regions = stringList(value["regions"]);
+  if (regions.length > 0) {
+    target.regions = regions;
+  }
+  const needAny = stringList(value["needAny"]).filter((key): key is TargetNeedKey =>
+    VALID_NEED_KEYS.has(key),
+  );
+  if (needAny.length > 0) {
+    target.needAny = needAny;
   }
   const note = text(value["note"]);
   if (note) {
@@ -166,6 +214,17 @@ export function parseScheduleRow(
   }
   if (raw["catalogKey"] !== undefined) {
     item.catalogKey = text(raw["catalogKey"]);
+  }
+  const requiredDocuments = stringList(raw["requiredDocuments"]);
+  if (requiredDocuments.length > 0) {
+    item.requiredDocuments = requiredDocuments;
+  }
+  const eligibility = stringList(raw["eligibility"]);
+  if (eligibility.length > 0) {
+    item.eligibility = eligibility;
+  }
+  if (raw["howToApply"] !== undefined) {
+    item.howToApply = text(raw["howToApply"]);
   }
   if (raw["rejectReason"] !== undefined) {
     item.rejectReason = text(raw["rejectReason"]);

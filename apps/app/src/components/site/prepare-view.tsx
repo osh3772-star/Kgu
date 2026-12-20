@@ -107,7 +107,9 @@ function PreparedCard({
   const [newDoc, setNewDoc] = useState("");
   const done = prepared.docs.filter((row) => files.some((file) => file.id === row.fileId)).length;
   const total = prepared.docs.length;
-  const dday = ddayLabel(prepared.deadline || null, nowMs);
+  const effectiveTime =
+    prepared.deadline && prepared.deadline === scholarship.deadline ? scholarship.deadlineTime : null;
+  const dday = ddayLabel(prepared.deadline || null, nowMs, effectiveTime);
   const titleId = `prep-${prepared.id}`;
   const existingEntry = findEntryByRef(state.entries, `sch:${scholarship.id}`);
   const fileName = (id: string): string | null => files.find((file) => file.id === id)?.name ?? null;

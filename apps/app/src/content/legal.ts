@@ -14,7 +14,7 @@ export type LegalDoc = {
   readonly sections: readonly LegalSection[];
 };
 
-export const LEGAL_EFFECTIVE_DATE = "2026년 12월 19일";
+export const LEGAL_EFFECTIVE_DATE = "2026년 12월 20일";
 export const LEGAL_CONTACT = "team03click@gmail.com";
 
 export const PRIVACY: LegalDoc = {
@@ -29,7 +29,7 @@ export const PRIVACY: LegalDoc = {
     },
     {
       heading: "2. 받지 않는 정보",
-      body: "학교 포털 계정, 주민등록번호, 계좌번호, 실제 소득 금액은 받지 않아요. 소득분위와 이름·학번·연락처·캠퍼스는 비워 둬도 돼요.",
+      body: "학교 포털 계정, 주민등록번호, 계좌번호, 실제 소득 금액은 입력 항목으로 받지 않아요. 다만 서류함에 주민등록등본·가족관계증명서·통장 사본을 직접 올릴 때는 파일 안에 해당 정보가 들어 있을 수 있어, 주민등록번호 뒷자리 미표시 발급본을 올리거나 계좌번호를 가린 사본을 쓰도록 안내해요. 소득분위와 이름·학번·연락처·캠퍼스는 비워 둬도 돼요.",
     },
     {
       heading: "3. 쓰는 곳",
@@ -49,7 +49,7 @@ export const PRIVACY: LegalDoc = {
     },
     {
       heading: "7. AI 사용",
-      body: "학생 화면에서는 AI를 실시간으로 부르지 않아요. 장학금 카드의 '쉽게 보기'는 공고 내용을 미리 쉬운 말로 써 둔 글이에요. 관리자가 학교 공지를 정리할 때만 공지 원문을 Google Gemini와 TypeSafe Jev로 보내 초안을 만들고 확인해요. 학생 정보는 보내지 않아요.",
+      body: "대표 장학금 18종의 '쉽게 보기'는 미리 써 둔 정적 설명이라 AI를 부르지 않아요. 그 밖의 신규 공고·직접 추가 장학금·공공데이터 공고에서 로그인한 학생이 'AI로 쉽게 풀어 보기'를 직접 누를 때만, 공고 내용과 이름·학번이 없는 조건 요약(학적·학년·평점·이수학점·소득구간·거주지 등, 동의한 경우)을 Google Gemini와 TypeSafe Jev로 보내 쉬운 설명과 지원 포인트를 만들어요. 조건 요약을 빼고 공고 내용만 보낼 수도 있으며, 이름·학번·연락처·캠퍼스·이메일·서류함 파일은 절대 보내지 않아요. 관리자가 공지 초안을 추출할 때도 공지 원문만 AI로 보내며, 외부 AI 업체 전송과 보관·학습 정책은 각 업체의 API 약관을 따릅니다.",
     },
     {
       heading: "8. 보관 기간과 삭제",

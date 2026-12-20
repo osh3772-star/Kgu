@@ -6,6 +6,19 @@ import { scheduleKindSchema, scheduleStatusSchema } from "./enums.ts";
  * 일정 대상 조건(schedules.target JSONB) 구조화 스키마.
  * 공지에 없는 조건은 생략하거나 null로 두고 추측하지 않는다.
  */
+export const targetNeedKeySchema = z.enum([
+  "basic",
+  "nearPoor",
+  "disabled",
+  "veteran",
+  "singleParent",
+  "sibling",
+]);
+export type TargetNeedKey = z.infer<typeof targetNeedKeySchema>;
+
+export const targetGpaScaleSchema = z.enum(["4.5", "4.3", "4.0"]);
+export type TargetGpaScale = z.infer<typeof targetGpaScaleSchema>;
+
 export const scheduleTargetSchema = z.object({
   grades: z.array(z.number().int().min(1).max(6)).optional(),
   minSemester: z.number().int().min(0).max(20).optional(),
@@ -14,6 +27,11 @@ export const scheduleTargetSchema = z.object({
   fields: z.array(z.string().min(1)).optional(),
   requiresParttimeJob: z.boolean().optional(),
   maxIncomeBand: z.number().int().min(0).max(10).optional(),
+  minGpa: z.number().min(0).max(4.5).optional(),
+  gpaScale: targetGpaScaleSchema.optional(),
+  minCredits: z.number().int().min(0).max(30).optional(),
+  regions: z.array(z.string().min(1)).optional(),
+  needAny: z.array(targetNeedKeySchema).optional(),
   note: z.string().optional(),
 });
 
@@ -45,6 +63,9 @@ export const calendarScheduleItemSchema = z.object({
   target: scheduleTargetSchema,
   verifiedAt: z.string().nullable(),
   recurringLabel: z.string().nullable().optional(),
+  requiredDocuments: z.array(z.string().min(1)).optional(),
+  eligibility: z.array(z.string().min(1)).optional(),
+  howToApply: z.string().nullable().optional(),
 });
 
 export type CalendarScheduleItem = z.infer<typeof calendarScheduleItemSchema>;

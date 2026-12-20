@@ -1,4 +1,4 @@
-import type { AiCheck, AiNoticeDraft } from "@kgu/shared";
+import type { AiCheck, AiNoticeDraft, ScheduleTarget } from "@kgu/shared";
 
 import {
   extractNoticeWithGemini,
@@ -13,17 +13,7 @@ export type ScheduleKind =
   | "tax";
 
 export type ScheduleStatus = "draft" | "verified" | "hidden";
-
-export type ScheduleTarget = {
-  grades?: number[];
-  minSemester?: number;
-  maxSemester?: number;
-  majors?: string[];
-  fields?: string[];
-  requiresParttimeJob?: boolean;
-  maxIncomeBand?: number;
-  note?: string;
-};
+export type { ScheduleTarget };
 
 export type ExtractedDraft = {
   kind: ScheduleKind;
@@ -319,6 +309,21 @@ function toExtractedDraft(
   }
   if (draft.target.maxIncomeBand !== null) {
     target.maxIncomeBand = draft.target.maxIncomeBand;
+  }
+  if (draft.target.minGpa !== null) {
+    target.minGpa = draft.target.minGpa;
+  }
+  if (draft.target.gpaScale !== null) {
+    target.gpaScale = draft.target.gpaScale;
+  }
+  if (draft.target.minCredits !== null) {
+    target.minCredits = draft.target.minCredits;
+  }
+  if (draft.target.regions.length > 0) {
+    target.regions = [...new Set(draft.target.regions.map((item) => item.trim()).filter(Boolean))];
+  }
+  if (draft.target.needAny.length > 0) {
+    target.needAny = [...new Set(draft.target.needAny)];
   }
   if (draft.target.note !== null) {
     target.note = draft.target.note.trim();

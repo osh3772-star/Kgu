@@ -38,6 +38,13 @@ test("buildExplainRequestFromEvaluation은 스키마를 통과하고 긴 텍스�
   assert.equal(explainRequestSchema.safeParse(req).success, true);
   assert.equal(req.scholarship.name.length, 120);
   assert.equal(req.scholarship.desc.length, 1200);
+
+  const noticeOnly = buildExplainRequestFromEvaluation(evaluation, false);
+  assert.equal(explainRequestSchema.safeParse(noticeOnly).success, true);
+  assert.equal(noticeOnly.eligible, true);
+  assert.equal(noticeOnly.fit, null);
+  assert.deepEqual(noticeOnly.checks, []);
+  assert.deepEqual(noticeOnly.gaps, []);
 });
 
 test("buildExplainRequestFromPublic은 이름·학번·연락처·캠퍼스 같은 개인정보를 절대 보내지 않는다", () => {

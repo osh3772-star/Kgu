@@ -118,7 +118,8 @@ function ScholarshipExplainSection({
   return (
     <AiExplainPanel
       cacheKey={`sch:${evaluation.scholarship.id}`}
-      payload={buildExplainRequestFromEvaluation(evaluation)}
+      payload={buildExplainRequestFromEvaluation(evaluation, true)}
+      noticeOnlyPayload={buildExplainRequestFromEvaluation(evaluation, false)}
       onCloseDialog={onCloseDialog}
     />
   );
@@ -226,7 +227,7 @@ function ScholarshipCard({
 }) {
   const { state, addPrepared, notify } = useManager();
   const item = evaluation.scholarship;
-  const dday = ddayLabel(item.deadline, nowMs);
+  const dday = ddayLabel(item.deadline, nowMs, item.deadlineTime);
   const preparedItem = state.prepared.find((prepared) => prepared.sid === item.id);
   const inPrepared = Boolean(preparedItem);
   const isSubmitted = preparedItem?.status === "제출 완료";
@@ -324,7 +325,7 @@ function ScholarshipDetailDialog({
     );
   }
   const item = evaluation.scholarship;
-  const dday = ddayLabel(item.deadline, nowMs);
+  const dday = ddayLabel(item.deadline, nowMs, item.deadlineTime);
   const preparedItem = state.prepared.find((prepared) => prepared.sid === item.id);
   const existingEntry = findEntryByRef(state.entries, `sch:${item.id}`);
   const passes = evaluation.checks.filter((check) => check.tone === "pass" || check.tone === "info");
@@ -394,6 +395,28 @@ function ScholarshipDetailDialog({
             })}
           </ul>
         </div>
+      ) : null}
+
+      {item.eligibilityLines && item.eligibilityLines.length > 0 ? (
+        <div style={{ marginTop: 14 }}>
+          <h3 style={{ fontSize: 16, marginBottom: 6 }}>공고 자격 요약</h3>
+          <ul className="checks-list">
+            {item.eligibilityLines.map((line) => (
+              <li key={line}>
+                <span className="info">
+                  <Shape kind="c" />
+                </span>
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {item.howToApply ? (
+        <p className="meta small" style={{ marginTop: 10 }}>
+          <b>신청 방법:</b> {item.howToApply}
+        </p>
       ) : null}
 
       <div className="row actions" style={{ marginTop: 16 }}>
@@ -686,7 +709,7 @@ export function RecommendView() {
     if (statusFilter === "eligible") return evaluation.eligible;
     if (statusFilter === "preparable") return evaluation.preparable;
     if (statusFilter === "urgent") {
-      const days = daysUntil(item.deadline, nowMs);
+      const days = daysUntil(item.deadline, nowMs, item.deadlineTime);
       return evaluation.eligible && days !== null && days >= 0 && days <= 7;
     }
     return true;
@@ -964,6 +987,7 @@ export function RecommendView() {
             <AiExplainPanel
               cacheKey={`pub:${explainPublic.name}|${explainPublic.org ?? ""}|${explainPublic.end}`}
               payload={buildExplainRequestFromPublic(explainPublic, state.profile)}
+              noticeOnlyPayload={buildExplainRequestFromPublic(explainPublic)}
               onCloseDialog={() => setExplainPublic(null)}
             />
             <div className="modal-actions">

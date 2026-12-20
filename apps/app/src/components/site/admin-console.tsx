@@ -1,4 +1,10 @@
-import type { ScheduleKind, ScheduleStatus, SourceKind } from "@kgu/shared";
+import type {
+  ScheduleKind,
+  ScheduleStatus,
+  SourceKind,
+  TargetGpaScale,
+  TargetNeedKey,
+} from "@kgu/shared";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { Dropdown } from "@/components/site/dropdown";
@@ -61,11 +67,28 @@ type ScheduleFormDraft = {
   minSemester: string;
   maxSemester: string;
   maxIncomeBand: string;
+  minGpa: string;
+  gpaScale: "" | TargetGpaScale;
+  minCredits: string;
+  regionsText: string;
+  needAny: TargetNeedKey[];
   majorsText: string;
   fieldsText: string;
   requiresParttimeJob: boolean;
+  requiredDocumentsText: string;
+  eligibilityText: string;
+  howToApply: string;
   targetNote: string;
 };
+
+const NEED_KEY_OPTIONS: readonly { readonly key: TargetNeedKey; readonly label: string }[] = [
+  { key: "basic", label: "기초생활수급" },
+  { key: "nearPoor", label: "차상위계층" },
+  { key: "disabled", label: "장애인 등록" },
+  { key: "veteran", label: "국가보훈" },
+  { key: "singleParent", label: "한부모 가정" },
+  { key: "sibling", label: "형제·자매 재학" },
+];
 
 const EMPTY_FORM: ScheduleFormDraft = {
   kind: "scholarship",
@@ -83,9 +106,17 @@ const EMPTY_FORM: ScheduleFormDraft = {
   minSemester: "",
   maxSemester: "",
   maxIncomeBand: "",
+  minGpa: "",
+  gpaScale: "",
+  minCredits: "",
+  regionsText: "",
+  needAny: [],
   majorsText: "",
   fieldsText: "",
   requiresParttimeJob: false,
+  requiredDocumentsText: "",
+  eligibilityText: "",
+  howToApply: "",
   targetNote: "",
 };
 
@@ -121,9 +152,17 @@ function scheduleToForm(item: CalendarScheduleItem): ScheduleFormDraft {
     minSemester: item.target.minSemester !== undefined ? String(item.target.minSemester) : "",
     maxSemester: item.target.maxSemester !== undefined ? String(item.target.maxSemester) : "",
     maxIncomeBand: item.target.maxIncomeBand !== undefined ? String(item.target.maxIncomeBand) : "",
+    minGpa: item.target.minGpa !== undefined ? String(item.target.minGpa) : "",
+    gpaScale: item.target.gpaScale ?? "",
+    minCredits: item.target.minCredits !== undefined ? String(item.target.minCredits) : "",
+    regionsText: (item.target.regions ?? []).join(", "),
+    needAny: [...(item.target.needAny ?? [])],
     majorsText: (item.target.majors ?? []).join(", "),
     fieldsText: (item.target.fields ?? []).join(", "),
     requiresParttimeJob: item.target.requiresParttimeJob === true,
+    requiredDocumentsText: (item.requiredDocuments ?? []).join("\n"),
+    eligibilityText: (item.eligibility ?? []).join("\n"),
+    howToApply: item.howToApply ?? "",
     targetNote: item.target.note ?? "",
   };
 }
@@ -135,9 +174,23 @@ function parseIntOpt(raw: string): number | undefined {
   return Number.isInteger(num) ? num : undefined;
 }
 
+function parseFloatOpt(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const num = Number(trimmed);
+  return Number.isFinite(num) ? num : undefined;
+}
+
 function splitList(raw: string): string[] {
   return raw
     .split(/[,\n]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function splitLines(raw: string): string[] {
+  return raw
+    .split(/\r?\n/)
     .map((part) => part.trim())
     .filter(Boolean);
 }
@@ -151,6 +204,18 @@ function formToTarget(form: ScheduleFormDraft): ScheduleTarget {
   if (maxSemester !== undefined) target.maxSemester = maxSemester;
   const maxIncomeBand = parseIntOpt(form.maxIncomeBand);
   if (maxIncomeBand !== undefined) target.maxIncomeBand = maxIncomeBand;
+  const minGpa = parseFloatOpt(form.minGpa);
+  if (minGpa !== undefined && minGpa >= 0 && minGpa <= 4.5) {
+    target.minGpa = minGpa;
+    if (form.gpaScale) target.gpaScale = form.gpaScale;
+  }
+  const minCredits = parseIntOpt(form.minCredits);
+  if (minCredits !== undefined && minCredits >= 0 && minCredits <= 30) {
+    target.minCredits = minCredits;
+  }
+  const regions = splitList(form.regionsText);
+  if (regions.length > 0) target.regions = regions;
+  if (form.needAny.length > 0) target.needAny = [...form.needAny];
   const majors = splitList(form.majorsText);
   if (majors.length > 0) target.majors = majors;
   const fields = splitList(form.fieldsText);
@@ -185,6 +250,14 @@ function buildSchedulePayload(form: ScheduleFormDraft):
   if (startsAt && endsAt && Date.parse(endsAt) < Date.parse(startsAt)) {
     return { ok: false, message: "마감 시각은 시작 시각보다 빠를 수 없어요." };
   }
+  const minGpa = parseFloatOpt(form.minGpa);
+  if (form.minGpa.trim() && (minGpa === undefined || minGpa < 0 || minGpa > 4.5)) {
+    return { ok: false, message: "최소 평점은 0~4.5 사이 숫자로 입력해 주세요." };
+  }
+  const minCredits = parseIntOpt(form.minCredits);
+  if (form.minCredits.trim() && (minCredits === undefined || minCredits < 0 || minCredits > 30)) {
+    return { ok: false, message: "최소 이수학점은 0~30 사이 정수로 입력해 주세요." };
+  }
   return { ok: true, startsAt, endsAt, target: formToTarget(form) };
 }
 
@@ -195,6 +268,17 @@ function targetSummaryText(target: ScheduleTarget): string {
     parts.push(`${target.minSemester ?? 0}~${target.maxSemester ?? "제한없음"}학기`);
   }
   if (target.maxIncomeBand !== undefined) parts.push(`소득 ${target.maxIncomeBand}구간 이하`);
+  if (target.minGpa !== undefined) {
+    parts.push(`평점 ${target.minGpa}${target.gpaScale ? `/${target.gpaScale}` : ""} 이상`);
+  }
+  if (target.minCredits !== undefined) parts.push(`${target.minCredits}학점 이상`);
+  if (target.regions?.length) parts.push(`지역: ${target.regions.join("/")}`);
+  if (target.needAny?.length) {
+    const labels = target.needAny.map(
+      (key) => NEED_KEY_OPTIONS.find((opt) => opt.key === key)?.label ?? key,
+    );
+    parts.push(`자격: ${labels.join("/")}`);
+  }
   if (target.majors?.length) parts.push(`학과: ${target.majors.join("/")}`);
   if (target.fields?.length) parts.push(`계열: ${target.fields.join("/")}`);
   if (target.requiresParttimeJob) parts.push("근로소득 필요");
@@ -220,6 +304,10 @@ function ScheduleFormFields({
       "grades",
       exists ? form.grades.filter((g) => g !== grade) : [...form.grades, grade].sort((a, b) => a - b),
     );
+  };
+  const toggleNeedKey = (key: TargetNeedKey) => {
+    const exists = form.needAny.includes(key);
+    set("needAny", exists ? form.needAny.filter((k) => k !== key) : [...form.needAny, key]);
   };
 
   return (
@@ -419,6 +507,70 @@ function ScheduleFormFields({
                 placeholder="예: 이공·자연, 인문·사회"
               />
             </label>
+            <label className="field" htmlFor={`${idPrefix}-mingpa`}>
+              <span>최소 평점 (0~4.5)</span>
+              <input
+                id={`${idPrefix}-mingpa`}
+                type="number"
+                step="0.01"
+                min={0}
+                max={4.5}
+                value={form.minGpa}
+                onChange={(e) => set("minGpa", e.target.value)}
+                placeholder="예: 3.5"
+              />
+            </label>
+            <label className="field" htmlFor={`${idPrefix}-gpascale`}>
+              <span>평점 만점 기준</span>
+              <Dropdown
+                id={`${idPrefix}-gpascale`}
+                value={form.gpaScale}
+                onChange={(value) =>
+                  set("gpaScale", value === "4.5" || value === "4.3" || value === "4.0" ? value : "")
+                }
+                options={[
+                  { value: "", label: "표기 없음" },
+                  { value: "4.5", label: "4.5 만점" },
+                  { value: "4.3", label: "4.3 만점" },
+                  { value: "4.0", label: "4.0 만점" },
+                ]}
+              />
+            </label>
+            <label className="field" htmlFor={`${idPrefix}-mincredits`}>
+              <span>최소 이수학점 (0~30)</span>
+              <input
+                id={`${idPrefix}-mincredits`}
+                type="number"
+                min={0}
+                max={30}
+                value={form.minCredits}
+                onChange={(e) => set("minCredits", e.target.value)}
+                placeholder="예: 12"
+              />
+            </label>
+            <label className="field" htmlFor={`${idPrefix}-regions`}>
+              <span>거주지 제한 지역 (쉼표 구분)</span>
+              <input
+                id={`${idPrefix}-regions`}
+                type="text"
+                value={form.regionsText}
+                onChange={(e) => set("regionsText", e.target.value)}
+                placeholder="예: 경기, 수원"
+              />
+            </label>
+          </div>
+          <div className="admin-target-checks">
+            <span className="meta small">필수 자격 (중 하나)</span>
+            {NEED_KEY_OPTIONS.map((opt) => (
+              <label key={opt.key} className="admin-check">
+                <input
+                  type="checkbox"
+                  checked={form.needAny.includes(opt.key)}
+                  onChange={() => toggleNeedKey(opt.key)}
+                />
+                <span>{opt.label}</span>
+              </label>
+            ))}
           </div>
           <label className="admin-check">
             <input
@@ -427,6 +579,36 @@ function ScheduleFormFields({
               onChange={(e) => set("requiresParttimeJob", e.target.checked)}
             />
             <span>근로소득(아르바이트 등) 필요 항목</span>
+          </label>
+          <label className="field" htmlFor={`${idPrefix}-docs`}>
+            <span>제출 서류 (한 줄 또는 쉼표로 구분 — 준비함 자동 연결)</span>
+            <textarea
+              id={`${idPrefix}-docs`}
+              rows={3}
+              value={form.requiredDocumentsText}
+              onChange={(e) => set("requiredDocumentsText", e.target.value)}
+              placeholder={"예:\n재학증명서\n성적증명서\n자기소개서"}
+            />
+          </label>
+          <label className="field" htmlFor={`${idPrefix}-elig`}>
+            <span>자격 조건 원문 요약 (한 줄씩)</span>
+            <textarea
+              id={`${idPrefix}-elig`}
+              rows={3}
+              value={form.eligibilityText}
+              onChange={(e) => set("eligibilityText", e.target.value)}
+              placeholder="공고의 자격 문장을 한 줄씩 적어 두면 상세 화면에 보여요."
+            />
+          </label>
+          <label className="field" htmlFor={`${idPrefix}-howto`}>
+            <span>신청 방법 (선택)</span>
+            <input
+              id={`${idPrefix}-howto`}
+              type="text"
+              value={form.howToApply}
+              onChange={(e) => set("howToApply", e.target.value)}
+              placeholder="예: KUTIS 신청 후 이메일 제출"
+            />
           </label>
         </div>
       </details>
@@ -597,6 +779,9 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
       evidenceQuote: form.evidenceQuote.trim(),
       catalogKey: form.catalogKey.trim() || null,
       target: built.target,
+      requiredDocuments: splitList(form.requiredDocumentsText),
+      eligibility: splitLines(form.eligibilityText),
+      howToApply: form.howToApply.trim() || null,
     });
     setCardBusyId(null);
     if (!res.ok) {
@@ -754,6 +939,9 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
       evidenceQuote: manualForm.evidenceQuote.trim(),
       catalogKey: manualForm.catalogKey.trim() || null,
       target: built.target,
+      requiredDocuments: splitList(manualForm.requiredDocumentsText),
+      eligibility: splitLines(manualForm.eligibilityText),
+      howToApply: manualForm.howToApply.trim() || null,
       publishImmediately: manualPublishNow,
     });
     setManualBusy(false);
@@ -1128,6 +1316,16 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
                       <p>
                         <b>대상:</b> {targetSummaryText(item.target)}
                       </p>
+                      {item.requiredDocuments?.length ? (
+                        <p>
+                          <b>제출 서류:</b> {item.requiredDocuments.join(", ")}
+                        </p>
+                      ) : null}
+                      {item.howToApply ? (
+                        <p>
+                          <b>신청 방법:</b> {item.howToApply}
+                        </p>
+                      ) : null}
                       {item.catalogKey ? (
                         <p>
                           <b>카탈로그 연결:</b> <code>{item.catalogKey}</code>

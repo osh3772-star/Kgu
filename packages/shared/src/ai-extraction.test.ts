@@ -29,6 +29,11 @@ const validDraft = {
     fields: [],
     requiresParttimeJob: null,
     maxIncomeBand: null,
+    minGpa: null,
+    gpaScale: null,
+    minCredits: null,
+    regions: [],
+    needAny: [],
     note: null,
   },
 };
@@ -50,6 +55,27 @@ test("JSON Schema 필드 목록이 zod 스키마와 같다", () => {
 
 test("올바른 초안은 통과한다", () => {
   assert.equal(aiNoticeDraftSchema.safeParse(validDraft).success, true);
+  assert.equal(
+    aiNoticeDraftSchema.safeParse({
+      ...validDraft,
+      target: {
+        ...validDraft.target,
+        minGpa: 3.5,
+        gpaScale: "4.5",
+        minCredits: 12,
+        regions: ["경기", "수원"],
+        needAny: ["basic", "singleParent"],
+      },
+    }).success,
+    true,
+  );
+  assert.equal(
+    aiNoticeDraftSchema.safeParse({
+      ...validDraft,
+      target: { ...validDraft.target, gpaScale: "5.0" },
+    }).success,
+    false,
+  );
 });
 
 test("한국 시간 오프셋이 없거나 달력에 없는 날짜는 거부한다", () => {

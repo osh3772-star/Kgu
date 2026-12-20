@@ -37,7 +37,10 @@ function toExplainChecks(items: readonly { readonly tone: ExplainCheck["tone"]; 
 }
 
 /** 규칙 판정이 끝난 장학금(신규 DB 승인 공고·직접 추가 장학금)을 ExplainRequest로 변환한다. */
-export function buildExplainRequestFromEvaluation(evaluation: Evaluation): ExplainRequest {
+export function buildExplainRequestFromEvaluation(
+  evaluation: Evaluation,
+  includeProfileSummary = true,
+): ExplainRequest {
   const item = evaluation.scholarship;
   const name = clip(item.name, 120) || "장학금 공고";
   return {
@@ -54,10 +57,10 @@ export function buildExplainRequestFromEvaluation(evaluation: Evaluation): Expla
         .filter((d) => d.length > 0)
         .slice(0, 20),
     },
-    eligible: evaluation.eligible,
-    fit: evaluation.fit,
-    checks: toExplainChecks(evaluation.checks),
-    gaps: toExplainChecks(evaluation.gaps),
+    eligible: includeProfileSummary ? evaluation.eligible : true,
+    fit: includeProfileSummary ? evaluation.fit : null,
+    checks: includeProfileSummary ? toExplainChecks(evaluation.checks) : [],
+    gaps: includeProfileSummary ? toExplainChecks(evaluation.gaps) : [],
   };
 }
 

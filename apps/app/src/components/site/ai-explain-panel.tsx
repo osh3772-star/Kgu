@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Shape } from "@/components/site/nav-link";
 import { requestAiExplanation, type AiExplainResult } from "@/lib/explain-client";
 import { getSupabase } from "@/lib/supabase";
+import { useManager } from "@/state/manager-store";
 
 type ExplainSuccess = Extract<AiExplainResult, { readonly ok: true }>;
 
@@ -15,27 +16,49 @@ const sessionExplainCache = new Map<string, ExplainSuccess>();
  * 온디맨드 "AI 쉽게 보기(Gemini) + 내 조건 재확인(Jev)" 패널.
  * - 정적 설명이 있는 대표 카탈로그 18종은 이 컴포넌트 대신 0원 정적 설명을 보여 준다.
  * - 버튼을 눌러야만 API를 호출하며, 개인 식별 정보(이름·학번·연락처·캠퍼스)는 보내지 않는다.
+ * - 최초 1회 외부 전송 고지 확인을 받고, 내 비식별 조건 요약 전송 여부를 선택할 수 있다.
  */
 export function AiExplainPanel({
   cacheKey,
   payload,
+  noticeOnlyPayload,
   onCloseDialog,
 }: {
   readonly cacheKey: string;
   readonly payload: ExplainRequest;
+  readonly noticeOnlyPayload?: ExplainRequest;
   readonly onCloseDialog?: () => void;
 }) {
   const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
+  const { state, setProfile } = useManager();
+  const savedConsent = state.profile.aiExplainConsent;
+
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
+  const [includeProfile, setIncludeProfile] = useState<boolean>(() => savedConsent !== "notice_only");
+  const [confirmed, setConfirmed] = useState<boolean>(() => savedConsent !== "");
+  const effectiveMode = includeProfile ? "profile" : "notice";
+  const effectiveCacheKey = `${cacheKey}:${effectiveMode}`;
   const [result, setResult] = useState<ExplainSuccess | null>(
-    () => sessionExplainCache.get(cacheKey) ?? null,
+    () => sessionExplainCache.get(effectiveCacheKey) ?? null,
   );
+  const [resultUsedProfile, setResultUsedProfile] = useState<boolean>(includeProfile);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setResult(sessionExplainCache.get(cacheKey) ?? null);
+    const nextInclude = savedConsent !== "notice_only";
+    setIncludeProfile(nextInclude);
+    setConfirmed(savedConsent !== "");
+  }, [cacheKey, savedConsent]);
+
+  useEffect(() => {
+    const cached = sessionExplainCache.get(`${cacheKey}:${includeProfile ? "profile" : "notice"}`) ?? null;
+    setResult(cached);
+    setResultUsedProfile(includeProfile);
     setError(null);
+  }, [cacheKey, includeProfile]);
+
+  useEffect(() => {
     const client = getSupabase();
     if (!client) {
       setSignedIn(false);
@@ -55,10 +78,19 @@ export function AiExplainPanel({
     };
   }, [cacheKey]);
 
+  const needsConsentCheck = savedConsent === "" && !confirmed;
+
   const handleRun = async () => {
-    const cached = sessionExplainCache.get(cacheKey);
+    if (needsConsentCheck) {
+      setError("먼저 외부 AI 전송 안내를 확인해 주세요.");
+      return;
+    }
+    const modeKey = `${cacheKey}:${includeProfile ? "profile" : "notice"}`;
+    const cached = sessionExplainCache.get(modeKey);
     if (cached) {
+      setProfile({ aiExplainConsent: includeProfile ? "with_profile" : "notice_only" });
       setResult(cached);
+      setResultUsedProfile(includeProfile);
       return;
     }
     const client = getSupabase();
@@ -73,15 +105,18 @@ export function AiExplainPanel({
     }
     setLoading(true);
     setError(null);
-    const res = await requestAiExplanation(apiBase, token, payload);
+    const activePayload = includeProfile ? payload : (noticeOnlyPayload ?? payload);
+    const res = await requestAiExplanation(apiBase, token, activePayload);
     setLoading(false);
     if (!res.ok) {
       if (res.reason === "unauthorized") setSignedIn(false);
       setError(res.message);
       return;
     }
-    sessionExplainCache.set(cacheKey, res);
+    setProfile({ aiExplainConsent: includeProfile ? "with_profile" : "notice_only" });
+    sessionExplainCache.set(modeKey, res);
     setResult(res);
+    setResultUsedProfile(includeProfile);
   };
 
   return (
@@ -125,19 +160,57 @@ export function AiExplainPanel({
             <p className="ai-caution">{result.explanation.caution}</p>
           ) : null}
           <p className="meta small">
-            공고 내용과 비식별 조건만 바탕으로 정리했어요
+            {resultUsedProfile
+              ? "공고 내용과 비식별 조건만 바탕으로 정리했어요"
+              : "공고 내용만 바탕으로 정리했어요(내 조건 요약 미전송)"}
             {result.cached ? " (저장된 결과)" : ""}. 최종 자격과 일정은 공고 원문에서 꼭 확인하세요.
           </p>
         </>
       ) : (
         <>
           <p className="meta small">
-            미리 써 둔 정적 설명이 없는 신규·외부 공고예요. AI(Gemini·Jev)가 공고 내용과 비식별
-            조건만 바탕으로 쉬운 요약과 지원 포인트를 정리해 드려요.
+            미리 써 둔 정적 설명이 없는 신규·외부 공고예요. AI(Gemini·Jev)가 공고 내용을 바탕으로 쉬운 요약과
+            지원 포인트를 정리해 드려요.
           </p>
           <p className="meta small ai-privacy">
-            이름·학번·연락처·캠퍼스·서류함 파일은 AI로 보내지 않아요.
+            이름·학번·연락처·캠퍼스·이메일·서류함 파일은 AI로 보내지 않아요.{" "}
+            <NavLink href="/privacy" onClick={onCloseDialog}>
+              개인정보처리방침
+            </NavLink>
           </p>
+
+          {signedIn ? (
+            <div className="checks" style={{ marginTop: 8, marginBottom: 10 }}>
+              {noticeOnlyPayload ? (
+                <label className="chk">
+                  <input
+                    type="checkbox"
+                    checked={includeProfile}
+                    onChange={(event) => {
+                      setIncludeProfile(event.target.checked);
+                      if (savedConsent !== "") {
+                        setProfile({ aiExplainConsent: event.target.checked ? "with_profile" : "notice_only" });
+                      }
+                    }}
+                  />
+                  내 비식별 조건 요약(학년·평점·소득구간·거주지)도 함께 보내 내 조건에 맞춰 정리하기
+                </label>
+              ) : null}
+              {savedConsent === "" ? (
+                <label className="chk">
+                  <input
+                    type="checkbox"
+                    checked={confirmed}
+                    onChange={(event) => {
+                      setConfirmed(event.target.checked);
+                      if (event.target.checked) setError(null);
+                    }}
+                  />
+                  공고 내용을 외부 AI(Google Gemini·TypeSafe Jev)로 보내는 내용을 확인했어요
+                </label>
+              ) : null}
+            </div>
+          ) : null}
 
           {error ? (
             <p className="ai-caution" role="alert">
@@ -155,7 +228,7 @@ export function AiExplainPanel({
             <button
               type="button"
               className="btn sm primary"
-              disabled={loading || signedIn === null}
+              disabled={loading || signedIn === null || needsConsentCheck}
               aria-live="polite"
               onClick={() => void handleRun()}
             >

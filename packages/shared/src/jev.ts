@@ -39,6 +39,9 @@ export type JevDraftInput = {
   readonly endsAt: string | null;
   readonly amount: string | null;
   readonly grades?: readonly number[];
+  readonly minGpa?: number;
+  readonly gpaScale?: string;
+  readonly requiredDocuments?: readonly string[];
   readonly eligibility?: readonly string[];
 };
 
@@ -78,6 +81,20 @@ export function planJevFacts(draft: JevDraftInput): JevFactPlan[] {
   if (draft.grades && draft.grades.length > 0) {
     facts.push({ key: "grades", label: "대상 학년", claim: `${draft.grades.join("·")}학년` });
   }
+  if (draft.minGpa !== undefined) {
+    facts.push({
+      key: "minGpa",
+      label: "최소 평점",
+      claim: draft.gpaScale ? `${draft.minGpa}/${draft.gpaScale}` : String(draft.minGpa),
+    });
+  }
+  const docs = (draft.requiredDocuments ?? [])
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 4);
+  if (docs.length > 0) {
+    facts.push({ key: "requiredDocuments", label: "제출 서류", claim: docs.join(", ").slice(0, 200) });
+  }
   (draft.eligibility ?? [])
     .map((item) => item.trim())
     .filter(Boolean)
@@ -98,6 +115,10 @@ function factQuestion(fact: JevFactPlan): string {
       return `이 공고에 지원 금액이 "${fact.claim}"라고 적혀 있는가?`;
     case "grades":
       return `이 공고의 지원 대상 학년이 ${fact.claim}인가?`;
+    case "minGpa":
+      return `이 공고의 최소 평점 기준이 ${fact.claim}인가?`;
+    case "requiredDocuments":
+      return `이 공고에 제출 서류로 "${fact.claim}"이(가) 적혀 있는가?`;
     default:
       return `이 공고에 "${fact.claim}"라는 자격 조건이 적혀 있는가?`;
   }

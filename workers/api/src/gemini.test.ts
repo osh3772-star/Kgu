@@ -38,6 +38,11 @@ const goodDraft = {
     fields: [],
     requiresParttimeJob: null,
     maxIncomeBand: 8,
+    minGpa: null,
+    gpaScale: null,
+    minCredits: null,
+    regions: [],
+    needAny: [],
     note: null,
   },
 };
@@ -241,4 +246,33 @@ test("성공한 AI 초안은 앱 초안 모양으로 바뀌고 null 조건은 �
   assert.deepEqual(result.draft.requiredDocuments, ["재학증명서", "성적증명서"]);
   assert.equal(result.draft.sourceUrl, SOURCE_URL);
   assert.match(result.draft.confidenceNote, /관리자 원문 대조/);
+});
+
+test("AI 초안의 평점·이수학점·거주지·자격 필드가 target으로 옮겨진다", async () => {
+  const richDraft = {
+    ...goodDraft,
+    target: {
+      ...goodDraft.target,
+      minGpa: 3.5,
+      gpaScale: "4.5",
+      minCredits: 12,
+      regions: ["경기", " 수원 ", "경기"],
+      needAny: ["basic", "singleParent", "basic"],
+    },
+  };
+  const { fetchFn } = scriptedFetch([() => geminiReply(richDraft)]);
+  const result = await extractWithGeminiOrFallback(input, {
+    apiKey: "fake-key-for-unit-test",
+    fetchImpl: fetchFn,
+  });
+  assert.equal(result.engine, "gemini");
+  assert.deepEqual(result.draft.target, {
+    grades: [2, 3, 4],
+    maxIncomeBand: 8,
+    minGpa: 3.5,
+    gpaScale: "4.5",
+    minCredits: 12,
+    regions: ["경기", "수원"],
+    needAny: ["basic", "singleParent"],
+  });
 });
