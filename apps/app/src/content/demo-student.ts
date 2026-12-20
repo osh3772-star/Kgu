@@ -60,6 +60,8 @@ export function createDemoStudentProfile(): ManagerProfile {
       load: 18,
       specs: ["cert", "lang", "folio"],
       required: ["운영체제", "캡스톤디자인"],
+      takenCourses: ["AI컴퓨터공학부전공및진로탐색"],
+      gradChecksDone: ["cert:kguPlus"],
       done: [],
       career: {
         targetRoles: ["it_dev", "data_ai"],

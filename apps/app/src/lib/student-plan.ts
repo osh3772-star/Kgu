@@ -63,6 +63,10 @@ export type StudentPlan = {
   readonly specs: readonly string[];
   /** 학생이 직접 적은 남은 필수과목 */
   readonly required: readonly string[];
+  /** 공식 교육과정(학부필수·전공필수·지정 전공선택)에서 이미 이수한 과목 이름 */
+  readonly takenCourses: readonly string[];
+  /** 공통 졸업요건·졸업인증제 체크 항목 id */
+  readonly gradChecksDone: readonly string[];
   /** 다 했다고 표시한 할 일 id */
   readonly done: readonly string[];
   /** 인턴·취업 희망 조건 및 기술 태그 */
@@ -75,6 +79,8 @@ export const LOADS: readonly SemesterLoad[] = [15, 18, 21];
 export const EARNED_MAX = 200;
 export const REQUIRED_MAX = 30;
 export const REQUIRED_NAME_MAX = 40;
+export const TAKEN_COURSES_MAX = 60;
+export const GRAD_CHECKS_MAX = 30;
 export const SKILLS_MAX = 20;
 export const SKILL_NAME_MAX = 40;
 export const CAREER_BIO_MAX = 300;
@@ -100,6 +106,8 @@ export const DEFAULT_PLAN: StudentPlan = {
   load: 18,
   specs: [],
   required: [],
+  takenCourses: [],
+  gradChecksDone: [],
   done: [],
   career: DEFAULT_CAREER_PLAN,
   savedJobs: [],
@@ -198,6 +206,8 @@ export function parsePlan(raw: unknown): StudentPlan {
     load: load ?? DEFAULT_PLAN.load,
     specs: texts(record["specs"], 20, SPECS_MAX),
     required: texts(record["required"], REQUIRED_NAME_MAX, REQUIRED_MAX),
+    takenCourses: texts(record["takenCourses"], REQUIRED_NAME_MAX, TAKEN_COURSES_MAX),
+    gradChecksDone: texts(record["gradChecksDone"], 40, GRAD_CHECKS_MAX),
     done: texts(record["done"], 120, DONE_MAX),
     career: parseCareerPlan(record["career"]),
     savedJobs: parseSavedJobs(record["savedJobs"]),
@@ -232,6 +242,8 @@ export function mergePlans(remote: StudentPlan, local: StudentPlan): StudentPlan
     load: remote.answered ? remote.load : local.load,
     specs: [...new Set([...remote.specs, ...local.specs])].slice(0, SPECS_MAX),
     required: [...new Set([...remote.required, ...local.required])].slice(0, REQUIRED_MAX),
+    takenCourses: [...new Set([...remote.takenCourses, ...local.takenCourses])].slice(0, TAKEN_COURSES_MAX),
+    gradChecksDone: [...new Set([...remote.gradChecksDone, ...local.gradChecksDone])].slice(0, GRAD_CHECKS_MAX),
     done: [...new Set([...remote.done, ...local.done])].slice(0, DONE_MAX),
     career: {
       targetRoles: [...new Set([...rc.targetRoles, ...lc.targetRoles])].slice(0, 5),

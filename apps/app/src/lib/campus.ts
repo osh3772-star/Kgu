@@ -4,9 +4,13 @@
  */
 
 import { findKguDepartment } from "@kgu/scholarship-data/departments";
+import {
+  findMajorGraduation,
+  graduationCreditsFor,
+  officialRequiredCoursesFor,
+} from "@kgu/scholarship-data/graduation";
 
 import {
-  ARCHITECTURE_CREDITS,
   DEMO_JOBS,
   DEMO_MAJORS,
   FIXED_DATES,
@@ -62,9 +66,43 @@ export function dayGap(from: string, to: string): number {
 
 // ── 학점 ────────────────────────────────────────────────────────────────────
 
-/** 졸업에 필요한 학점. 건축학과(5년제)만 160, 나머지는 130으로 본다(일부 학과 136은 화면에서 안내). */
-export function graduationCredits(major: string): number {
-  return findKguDepartment(major)?.name === "건축학과" ? ARCHITECTURE_CREDITS : GRADUATION_CREDITS;
+/** 졸업에 필요한 학점. 공식 학과·입학년도 기준(130·136·160)을 적용하고, 미확인 학과는 기본 130으로 본다. */
+export function graduationCredits(major: string, admissionYear?: string): number {
+  return graduationCreditsFor(major, admissionYear);
+}
+
+export type PlannedRequiredCourse = {
+  readonly name: string;
+  readonly credits: number | null;
+  readonly term?: string;
+  readonly kind: "faculty" | "major" | "custom";
+};
+
+/** 공식 필수과목(미이수) + 학생이 직접 적은 남은 과목을 중복 없이 합친다. */
+export function remainingRequiredCourses(profile: ManagerProfile): PlannedRequiredCourse[] {
+  const taken = new Set(profile.plan.takenCourses);
+  const spec = findMajorGraduation(profile.major);
+  const facultyNames = new Set((spec?.facultyRequired ?? []).map((item) => item.name));
+  const out: PlannedRequiredCourse[] = [];
+  const seen = new Set<string>();
+
+  for (const item of officialRequiredCoursesFor(profile.major) ?? []) {
+    seen.add(item.name);
+    if (taken.has(item.name)) continue;
+    out.push({
+      name: item.name,
+      credits: item.credits,
+      ...(item.term ? { term: item.term } : {}),
+      kind: facultyNames.has(item.name) ? "faculty" : "major",
+    });
+  }
+
+  for (const customName of profile.plan.required) {
+    if (seen.has(customName)) continue;
+    seen.add(customName);
+    out.push({ name: customName, credits: REQUIRED_COURSE_CREDITS, kind: "custom" });
+  }
+  return out;
 }
 
 export function typicalEarned(year: number): number {
@@ -74,16 +112,28 @@ export function typicalEarned(year: number): number {
 export type CourseBlock = { readonly name: string; readonly credits: number; readonly required: boolean };
 export type Term = { readonly name: string; readonly credits: number; readonly blocks: readonly CourseBlock[] };
 
+export type TermCourseInput =
+  | string
+  | { readonly name: string; readonly credits?: number | null };
+
 const REQUIRED_COURSE_CREDITS = 3;
 
 /**
- * 남은 학점을 학기로 나눈다. 필수과목은 학기마다 고르게 담고(과목당 3학점으로 본다),
- * 나머지는 "선택 과목"한 덩어리로 둔다.
+ * 남은 학점을 학기로 나눈다. 필수과목은 실제 학점(미표기 시 3학점)으로 학기마다 나누고,
+ * 나머지는 "선택 과목" 한 덩어리로 둔다. 모든 학기 블록 합계 === term.credits.
  */
-export function splitTerms(left: number, load: number, required: readonly string[]): Term[] {
+export function splitTerms(left: number, load: number, required: readonly TermCourseInput[]): Term[] {
   if (left <= 0 || load <= 0) return [];
+  const items = required.map((item) => {
+    if (typeof item === "string") {
+      return { name: item, credits: REQUIRED_COURSE_CREDITS };
+    }
+    const credits =
+      typeof item.credits === "number" && item.credits > 0 ? item.credits : REQUIRED_COURSE_CREDITS;
+    return { name: item.name, credits };
+  });
   const count = Math.ceil(left / load);
-  const perTerm = Math.max(1, Math.ceil(required.length / count));
+  const perTerm = Math.max(1, Math.ceil(items.length / count));
   const terms: Term[] = [];
   let rest = left;
   let next = 0;
@@ -92,11 +142,12 @@ export function splitTerms(left: number, load: number, required: readonly string
     rest -= credits;
     let room = credits;
     const blocks: CourseBlock[] = [];
-    for (let k = 0; k < perTerm && room >= REQUIRED_COURSE_CREDITS; k += 1) {
-      const name = required[next];
-      if (name === undefined) break;
-      blocks.push({ name, credits: REQUIRED_COURSE_CREDITS, required: true });
-      room -= REQUIRED_COURSE_CREDITS;
+    for (let k = 0; (k < perTerm || index === count - 1) && next < items.length; k += 1) {
+      const course = items[next];
+      if (!course) break;
+      if (course.credits > room) break;
+      blocks.push({ name: course.name, credits: course.credits, required: true });
+      room -= course.credits;
       next += 1;
     }
     if (room > 0) blocks.push({ name: `선택 과목 ${room}학점`, credits: room, required: false });
@@ -468,7 +519,9 @@ export function buildTodos({ profile, schedules, prepared, nameOf, nowMs }: Todo
   const { plan } = profile;
   const bracket = effectiveBracket(profile);
   const left = leftCredits(profile);
-  const nextCourses = (splitTerms(left, plan.load, plan.required)[0]?.blocks ?? [])
+  const reqCourses = remainingRequiredCourses(profile);
+  const hasOfficialCourses = (officialRequiredCoursesFor(profile.major)?.length ?? 0) > 0;
+  const nextCourses = (splitTerms(left, plan.load, reqCourses)[0]?.blocks ?? [])
     .filter((block) => block.required)
     .map((block) => block.name);
   const all: Todo[] = [];
@@ -593,7 +646,7 @@ export function buildTodos({ profile, schedules, prepared, nameOf, nowMs }: Todo
   if (plan.guessed || plan.earned === null) {
     prep("credits", "credits", "들은 학점 정확히 넣기", "지금은 학년으로 어림한 값이에요", "고치기", "#credits");
   }
-  if (plan.required.length === 0 && left > 0) {
+  if (!hasOfficialCourses && plan.required.length === 0 && left > 0) {
     prep("required", "books", "남은 필수과목 적어 두기", "적어 두면 수강신청 때 알려 줘요", "적기", "#plan");
   }
   if (bracket === null) {
@@ -619,7 +672,7 @@ export function isGuessed(profile: ManagerProfile): boolean {
 }
 
 export function leftCredits(profile: ManagerProfile): number {
-  return Math.max(0, graduationCredits(profile.major) - earnedCredits(profile));
+  return Math.max(0, graduationCredits(profile.major, profile.admissionYear) - earnedCredits(profile));
 }
 
 export function leftText(profile: ManagerProfile): string {
@@ -664,7 +717,8 @@ export function myResults(
   nowMs?: number,
 ): Record<TopicKey, Result> {
   const left = leftCredits(profile);
-  const { load, required } = profile.plan;
+  const { load } = profile.plan;
+  const reqCourses = remainingRequiredCourses(profile);
   const careerResult: Result =
     jobSummary && jobSummary.count > 0
       ? {
@@ -680,9 +734,11 @@ export function myResults(
       detail: left > 0 ? `${load}학점씩 ${Math.ceil(left / load)}학기면 채워요` : "졸업 학점을 채웠어요",
     },
     books:
-      required.length > 0
-        ? { value: `${required.length}과목`, detail: `${required[0]}부터 들어요` }
-        : { value: "적어 두기", detail: "적어 두면 수강신청 때 알려 줘요" },
+      reqCourses.length > 0
+        ? { value: `${reqCourses.length}과목`, detail: `${reqCourses[0]?.name ?? ""}부터 들어요` }
+        : officialRequiredCoursesFor(profile.major) !== null
+          ? { value: "완료", detail: "공식 필수과목을 다 챙겼어요" }
+          : { value: "적어 두기", detail: "적어 두면 수강신청 때 알려 줘요" },
     coins: scholarshipResult(groups, profile),
     career: careerResult,
     calendar: nextDateResult(dates, today, nowMs),

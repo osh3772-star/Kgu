@@ -373,13 +373,45 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-rows .z-pile{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;gap:6px}
 .zip .z-rows .z-pile span,.zip .z-rows .z-pile span:nth-child(n){height:44px;margin:0;padding:8px 13px 0}
 /* 필수과목 */
-.zip .z-courses{list-style:none;padding:0;margin-top:24px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.zip .z-courses button{width:100%;display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:14px;align-items:center;text-align:left;min-height:74px;border:0;border-radius:16px;padding:0 20px;background:var(--sage-soft);transition:background-color .15s}
+.zip .z-courses{list-style:none;padding:0;margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.zip .z-courses button{width:100%;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;min-height:74px;border:0;border-radius:16px;padding:10px 18px;background:var(--sage-soft);transition:background-color .15s}
 .zip .z-courses button:hover{background:#CFDFD5}
 .zip .z-courses button[aria-pressed=true]{background:var(--mist)}
 .zip .z-courses button[aria-pressed=true]:hover{background:var(--line)}
-.zip .z-courses strong{font-size:19px;font-weight:750}
-.zip .z-courses em{font-size:16px;color:#3B4F66;white-space:nowrap}
+.zip .z-courses strong{display:block;font-size:18px;font-weight:750;line-height:1.3}
+.zip .z-courses em{font-size:15px;color:#3B4F66;white-space:nowrap}
+.zip .z-course-meta{display:block;font-size:14px;color:var(--soft);margin-top:2px;font-weight:600}
+.zip .z-check-box{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;border:2.5px solid var(--navy);background:#fff;color:#fff;font-size:16px;font-weight:800;flex:none}
+.zip button[aria-pressed=true]>.z-check-box{background:var(--navy);color:#fff}
+.zip .z-year-select{margin-top:12px;min-height:66px;padding:0 18px;border:0;border-radius:16px;background:var(--mist);color:var(--ink);font-size:18px;font-weight:750;cursor:pointer}
+.zip .z-grad-card{margin-top:26px;background:var(--cream);border-radius:22px;padding:20px 22px;display:grid;gap:12px}
+.zip.z-mypage .z-grad-card h3{margin:0;font-size:20px}
+.zip .z-grad-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 14px}
+.zip .z-grad-basis{font-size:14px;font-weight:750;padding:4px 12px;border-radius:999px;background:#fff;color:var(--ink)}
+.zip .z-grad-basis.z-ok{background:var(--navy);color:#fff}
+.zip .z-grad-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:0}
+.zip .z-grad-stats>div{background:#fff;border-radius:14px;padding:12px 14px}
+.zip .z-grad-stats dt{font-size:14px;font-weight:650;color:var(--soft)}
+.zip .z-grad-stats dd{margin:4px 0 0;font-size:20px;font-weight:850;color:var(--deep)}
+.zip .z-grad-detail{background:#fff;border-radius:14px;padding:12px 16px;font-size:15px;line-height:1.5}
+.zip .z-grad-detail strong{display:block;font-size:15px;font-weight:800;color:var(--deep);margin-bottom:4px}
+.zip .z-grad-detail p{margin:0}
+.zip .z-grad-note{margin:0;font-size:14px;color:var(--soft);line-height:1.5;font-weight:600}
+.zip .z-grad-notes{margin:0;padding-left:1.2em;display:grid;gap:4px;font-size:14px;color:var(--soft);line-height:1.5}
+.zip .z-grad-checklist{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.zip .z-grad-checklist button{width:100%;display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:start;text-align:left;padding:12px 16px;border:0;border-radius:14px;background:#fff;color:var(--ink);cursor:pointer}
+.zip .z-grad-checklist button[aria-pressed=true]{background:var(--sage-soft)}
+.zip .z-grad-checklist strong{display:block;font-size:17px;font-weight:750}
+.zip .z-grad-checklist em{display:block;font-size:14px;color:var(--soft);line-height:1.45;margin-top:2px;font-style:normal}
+.zip .z-grad-checklist .z-grad-hint{color:var(--deep);font-weight:750}
+.zip .z-pool-chips{display:flex;flex-wrap:wrap;gap:8px}
+.zip .z-pool-chips button{min-height:44px;padding:6px 14px;border:0;border-radius:12px;background:#fff;color:var(--ink);font-size:15px;font-weight:700;cursor:pointer}
+.zip .z-pool-chips button[aria-pressed=true]{background:var(--navy);color:#fff}
+@media (max-width:820px){
+  .zip .z-grad-card{padding:16px 16px;border-radius:18px}
+  .zip .z-grad-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .zip .z-year-select{width:100%;min-height:58px}
+}
 /* 장학금 */
 /* 인턴·취업 */
 .zip .z-pane .z-chips{margin-top:12px}

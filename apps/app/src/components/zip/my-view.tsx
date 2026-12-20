@@ -1,3 +1,11 @@
+import {
+  findMajorGraduation,
+  generalEducationFor,
+  KGU_COMMON_GRADUATION,
+  KGU_CURRICULUM_URL,
+  KGU_GRAD_CERT_AREAS,
+  resolveCreditRule,
+} from "@kgu/scholarship-data/graduation";
 import { computeSkillImpact, rankJobPostings, type EvaluatedJob, type JobPosting } from "@kgu/shared";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
@@ -29,6 +37,7 @@ import {
   myResults,
   nextDate,
   quickNeeds,
+  remainingRequiredCourses,
   specLabel,
   specsOf,
   splitTerms,
@@ -238,8 +247,8 @@ export function MyView() {
   );
   const pane: Readonly<Record<Tab, () => ReactNode>> = {
     todo: () => <TodoPane todos={todos} onDone={setDone} />,
-    credits: () => <CreditsPane profile={profile} setPlan={setPlan} />,
-    plan: () => <CoursesPane profile={profile} setPlan={setPlan} />,
+    credits: () => <CreditsPane profile={profile} setProfile={setProfile} setPlan={setPlan} />,
+    plan: () => <CoursesPane profile={profile} setProfile={setProfile} setPlan={setPlan} />,
     money: () => <MoneyPane profile={profile} groups={groups} setProfile={setProfile} />,
     jobs: () => (
       <JobsPane
@@ -372,7 +381,7 @@ export function MyView() {
         </section>
         <GradZipper
           earned={earnedCredits(profile)}
-          total={graduationCredits(profile.major)}
+          total={graduationCredits(profile.major, profile.admissionYear)}
           guessed={isGuessed(profile)}
         />
       </header>
@@ -576,25 +585,80 @@ function TodoPane({
   );
 }
 
-type PlanPaneProps = { readonly profile: ManagerProfile; readonly setPlan: (patch: Partial<StudentPlan>) => void };
+type PlanPaneProps = {
+  readonly profile: ManagerProfile;
+  readonly setProfile: (patch: Partial<ManagerProfile>) => void;
+  readonly setPlan: (patch: Partial<StudentPlan>) => void;
+};
 
-function CreditsPane({ profile, setPlan }: PlanPaneProps) {
+const ADMISSION_YEAR_OPTIONS: readonly string[] = Array.from({ length: 12 }, (_, idx) => String(2026 - idx));
+
+function gradCertHint(
+  id: (typeof KGU_GRAD_CERT_AREAS)[number]["id"],
+  profile: ManagerProfile,
+): string | null {
+  if (id === "kguPlus") {
+    const pts = Number(profile.kguPoints.trim());
+    if (Number.isFinite(pts) && pts >= 140) return `KGU+ ${pts}점 입력됨 (기준 충족 참고)`;
+    return null;
+  }
+  if (id === "multiMajor" && profile.doubleMajor) {
+    return "복수전공 입력됨 (기준 참고)";
+  }
+  if (id === "language") {
+    const toeic = profile.langScores.find((item) => item.test.toLowerCase() === "toeic");
+    const score = toeic ? Number(toeic.score) : Number.NaN;
+    if (Number.isFinite(score)) {
+      if (score >= 700) {
+        return `TOEIC ${score}점 입력됨 (일반 650·관광계열 700 기준 충족 참고)`;
+      }
+      if (score >= 650) {
+        return /관광|호텔|외식/.test(profile.major)
+          ? `TOEIC ${score}점 입력됨 (일반 650 충족 · 관광계열 700 적용 여부는 학과 확인)`
+          : `TOEIC ${score}점 입력됨 (기준 650점 참고)`;
+      }
+    }
+  }
+  return null;
+}
+
+function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
   const { plan } = profile;
   const earned = earnedCredits(profile);
   const left = leftCredits(profile);
-  const total = graduationCredits(profile.major);
+  const total = graduationCredits(profile.major, profile.admissionYear);
+  const reqCourses = remainingRequiredCourses(profile);
+  const spec = findMajorGraduation(profile.major);
+  const resolved = resolveCreditRule(profile.major, profile.admissionYear);
+  const ge = generalEducationFor(profile.major, profile.admissionYear);
+  const rule = resolved?.rule ?? null;
   const [typing, setTyping] = useState<string | null>(null);
   const put = (value: number): void => setPlan({ earned: Math.min(EARNED_MAX, Math.max(0, value)), guessed: false });
+
+  const doneSet = new Set(plan.gradChecksDone);
+  const toggleGradCheck = (id: string): void => {
+    const next = doneSet.has(id)
+      ? plan.gradChecksDone.filter((item) => item !== id)
+      : [...plan.gradChecksDone, id];
+    setPlan({ gradChecksDone: next });
+  };
+  const certDoneCount = KGU_GRAD_CERT_AREAS.filter((area) => doneSet.has(`cert:${area.id}`)).length;
+
   return (
     <>
       <h2>{left > 0 ? `졸업까지 ${leftText(profile)} 남았어요` : "졸업 학점을 다 채웠어요"}</h2>
       <p className="z-sub">
         {isGuessed(profile) ? "학년으로 어림한 값이에요. 들은 학점을 맞게 고쳐 주세요. " : ""}
-        졸업 학점은 {total}학점으로 계산했어요. 학과마다 다를 수 있으니{" "}
+        {spec ? `${spec.majorName}` : profile.major || "기본"} 기준 졸업 학점은 <strong>{total}학점</strong>이에요
+        {resolved?.matchedYear ? ` (${resolved.matchedYear}학번 기준)` : resolved?.variesByYear ? " (입학년도를 고르면 정확해져요)" : ""}.
+        참고용이며 최종 졸업사정은 경기대학교(KUTIS) 기준이에요.{" "}
         <ExternalLink href={GRADUATION_SOURCE_URL} label="학교 졸업요건 보기 (새 탭)">
           학교 졸업요건
         </ExternalLink>
-        도 확인해 주세요.
+        {" · "}
+        <ExternalLink href={KGU_CURRICULUM_URL} label="교육과정 구성 보기 (새 탭)">
+          교육과정 구성
+        </ExternalLink>
       </p>
       <div className="z-set2">
         <div>
@@ -635,24 +699,190 @@ function CreditsPane({ profile, setPlan }: PlanPaneProps) {
             ))}
           </div>
         </div>
+        <div>
+          <h3>입학년도</h3>
+          <select
+            className="z-year-select"
+            aria-label="입학년도 선택"
+            value={profile.admissionYear}
+            onChange={(event) => setProfile({ admissionYear: event.target.value })}
+          >
+            <option value="">모름 (최신 기준)</option>
+            {ADMISSION_YEAR_OPTIONS.map((year) => (
+              <option key={year} value={year}>
+                {year}학번
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
+
       {left > 0 ? (
         <>
           <h3>{Math.ceil(left / plan.load)}학기면 다 채워요</h3>
-          <TermList terms={splitTerms(left, plan.load, plan.required)} rowsFrom={6} />
+          <TermList terms={splitTerms(left, plan.load, reqCourses)} rowsFrom={6} />
         </>
       ) : null}
+
+      <section className="z-grad-card" aria-label="내 학과 졸업요건 요약">
+        <div className="z-grad-head">
+          <h3>내 학과 졸업요건 요약</h3>
+          {spec ? <span className="z-grad-basis">{spec.curriculumBasis}</span> : null}
+        </div>
+        {rule ? (
+          <dl className="z-grad-stats">
+            <div>
+              <dt>졸업 최소</dt>
+              <dd>{rule.graduation}학점</dd>
+            </div>
+            <div>
+              <dt>단일전공</dt>
+              <dd>{rule.single !== null ? `${rule.single}학점` : "확인 필요"}</dd>
+            </div>
+            <div>
+              <dt>복수전공</dt>
+              <dd>{rule.double !== null ? `${rule.double}학점` : "확인 필요"}</dd>
+            </div>
+            <div>
+              <dt>부전공</dt>
+              <dd>{rule.minor !== null ? `${rule.minor}학점` : "확인 필요"}</dd>
+            </div>
+            <div>
+              <dt>교양 최소</dt>
+              <dd>{rule.ge !== null ? `${rule.ge}학점` : ge ? `${ge.minCredits}학점` : "확인 필요"}</dd>
+            </div>
+            {rule.msc !== null ? (
+              <div>
+                <dt>MSC 최소</dt>
+                <dd>{rule.msc}학점</dd>
+              </div>
+            ) : null}
+          </dl>
+        ) : (
+          <p className="z-sub">
+            {spec
+              ? "이 모집단위는 세부 전공 선택 후 졸업학점이 정해지거나 공개 자료가 아직 없어요."
+              : "공식 학과 목록에서 전공을 고르면 졸업학점·단일전공·교양 최소학점을 바로 보여 줘요."}
+          </p>
+        )}
+        {rule?.note ? <p className="z-grad-note">{rule.note}</p> : null}
+        {ge ? (
+          <div className="z-grad-detail">
+            <strong>{ge.label} (최소 {ge.minCredits}학점)</strong>
+            <p>
+              {ge.required.map((item) => `${item.name} ${item.credits}학점`).join(" · ")}
+            </p>
+            {ge.note ? <p className="z-grad-note">{ge.note}</p> : null}
+          </div>
+        ) : null}
+        {spec?.assessment ? (
+          <div className="z-grad-detail">
+            <strong>학과 고유 졸업조건</strong>
+            <p>{spec.assessment}</p>
+          </div>
+        ) : null}
+        {spec?.accreditation ? (
+          <div className="z-grad-detail">
+            <strong>공학·건축학 인증</strong>
+            <p>{spec.accreditation}</p>
+          </div>
+        ) : null}
+        {spec?.teacherCert ? (
+          <div className="z-grad-detail">
+            <strong>교직과정</strong>
+            <p>{spec.teacherCert}</p>
+          </div>
+        ) : null}
+        {spec?.notes && spec.notes.length > 0 ? (
+          <ul className="z-grad-notes">
+            {spec.notes.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="z-links" style={{ marginTop: 14 }}>
+          {spec ? (
+            <ExternalLink className="z-src" href={spec.sourceUrl} label={`${spec.majorName} 공식 교육과정 보기 (새 탭)`}>
+              학과 교육과정 원문 보기
+            </ExternalLink>
+          ) : null}
+          {ge ? (
+            <ExternalLink className="z-src" href={ge.sourceUrl} label={`${ge.label} 원문 보기 (새 탭)`}>
+              교양 기준 원문 보기
+            </ExternalLink>
+          ) : null}
+        </div>
+      </section>
+
+      <section className="z-grad-card" aria-label="공통 졸업요건 체크리스트">
+        <div className="z-grad-head">
+          <h3>공통 졸업요건 체크</h3>
+          <span className={`z-grad-basis${certDoneCount >= KGU_COMMON_GRADUATION.gradCertRequiredCount ? " z-ok" : ""}`}>
+            졸업인증제 {certDoneCount} / {KGU_COMMON_GRADUATION.gradCertRequiredCount}영역
+          </span>
+        </div>
+        <ul className="z-grad-checklist">
+          {KGU_COMMON_GRADUATION.requirements.map((item) => {
+            const checked = doneSet.has(item.id);
+            return (
+              <li key={item.id}>
+                <button type="button" aria-pressed={checked} onClick={() => toggleGradCheck(item.id)}>
+                  <span className="z-check-box" aria-hidden="true">{checked ? "✓" : ""}</span>
+                  <span>
+                    <strong>{item.name}</strong>
+                    <em>{item.rule}</em>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="z-grad-note" style={{ marginTop: 14 }}>
+          졸업인증제 (2017학번 이후, 5개 영역 중 2개 이상 선택)
+        </p>
+        <ul className="z-grad-checklist">
+          {KGU_GRAD_CERT_AREAS.map((area) => {
+            const key = `cert:${area.id}`;
+            const checked = doneSet.has(key);
+            const hint = gradCertHint(area.id, profile);
+            return (
+              <li key={area.id}>
+                <button type="button" aria-pressed={checked} onClick={() => toggleGradCheck(key)}>
+                  <span className="z-check-box" aria-hidden="true">{checked ? "✓" : ""}</span>
+                  <span>
+                    <strong>{area.name}</strong>
+                    <em>{area.rule}</em>
+                    {area.tourismRule ? <em>{area.tourismRule}</em> : null}
+                    {hint ? <em className="z-grad-hint">{hint}</em> : null}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     </>
   );
 }
 
-/** 학과별 공식 과목표가 들어오기 전까지는 학생이 남은 필수과목을 직접 적는다(지어내지 않는다). */
+/** 공식 학과 필수과목(학부·전공) + 지정 전공선택 풀 + 학생이 직접 적은 남은 과목을 함께 관리한다. */
 function CoursesPane({ profile, setPlan }: PlanPaneProps) {
   const { plan } = profile;
   const [name, setName] = useState("");
-  const terms = splitTerms(leftCredits(profile), plan.load, plan.required);
+  const spec = findMajorGraduation(profile.major);
+  const takenSet = new Set(plan.takenCourses);
+  const reqCourses = remainingRequiredCourses(profile);
+  const terms = splitTerms(leftCredits(profile), plan.load, reqCourses);
   const termOf = (course: string): string =>
     terms.find((term) => term.blocks.some((block) => block.required && block.name === course))?.name ?? "";
+
+  const toggleTaken = (courseName: string): void => {
+    const next = takenSet.has(courseName)
+      ? plan.takenCourses.filter((item) => item !== courseName)
+      : [...plan.takenCourses, courseName];
+    setPlan({ takenCourses: next });
+  };
+
   const add = (event: FormEvent): void => {
     event.preventDefault();
     const course = name.trim().slice(0, REQUIRED_NAME_MAX);
@@ -660,12 +890,128 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
     setPlan({ required: [...new Set([...plan.required, course])].slice(0, REQUIRED_MAX) });
     setName("");
   };
+
+  const facultyRequired = spec?.facultyRequired ?? [];
+  const majorRequired = spec?.majorRequired ?? null;
+  const officialList = [
+    ...facultyRequired.map((item) => ({ ...item, kindLabel: "학부필수" as const })),
+    ...(majorRequired ?? []).map((item) => ({ ...item, kindLabel: "전공필수" as const })),
+  ];
+  const officialRemaining = officialList.filter((item) => !takenSet.has(item.name)).length;
+  const facElecTaken = spec?.facultyElective
+    ? spec.facultyElective.courses.filter((item) => takenSet.has(item.name)).length
+    : 0;
+  const desElecTaken = spec?.designatedElectives
+    ? spec.designatedElectives.courses.filter((item) => takenSet.has(item.name)).length
+    : 0;
+
   return (
     <>
-      <h2>{plan.required.length > 0 ? `필수과목이 ${plan.required.length}개 남았어요` : "남은 필수과목을 적어 주세요"}</h2>
+      <h2>
+        {reqCourses.length > 0
+          ? `남은 필수과목이 ${reqCourses.length}개예요`
+          : officialList.length > 0
+            ? "공식 필수과목을 다 챙겼어요"
+            : "남은 필수과목을 적어 주세요"}
+      </h2>
       <p className="z-sub">
-        적어 두면 학기마다 나눠 담고, 수강신청 때 알려 줘요. 학과별 과목표는 준비하고 있어서 지금은 직접 적어야 해요.
+        {spec
+          ? `${spec.majorName} · ${spec.curriculumBasis} 기준이에요. 이미 들은 과목을 누르면 남은 학기 계획에서 빠져요.`
+          : "공식 학과 목록에서 전공을 고르면 필수과목을 자동으로 보여 줘요. 지금은 직접 적어 둘 수 있어요."}{" "}
+        {spec ? (
+          <ExternalLink href={spec.sourceUrl} label={`${spec.majorName} 교과과정 원문 보기 (새 탭)`}>
+            원문 보기
+          </ExternalLink>
+        ) : null}
       </p>
+
+      {officialList.length > 0 ? (
+        <section className="z-grad-card" aria-label="공식 필수과목">
+          <div className="z-grad-head">
+            <h3>공식 필수과목 ({officialList.length - officialRemaining} / {officialList.length} 완료)</h3>
+          </div>
+          <ul className="z-courses">
+            {officialList.map((course) => {
+              const taken = takenSet.has(course.name);
+              const plannedTerm = taken ? "" : termOf(course.name);
+              return (
+                <li key={`${course.kindLabel}-${course.name}`}>
+                  <button type="button" aria-pressed={taken} onClick={() => toggleTaken(course.name)}>
+                    <span className="z-check-box" aria-hidden="true">{taken ? "✓" : ""}</span>
+                    <span>
+                      <strong>{course.name}</strong>
+                      <span className="z-course-meta">
+                        {course.kindLabel}
+                        {course.credits !== null ? ` · ${course.credits}학점` : ""}
+                        {course.term ? ` · ${course.term}` : ""}
+                      </span>
+                    </span>
+                    <em>{taken ? "이수 완료" : plannedTerm || "미이수"}</em>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {spec && majorRequired === null ? (
+            <p className="z-grad-note">
+              학부 공통 필수과목이에요. 세부 전공을 고르면 전공필수 과목까지 함께 표시돼요.
+            </p>
+          ) : null}
+        </section>
+      ) : spec && majorRequired !== null ? (
+        <p className="z-grad-note" style={{ marginTop: 14 }}>
+          공식 교육과정 표 기준 별도 전공필수·학부필수 과목이 없어요.
+        </p>
+      ) : spec && majorRequired === null ? (
+        <p className="z-grad-note" style={{ marginTop: 14 }}>
+          아직 공개된 공식 전공필수 과목표가 없어요(또는 세부 전공 선택 전). 아래에서 직접 추가해 관리할 수 있어요.
+        </p>
+      ) : null}
+
+      {spec?.facultyElective ? (
+        <section className="z-grad-card" aria-label="학부기초선택">
+          <div className="z-grad-head">
+            <h3>학부기초선택 ({facElecTaken} / {spec.facultyElective.choose}과목 선택)</h3>
+          </div>
+          <div className="z-pool-chips">
+            {spec.facultyElective.courses.map((course) => (
+              <button
+                key={course.name}
+                type="button"
+                aria-pressed={takenSet.has(course.name)}
+                onClick={() => toggleTaken(course.name)}
+              >
+                {course.name}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {spec?.designatedElectives ? (
+        <section className="z-grad-card" aria-label="지정 전공선택">
+          <div className="z-grad-head">
+            <h3>지정 전공선택 ({desElecTaken} / {spec.designatedElectives.choose}과목 선택)</h3>
+          </div>
+          {spec.designatedElectives.note ? (
+            <p className="z-grad-note">{spec.designatedElectives.note}</p>
+          ) : null}
+          <div className="z-pool-chips">
+            {spec.designatedElectives.courses.map((course) => (
+              <button
+                key={course.name}
+                type="button"
+                aria-pressed={takenSet.has(course.name)}
+                onClick={() => toggleTaken(course.name)}
+              >
+                {course.name}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <h3>직접 추가한 남은 과목</h3>
       <form className="z-addform" onSubmit={add}>
         <input
           type="text"

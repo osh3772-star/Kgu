@@ -22,6 +22,7 @@ import {
   objectParticle,
   quickNeeds,
   rankJobs,
+  remainingRequiredCourses,
   shortTitle,
   specsOf,
   splitTerms,
@@ -29,7 +30,7 @@ import {
 } from "../src/lib/campus.ts";
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
 import { analyze, DEFAULT_PROFILE, DEFAULT_STATE, parseProfile, type ManagerProfile } from "../src/lib/manager-engine.ts";
-import { DEFAULT_PLAN, parsePlan } from "../src/lib/student-plan.ts";
+import { DEFAULT_PLAN, mergePlans, parsePlan } from "../src/lib/student-plan.ts";
 import { mouthShape, pullOpens } from "../src/lib/zipper.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00+09:00");
@@ -74,10 +75,32 @@ test("남은 학점을 학기로 나누면 합이 맞고, 필수과목은 빠짐
     const placed = terms.flatMap((term) => term.blocks.filter((block) => block.required).map((block) => block.name));
     assert.deepEqual(placed, required);
   }
+
+  const variable = [
+    { name: "전공진로탐색", credits: 1 },
+    { name: "마케팅원론", credits: 3 },
+    { name: "설계스튜디오1", credits: 6 },
+  ];
+  const varTerms = splitTerms(28, 15, variable);
+  assert.equal(varTerms.reduce((sum, term) => sum + term.credits, 0), 28);
+  for (const term of varTerms) {
+    assert.equal(term.blocks.reduce((sum, block) => sum + block.credits, 0), term.credits);
+  }
+  assert.deepEqual(
+    varTerms.flatMap((term) => term.blocks.filter((b) => b.required).map((b) => [b.name, b.credits])),
+    [
+      ["전공진로탐색", 1],
+      ["마케팅원론", 3],
+      ["설계스튜디오1", 6],
+    ],
+  );
 });
 
-test("졸업 학점은 건축학과만 160, 나머지는 130으로 본다", () => {
+test("졸업 학점은 학과·입학년도 공식 기준(130·136·160)을 따른다", () => {
   assert.equal(graduationCredits("경영학전공"), 130);
+  assert.equal(graduationCredits("컴퓨터공학전공"), 136);
+  assert.equal(graduationCredits("인공지능전공", "2024"), 130);
+  assert.equal(graduationCredits("인공지능전공", "2025"), 136);
   assert.equal(graduationCredits("건축학과"), 160);
   assert.equal(graduationCredits("없는 전공"), 130);
 });
@@ -134,13 +157,33 @@ test("10구간이면 국가장학금 할 일을 보여 주지 않는다", () => 
 
 test("모르는 정보는 틈날 때 할 일로 알려 주고, 다 한 일은 따로 모은다", () => {
   const list = todos(student({ bracket: "" }, { guessed: true, done: ["nat"] }));
-  assert.deepEqual(list.prep.map((item) => item.id), ["credits", "required", "bracket"]);
+  assert.deepEqual(list.prep.map((item) => item.id), ["credits", "bracket"]);
   assert.deepEqual(list.done.map((item) => item.id), ["nat"]);
+
+  const unknownMajor = todos(student({ major: "없는 전공", bracket: "" }, { guessed: true }));
+  assert.deepEqual(unknownMajor.prep.map((item) => item.id), ["credits", "required", "bracket"]);
+});
+
+test("공식 필수과목과 직접 추가한 과목이 중복 없이 합쳐지고 이수 표시 시 빠진다", () => {
+  const biz = student({}, { takenCourses: ["경영학원론", "재무관리"], required: ["재무관리", "직접과목"] });
+  const remaining = remainingRequiredCourses(biz);
+  assert.equal(remaining.some((item) => item.name === "경영학원론"), false);
+  assert.equal(remaining.some((item) => item.name === "재무관리"), false);
+  assert.equal(remaining.filter((item) => item.name === "마케팅원론").length, 1);
+  assert.equal(remaining.filter((item) => item.name === "직접과목").length, 1);
+  assert.equal(remaining.find((item) => item.name === "직접과목")?.kind, "custom");
+  assert.equal(remaining.find((item) => item.name === "경영학부전공및진로탐색")?.kind, "faculty");
+  assert.equal(remaining.find((item) => item.name === "마케팅원론")?.kind, "major");
 });
 
 test("수강신청 할 일에 다음 학기 필수과목을 같이 보여 준다", () => {
-  const list = todos(student({}, { required: ["재무관리"] }));
-  assert.equal(list.soon.find((item) => item.id === "register-2027-1")?.more, "재무관리를 담아요");
+  const official = todos(student({}, { required: ["재무관리"] }));
+  assert.equal(
+    official.soon.find((item) => item.id === "register-2027-1")?.more,
+    "경영학원론, 경영학부전공및진로탐색 등 3과목을 담아요",
+  );
+  const custom = todos(student({ major: "없는 전공" }, { required: ["재무관리"] }));
+  assert.equal(custom.soon.find((item) => item.id === "register-2027-1")?.more, "재무관리를 담아요");
 });
 
 test("스펙은 장학닷컴 정보와 같이 켜지고 꺼진다", () => {
@@ -170,12 +213,29 @@ test("예시 공고는 부족한 스펙이 적은 순서로 나온다", () => {
 
 test("저장된 계획은 읽을 때 다시 검사한다", () => {
   assert.deepEqual(parsePlan("x"), DEFAULT_PLAN);
-  const plan = parsePlan({ answered: true, earned: 999, load: 7, specs: [1, " folio ", "folio"], required: ["가", ""] });
+  const plan = parsePlan({
+    answered: true,
+    earned: 999,
+    load: 7,
+    specs: [1, " folio ", "folio"],
+    required: ["가", ""],
+    takenCourses: [" 마케팅원론 ", "마케팅원론", 123, ""],
+    gradChecksDone: ["thesis", " cert:kguPlus ", "thesis"],
+  });
   assert.equal(plan.earned, null);
   assert.equal(plan.load, 18);
   assert.deepEqual(plan.specs, ["folio"]);
   assert.deepEqual(plan.required, ["가"]);
+  assert.deepEqual(plan.takenCourses, ["마케팅원론"]);
+  assert.deepEqual(plan.gradChecksDone, ["thesis", "cert:kguPlus"]);
   assert.deepEqual(parseProfile({}).plan, DEFAULT_PLAN);
+
+  const merged = mergePlans(
+    { ...DEFAULT_PLAN, takenCourses: ["과목A"], gradChecksDone: ["thesis"] },
+    { ...DEFAULT_PLAN, takenCourses: ["과목A", "과목B"], gradChecksDone: ["cert:kguPlus"] },
+  );
+  assert.deepEqual(merged.takenCourses, ["과목A", "과목B"]);
+  assert.deepEqual(merged.gradChecksDone, ["thesis", "cert:kguPlus"]);
 });
 
 test("로그인할 때 이 브라우저의 계획을 계정과 합친다", () => {

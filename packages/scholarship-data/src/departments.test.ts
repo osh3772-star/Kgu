@@ -58,6 +58,19 @@ test("주요 학과와 구 학과명 별칭이 정확한 단과대학·계열·�
   assert.equal(acting.field, "예체능");
   assert.equal(acting.langGroup, "2");
 
+  assert.equal(findKguDepartment("산업경영정보공학과")?.name, "산업경영공학과");
+  assert.equal(findKguDepartment("건축학과(5년제)")?.name, "건축학과");
+  assert.equal(findKguDepartment("일어일문학전공")?.name, "일어일문전공");
+  assert.equal(findKguDepartment("디자인학부 시각정보디자인전공")?.name, "시각정보디자인전공");
+
+  const robot = findKguDepartment("로봇공학전공");
+  assert.ok(robot);
+  assert.equal(robot.college, "창의공과대학");
+  assert.equal(robot.school, "전자공학부");
+  assert.equal(robot.field, "이공·자연");
+  assert.equal(robot.campus, "수원");
+  assert.equal(robot.langGroup, "2");
+
   assert.equal(findKguDepartment("없는학과"), null);
 });
 

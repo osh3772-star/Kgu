@@ -74,7 +74,7 @@ export const KGU_DEPARTMENTS: readonly KguDepartment[] = [
     field: "이공·자연",
     campus: "수원",
     langGroup: "3",
-    aliases: ["산업경영공학전공"],
+    aliases: ["산업경영공학전공", "산업경영정보공학과", "산업시스템공학전공", "산업시스템공학과"],
   },
   {
     name: "AI컴퓨터공학부",
@@ -194,7 +194,7 @@ export const KGU_DEPARTMENTS: readonly KguDepartment[] = [
     campus: "수원",
     langGroup: "1",
     langGroupNote: "독일어 시험은 1그룹, 그 외 외국어는 3그룹 기준이에요",
-    aliases: ["독어독문학과", "글로벌어문학부 독어독문전공"],
+    aliases: ["독어독문학과", "글로벌어문학부 독어독문전공", "독어독문학전공", "글로벌어문학부 독어독문학전공"],
   },
   {
     name: "프랑스어문전공",
@@ -204,7 +204,7 @@ export const KGU_DEPARTMENTS: readonly KguDepartment[] = [
     campus: "수원",
     langGroup: "1",
     langGroupNote: "프랑스어 시험은 1그룹, 그 외 외국어는 3그룹 기준이에요",
-    aliases: ["프랑스어문학과", "불어불문학과", "글로벌어문학부 프랑스어문전공"],
+    aliases: ["프랑스어문학과", "불어불문학과", "글로벌어문학부 프랑스어문전공", "프랑스어문학전공", "글로벌어문학부 프랑스어문학전공"],
   },
   {
     name: "일어일문전공",
@@ -214,7 +214,7 @@ export const KGU_DEPARTMENTS: readonly KguDepartment[] = [
     campus: "수원",
     langGroup: "1",
     langGroupNote: "일본어 시험은 1그룹, 그 외 외국어는 3그룹 기준이에요",
-    aliases: ["일어일문학과", "글로벌어문학부 일어일문전공"],
+    aliases: ["일어일문학과", "글로벌어문학부 일어일문전공", "일어일문학전공", "글로벌어문학부 일어일문학전공"],
   },
   {
     name: "중어중문전공",
@@ -224,7 +224,7 @@ export const KGU_DEPARTMENTS: readonly KguDepartment[] = [
     campus: "수원",
     langGroup: "1",
     langGroupNote: "중국어 시험은 1그룹, 그 외 외국어는 3그룹 기준이에요",
-    aliases: ["중어중문학과", "글로벌어문학부 중어중문전공"],
+    aliases: ["중어중문학과", "글로벌어문학부 중어중문전공", "중어중문학전공", "글로벌어문학부 중어중문학전공"],
   },
   {
     name: "러시아어문전공",
@@ -234,7 +234,7 @@ export const KGU_DEPARTMENTS: readonly KguDepartment[] = [
     campus: "수원",
     langGroup: "1",
     langGroupNote: "러시아어 시험은 1그룹, 그 외 외국어는 3그룹 기준이에요",
-    aliases: ["러시아어문학과", "글로벌어문학부 러시아어문전공"],
+    aliases: ["러시아어문학과", "글로벌어문학부 러시아어문전공", "러시아어문학전공", "글로벌어문학부 러시아어문학전공"],
   },
 
   // ── 사회과학대학 (수원, 인문·사회, 어학 3그룹) ─────────────────────────────
@@ -446,7 +446,7 @@ export const KGU_DEPARTMENTS: readonly KguDepartment[] = [
     field: "이공·자연",
     campus: "수원",
     langGroup: "2",
-    aliases: ["건축학전공"],
+    aliases: ["건축학전공", "건축학과(5년제)"],
   },
   {
     name: "사회에너지시스템공학과",
@@ -454,7 +454,7 @@ export const KGU_DEPARTMENTS: readonly KguDepartment[] = [
     field: "이공·자연",
     campus: "수원",
     langGroup: "2",
-    aliases: ["토목공학과", "환경에너지공학과", "환경에너지시스템공학과", "토목공학전공"],
+    aliases: ["토목공학과", "환경에너지공학과", "환경에너지시스템공학과", "토목공학전공", "건설시스템공학전공", "환경에너지공학전공"],
   },
   {
     name: "기계시스템공학과",
@@ -462,7 +462,7 @@ export const KGU_DEPARTMENTS: readonly KguDepartment[] = [
     field: "이공·자연",
     campus: "수원",
     langGroup: "2",
-    aliases: ["기계시스템공학전공"],
+    aliases: ["기계시스템공학전공", "기계시스템공학부", "기계공학전공", "지능형로봇전공"],
   },
   {
     name: "전자공학부",
@@ -489,6 +489,15 @@ export const KGU_DEPARTMENTS: readonly KguDepartment[] = [
     campus: "수원",
     langGroup: "2",
     aliases: ["정보통신공학과", "전자공학부 정보통신시스템전공"],
+  },
+  {
+    name: "로봇공학전공",
+    college: "창의공과대학",
+    school: "전자공학부",
+    field: "이공·자연",
+    campus: "수원",
+    langGroup: "2",
+    aliases: ["전자공학부 로봇공학전공"],
   },
   {
     name: "신소재화학공학부",
@@ -588,7 +597,7 @@ export const KGU_DEPARTMENTS: readonly KguDepartment[] = [
     field: "예체능",
     campus: "수원",
     langGroup: "2",
-    aliases: ["시각정보디자인학과", "디자인비즈학부 시각정보디자인전공"],
+    aliases: ["시각정보디자인학과", "디자인비즈학부 시각정보디자인전공", "디자인학부 시각정보디자인전공"],
   },
   {
     name: "산업디자인전공",
@@ -597,7 +606,7 @@ export const KGU_DEPARTMENTS: readonly KguDepartment[] = [
     field: "예체능",
     campus: "수원",
     langGroup: "2",
-    aliases: ["산업디자인학과", "디자인비즈학부 산업디자인전공"],
+    aliases: ["산업디자인학과", "디자인비즈학부 산업디자인전공", "디자인학부 산업디자인전공"],
   },
   {
     name: "리빙·주얼리디자인전공",
@@ -610,6 +619,7 @@ export const KGU_DEPARTMENTS: readonly KguDepartment[] = [
       "장신구·금속디자인전공",
       "장신구금속디자인학과",
       "디자인비즈학부 리빙·주얼리디자인전공",
+      "디자인학부 리빙·주얼리디자인전공",
     ],
   },
   {

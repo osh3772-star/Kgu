@@ -12,11 +12,12 @@
     "./type1": "./src/mirae-jobkki-type1.ts",
     "./language-match": "./src/language-match.ts",
     "./departments": "./src/kgu-departments.ts",
+    "./graduation": "./src/kgu-graduation.ts",
     "./sources": "./src/sources.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/data.test.ts src/type1.test.ts src/departments.test.ts",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/data.test.ts src/type1.test.ts src/departments.test.ts src/graduation.test.ts",
     "gen:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/gen-seed.ts"
   },
   "dependencies": {
