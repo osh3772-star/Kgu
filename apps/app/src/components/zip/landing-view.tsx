@@ -144,12 +144,14 @@ export function LandingView() {
                     세팅하기
                   </a>
                 )}
-                <p>{answered ? "저번에 답한 내용이 남아 있어요." : "질문 다섯 개에 답하면 돼요."}</p>
-              </div>
-              <div className="z-quicklinks" aria-label="바로가기">
-                <NavLink href="/jobs">인턴·취업 AI 추천</NavLink>
-                <NavLink href={moneyHref}>장학금 추천</NavLink>
-                <NavLink href="/calendar">일정 캘린더</NavLink>
+                <div className="z-start-side">
+                  <p>{answered ? "저번에 답한 내용이 남아 있어요." : "질문 다섯 개에 답하면 돼요."}</p>
+                  <div className="z-quicklinks" aria-label="바로가기">
+                    <NavLink href="/jobs">인턴·취업 AI 추천</NavLink>
+                    <NavLink href={moneyHref}>장학금 추천</NavLink>
+                    <NavLink href="/calendar">일정 캘린더</NavLink>
+                  </div>
+                </div>
               </div>
             </div>
             <p className="z-foot z-sole">학점, 필수과목, 장학금, 인턴, 마감일까지</p>

@@ -574,8 +574,10 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-t-low li b{order:0;font-size:18px;font-weight:750} .zip .z-t-low li strong{order:1;font-size:16px;font-weight:600;text-align:right}
 @media (min-width:821px){.zip.z-mypage .z-t-high ul{grid-template-columns:1fr 1fr} .zip.z-mypage .z-tier:not(.z-t-high) h3{font-size:19px} .zip.z-mypage .z-tier:not(.z-t-high) h3 span{display:block;line-height:1.1}}
 /* 첫 화면 빠른 이동 & #jobs CTA */
-.zip .z-quicklinks{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:16px}
-.zip .z-quicklinks a{display:inline-flex;align-items:center;min-height:40px;font-size:17px;font-weight:700;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px;color:var(--deep);opacity:.9}
+.zip .z-start-side{display:grid;gap:2px}
+.zip .z-start-side p{font-size:17px;font-weight:600;line-height:1.3}
+.zip .z-quicklinks{display:flex;flex-wrap:wrap;gap:2px 16px;margin-top:0}
+.zip .z-quicklinks a{display:inline-flex;align-items:center;min-height:36px;font-size:16px;font-weight:700;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px;color:var(--deep);opacity:.9}
 .zip .z-quicklinks a:hover{opacity:1;text-decoration-thickness:3px}
 .zip .z-jobs .z-act{margin-top:24px}
 
@@ -689,6 +691,9 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-jmodal-foot{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;padding-top:10px;border-top:2px solid var(--mist)}
 .zip .z-jmodal-foot .z-btn{min-height:52px;padding:0 22px;font-size:17px;border:0}
 @media (max-width:820px){
+  .zip .z-start-side{gap:4px}
+  .zip .z-quicklinks{gap:2px 14px}
+  .zip .z-quicklinks a{font-size:15px}
   .zip .z-jhero{grid-template-columns:minmax(0,1fr)}
   .zip .z-jgrid2,.zip .z-jdl,.zip .z-jvault{grid-template-columns:minmax(0,1fr)}
   .zip .z-jitem{grid-template-columns:minmax(0,1fr)}
