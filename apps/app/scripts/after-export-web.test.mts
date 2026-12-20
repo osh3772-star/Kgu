@@ -95,7 +95,7 @@ function makeDist(files: Record<string, string>): string {
   writeFileSync(join(dist, "brand", "jangak-logo.png"), "png");
   writeFileSync(join(dist, "fonts", "wanted-sans-variable.woff2"), "woff2");
   writeFileSync(join(dist, "fonts", "wanted-sans-OFL.txt"), "OFL");
-  for (const name of ["logo-light", "purse-open", "purse-half", "purse-closed"]) {
+  for (const name of ["logo", "purse-open", "purse-half", "purse-closed"]) {
     writeFileSync(join(dist, "zip", `${name}.webp`), "webp");
   }
   for (const [name, html] of Object.entries(files)) {

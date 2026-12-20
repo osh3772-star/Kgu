@@ -142,7 +142,7 @@ export function MyView() {
         </a>
         <main className="z-first" id="main-content" tabIndex={-1} style={{ outline: 0 }}>
           <NavLink href="/" aria-label={`${ZIP_NAME} 처음 화면`}>
-            <img src="/zip/logo-light.webp" width={372} height={107} alt={ZIP_NAME} />
+            <img src="/zip/logo.webp" width={372} height={107} alt={ZIP_NAME} />
           </NavLink>
           <h1 id="screen-title-my" tabIndex={-1}>
             {ready ? "질문 다섯 개에 먼저 답해 주세요" : "내 대학생활"}
@@ -215,7 +215,7 @@ export function MyView() {
       <header className={`z-head${tab === "todo" ? "" : " z-min"}`}>
         <div className="z-bar">
           <NavLink href="/" aria-label={`${ZIP_NAME} 처음 화면`}>
-            <img src="/zip/logo-light.webp" width={372} height={107} alt={ZIP_NAME} />
+            <img src="/zip/logo.webp" width={372} height={107} alt={ZIP_NAME} />
           </NavLink>
           <p className="z-whoami">
             <span>{profile.major}</span> <span>{profile.year}학년</span>

@@ -53,16 +53,16 @@ export function PullerArt() {
 export function FabricArt() {
   return (
     <svg className="z-zip" aria-hidden="true">
-      <path className="z-shade" fill="none" stroke="#B9690F" strokeOpacity=".34" strokeWidth="46" />
-      <path className="z-up" fill="#193C61" />
-      <path className="z-dn" fill="#193C61" />
+      <path className="z-shade" fill="none" strokeOpacity=".34" strokeWidth="46" />
+      <path className="z-up" />
+      <path className="z-dn" />
       <g fill="none">
-        <path className="z-tu" stroke="#2B557F" strokeWidth="30" />
-        <path className="z-td" stroke="#2B557F" strokeWidth="30" />
-        <path className="z-su" stroke="#7FA0BF" strokeWidth="2" strokeDasharray="11 8" />
-        <path className="z-sd" stroke="#7FA0BF" strokeWidth="2" strokeDasharray="11 8" />
-        <path className="z-eu" stroke="#F5EDD9" strokeWidth="17" strokeDasharray="8 8" />
-        <path className="z-ed" stroke="#F5EDD9" strokeWidth="17" strokeDasharray="8 8" strokeDashoffset="8" />
+        <path className="z-tu" strokeWidth="30" />
+        <path className="z-td" strokeWidth="30" />
+        <path className="z-su" strokeWidth="2" strokeDasharray="11 8" />
+        <path className="z-sd" strokeWidth="2" strokeDasharray="11 8" />
+        <path className="z-eu" strokeWidth="17" strokeDasharray="8 8" />
+        <path className="z-ed" strokeWidth="17" strokeDasharray="8 8" strokeDashoffset="8" />
       </g>
     </svg>
   );
@@ -88,11 +88,11 @@ function SmallPuller({ x, y, scale }: { readonly x: number; readonly y: number; 
     <g transform={`translate(${x} ${y}) scale(${-scale} ${scale})`} stroke="#0E2540" strokeWidth="4" strokeLinejoin="round">
       <path
         d="M-36 -22Q-36 -28 -30 -27L28 -20Q36 -19 36 -11V11Q36 19 28 20L-30 27Q-36 28 -36 22L-24 0Z"
-        fill="#F5EDD9"
+        fill="#A9C2B2"
       />
-      <path d="M-10 6Q0 -2 10 6L15 76Q15 92 0 92Q-15 92 -15 76Z" fill="#FFFDF6" />
+      <path d="M-10 6Q0 -2 10 6L15 76Q15 92 0 92Q-15 92 -15 76Z" fill="#C6D8CC" />
       <rect x="-7" y="56" width="14" height="22" rx="6" fill="#193C61" />
-      <rect x="-15" y="-8" width="30" height="17" rx="8" fill="#A9C2B2" />
+      <rect x="-15" y="-8" width="30" height="17" rx="8" fill="#F5EDD9" />
     </g>
   );
 }
@@ -130,11 +130,15 @@ export function CreditZipper({
       <svg aria-hidden="true">
         <path d={zipInside(upper, lower)} fill="#A9C2B2" />
         <g fill="none">
-          <g stroke="#193C61" strokeWidth="38">
+          <g className="z-edge" strokeWidth="44">
             <path d={tapeUp} />
             <path d={tapeDown} />
           </g>
-          <g stroke="#F5EDD9" strokeWidth={small ? 13 : 17} strokeDasharray={dash}>
+          <g className="z-tape" strokeWidth="37">
+            <path d={tapeUp} />
+            <path d={tapeDown} />
+          </g>
+          <g className="z-teeth" strokeWidth={small ? 13 : 17} strokeDasharray={dash}>
             <path d={upper} />
             <path d={lower} strokeDashoffset={dash} />
           </g>
@@ -205,11 +209,12 @@ export function GradZipper({
   return (
     <div className="z-grad" ref={ref}>
       <svg aria-hidden="true">
-        <path d={`${upper}L${width + 20} -10L-20 -10Z`} fill="#193C61" />
+        <path d={`${upper}L${width + 20} -10L-20 -10Z`} className="z-cloth" />
         <path d={zipInside(upper, lower)} fill="#A9C2B2" />
         <g fill="none">
-          <path d={tape} stroke="#193C61" strokeWidth={small ? 28 : 34} />
-          <g stroke="#F5EDD9" strokeWidth={small ? 12 : 16} strokeDasharray={dash}>
+          <path d={tape} className="z-edge" strokeWidth={small ? 34 : 40} />
+          <path d={tape} className="z-tape" strokeWidth={small ? 28 : 34} />
+          <g className="z-teeth" strokeWidth={small ? 12 : 16} strokeDasharray={dash}>
             <path d={upper} />
             <path d={lower} strokeDashoffset={dash} />
           </g>

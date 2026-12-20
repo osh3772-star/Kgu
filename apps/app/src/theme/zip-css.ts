@@ -5,12 +5,12 @@
 export const ZIP_CSS = `
 @font-face{font-family:"Wanted Sans Variable";font-style:normal;font-display:swap;font-weight:400 1000;src:url("/fonts/wanted-sans-variable.woff2") format("woff2")}
 html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif !important;font-synthesis:weight}
-/* 색의 역할
-   남색: 바탕 천과 고른 항목 / 주황: 주요 버튼, 급한 날짜, 지퍼 속 큰 배경(첫 화면과 질문 화면)
-   초록: 학점, 과목, 학사 일정 / 크림: 종이와 지퍼 이빨 */
+/* 색 조합: 여기만 바꾸면 두 화면의 색이 함께 바뀐다(로고 그림은 public/zip/logo.webp)
+   fabric 천, tape 지퍼 옆 띠, seam 바느질, lining 안감, teeth 지퍼 이빨, page 내 대학생활 바탕, mist 연한 칸
+   orange: 안감, 조건이 다 맞는 장학금, 급한 날짜 / sage: 학점·과목·학사 일정 / navy: 글자, 주요 버튼, 고른 항목 */
 .zip{
   --navy:#193C61; --deep:#102A46; --orange:#F2A136; --cream:#F5EDD9; --sage:#A9C2B2; --sage-soft:#DDE9E1;
-  --mist:#E6EDF3; --ink:#142B45; --soft:#4A5F76;
+  --mist:#F5EEDF; --fabric:#F3E8D2; --tape:#FBF4E4; --seam:#C2A876; --lining:#F2A136; --lining-shade:#B9690F; --teeth:#193C61; --page:#FBF8F0; --line:#E4D8BF; --ink:#142B45; --soft:#4A5F76;
   --pad:clamp(20px,4.4vw,72px);
 }
 .zip *{box-sizing:border-box;margin:0}
@@ -154,7 +154,7 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 /* 6. 일정 */
 .zip .z-days{background:#fff;padding:clamp(84px,9vw,140px) var(--pad)}
 .zip .z-days .z-in{max-width:1300px;margin:auto;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,6fr);gap:clamp(40px,6vw,96px);align-items:center}
-.zip .z-desk{position:relative;background:var(--cream);border:4px solid var(--deep);border-radius:24px;padding:54px 26px 26px;box-shadow:0 0 0 9px #fff,0 0 0 11px #D3DEE8}
+.zip .z-desk{position:relative;background:var(--cream);border:4px solid var(--deep);border-radius:24px;padding:54px 26px 26px;box-shadow:0 0 0 9px #fff,0 0 0 11px var(--line)}
 .zip .z-rings{position:absolute;left:0;right:0;top:-26px;display:flex;justify-content:space-evenly}
 .zip .z-rings i{width:18px;height:46px;border:4px solid var(--deep);border-radius:10px;background:linear-gradient(var(--cream) 0 0) center/4px 100% no-repeat,#fff}
 .zip .z-months{margin-bottom:18px}
@@ -218,7 +218,7 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-mine .z-lock{pointer-events:none}
 .zip .z-lock img{filter:brightness(0);opacity:.2}
 .zip .z-mine:not(.z-done) a{pointer-events:none}
-.zip footer{background:var(--navy);color:#fff;padding:16px var(--pad);display:flex;flex-wrap:wrap;gap:4px 32px;align-items:center;justify-content:space-between;font-size:16px}
+.zip footer{background:var(--fabric);color:var(--deep);padding:16px var(--pad);display:flex;flex-wrap:wrap;gap:4px 32px;align-items:center;justify-content:space-between;font-size:16px}
 .zip footer img{width:128px;height:auto}
 .zip footer nav{display:flex;flex-wrap:wrap;gap:0 24px}
 .zip footer a{text-decoration:none;min-height:44px;display:flex;align-items:center}
@@ -300,11 +300,11 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip *,.zip *:before,.zip *:after{transition:none!important;animation:none!important}
 }
 /* 내 대학생활. 색과 단추는 style.css 를 같이 쓴다 */
-.zip.z-mypage{background:var(--mist);min-height:100vh}
+.zip.z-mypage{background:var(--page);min-height:100vh}
 .zip.z-mypage h3{font-size:21px;font-weight:800;letter-spacing:-.015em;line-height:1.35}
 .zip .z-wrap,.zip .z-bar,.zip .z-now,.zip .z-work,.zip .z-own{max-width:calc(1300px + 2*var(--pad));margin:auto;padding-left:var(--pad);padding-right:var(--pad)}
 /* 머리: 지금 할 일 하나 */
-.zip .z-head{background:linear-gradient(var(--navy),var(--navy)) 0 0/100% calc(100% - 110px) no-repeat;color:#fff}
+.zip .z-head{background:linear-gradient(var(--fabric),var(--fabric)) 0 0/100% calc(100% - 110px) no-repeat;color:var(--deep)}
 .zip .z-bar{display:flex;align-items:center;gap:30px;min-height:84px}
 .zip .z-bar img{width:clamp(128px,11vw,158px);height:auto}
 .zip .z-whoami{margin-left:auto;display:flex;gap:18px}
@@ -337,7 +337,7 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-work{display:grid;grid-template-columns:292px minmax(0,1fr);gap:clamp(22px,2.6vw,40px);align-items:start;padding-top:4px;padding-bottom:60px}
 .zip .z-rail{display:grid;gap:4px;position:sticky;top:18px}
 .zip .z-rail a{display:grid;grid-template-columns:66px minmax(0,1fr);gap:16px;align-items:center;min-height:82px;padding:8px 16px;border-radius:20px;text-decoration:none;transition:background-color .15s}
-.zip .z-rail a:hover{background:#F2F6F9}
+.zip .z-rail a:hover{background:var(--tape)}
 .zip .z-rail a[aria-current]{background:#fff}
 .zip .z-rail img{width:66px;height:58px;object-fit:contain;filter:drop-shadow(0 2px 0 rgba(16,42,70,.18))}
 .zip .z-rail em{display:block;font-size:16px;font-weight:650;line-height:1.3;color:var(--soft)}
@@ -370,7 +370,7 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-pane .z-count button,.zip .z-pane .z-count label{background:var(--mist);height:66px;line-height:66px}
 .zip .z-pane .z-count button{width:66px;line-height:1}
 .zip .z-pane .z-count input{font-size:36px}
-.zip .z-pane .z-count button:hover{background:#D5E0EA}
+.zip .z-pane .z-count button:hover{background:var(--line)}
 .zip .z-pane .z-seg{margin-top:12px}
 .zip .z-pane .z-seg button{background:var(--mist);min-height:66px;padding:0 24px;border-radius:16px}
 .zip .z-pane .z-seg button[aria-pressed=true]{background:var(--navy)}
@@ -386,14 +386,14 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-courses button{width:100%;display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:14px;align-items:center;text-align:left;min-height:74px;border:0;border-radius:16px;padding:0 20px;background:var(--sage-soft);transition:background-color .15s}
 .zip .z-courses button:hover{background:#CFDFD5}
 .zip .z-courses button[aria-pressed=true]{background:var(--mist)}
-.zip .z-courses button[aria-pressed=true]:hover{background:#D9E3EC}
+.zip .z-courses button[aria-pressed=true]:hover{background:var(--line)}
 .zip .z-courses strong{font-size:19px;font-weight:750}
 .zip .z-courses em{font-size:16px;color:#3B4F66;white-space:nowrap}
 /* 장학금 */
 /* 인턴·취업 */
 .zip .z-pane .z-chips{margin-top:12px}
 .zip .z-pane .z-chips button{background:var(--mist)}
-.zip .z-pane .z-chips button:hover{background:#D9E3EC}
+.zip .z-pane .z-chips button:hover{background:var(--line)}
 .zip .z-pane .z-chips button[aria-pressed=true]{background:var(--navy);color:#fff}
 .zip .z-jobs2{list-style:none;padding:0;margin-top:12px;display:grid;gap:8px}
 .zip .z-jobs2 li{display:grid;grid-template-columns:minmax(0,1fr) auto 132px;gap:10px 22px;align-items:center;background:var(--mist);border-radius:18px;padding:16px 16px 16px 22px}
@@ -404,7 +404,7 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-jobs2 .z-need i{color:#566A80}
 .zip .z-jobs2 .z-need i.z-y{color:var(--ink);font-weight:750}
 .zip .z-jobs2 button{min-height:48px;border:0;border-radius:12px;background:#fff;font-weight:700;font-size:16px}
-.zip .z-jobs2 button:hover{background:#F6F9FB}
+.zip .z-jobs2 button:hover{background:var(--tape)}
 .zip .z-jobs2 button[aria-pressed=true]{background:var(--navy);color:#fff}
 /* 마감일 */
 .zip .z-cal{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,6fr);gap:clamp(24px,2.6vw,40px);align-items:start;margin-top:52px}
@@ -460,7 +460,7 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-work{display:block;padding-left:0;padding-right:0;padding-bottom:20px}
 .zip .z-pane{border-radius:26px;min-height:420px;padding:26px var(--pad) 30px}
 /* 엄지가 닿는 아래쪽에 목록을 둔다 */
-.zip .z-rail{position:fixed;z-index:20;left:0;right:0;bottom:0;top:auto;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;background:#fff;padding:6px 4px max(6px,env(safe-area-inset-bottom));box-shadow:0 -1px 0 #D3DEE8}
+.zip .z-rail{position:fixed;z-index:20;left:0;right:0;bottom:0;top:auto;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;background:#fff;padding:6px 4px max(6px,env(safe-area-inset-bottom));box-shadow:0 -1px 0 var(--line)}
 .zip .z-rail a{display:block;min-height:60px;padding:6px 0;text-align:center;border-radius:14px}
 .zip .z-rail a[aria-current]{background:var(--mist)}
 .zip .z-rail img{width:34px;height:30px;margin:0 auto 3px}
@@ -573,4 +573,22 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 }
 .zip .z-t-low li b{order:0;font-size:18px;font-weight:750} .zip .z-t-low li strong{order:1;font-size:16px;font-weight:600;text-align:right}
 @media (min-width:821px){.zip.z-mypage .z-t-high ul{grid-template-columns:1fr 1fr} .zip.z-mypage .z-tier:not(.z-t-high) h3{font-size:19px} .zip.z-mypage .z-tier:not(.z-t-high) h3 span{display:block;line-height:1.1}}
+/* 천과 지퍼의 색 */
+.zip .z-up,.zip .z-dn,.zip .z-cloth{fill:var(--fabric)} .zip .z-tu,.zip .z-td,.zip .z-tape{stroke:var(--tape)} .zip .z-su,.zip .z-sd{stroke:var(--seam)} .zip .z-eu,.zip .z-ed,.zip .z-teeth{stroke:var(--teeth)} .zip .z-edge{stroke:var(--deep)} .zip .z-shade{stroke:var(--lining-shade)}
+.zip .z-open{background:var(--lining)}
+.zip .z-top,.zip .z-say,.zip .z-foot{color:var(--deep)}
+.zip .z-btn.z-o{background:var(--navy);color:#fff} .zip .z-btn.z-o:hover{background:#235081}
+.zip .z-did{background:#fff;color:var(--deep)} .zip .z-did:hover{background:var(--tape)}
+.zip .z-first{background:var(--fabric);color:var(--deep)}
+.zip .z-toast button{background:var(--orange)}
+.zip .z-jobs{background:var(--sage-soft);color:var(--deep)} .zip .z-jobs .z-chips button{background:#fff;color:var(--deep)} .zip .z-jobs .z-chips button:hover{background:var(--tape)} .zip .z-jobs .z-chips button[aria-pressed=true]{background:var(--navy);color:#fff}
+.zip .z-tip,.zip .z-ex{color:var(--deep)} .zip .z-list li{background:#fff} .zip .z-list li.z-fit{background:var(--orange)} .zip .z-need i{color:var(--soft)} .zip .z-need i.z-y{color:var(--deep)}
+.zip .z-t-high{background:var(--orange);color:var(--deep)} .zip .z-t-high:before{border-color:#B9690F} .zip .z-t-high li span{color:#4A2C05} .zip .z-t-high li .z-hot{background:var(--deep);color:#fff}
+.zip .z-t-low{background:#EADFC8} .zip .z-t-low:before{border-color:#C2A876} .zip .z-quick{background:var(--mist)}
+/* 제목·버튼·큰 숫자는 장학닷컴과 같은 배스킨라빈스 R(굵기 한 가지라 크기로 강약을 준다) */
+html body .zip :is(h1,h2,h3,.z-btn,.z-did,.z-opt,.z-obj span,.z-set strong,.z-rail strong,.z-tier li b,.z-tier>header p,.z-got,.z-grad span,.z-count input,.z-pane h2,.z-first h1),html body .zip :is(h1,h2,h3) *{font-family:'BRR',"Wanted Sans Variable",sans-serif !important;font-weight:400;letter-spacing:-.005em;font-synthesis:none}
+.zip .z-say h1,.zip .z-say .z-big{font-size:min(7.1vw,11.4svh,112px);line-height:1.15;letter-spacing:-.01em}
+.zip .z-obj span{font-size:clamp(17px,1.75vw,27px)} .zip .z-btn{font-size:22px} .zip .z-start .z-btn{font-size:26px} .zip .z-did{font-size:21px} .zip .z-opt{font-size:23px}
+.zip .z-tier h3 span{font-size:1.9em} .zip .z-t-high li b{font-size:clamp(27px,2.5vw,37px)} .zip .z-rail strong{font-size:24px} .zip .z-gr.z-in{font-size:27px}
+@media (max-width:820px){.zip .z-say h1,.zip .z-say .z-big{font-size:min(11.2vw,6.9svh)} .zip .z-obj span{font-size:17px} .zip .z-start .z-btn{font-size:23px} .zip .z-opt{font-size:21px} .zip .z-three .z-opt,.zip .z-five .z-opt{font-size:18px} .zip .z-gr.z-in{font-size:18px} .zip .z-t-high li b{font-size:28px} .zip .z-head{background-size:100% calc(100% - 84px)}}
 `;
