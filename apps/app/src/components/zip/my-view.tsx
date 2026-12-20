@@ -187,7 +187,7 @@ export function MyView() {
               <p>답하면 지금 할 일과 남은 학점, 장학금을 여기에 모아 보여 줘요.</p>
               <p>
                 <a className="z-btn z-o" href="/#ask">
-                  세팅하기
+                  내 정보 넣기
                 </a>
               </p>
             </>

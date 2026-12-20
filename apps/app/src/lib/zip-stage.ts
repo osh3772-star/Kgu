@@ -6,7 +6,7 @@ import { clamp, mouthGap, mouthShape, pullOpens, SMALL_WIDTH, zipRails, type Mou
  * 좁은 화면(mountFlow): 스크롤에는 손대지 않는다. 가방이 열리는 그림은 CSS가 한 번만 보여 준다.
  * 넓은 화면(mountStage): 지퍼가 달린 천 두 장을 스크롤에 맞춰 연다.
  * - 첫 천(hero): 손잡이를 당기거나 누르거나 화면을 내리면 열리며 예시 결과가 나온다.
- * - 끝 천(gate): 같은 방법으로 열리며 질문으로 이어진다. "세팅하기"를 누르면 곧장 여기로 온다.
+ * - 끝 천(gate): 같은 방법으로 열리며 질문으로 이어진다. 첫 버튼을 누르면 곧장 여기로 온다.
  * React가 그린 DOM을 매 프레임 직접 움직인다(리렌더 없이). 움직임 줄이기 설정이면 바로 결과를 보여 준다.
  */
 
@@ -453,7 +453,7 @@ function mountStage(root: HTMLElement): ZipStage {
   };
 }
 
-/** 좁은 화면: 스크롤은 브라우저에 맡기고, 떠 있는 "세팅하기" 단추만 켜고 끈다 */
+/** 좁은 화면: 스크롤은 브라우저에 맡기고, 떠 있는 단추만 켜고 끈다 */
 function mountFlow(root: HTMLElement): ZipStage {
   const ask = must<HTMLElement>(root, '[data-zip="ask"]');
   const start = must<HTMLElement>(root, ".z-start");

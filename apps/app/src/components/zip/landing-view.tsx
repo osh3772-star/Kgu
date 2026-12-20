@@ -103,7 +103,7 @@ export function LandingView() {
     <div className="zip z-flying" ref={rootRef}>
       <ZipStyle />
       <a className="z-skip" href="#ask" onClick={begin}>
-        바로 세팅하기
+        바로 내 정보 넣기
       </a>
       <main id="main-content" tabIndex={-1} style={{ outline: 0 }}>
         <div className="z-open" data-zip="hero">
@@ -142,7 +142,7 @@ export function LandingView() {
                   </NavLink>
                 ) : (
                   <a className="z-btn z-o" href="#ask" onClick={begin}>
-                    세팅하기
+                    내 정보 넣고 장학금 찾기
                   </a>
                 )}
                 <div className="z-start-side">
@@ -369,12 +369,12 @@ export function LandingView() {
             <FabricArt />
             <div className="z-say z-lid">
               <h2 className="z-big">
-                <span>이제 내 정보로</span> <span>세팅해 볼까요?</span>
+                <span>예시는 끝,</span> <span>이제 내 차례예요</span>
               </h2>
               <p className="z-safe">학교 포털 비밀번호, 주민등록번호, 계좌번호는 묻지 않아요.</p>
             </div>
             <p className="z-tug z-sole">오른쪽으로 당겨 보세요</p>
-            <button className="z-pull" type="button" aria-label="지퍼 열고 세팅 시작하기">
+            <button className="z-pull" type="button" aria-label="지퍼 열고 내 정보 넣기">
               <PullerArt />
             </button>
           </div>
@@ -406,7 +406,7 @@ export function LandingView() {
           </NavLink>
         ) : (
           <a className="z-btn z-n" href="#ask" onClick={begin}>
-            내 정보로 세팅하기
+            내가 놓친 거 확인하기
           </a>
         )}
       </div>
