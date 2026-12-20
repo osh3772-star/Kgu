@@ -1,0 +1,655 @@
+/**
+ * 대학생zip의 계산: 남은 학점을 학기로 나누기, 지금 할 일 고르기, 다섯 가지 결과 만들기.
+ * 브라우저·React에 기대지 않는 순수 함수만 둔다(node --test로 검사).
+ */
+
+import { findKguDepartment } from "@kgu/scholarship-data/departments";
+
+import {
+  ARCHITECTURE_CREDITS,
+  DEMO_JOBS,
+  DEMO_MAJORS,
+  FIXED_DATES,
+  GRADUATION_CREDITS,
+  HOMETAX_URL,
+  INCOME_BANDS,
+  KOSAF_APPLY_URL,
+  SHORT_AMOUNTS,
+  SPECS,
+  TYPICAL_EARNED,
+  type DemoJob,
+  type DemoMajor,
+  type DemoStudent,
+  type FixedDate,
+  type IncomeBand,
+  type SpecKey,
+  type TopicKey,
+} from "../content/zip.ts";
+import { evaluateSchedule, type CalendarScheduleItem } from "./calendar-engine.ts";
+import {
+  daysUntil,
+  DEFAULT_PROFILE,
+  effectiveBracket,
+  toCalendarProfile,
+  type Evaluation,
+  type Fit,
+  type ManagerProfile,
+  type Prepared,
+  type ScholarshipKind,
+} from "./manager-engine.ts";
+import { kstDay, todayKst } from "./month-grid.ts";
+
+/** 이 날수 안에 끝나면 급한 일로 보고 주황으로 표시한다 */
+export const HOT_DAYS = 7;
+/** 이보다 나중에 시작하는 일은 아직 보여 주지 않는다 */
+const SOON_DAYS = 120;
+
+// ── 글 ──────────────────────────────────────────────────────────────────────
+
+/** 받침에 맞춰 을/를을 고른다. 한글로 끝나지 않으면 "를" */
+export function objectParticle(word: string): "을" | "를" {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code < 11_172 && code % 28 !== 0 ? "을" : "를";
+}
+
+export function monthDay(date: string): string {
+  return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
+}
+
+export function dayGap(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+// ── 학점 ────────────────────────────────────────────────────────────────────
+
+/** 졸업에 필요한 학점. 건축학과(5년제)만 160, 나머지는 130으로 본다(일부 학과 136은 화면에서 안내). */
+export function graduationCredits(major: string): number {
+  return findKguDepartment(major)?.name === "건축학과" ? ARCHITECTURE_CREDITS : GRADUATION_CREDITS;
+}
+
+export function typicalEarned(year: number): number {
+  return TYPICAL_EARNED[year] ?? TYPICAL_EARNED[1] ?? 0;
+}
+
+export type CourseBlock = { readonly name: string; readonly credits: number; readonly required: boolean };
+export type Term = { readonly name: string; readonly credits: number; readonly blocks: readonly CourseBlock[] };
+
+const REQUIRED_COURSE_CREDITS = 3;
+
+/**
+ * 남은 학점을 학기로 나눈다. 필수과목은 학기마다 고르게 담고(과목당 3학점으로 본다),
+ * 나머지는 "선택 과목"한 덩어리로 둔다.
+ */
+export function splitTerms(left: number, load: number, required: readonly string[]): Term[] {
+  if (left <= 0 || load <= 0) return [];
+  const count = Math.ceil(left / load);
+  const perTerm = Math.max(1, Math.ceil(required.length / count));
+  const terms: Term[] = [];
+  let rest = left;
+  let next = 0;
+  for (let index = 0; index < count; index += 1) {
+    const credits = Math.min(load, rest);
+    rest -= credits;
+    let room = credits;
+    const blocks: CourseBlock[] = [];
+    for (let k = 0; k < perTerm && room >= REQUIRED_COURSE_CREDITS; k += 1) {
+      const name = required[next];
+      if (name === undefined) break;
+      blocks.push({ name, credits: REQUIRED_COURSE_CREDITS, required: true });
+      room -= REQUIRED_COURSE_CREDITS;
+      next += 1;
+    }
+    if (room > 0) blocks.push({ name: `선택 과목 ${room}학점`, credits: room, required: false });
+    terms.push({ name: index === 0 ? "다음 학기" : `${index + 1}번째 학기`, credits, blocks });
+  }
+  return terms;
+}
+
+// ── 장학금 ──────────────────────────────────────────────────────────────────
+
+export function incomeBand(bracket: number | null): IncomeBand | null {
+  if (bracket === null) return null;
+  return INCOME_BANDS.find((band) => bracket >= band.from && bracket <= band.to) ?? null;
+}
+
+/** 지원구간을 모를 때 보여 줄 범위. 예: "100~600만원" */
+export function grantRange(): string {
+  const amounts = INCOME_BANDS.flatMap((band) => (band.amount === null ? [] : [band.amount]));
+  return `${Math.min(...amounts)}~${Math.max(...amounts)}만원`;
+}
+
+export type Result = { readonly value: string; readonly detail: string };
+
+export function grantResult(band: IncomeBand | null): Result {
+  if (band === null) return { value: grantRange(), detail: "구간을 알면 정확해져요" };
+  if (band.amount !== null) return { value: `연 ${band.amount}만원`, detail: "국가장학금 Ⅰ유형" };
+  return band.from === 0
+    ? { value: "등록금 전액", detail: "국가장학금 Ⅰ유형" }
+    : { value: "다른 장학금", detail: "성적·자격증으로 찾아요" };
+}
+
+/** 적합도 묶음. 상·중·하의 뜻은 manager-engine의 규칙과 같다(확인할 조건 0개, 1개, 2개 이상) */
+export const FIT_GROUPS: readonly { readonly key: Fit; readonly tone: "high" | "mid" | "low"; readonly text: string }[] = [
+  { key: "상", tone: "high", text: "조건이 다 맞아요" },
+  { key: "중", tone: "mid", text: "하나만 더 확인해요" },
+  { key: "하", tone: "low", text: "확인할 게 더 있어요" },
+];
+
+export type FitItem = {
+  readonly id: string;
+  readonly kind: ScholarshipKind;
+  readonly name: string;
+  readonly amount: string;
+  /** 아직 몰라서 확인이 필요한 조건. 예: ["평점", "이수학점"] */
+  readonly needs: readonly string[];
+  /** 마감까지 남은 날. 날짜를 모르면 null */
+  readonly daysLeft: number | null;
+};
+
+export type FitGroups = Readonly<Record<Fit | "준비", readonly FitItem[]>>;
+
+const NEED_WORDS: readonly (readonly [RegExp, string])[] = [
+  [/평점|성적 기준/, "평점"],
+  [/이수학점/, "이수학점"],
+  [/소득/, "지원구간"],
+  [/자녀/, "자녀 수"],
+  [/거주지/, "사는 곳"],
+  [/봉사/, "봉사 시간"],
+  [/KGU\+/, "KGU+ 포인트"],
+  [/학기/, "재학 학기 수"],
+  [/학과|계열|전공/, "학과"],
+  [/학년/, "학년"],
+];
+
+function needWord(text: string): string {
+  return NEED_WORDS.find(([pattern]) => pattern.test(text))?.[1] ?? "공고 조건";
+}
+
+/** 교내·교외 꼬리표를 따로 붙이니 이름에서는 뺀다. "교내 성적우수장학금 (진·성·애)" → "성적우수장학금" */
+function scholarshipName(name: string): string {
+  return shortTitle(name).replace(/^교내\s+/, "");
+}
+
+function scholarshipAmount(id: string, amount: string, bracket: number | null): string {
+  if (id === "nat1") return grantResult(incomeBand(bracket)).value;
+  const short = SHORT_AMOUNTS[id];
+  if (short) return short;
+  const text = amount.split(" (")[0]?.trim() ?? "";
+  if (/^(재단|지역)마다 달라요/.test(text)) return text.split(" · ")[0] ?? text;
+  if (!text || /학교 규정/.test(text)) return "금액은 공고에서";
+  return text.length > 18 ? "조건마다 달라요" : text;
+}
+
+/** 장학닷컴 추천 결과를 상·중·하로 묶는다. 이번 신청이 끝났거나 준비하면 가능한 것은 "준비"에 둔다. */
+export function fitGroups(
+  evaluations: readonly Evaluation[],
+  profile: ManagerProfile,
+  nowMs: number,
+): FitGroups {
+  const groups: Record<Fit | "준비", FitItem[]> = { 상: [], 중: [], 하: [], 준비: [] };
+  const bracket = effectiveBracket(profile);
+  for (const { scholarship, eligible, preparable, fit, gaps } of evaluations) {
+    const daysLeft = daysUntil(scholarship.deadline, nowMs, scholarship.deadlineTime);
+    const closed = daysLeft !== null && daysLeft < 0;
+    const item: FitItem = {
+      id: scholarship.id,
+      kind: scholarship.kind,
+      name: scholarshipName(scholarship.name),
+      amount: scholarshipAmount(scholarship.id, scholarship.amount, bracket),
+      needs: [...new Set(gaps.filter((gap) => gap.tone === "need").map((gap) => needWord(gap.text)))],
+      daysLeft: closed ? null : daysLeft,
+    };
+    if (eligible && fit && !closed) groups[fit].push(item);
+    else if (preparable || (eligible && closed)) groups.준비.push(item);
+  }
+  return groups;
+}
+
+export function fitCount(groups: FitGroups): number {
+  return groups.상.length + groups.중.length + groups.하.length;
+}
+
+/** 이 화면에서 바로 물어볼 수 있는 조건 */
+const QUICK_NEEDS = ["평점", "이수학점", "지원구간"];
+
+/** 몇 가지만 알려 주면 결과가 정해지는 장학금: [알려 줄 것, 개수] */
+export function quickNeeds(groups: FitGroups): { readonly labels: readonly string[]; readonly count: number } {
+  const waiting = [...groups.중, ...groups.하].filter(
+    (item) => item.needs.length > 0 && item.needs.every((need) => QUICK_NEEDS.includes(need)),
+  );
+  const labels = QUICK_NEEDS.filter((need) => waiting.some((item) => item.needs.includes(need)));
+  return { labels, count: waiting.length };
+}
+
+/** 장학금 개수와, 지원구간을 알면 국가장학금 금액까지 */
+export function scholarshipResult(groups: FitGroups | null, profile: ManagerProfile): Result {
+  if (groups === null) return { value: "\u00a0", detail: "\u00a0" };
+  const band = incomeBand(effectiveBracket(profile));
+  const money = band && band.amount !== null ? `국가장학금은 연 ${band.amount}만원` : `상 ${groups.상.length}개, 중 ${groups.중.length}개`;
+  return { value: `${fitCount(groups)}개`, detail: band?.from === 0 ? "국가장학금은 등록금 전액" : money };
+}
+
+// ── 예시 학생(첫 화면) ──────────────────────────────────────────────────────
+
+export function demoMajor(key: string): DemoMajor {
+  const found = DEMO_MAJORS.find((major) => major.key === key) ?? DEMO_MAJORS[0];
+  if (!found) throw new Error("예시 전공이 없습니다.");
+  return found;
+}
+
+/** 들은 학점의 비율만큼 앞 과목은 들었다고 본다. */
+export function demoRemaining(student: DemoStudent): readonly string[] {
+  const { required } = demoMajor(student.major);
+  const taken = Math.min(required.length, Math.floor((student.earned / GRADUATION_CREDITS) * required.length));
+  return required.slice(taken);
+}
+
+export type RankedJob = DemoJob & { readonly missing: readonly SpecKey[] };
+
+/** 전공이 맞는 공고만, 부족한 스펙이 적은 순서로 */
+export function rankJobs(
+  jobs: readonly DemoJob[],
+  specs: readonly SpecKey[],
+  major: string | null,
+): RankedJob[] {
+  return jobs
+    .filter((job) => job.major === undefined || job.major === major)
+    .map((job, index) => ({ job: { ...job, missing: job.needs.filter((need) => !specs.includes(need)) }, index }))
+    .sort(
+      (a, b) =>
+        a.job.missing.length - b.job.missing.length || b.job.needs.length - a.job.needs.length || a.index - b.index,
+    )
+    .map((item) => item.job);
+}
+
+export function specLabel(key: SpecKey): string {
+  return SPECS.find((spec) => spec.key === key)?.label ?? key;
+}
+
+/** 하나만 더하면 맞는 공고가 가장 많이 늘어나는 스펙 */
+export function bestNextSpec(ranked: readonly RankedJob[]): { readonly key: SpecKey; readonly count: number } | null {
+  const counts = new Map<SpecKey, number>();
+  for (const job of ranked) {
+    const only = job.missing.length === 1 ? job.missing[0] : undefined;
+    if (only) counts.set(only, (counts.get(only) ?? 0) + 1);
+  }
+  let best: { key: SpecKey; count: number } | null = null;
+  for (const { key } of SPECS) {
+    const count = counts.get(key) ?? 0;
+    if (count > 0 && (best === null || count > best.count)) best = { key, count };
+  }
+  return best;
+}
+
+/** 예시 학생을 장학닷컴 판정 규칙에 넣을 수 있는 모양으로 바꾼다. */
+export function demoProfile(student: DemoStudent): ManagerProfile {
+  const major = demoMajor(student.major).name;
+  const department = findKguDepartment(major);
+  const knows = (key: DemoStudent["facts"][number]): boolean => student.facts.includes(key);
+  return {
+    ...DEFAULT_PROFILE,
+    major,
+    college: department?.college ?? "",
+    field: department?.field ?? "",
+    year: String(student.year),
+    semesters: String(student.year * 2),
+    gpa: knows("gpa") ? "3.8" : "",
+    credits: knows("credits") ? "18" : "",
+    bracket: knows("bracket") ? "5" : "",
+    hasCert: knows("cert"),
+  };
+}
+
+export function demoResults(
+  student: DemoStudent,
+  groups: FitGroups | null,
+  dates: readonly CampusDate[],
+  today: string | null,
+): Record<TopicKey, Result> {
+  const left = GRADUATION_CREDITS - student.earned;
+  const remaining = demoRemaining(student);
+  const fit = rankJobs(DEMO_JOBS, student.specs, student.major).filter((job) => job.missing.length === 0);
+  return {
+    credits: {
+      value: `${left}학점`,
+      detail: left > 0 ? `${student.load}학점씩 ${Math.ceil(left / student.load)}학기면 채워요` : "졸업 학점을 채웠어요",
+    },
+    books: {
+      value: `${remaining.length}과목`,
+      detail: remaining[0] ? `${remaining[0]}부터 들어요` : "모두 들었어요",
+    },
+    coins: scholarshipResult(groups, demoProfile(student)),
+    career: { value: `${fit.length}곳`, detail: fit[0]?.title ?? "스펙을 더하면 늘어나요" },
+    calendar: nextDateResult(dates, today),
+  };
+}
+
+// ── 일정과 할 일 ────────────────────────────────────────────────────────────
+
+export type CampusDate = {
+  readonly id: string;
+  readonly title: string;
+  readonly from: string;
+  readonly to: string;
+  readonly until: string;
+  readonly kind: FixedDate["kind"];
+  readonly sourceUrl: string;
+};
+
+/** "국가장학금 1차 신청 (2027년 1학기)" → "국가장학금 1차 신청" */
+export function shortTitle(title: string): string {
+  return title.replace(/\s*\([^()]*\)\s*$/, "").trim() || title.trim();
+}
+
+function kstTime(iso: string | null): string {
+  if (!iso) return "";
+  const match = new Date(Date.parse(iso) + 9 * 3_600_000).toISOString().slice(11, 16);
+  return match;
+}
+
+function untilText(iso: string | null): string {
+  const time = kstTime(iso);
+  if (!time || time === "23:59" || time === "00:00") return "까지";
+  const [hour = "", minute = ""] = time.split(":");
+  return minute === "00" ? `${Number(hour)}시까지` : `${Number(hour)}시 ${Number(minute)}분까지`;
+}
+
+export function withDate(date: string, until: string): string {
+  return until === "까지" ? `${monthDay(date)}까지` : `${monthDay(date)} ${until}`;
+}
+
+function fromSchedule(item: CalendarScheduleItem): CampusDate | null {
+  const to = kstDay(item.endsAt);
+  const from = kstDay(item.startsAt) ?? to;
+  if (!from || !to) return null;
+  return {
+    id: item.id,
+    title: shortTitle(item.title),
+    from,
+    to,
+    until: untilText(item.endsAt),
+    kind: "deadline",
+    sourceUrl: item.sourceUrl,
+  };
+}
+
+/** 검수된 일정과 학사일정을 한 줄로 세운다. 내 정보와 맞지 않는 일정은 뺀다. */
+export function buildDates(
+  schedules: readonly CalendarScheduleItem[],
+  profile: ManagerProfile | null,
+): CampusDate[] {
+  const bracket = profile ? effectiveBracket(profile) : null;
+  const student = profile ? toCalendarProfile(profile) : null;
+  const picked = schedules.flatMap((item): CampusDate[] => {
+    if (item.status !== "verified") return [];
+    if (student && evaluateSchedule(item, student, new Date().toISOString()).eligibility === "mismatch") return [];
+    const date = fromSchedule(item);
+    return date ? [date] : [];
+  });
+  const fixed = FIXED_DATES.filter((item) => !(item.grant && bracket !== null && bracket > 9));
+  return [...picked, ...fixed].sort((a, b) => a.to.localeCompare(b.to)); // 같은 날이면 받은 순서 그대로
+}
+
+/** 가장 먼저 챙길 날. 마감일이 먼저고, 없으면 학사일정을 본다. */
+export function nextDate(dates: readonly CampusDate[], today: string): CampusDate | null {
+  return (
+    dates.find((date) => date.kind === "deadline" && date.to >= today) ??
+    dates.find((date) => date.kind === "academic" && date.from >= today) ??
+    null
+  );
+}
+
+export function nextDateResult(dates: readonly CampusDate[], today: string | null): Result {
+  if (today === null) return { value: "\u00a0", detail: "\u00a0" };
+  const next = nextDate(dates, today);
+  if (!next) return { value: "없음", detail: "새 일정이 나오면 알려 줄게요" };
+  const target = next.kind === "deadline" ? next.to : next.from;
+  const gap = dayGap(today, target);
+  return {
+    value: gap > 0 ? `${gap}일 뒤` : "오늘",
+    detail: `${monthDay(target)} ${next.title}${next.kind === "deadline" ? " 마감" : ""}`,
+  };
+}
+
+export type TodoGroup = "now" | "soon" | "prep" | "done";
+
+export type Todo = {
+  readonly id: string;
+  readonly topic: TopicKey;
+  readonly group: TodoGroup;
+  readonly title: string;
+  /** 맨 위에 크게 보여 줄 때의 문장 */
+  readonly headline: string;
+  readonly sub: string;
+  readonly more: string;
+  /** "18일 남음" 같은 짧은 날짜 */
+  readonly right: string;
+  readonly hot: boolean;
+  /** 주요 버튼(공식 사이트나 사이트 안 화면) */
+  readonly action: { readonly label: string; readonly href: string; readonly external: boolean } | null;
+  readonly sourceUrl: string | null;
+  readonly sort: number;
+};
+
+const DOING = /(신청|신고|등록|접수|동의|확인)$/;
+
+function toDo(title: string): string {
+  return DOING.test(title) ? `${title}하기` : `${title} 챙기기`;
+}
+
+export type TodoInput = {
+  readonly profile: ManagerProfile;
+  readonly schedules: readonly CalendarScheduleItem[];
+  readonly prepared: readonly Prepared[];
+  /** 준비함 장학금 이름(sid → 이름) */
+  readonly nameOf: (sid: string) => string | null;
+  readonly nowMs: number;
+};
+
+/** 내 정보에 맞는 할 일. 지금(마감 빠른 순) → 곧(시작 빠른 순) → 틈날 때 → 다 한 일 */
+export function buildTodos({ profile, schedules, prepared, nameOf, nowMs }: TodoInput): Record<TodoGroup, Todo[]> {
+  const today = todayKst(nowMs);
+  const nowIso = new Date(nowMs).toISOString();
+  const { plan } = profile;
+  const bracket = effectiveBracket(profile);
+  const left = leftCredits(profile);
+  const nextCourses = (splitTerms(left, plan.load, plan.required)[0]?.blocks ?? [])
+    .filter((block) => block.required)
+    .map((block) => block.name);
+  const all: Todo[] = [];
+
+  const dated = (
+    base: Pick<Todo, "id" | "topic" | "title" | "action" | "sourceUrl"> & {
+      readonly from: string;
+      readonly to: string;
+      readonly until: string;
+      readonly before?: string;
+      readonly more?: string;
+      readonly name: string;
+    },
+  ): void => {
+    const toEnd = dayGap(today, base.to);
+    const toStart = dayGap(today, base.from);
+    if (toEnd < 0 || toStart > SOON_DAYS) return;
+    const open = toStart <= 0;
+    all.push({
+      id: base.id,
+      topic: base.topic,
+      group: open ? "now" : "soon",
+      title: base.title,
+      headline: DOING.test(base.name) ? `지금은 ${base.name} 기간이에요` : `지금은 ${base.name}${objectParticle(base.name)} 챙길 때예요`,
+      sub: open
+        ? withDate(base.to, base.until)
+        : (base.before ?? (base.from === base.to ? monthDay(base.from) : `${monthDay(base.from)}부터 ${monthDay(base.to)}까지`)),
+      more: base.more ?? "",
+      right: open ? (toEnd > 0 ? `${toEnd}일 남음` : "오늘까지") : `${toStart}일 뒤`,
+      hot: open && toEnd <= HOT_DAYS,
+      action: base.action,
+      sourceUrl: base.sourceUrl,
+      sort: open ? toEnd : toStart,
+    });
+  };
+
+  for (const item of schedules) {
+    if (item.status !== "verified") continue;
+    const evaluation = evaluateSchedule(item, toCalendarProfile(profile), nowIso);
+    if (evaluation.eligibility === "mismatch" || evaluation.phase === "closed") continue;
+    const date = fromSchedule(item);
+    if (!date) continue;
+    const apply =
+      item.kind === "national_scholarship"
+        ? { label: "신청하러 가기", href: KOSAF_APPLY_URL, external: true }
+        : item.kind === "tax"
+          ? { label: "홈택스 열기", href: HOMETAX_URL, external: true }
+          : { label: "공고 보러 가기", href: item.sourceUrl, external: true };
+    dated({ ...date, name: date.title, title: toDo(date.title), topic: "coins", action: apply });
+  }
+
+  for (const item of FIXED_DATES) {
+    if (!item.todo || (item.grant && bracket !== null && bracket > 9) || (item.course && left <= 0)) continue;
+    const last = nextCourses[nextCourses.length - 1] ?? "";
+    const many = nextCourses.length > 2;
+    dated({
+      ...item,
+      name: item.title,
+      title: toDo(item.title),
+      topic: item.course ? "books" : item.grant ? "coins" : "calendar",
+      action: item.grant ? { label: "마치러 가기", href: KOSAF_APPLY_URL, external: true } : null,
+      more:
+        item.course && nextCourses.length > 0
+          ? many
+            ? `${nextCourses[0]}, ${nextCourses[1]} 등 ${nextCourses.length}과목을 담아요`
+            : `${nextCourses.join(", ")}${objectParticle(last)} 담아요`
+          : "",
+    });
+  }
+
+  for (const item of prepared) {
+    if (item.status === "제출 완료" || !/^\d{4}-\d{2}-\d{2}$/.test(item.deadline)) continue;
+    const name = nameOf(item.sid);
+    if (!name) continue;
+    dated({
+      id: `prep:${item.id}`,
+      topic: "coins",
+      name: `${name} 신청`,
+      title: `${name} 서류 준비하기`,
+      from: today,
+      to: item.deadline,
+      until: "까지",
+      action: { label: "신청 준비함 열기", href: "/prepare", external: false },
+      sourceUrl: null,
+    });
+  }
+
+  const prep = (id: string, topic: TopicKey, title: string, sub: string, label: string, href: string): void => {
+    all.push({
+      id,
+      topic,
+      group: "prep",
+      title,
+      headline: title,
+      sub,
+      more: "",
+      right: "",
+      hot: false,
+      action: { label, href, external: false },
+      sourceUrl: null,
+      sort: all.length,
+    });
+  };
+  if (plan.guessed || plan.earned === null) {
+    prep("credits", "credits", "들은 학점 정확히 넣기", "지금은 학년으로 어림한 값이에요", "고치기", "#credits");
+  }
+  if (plan.required.length === 0 && left > 0) {
+    prep("required", "books", "남은 필수과목 적어 두기", "적어 두면 수강신청 때 알려 줘요", "적기", "#plan");
+  }
+  if (bracket === null) {
+    prep("bracket", "coins", "내 지원구간 알아보기", "구간을 알면 장학금 금액이 정확해져요", "고르기", "#money");
+  }
+
+  const done = new Set(plan.done);
+  const marked = all.map((item): Todo => (done.has(item.id) ? { ...item, group: "done", hot: false } : item));
+  const pick = (group: TodoGroup): Todo[] =>
+    marked.filter((item) => item.group === group).sort((a, b) => a.sort - b.sort);
+  return { now: pick("now"), soon: pick("soon"), prep: pick("prep"), done: pick("done") };
+}
+
+// ── 내 결과 ─────────────────────────────────────────────────────────────────
+
+/** 들은 학점. 모르면 학년으로 어림한다 */
+export function earnedCredits(profile: ManagerProfile): number {
+  return profile.plan.earned ?? typicalEarned(Number(profile.year) || 1);
+}
+
+export function isGuessed(profile: ManagerProfile): boolean {
+  return profile.plan.guessed || profile.plan.earned === null;
+}
+
+export function leftCredits(profile: ManagerProfile): number {
+  return Math.max(0, graduationCredits(profile.major) - earnedCredits(profile));
+}
+
+export function leftText(profile: ManagerProfile): string {
+  const left = leftCredits(profile);
+  return `${left > 0 && isGuessed(profile) ? "약 " : ""}${left}학점`;
+}
+
+/** 고른 스펙. 자격증·어학·알바는 장학닷컴 정보에서 읽는다 */
+export function specsOf(profile: ManagerProfile): SpecKey[] {
+  const own = new Set<string>(profile.plan.specs);
+  return SPECS.map((spec) => spec.key).filter((key) =>
+    key === "cert" ? profile.hasCert : key === "lang" ? profile.hasLang : key === "job" ? profile.hasJob : own.has(key),
+  );
+}
+
+/** 스펙 하나를 켜고 끌 때 프로필에서 바꿀 값 */
+export function toggleSpec(profile: ManagerProfile, key: SpecKey): Partial<ManagerProfile> {
+  if (key === "cert") return { hasCert: !profile.hasCert };
+  if (key === "lang") return { hasLang: !profile.hasLang };
+  if (key === "job") return { hasJob: !profile.hasJob };
+  const { specs } = profile.plan;
+  return {
+    plan: {
+      ...profile.plan,
+      specs: specs.includes(key) ? specs.filter((item) => item !== key) : [...specs, key],
+    },
+  };
+}
+
+export function myResults(
+  profile: ManagerProfile,
+  groups: FitGroups | null,
+  dates: readonly CampusDate[],
+  today: string | null,
+): Record<TopicKey, Result> {
+  const left = leftCredits(profile);
+  const { load, required } = profile.plan;
+  return {
+    credits: {
+      value: leftText(profile),
+      detail: left > 0 ? `${load}학점씩 ${Math.ceil(left / load)}학기면 채워요` : "졸업 학점을 채웠어요",
+    },
+    books:
+      required.length > 0
+        ? { value: `${required.length}과목`, detail: `${required[0]}부터 들어요` }
+        : { value: "적어 두기", detail: "적어 두면 수강신청 때 알려 줘요" },
+    coins: scholarshipResult(groups, profile),
+    career: { value: "준비 중", detail: "고른 스펙에 맞는 공고를 모으고 있어요" },
+    calendar: nextDateResult(dates, today),
+  };
+}
+
+/** 질문을 마친 뒤의 제목 두 줄. 지원구간을 모르거나 대상이 아니면 장학금 대신 학기 수를 말한다 */
+export function finaleLines(profile: ManagerProfile): readonly [string, string] {
+  const left = leftCredits(profile);
+  const band = incomeBand(effectiveBracket(profile));
+  const won =
+    band === null || (band.amount === null && band.from !== 0)
+      ? null
+      : band.amount === null
+        ? "장학금은 등록금 전액이에요"
+        : `장학금은 연 ${band.amount}만원이에요`;
+  if (won) return [left > 0 ? `졸업까지 ${leftText(profile)},` : "졸업 학점은 다 채웠고,", won];
+  if (left <= 0) return ["졸업 학점을", "다 채웠어요"];
+  return [`졸업까지 ${leftText(profile)},`, `${Math.ceil(left / profile.plan.load)}학기면 채워요`];
+}

@@ -38,6 +38,7 @@ const screenHtml = (current: Screen | (typeof LEGAL)[number], extraBody = "") =>
 </body></html>`;
 
 const homeHtml = `${head}<main id="main-content" tabindex="-1"><h1 id="screen-title-home" tabindex="-1">처음 화면</h1></main></body></html>`;
+const zipHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-my" tabindex="-1">내 대학생활</h1></main></body></html>`;
 const notFoundHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-not-found" tabindex="-1">없음</h1></main></body></html>`;
 
 const officialLinks = Array.from(
@@ -49,6 +50,8 @@ const officialLinks = Array.from(
 function pages(overrides: Partial<Record<string, string | null>> = {}): Record<string, string> {
   const base: Record<string, string> = {
     "index.html": homeHtml,
+    "my.html": zipHtml,
+    "scholarship.html": homeHtml,
     "+not-found.html": notFoundHtml,
     "_sitemap.html": homeHtml,
   };
@@ -74,6 +77,7 @@ function makeDist(files: Record<string, string>): string {
   const dist = join(root, "dist-web");
   mkdirSync(join(dist, "fonts"), { recursive: true });
   mkdirSync(join(dist, "brand"), { recursive: true });
+  mkdirSync(join(dist, "zip"), { recursive: true });
   writeFileSync(
     join(dist, "_headers"),
     `/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Strict-Transport-Security: max-age=31536000\n  Permissions-Policy: camera=(), geolocation=(), microphone=()\n  Content-Security-Policy: ${CSP}\n\n/_expo/static/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/admin\n  X-Robots-Tag: noindex, nofollow\n`,
@@ -89,6 +93,11 @@ function makeDist(files: Record<string, string>): string {
   writeFileSync(join(dist, "favicon.png"), "png");
   writeFileSync(join(dist, "fonts", "baskinrobbins-r.otf"), "otf");
   writeFileSync(join(dist, "brand", "jangak-logo.png"), "png");
+  writeFileSync(join(dist, "fonts", "wanted-sans-variable.woff2"), "woff2");
+  writeFileSync(join(dist, "fonts", "wanted-sans-OFL.txt"), "OFL");
+  for (const name of ["logo-light", "purse-open", "purse-half", "purse-closed"]) {
+    writeFileSync(join(dist, "zip", `${name}.webp`), "webp");
+  }
   for (const [name, html] of Object.entries(files)) {
     writeFileSync(join(dist, name), html);
   }
@@ -110,7 +119,9 @@ test("정적 HTML을 확인하고 화면별 메타와 404.html을 만든다", (t
   assert.equal(existsSync(join(dist, "_sitemap.html")), false, "내부 _sitemap.html은 배포물에서 빠져야 합니다.");
 
   const home = readFileSync(join(dist, "index.html"), "utf8");
-  assert.match(home, /<title>장학닷컴 · 장학금 AI 매니저<\/title>/);
+  assert.match(home, /<title>대학생zip · [^<]+<\/title>/);
+  assert.match(readFileSync(join(dist, "my.html"), "utf8"), /<title>내 대학생활 · 대학생zip<\/title>/);
+  assert.match(readFileSync(join(dist, "scholarship.html"), "utf8"), /<title>장학닷컴 · 장학금 AI 매니저<\/title>/);
 
   const info = readFileSync(join(dist, "info.html"), "utf8");
   assert.match(info, /<title>내 정보 · 장학닷컴<\/title>/);

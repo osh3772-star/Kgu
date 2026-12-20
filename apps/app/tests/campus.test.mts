@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { DEMO_JOBS, DEMO_STUDENT, FIXED_DATES, GRADUATION_CREDITS, TOPICS } from "../src/content/zip.ts";
+import { mergeManagerStates } from "../src/lib/calendar-mine.ts";
+import type { CalendarScheduleItem } from "../src/lib/calendar-engine.ts";
+import {
+  bestNextSpec,
+  buildTodos,
+  demoProfile,
+  demoResults,
+  fitCount,
+  fitGroups,
+  finaleLines,
+  graduationCredits,
+  grantResult,
+  incomeBand,
+  leftText,
+  objectParticle,
+  quickNeeds,
+  rankJobs,
+  shortTitle,
+  specsOf,
+  splitTerms,
+  toggleSpec,
+} from "../src/lib/campus.ts";
+import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
+import { analyze, DEFAULT_PROFILE, DEFAULT_STATE, parseProfile, type ManagerProfile } from "../src/lib/manager-engine.ts";
+import { DEFAULT_PLAN, parsePlan } from "../src/lib/student-plan.ts";
+import { mouthShape } from "../src/lib/zipper.ts";
+
+const NOW = Date.parse("2026-12-20T12:00:00+09:00");
+
+const student = (patch: Partial<ManagerProfile> = {}, plan: Partial<ManagerProfile["plan"]> = {}): ManagerProfile => ({
+  ...DEFAULT_PROFILE,
+  major: "경영학전공",
+  year: "2",
+  bracket: "5",
+  ...patch,
+  plan: { ...DEFAULT_PLAN, answered: true, earned: 72, ...plan },
+});
+
+const national: CalendarScheduleItem = {
+  id: "nat",
+  kind: "national_scholarship",
+  title: "국가장학금 1차 신청 (2027년 1학기)",
+  startsAt: "2026-11-24T09:00:00+09:00",
+  endsAt: "2027-01-07T18:00:00+09:00",
+  amount: null,
+  summary: "",
+  evidenceQuote: "",
+  sourceUrl: "https://www.kosaf.go.kr/ko/notice.do",
+  sourceLabel: "한국장학재단",
+  status: "verified",
+  target: { maxIncomeBand: 9 },
+  verifiedAt: null,
+};
+
+const todos = (profile: ManagerProfile, schedules: readonly CalendarScheduleItem[] = [national]) =>
+  buildTodos({ profile, schedules, prepared: [], nameOf: () => null, nowMs: NOW });
+
+test("남은 학점을 학기로 나누면 합이 맞고, 필수과목은 빠짐없이 담긴다", () => {
+  for (const [left, load, count] of [[58, 18, 4], [130, 15, 8], [1, 21, 0], [0, 18, 0]] as const) {
+    const required = ["가", "나", "다", "라", "마"].slice(0, count);
+    const terms = splitTerms(left, load, required);
+    assert.equal(terms.reduce((sum, term) => sum + term.credits, 0), left);
+    for (const term of terms) {
+      assert.ok(term.credits <= load);
+      assert.equal(term.blocks.reduce((sum, block) => sum + block.credits, 0), term.credits);
+    }
+    const placed = terms.flatMap((term) => term.blocks.filter((block) => block.required).map((block) => block.name));
+    assert.deepEqual(placed, required);
+  }
+});
+
+test("졸업 학점은 건축학과만 160, 나머지는 130으로 본다", () => {
+  assert.equal(graduationCredits("경영학전공"), 130);
+  assert.equal(graduationCredits("건축학과"), 160);
+  assert.equal(graduationCredits("없는 전공"), 130);
+});
+
+test("지원구간별 국가장학금 금액과 모를 때의 범위", () => {
+  assert.equal(grantResult(incomeBand(0)).value, "등록금 전액");
+  assert.equal(grantResult(incomeBand(3)).value, "연 600만원");
+  assert.equal(grantResult(incomeBand(8)).value, "연 360만원");
+  assert.equal(grantResult(incomeBand(10)).value, "다른 장학금");
+  assert.equal(grantResult(incomeBand(null)).value, "100~600만원");
+});
+
+test("장학금은 장학닷컴 판정 그대로 상·중·하로 나뉘고, 정보를 알려 줄수록 또렷해진다", () => {
+  const groupsOf = (facts: typeof DEMO_STUDENT.facts) => {
+    const profile = demoProfile({ ...DEMO_STUDENT, facts });
+    return fitGroups(analyze(SCHOLARSHIP_CATALOG, profile, NOW), profile, NOW);
+  };
+  const before = groupsOf(["bracket"]);
+  const after = groupsOf(["bracket", "gpa", "credits"]);
+  assert.equal(before.상.length, 0);
+  assert.deepEqual(quickNeeds(before).labels, ["평점", "이수학점"]);
+  assert.ok(after.상.length >= 6);
+  assert.ok(after.상.some((item) => item.kind === "교내") && after.상.some((item) => item.kind === "교외"));
+  assert.ok(after.상.every((item) => item.needs.length === 0));
+  assert.equal(after.상.find((item) => item.id === "nat1")?.amount, "연 440만원");
+  assert.equal(after.상.find((item) => item.id === "cmerit")?.name, "성적우수장학금");
+  assert.ok(fitCount(after) < SCHOLARSHIP_CATALOG.length);
+  // 이번 학기 신청이 끝난 장학금은 상·중·하에 넣지 않는다
+  assert.ok(groupsOf(["bracket", "gpa", "credits", "cert"]).준비.some((item) => item.id === "mj1"));
+});
+
+test("할 일은 마감이 빠른 것부터, 지금과 나중으로 나뉜다", () => {
+  const list = todos(student());
+  assert.deepEqual(list.now.map((item) => item.id), ["nat", "consent-2027-1"]);
+  assert.equal(list.now[0]?.headline, "지금은 국가장학금 1차 신청 기간이에요");
+  assert.equal(list.now[0]?.title, "국가장학금 1차 신청하기");
+  assert.equal(list.now[0]?.sub, "1월 7일 18시까지");
+  assert.equal(list.now[0]?.right, "18일 남음");
+  assert.equal(list.now[0]?.hot, false);
+  assert.deepEqual(list.soon.map((item) => item.id), ["grade-2026-2", "wish-2027-1", "register-2027-1"]);
+});
+
+test("7일 안에 끝나면 급한 일로 표시하고, 지난 일은 뺀다", () => {
+  const at = (iso: string) =>
+    buildTodos({ profile: student(), schedules: [national], prepared: [], nameOf: () => null, nowMs: Date.parse(iso) });
+  assert.equal(at("2027-01-02T09:00:00+09:00").now.find((item) => item.id === "nat")?.hot, true);
+  assert.equal(at("2027-01-07T19:00:00+09:00").now.some((item) => item.id === "nat"), false);
+});
+
+test("10구간이면 국가장학금 할 일을 보여 주지 않는다", () => {
+  const list = todos(student({ bracket: "10" }));
+  assert.deepEqual(list.now, []);
+});
+
+test("모르는 정보는 틈날 때 할 일로 알려 주고, 다 한 일은 따로 모은다", () => {
+  const list = todos(student({ bracket: "" }, { guessed: true, done: ["nat"] }));
+  assert.deepEqual(list.prep.map((item) => item.id), ["credits", "required", "bracket"]);
+  assert.deepEqual(list.done.map((item) => item.id), ["nat"]);
+});
+
+test("수강신청 할 일에 다음 학기 필수과목을 같이 보여 준다", () => {
+  const list = todos(student({}, { required: ["재무관리"] }));
+  assert.equal(list.soon.find((item) => item.id === "register-2027-1")?.more, "재무관리를 담아요");
+});
+
+test("스펙은 장학닷컴 정보와 같이 켜지고 꺼진다", () => {
+  const before = student({ hasCert: true }, { specs: ["folio"] });
+  assert.deepEqual(specsOf(before), ["cert", "folio"]);
+  assert.deepEqual(toggleSpec(before, "cert"), { hasCert: false });
+  assert.deepEqual(toggleSpec(before, "folio").plan?.specs, []);
+  assert.deepEqual(toggleSpec(before, "award").plan?.specs, ["folio", "award"]);
+});
+
+test("마지막 제목은 답에 맞게 나온다", () => {
+  assert.deepEqual(finaleLines(student()), ["졸업까지 58학점,", "장학금은 연 440만원이에요"]);
+  assert.deepEqual(finaleLines(student({ bracket: "0" })), ["졸업까지 58학점,", "장학금은 등록금 전액이에요"]);
+  assert.deepEqual(finaleLines(student({ bracket: "" })), ["졸업까지 58학점,", "4학기면 채워요"]);
+  assert.deepEqual(finaleLines(student({ bracket: "" }, { earned: 130 })), ["졸업 학점을", "다 채웠어요"]);
+  assert.equal(leftText(student({}, { guessed: true })), "약 58학점");
+});
+
+test("예시 공고는 부족한 스펙이 적은 순서로 나온다", () => {
+  const ranked = rankJobs(DEMO_JOBS, DEMO_STUDENT.specs, "biz");
+  assert.equal(ranked[0]?.id, "plan");
+  assert.ok(ranked.every((job) => job.major === undefined || job.major === "biz"));
+  assert.deepEqual(bestNextSpec(ranked), { key: "lang", count: 2 });
+  const results = demoResults(DEMO_STUDENT, null, [], "2026-12-20");
+  assert.equal(results.credits.value, `${GRADUATION_CREDITS - DEMO_STUDENT.earned}학점`);
+});
+
+test("저장된 계획은 읽을 때 다시 검사한다", () => {
+  assert.deepEqual(parsePlan("x"), DEFAULT_PLAN);
+  const plan = parsePlan({ answered: true, earned: 999, load: 7, specs: [1, " folio ", "folio"], required: ["가", ""] });
+  assert.equal(plan.earned, null);
+  assert.equal(plan.load, 18);
+  assert.deepEqual(plan.specs, ["folio"]);
+  assert.deepEqual(plan.required, ["가"]);
+  assert.deepEqual(parseProfile({}).plan, DEFAULT_PLAN);
+});
+
+test("로그인할 때 이 브라우저의 계획을 계정과 합친다", () => {
+  const state = (profile: ManagerProfile) => ({ ...DEFAULT_STATE, profile });
+  const merged = mergeManagerStates(
+    state({ ...student({}, { answered: false, earned: null, required: ["가"] }) }),
+    state(student({}, { required: ["나"], done: ["nat"] })),
+  ).profile.plan;
+  assert.equal(merged.answered, true);
+  assert.equal(merged.earned, 72);
+  assert.deepEqual(merged.required, ["가", "나"]);
+  assert.deepEqual(merged.done, ["nat"]);
+});
+
+test("지퍼를 손으로 닫아 두어도 끝까지 스크롤하면 손잡이가 화면 밖에 있다", () => {
+  for (const width of [320, 820, 1440, 1920]) {
+    for (const slider of [0.08, 0.1, 0.95]) {
+      assert.ok(mouthShape(width, 900, slider, 1).puller > width * 1.5);
+    }
+  }
+});
+
+test("글과 자료가 서로 맞는다", () => {
+  assert.equal(shortTitle("국가장학금 1차 신청 (2027년 1학기)"), "국가장학금 1차 신청");
+  assert.equal(objectParticle("자격증"), "을");
+  assert.equal(objectParticle("포트폴리오"), "를");
+  for (const { key } of TOPICS) assert.ok(existsSync(join(import.meta.dirname, `../public/zip/${key}.webp`)), key);
+  for (const date of FIXED_DATES) {
+    assert.ok(date.from <= date.to, date.id);
+    assert.match(date.sourceUrl, /^https:\/\//);
+  }
+});

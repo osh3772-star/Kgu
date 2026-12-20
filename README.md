@@ -39,7 +39,8 @@ pnpm dev:api      # Workers → http://127.0.0.1:8787/health
 
 | 영역 | 현재 상태 |
 | --- | --- |
-| 웹 앱 `apps/app` | Expo SDK 58 + Expo Router 58 (`output: "static"`, **웹 전용**). 라우트: `/` 홈, `/info` 내 정보(4탭), `/recommend` 장학금 추천, `/prepare` 신청 준비함, `/vault` 서류함, `/calendar` 일정 캘린더, `/login` 로그인(구글·카카오), `/admin` 관리자 콘솔(`owner`/`staff`), `/privacy` 개인정보처리방침, `/terms` 이용약관, `404` |
+| 웹 앱 `apps/app` | Expo SDK 58 + Expo Router 58 (`output: "static"`, **웹 전용**). 라우트: `/` 대학생zip 첫 화면(질문 다섯 개), `/my` 내 대학생활(지금 할 일·남은 학점·필수과목·장학금·인턴·마감일), `/scholarship` 장학닷컴 처음 화면, `/info` 내 정보(4탭), `/recommend` 장학금 추천, `/prepare` 신청 준비함, `/vault` 서류함, `/calendar` 일정 캘린더, `/login` 로그인(구글·카카오), `/admin` 관리자 콘솔(`owner`/`staff`), `/privacy` 개인정보처리방침, `/terms` 이용약관, `404` |
+| 대학생zip | 장학닷컴을 품은 첫 화면과 내 대학생활. 자료는 `src/content/zip.ts`, 계산은 `src/lib/campus.ts`, 답한 내용은 `ManagerProfile.plan`(로그인 전 브라우저, 로그인 후 내 계정)에 둠. 필수과목은 학생이 직접 적고 인턴·취업은 준비 중이며, 첫 화면의 과목·공고는 예시로만 표시함 |
 | 추천·서류·준비함 | 대표 카탈로그 18종 + 서버 검수 공고 병합(`catalog_key` 중복 방지). 적합도는 **규칙 엔진**(`manager-engine.ts`)이 계산(KST 날짜 기준 D-day, 마감 시각 경과 시 `마감 지남`, 조건 미정 공고 `적합도 중` 제한). AI가 뽑은 제출 서류·자격 요약·신청 방법이 상세 모달과 `/prepare` 서류함 자동 매칭까지 이어짐 |
 | 미래잡끼 전용 도구 | 유형Ⅰ 자격증 227개·학번별 어학 등급표 금액 추정 + 클라이언트 전용 PDF 합치기(`pdf-lib`)·메일 제목/본문 준비, 유형Ⅱ KGU+ 포인트 등급 및 다음 등급까지 남은 점수 계산 (`packages/scholarship-data`) |
 | AI 쉽게 보기 (학생) | 대표 카탈로그 18종은 **0원 정적 설명**(`easy-explanations.ts`). 그 외 신규 DB 공고·직접 추가·공공데이터 공고만 로그인 학생이 버튼을 눌렀을 때 `POST /api/explain`으로 Gemini + Jev를 호출(24시간 엣지 캐시). 최초 1회 외부 전송 고지 확인을 받고, 내 비식별 조건 요약을 제외하고 공고 내용만 보낼 수도 있음 |

@@ -161,7 +161,7 @@ export function SiteFrame({
       <header className="site-header wrap">
         <div className="top">
           <NavLink
-            href="/"
+            href="/scholarship"
             className="logo-link"
             aria-label={`${SITE_NAME} 처음 화면`}
             onClick={(event) => {
@@ -242,6 +242,11 @@ export function SiteFooter() {
   return (
     <footer className="site-footer wrap">
       <span>{SITE_NAME} · 경기대학교 학생을 위한 장학금 매니저</span>
+      <span className="legal-links">
+        <NavLink href="/">대학생zip</NavLink>
+        <span aria-hidden="true"> · </span>
+        <NavLink href="/my">내 대학생활</NavLink>
+      </span>
       <StorageNote />
       <span className="legal-links">
         <NavLink href="/privacy">개인정보처리방침</NavLink>
@@ -275,7 +280,7 @@ export function DocFrame({
       </a>
       <header className="site-header wrap">
         <div className="top">
-          <NavLink href="/" className="logo-link" aria-label={`${SITE_NAME} 처음 화면`}>
+          <NavLink href="/scholarship" className="logo-link" aria-label={`${SITE_NAME} 처음 화면`}>
             <img className="logo" src="/brand/jangak-logo.png" alt={SITE_NAME} width={119} height={34} />
           </NavLink>
         </div>

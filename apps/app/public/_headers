@@ -19,6 +19,9 @@
 /brand/*
   Cache-Control: public, max-age=2592000
 
+/zip/*
+  Cache-Control: public, max-age=2592000
+
 # 관리자 검수 화면은 검색에 나오지 않게 한다(내용은 관리자 목록에 있는 사람에게만 그린다).
 /admin
   X-Robots-Tag: noindex, nofollow

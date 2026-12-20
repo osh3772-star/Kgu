@@ -14,6 +14,7 @@ import { kguPlusScholarship } from "@kgu/scholarship-data/kgu-plus";
 import { googleCalendarLink, normalizeReminderDays } from "@kgu/shared/ics";
 
 import { formatKstPeriod, type CalendarScheduleItem } from "./calendar-engine.ts";
+import { DEFAULT_PLAN, parsePlan, type StudentPlan } from "./student-plan.ts";
 
 export type ScholarshipKind = "교내" | "교외";
 export type AcademicStatus = "재학" | "휴학" | "졸업예정";
@@ -75,6 +76,8 @@ export type ManagerProfile = {
   veteran: boolean;
   singleParent: boolean;
   sibling: boolean;
+  /** 내 대학생활(/my): 들은 학점·스펙·남은 필수과목·다 한 일 */
+  plan: StudentPlan;
 };
 
 export type LangScore = { test: string; score: string };
@@ -125,6 +128,7 @@ export const DEFAULT_PROFILE: ManagerProfile = {
   veteran: false,
   singleParent: false,
   sibling: false,
+  plan: DEFAULT_PLAN,
 };
 
 export const REGIONS: readonly string[] = [
@@ -1468,6 +1472,7 @@ export function parseProfile(raw: unknown): ManagerProfile {
     veteran: bool(record["veteran"]),
     singleParent: bool(record["singleParent"]),
     sibling: bool(record["sibling"]),
+    plan: parsePlan(record["plan"]),
   };
 }
 

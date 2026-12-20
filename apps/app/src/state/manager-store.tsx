@@ -212,7 +212,8 @@ function hasMeaningfulLocalData(local: { state: ManagerState; saved: boolean }, 
     p.sibling ||
     p.hasCert ||
     p.hasLang ||
-    p.hasJob;
+    p.hasJob ||
+    p.plan.answered;
   return (
     hasProfile ||
     local.state.custom.length > 0 ||
