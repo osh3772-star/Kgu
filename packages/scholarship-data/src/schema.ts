@@ -235,3 +235,35 @@ export const nationalScholarshipSchema = z
   })
   .refine(flagIsConsistent, flagMessage);
 export type NationalScholarship = z.infer<typeof nationalScholarshipSchema>;
+
+// ── 미래잡끼 유형Ⅰ 신청 안내(받는 법) ─────────────────────────────────────────
+
+export const applicationWindowSchema = z.object({
+  /** 대상 표기(공지 그대로 줄여 씀) */
+  who: nonEmptyText,
+  starts_at: isoDateTime,
+  ends_at: isoDateTime,
+});
+
+export const type1GuideSchema = z.object({
+  title: nonEmptyText,
+  source: dataSourceSchema,
+  /** 학기 표기, 예: 2026-2 */
+  term: z.string().regex(/^\d{4}-[12]$/),
+  windows: z.array(applicationWindowSchema).min(1),
+  /** 신청 순서. 공지에 적힌 단계만 */
+  steps: z.array(nonEmptyText).min(1),
+  eligibility: z.array(nonEmptyText).min(1),
+  /** 금액·중복 관련 규칙 */
+  rules: z.array(nonEmptyText).min(1),
+  documents: z.array(nonEmptyText).min(1),
+  payment: nonEmptyText,
+  contact: nonEmptyText,
+  /** 공지에서 찾지 못해 원문 확인이 필요한 것 */
+  unknowns: z.array(nonEmptyText),
+});
+export type Type1Guide = z.infer<typeof type1GuideSchema>;
+
+/** 받는 법 안내의 공통 모양(유형Ⅰ과 같은 칸). */
+export const scholarshipGuideSchema = type1GuideSchema;
+export type ScholarshipGuide = Type1Guide;

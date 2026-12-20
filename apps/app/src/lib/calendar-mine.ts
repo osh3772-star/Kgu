@@ -8,7 +8,7 @@ import type { ExportEvent } from "@kgu/shared/ics";
 
 import type { PublicScholarship } from "./live-data.ts";
 import type { CalendarEntry, ManagerState } from "./manager-engine.ts";
-import { activeEntries, DEFAULT_CATEGORIES, parseEntries, parseReceived } from "./manager-engine.ts";
+import { activeEntries, CERTS_MAX, DEFAULT_CATEGORIES, LANG_SCORES_MAX, parseEntries, parseReceived } from "./manager-engine.ts";
 import type { CalendarEvent } from "./month-grid.ts";
 
 /** 그날(YYYY-MM-DD)에 걸친 내 일정·메모. 날짜순, 같으면 제목순 */
@@ -54,6 +54,12 @@ export function mergeManagerStates(remote: ManagerState, local: ManagerState): M
       mutableProfile[key] = true;
     }
   }
+  profile.certs = [...new Set([...remote.profile.certs, ...local.profile.certs])].slice(0, CERTS_MAX);
+  const existingTests = new Set(remote.profile.langScores.map((item) => item.test));
+  profile.langScores = [
+    ...remote.profile.langScores,
+    ...local.profile.langScores.filter((item) => !existingTests.has(item.test)),
+  ].slice(0, LANG_SCORES_MAX);
 
   const catIds = new Set(remote.cats.map((item) => item.id));
   const extraCats = local.cats.filter((item) => item.id.startsWith("u_") && !catIds.has(item.id));

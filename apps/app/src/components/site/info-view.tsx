@@ -1,10 +1,12 @@
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 
+import { CertLangEditor } from "@/components/site/cert-lang-editor";
 import { Dropdown } from "@/components/site/dropdown";
 import { ExternalLink, Shape } from "@/components/site/nav-link";
 import type { ShapeKind } from "@/content/screens";
 import {
+  CAMPUSES,
   completeness,
   FIELDS,
   FLAG_LABELS,
@@ -35,6 +37,9 @@ const TABS: readonly { readonly key: TabKey; readonly label: string; readonly sh
   { key: "family", label: "가정·지역", shape: "s" },
   { key: "received", label: "받은 장학금", shape: "c" },
 ];
+
+/** 입학년도 선택지(최근 연도부터) */
+const ADMISSION_YEARS: readonly string[] = Array.from({ length: 19 }, (_, index) => String(2026 - index));
 
 const FLAG_KEYS: readonly FlagKey[] = ["basic", "nearPoor", "disabled", "veteran", "singleParent", "sibling"];
 
@@ -261,6 +266,24 @@ export function InfoView() {
               <Field label="학과·전공" important>
                 <input type="text" placeholder="예: 컴퓨터공학부" {...text("major")} />
               </Field>
+              <div className="field">
+                <span>복수전공</span>
+                <label className="chk">
+                  <input
+                    type="checkbox"
+                    checked={profile.doubleMajor}
+                    onChange={(event) =>
+                      setProfile(event.target.checked ? { doubleMajor: true } : { doubleMajor: false, major2: "" })
+                    }
+                  />
+                  복수전공을 하고 있어요
+                </label>
+              </div>
+              {profile.doubleMajor ? (
+                <Field label="복수전공 학과">
+                  <input type="text" maxLength={60} placeholder="예: 경영학과" {...text("major2")} />
+                </Field>
+              ) : null}
               <Field label="계열">
                 <Dropdown
                   {...choose("field")}
@@ -273,6 +296,16 @@ export function InfoView() {
                   options={[
                     { value: "", label: "선택" },
                     ...[1, 2, 3, 4, 5, 6].map((year) => ({ value: String(year), label: `${year}학년` })),
+                  ]}
+                />
+              </Field>
+              <Field label="입학년도" hint="미래잡끼 어학 표가 학번마다 달라요">
+                <Dropdown
+                  value={profile.admissionYear}
+                  onChange={(value) => setProfile({ admissionYear: value, langGroup: "" })}
+                  options={[
+                    { value: "", label: "선택 안 함" },
+                    ...ADMISSION_YEARS.map((year) => ({ value: year, label: `${year}년(${year.slice(2)}학번)` })),
                   ]}
                 />
               </Field>
@@ -289,6 +322,45 @@ export function InfoView() {
                 입학 후 첫 학기예요(성적 없음)
               </label>
             </div>
+            <details className="id-box" open={Boolean(profile.realName || profile.studentId)}>
+              <summary>제출 서류용 정보 (선택)</summary>
+              <p className="meta small">
+                미래잡끼처럼 메일 제목·본문에 이름·학번을 꼭 적어야 하는 장학금의 제출 문구를 채울 때만 써요. 본인만 볼 수
+                있고, 비워 둬도 돼요.
+              </p>
+              <div className="grid">
+                <Field label="이름">
+                  <input type="text" autoComplete="name" maxLength={30} placeholder="예: 홍길동" {...text("realName")} />
+                </Field>
+                <Field label="학번">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={12}
+                    placeholder="예: 202312345"
+                    value={profile.studentId}
+                    onChange={(event) => setProfile({ studentId: event.target.value.replace(/\D/g, "") })}
+                  />
+                </Field>
+                <Field label="연락처">
+                  <input
+                    type="tel"
+                    autoComplete="tel"
+                    maxLength={15}
+                    placeholder="예: 010-1234-5678"
+                    value={profile.phone}
+                    onChange={(event) => setProfile({ phone: event.target.value.replace(/[^0-9-]/g, "") })}
+                  />
+                </Field>
+                <Field label="캠퍼스">
+                  <Dropdown
+                    value={profile.campus}
+                    onChange={(value) => setProfile({ campus: value === "수원" || value === "서울" ? value : "" })}
+                    options={[{ value: "", label: "선택 안 함" }, ...CAMPUSES.map((campus) => ({ value: campus, label: campus }))]}
+                  />
+                </Field>
+              </div>
+            </details>
           </>
         ) : tab === "grades" ? (
           <>
@@ -323,6 +395,33 @@ export function InfoView() {
                 <input type="checkbox" {...check("hasLang")} />
                 공인 어학 성적이 있어요
               </label>
+            </div>
+            <CertLangEditor profile={profile} setProfile={setProfile} />
+            <div className="grid" style={{ marginTop: 14 }}>
+              <Field label="지금 KGU+ 포인트" hint="BARUN > 비교과활동 > 나의 비교과내역 > KGU+포인트에서 확인해요">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={5}
+                  placeholder="예: 240"
+                  value={profile.kguPoints}
+                  onChange={(event) => setProfile({ kguPoints: event.target.value.replace(/\D/g, "") })}
+                />
+              </Field>
+              <Field label="미래잡끼 유형Ⅱ로 이미 받은 등급" hint="등급마다 한 번만 받고, 더 높은 등급은 차액만 받아요">
+                <Dropdown
+                  value={profile.type2Received}
+                  onChange={(value) =>
+                    setProfile({ type2Received: value === "A" || value === "B" || value === "C" ? value : "" })
+                  }
+                  options={[
+                    { value: "", label: "받은 적 없음" },
+                    { value: "C", label: "C등급(300점) 받았어요" },
+                    { value: "B", label: "B등급(400점) 받았어요" },
+                    { value: "A", label: "A등급(500점) 받았어요" },
+                  ]}
+                />
+              </Field>
             </div>
           </>
         ) : tab === "family" ? (
