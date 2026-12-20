@@ -51,7 +51,7 @@ import { LOADS } from "@/lib/student-plan";
 import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
 
-const LOGO = <img src="/zip/logo-light.webp" width={372} height={107} alt={ZIP_NAME} />;
+const LOGO = <img src="/zip/logo.webp" width={372} height={107} alt={ZIP_NAME} />;
 
 /** 대학생zip 첫 화면. 예시 학생으로 보여 주고, 끝까지 내려오면 질문으로 이어진다. */
 export function LandingView() {

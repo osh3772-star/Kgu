@@ -52,7 +52,7 @@ import { useManager } from "@/state/manager-store";
 
 type ListTab = "matched" | "deadline" | "saved";
 
-const LOGO = <img src="/zip/logo-light.webp" width={372} height={107} alt={ZIP_NAME} />;
+const LOGO = <img src="/zip/logo.webp" width={372} height={107} alt={ZIP_NAME} />;
 
 function ddayText(entry: EvaluatedJob): string {
   if (entry.phase === "closed") return "마감";

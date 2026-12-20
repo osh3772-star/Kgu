@@ -277,7 +277,7 @@ function assertStaticMarkers() {
   requireFile(LOGO_FILE, "로고 이미지");
   requireFile("fonts/wanted-sans-variable.woff2", "대학생zip 글꼴");
   requireFile("fonts/wanted-sans-OFL.txt", "대학생zip 글꼴 라이선스");
-  requireFile("zip/logo-light.webp", "대학생zip 로고");
+  requireFile("zip/logo.webp", "대학생zip 로고");
   for (const purse of ["open", "half", "closed"]) requireFile(`zip/purse-${purse}.webp`, "장학금 지갑 그림");
 
   // 관리자 검수 화면은 정적 HTML에 검수 도구를 담지 않는다(권한 확인 뒤 브라우저에서만 그린다).
