@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { createDemoStudentProfile } from "../src/content/demo-student.ts";
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
 import { findCertificate } from "../src/lib/certificates.ts";
 import {
@@ -21,6 +22,7 @@ import {
   isReceivedActive,
   mergeCatalogWithSchedules,
   missingFields,
+  nextCycleGuidance,
   parseEntries,
   parseManagerState,
   parseReceived,
@@ -607,4 +609,54 @@ test("parseProfile은 경기대 학과로 단과대학과 내부 계열을 자�
   const fixedOld = parseProfile({ major: "경영학부", field: "이공·자연", college: "잘못된단과대" });
   assert.equal(fixedOld.field, "인문·사회");
   assert.equal(fixedOld.college, "소프트웨어경영대학");
+});
+
+test("nextCycleGuidance는 마감 후 반복 장학금에만 다음 회차 안내를 돌려준다", () => {
+  const mj1 = byId("mj1");
+  const beforeDeadline = Date.parse("2026-12-01T10:00:00+09:00");
+  const afterDeadline = Date.parse("2027-01-10T10:00:00+09:00");
+  assert.equal(nextCycleGuidance(mj1, beforeDeadline), null);
+  const mj1After = nextCycleGuidance(mj1, afterDeadline);
+  assert.ok(mj1After);
+  assert.equal(mj1After.badge, "다음 회차 예정");
+  assert.match(mj1After.summary, /6월·12월경/);
+
+  const semFallback = nextCycleGuidance(
+    { deadline: "2026-12-01", deadlineTime: null, recurring: "semester" },
+    afterDeadline,
+  );
+  assert.equal(semFallback?.badge, "다음 학기 예정");
+
+  const annualFallback = nextCycleGuidance(
+    { deadline: "2026-12-01", deadlineTime: null, recurring: "annual" },
+    afterDeadline,
+  );
+  assert.equal(annualFallback?.badge, "내년 모집 예정");
+
+  const oneOff = nextCycleGuidance(
+    { deadline: "2026-12-01", deadlineTime: null, recurring: "once" },
+    afterDeadline,
+  );
+  assert.equal(oneOff, null);
+});
+
+test("createDemoStudentProfile은 PII와 AI 동의를 비운 채 parseManagerState를 통과하고 다수 장학금을 추천한다", () => {
+  const demo = createDemoStudentProfile();
+  assert.equal(demo.realName, "");
+  assert.equal(demo.studentId, "");
+  assert.equal(demo.phone, "");
+  assert.equal(demo.aiExplainConsent, "");
+  assert.equal(demo.plan.career.aiConsent, false);
+  assert.equal(demo.plan.career.aiConsentUpdatedAt, null);
+  assert.equal(demo.plan.answered, true);
+  assert.equal(demo.major, "컴퓨터공학전공");
+
+  const roundtrip = parseManagerState({ profile: demo, cats: [], custom: [], prepared: [], received: [], entries: [] });
+  assert.equal(roundtrip.profile.major, "컴퓨터공학전공");
+  assert.equal(roundtrip.profile.gpa, "3.85");
+  assert.equal(roundtrip.profile.plan.earned, 89);
+
+  const evaluations = analyze(SCHOLARSHIP_CATALOG, roundtrip.profile, Date.parse("2026-12-20T09:00:00+09:00"));
+  const summary = summarize(evaluations);
+  assert.ok(summary.상 + summary.중 >= 3, `추천 가능 장학금이 충분해야 함: ${JSON.stringify(summary)}`);
 });

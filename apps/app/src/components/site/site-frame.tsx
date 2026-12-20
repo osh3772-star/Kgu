@@ -128,9 +128,16 @@ export function SiteFrame({
   useScreenTitle(spec.title);
   useFocusTitleOnNavigate(titleId);
   const mainRef = useRef<HTMLElement>(null);
-  const { ready, state, saveError, retrySave, pendingMerge, resolveMerge } = useManager();
+  const { ready, state, saveError, retrySave, pendingMerge, resolveMerge, isDemoPreset, clearDemoStudent } = useManager();
   const [retrying, setRetrying] = useState(false);
   const [merging, setMerging] = useState(false);
+  const [clearingDemo, setClearingDemo] = useState(false);
+
+  const handleClearDemo = async () => {
+    setClearingDemo(true);
+    await clearDemoStudent();
+    setClearingDemo(false);
+  };
 
   const handleRetrySave = async () => {
     setRetrying(true);
@@ -188,6 +195,19 @@ export function SiteFrame({
           </h1>
           <p className="lead">{lead ?? spec.lead}</p>
         </div>
+        {isDemoPreset ? (
+          <div className="demo-banner" role="status">
+            <span>데모 학생(경기대 3학년 예시)으로 체험 중이에요.</span>
+            <button
+              type="button"
+              className="btn sm"
+              disabled={clearingDemo}
+              onClick={() => void handleClearDemo()}
+            >
+              {clearingDemo ? "초기화 중…" : "데모 초기화"}
+            </button>
+          </div>
+        ) : null}
         {saveError ? (
           <div className="save-err-bar" role="alert">
             <span>내 계정에 저장하지 못했어요. 네트워크 연결을 확인한 뒤 다시 저장해 주세요.</span>

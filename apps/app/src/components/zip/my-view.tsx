@@ -74,8 +74,20 @@ function tabFromHash(): Tab {
 
 /** 내 대학생활: 지금 할 일 하나를 크게, 나머지는 목록에서 고른다. */
 export function MyView() {
-  const { ready, signedIn, state, catalog, setProfile, saveError, retrySave, pendingMerge, resolveMerge } =
-    useManager();
+  const {
+    ready,
+    signedIn,
+    state,
+    catalog,
+    setProfile,
+    saveError,
+    retrySave,
+    pendingMerge,
+    resolveMerge,
+    isDemoPreset,
+    loadDemoStudent,
+    clearDemoStudent,
+  } = useManager();
   const { schedules } = useAppStore();
   const { profile, prepared } = state;
   const { plan } = profile;
@@ -83,6 +95,7 @@ export function MyView() {
   const [tab, setTab] = useState<Tab>("todo");
   const [undo, setUndo] = useState<Todo | null>(null);
   const [wiping, setWiping] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
   const [jobFeedMode, setJobFeedMode] = useState<"live" | "demo">("demo");
   const [jobList, setJobList] = useState<readonly JobPosting[]>(DEMO_JOB_POSTINGS);
   const workRef = useRef<HTMLDivElement>(null);
@@ -184,10 +197,21 @@ export function MyView() {
           {ready ? (
             <>
               <p>답하면 지금 할 일과 남은 학점, 장학금을 여기에 모아 보여 줘요.</p>
-              <p>
+              <p style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
                 <a className="z-btn z-o" href="/#ask">
                   내 정보 넣기
                 </a>
+                <button
+                  type="button"
+                  className="z-btn"
+                  disabled={demoBusy}
+                  onClick={() => {
+                    setDemoBusy(true);
+                    void loadDemoStudent().finally(() => setDemoBusy(false));
+                  }}
+                >
+                  {demoBusy ? "불러오는 중…" : "데모 학생으로 10초 체험하기"}
+                </button>
               </p>
             </>
           ) : (
@@ -279,6 +303,38 @@ export function MyView() {
             {signedIn ? "내 계정" : "로그인"}
           </NavLink>
         </div>
+        {isDemoPreset ? (
+          <div
+            role="status"
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              padding: "10px 14px",
+              marginTop: 10,
+              borderRadius: 12,
+              background: "#FFF4CC",
+              border: "1px solid #D9A400",
+              color: "#5C3A00",
+              fontSize: 14,
+            }}
+          >
+            <span>데모 학생(경기대 3학년 예시)으로 체험 중이에요.</span>
+            <button
+              type="button"
+              className="z-did"
+              disabled={demoBusy}
+              onClick={() => {
+                setDemoBusy(true);
+                void clearDemoStudent().finally(() => setDemoBusy(false));
+              }}
+            >
+              {demoBusy ? "초기화 중…" : "데모 초기화"}
+            </button>
+          </div>
+        ) : null}
         <section className="z-now" aria-live="polite" aria-labelledby="screen-title-my">
           <div>
             <h1 id="screen-title-my" tabIndex={-1} ref={headRef}>

@@ -347,6 +347,10 @@ export type Scholarship = {
   readonly deadlineTime?: string | null;
   /** 반복 주기: 학기별/연간/1회성. 학기·연간 반복 장학금은 "이미 받았어요"가 다음 주기에 자동 해제된다. */
   readonly recurring?: ScholarshipRecurring;
+  /** 마감 후 다음 회차 안내 문구(미발표 확정 날짜 대신 일반 주기 안내만 적는다). */
+  readonly nextCycleHint?: string;
+  /** 마감 후 미리 준비할 행동 안내(서류함·비교과 등). */
+  readonly prepHint?: string;
   /** 서버(/api/schedules)에서 검수 완료된 공고인지 */
   readonly verifiedNotice?: boolean;
   readonly desc: string;
@@ -816,6 +820,49 @@ export function ddayLabel(
     return "마감 지남";
   }
   return days === 0 ? "오늘 마감" : `D-${days}`;
+}
+
+export type NextCycleGuidance = {
+  readonly badge: string;
+  readonly summary: string;
+  readonly prepTip: string;
+};
+
+const DEFAULT_PREP_TIP =
+  "지금 준비함에 담아 필요 서류를 미리 모아 두면 다음 공고 때 바로 신청할 수 있어요.";
+
+/** 마감일이 지난 반복 장학금에 대해 다음 회차 안내를 돌려준다(마감 전·날짜 미상·일회성은 null). */
+export function nextCycleGuidance(
+  scholarship: Pick<Scholarship, "deadline" | "deadlineTime" | "recurring" | "nextCycleHint" | "prepHint">,
+  nowMs: number,
+): NextCycleGuidance | null {
+  const days = daysUntil(scholarship.deadline, nowMs, scholarship.deadlineTime);
+  if (days === null || days >= 0) {
+    return null;
+  }
+  const prepTip = scholarship.prepHint?.trim() || DEFAULT_PREP_TIP;
+  if (scholarship.nextCycleHint?.trim()) {
+    return {
+      badge: "다음 회차 예정",
+      summary: scholarship.nextCycleHint.trim(),
+      prepTip,
+    };
+  }
+  if (scholarship.recurring === "semester") {
+    return {
+      badge: "다음 학기 예정",
+      summary: "매 학기 반복 모집하는 장학금이에요. 다음 학기 공고 일정은 원문에서 확인해 주세요.",
+      prepTip,
+    };
+  }
+  if (scholarship.recurring === "annual") {
+    return {
+      badge: "내년 모집 예정",
+      summary: "매년 반복 모집하는 장학금이에요. 다음 모집 공고 일정은 원문에서 확인해 주세요.",
+      prepTip,
+    };
+  }
+  return null;
 }
 
 /** 추천 순서: 신청 가능(상→중→하) → 준비하면 가능 → 제외 → 마감 안 지난 것 → 마감 가까운 것 */

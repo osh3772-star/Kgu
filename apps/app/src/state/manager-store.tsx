@@ -10,6 +10,10 @@ import {
   type ReactNode,
 } from "react";
 
+import {
+  createDemoStudentProfile,
+  DEMO_PREPARED_IDS,
+} from "@/content/demo-student";
 import { SCHOLARSHIP_CATALOG } from "@/content/scholarship-catalog";
 import { mergeManagerStates } from "@/lib/calendar-mine";
 import {
@@ -56,6 +60,7 @@ import { useAppStore } from "@/state/app-store";
 
 const STORAGE_KEY = "kgu-manager-v1";
 const DIRTY_KEY = "kgu-manager-dirty-v1";
+const DEMO_PRESET_KEY = "kgu-manager-demo-preset-v1";
 const SAVE_DELAY_MS = 400;
 
 const BLOCKED_UPLOAD_MIMES = new Set([
@@ -118,6 +123,14 @@ type ManagerStoreValue = {
   readonly addSamples: () => Promise<number | null>;
   readonly downloadBackup: () => Promise<Blob | null>;
   readonly restoreBackup: (file: File) => Promise<boolean>;
+  /** 1클릭 데모 학생 체험 중인지 여부 */
+  readonly isDemoPreset: boolean;
+  /** 덮어쓰기 경고가 필요한 기존 입력·서류 데이터가 있는지 */
+  readonly hasUserData: boolean;
+  readonly loadDemoStudent: () => Promise<boolean>;
+  readonly clearDemoStudent: () => Promise<void>;
+  /** 회원 탈퇴 직후 로컬 저장소·메모리 상태를 즉시 비운다(원격 재저장 방지 포함). */
+  readonly clearAllLocalData: () => Promise<void>;
 };
 
 const ManagerStoreContext = createContext<ManagerStoreValue | null>(null);
@@ -167,6 +180,28 @@ function clearSavedState(key = STORAGE_KEY): void {
   if (typeof window === "undefined" || !window.localStorage) return;
   try {
     window.localStorage.removeItem(key);
+  } catch {
+    // 무시
+  }
+}
+
+function readDemoPresetFlag(): boolean {
+  if (typeof window === "undefined" || !window.localStorage) return false;
+  try {
+    return window.localStorage.getItem(DEMO_PRESET_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeDemoPresetFlag(enabled: boolean): void {
+  if (typeof window === "undefined" || !window.localStorage) return;
+  try {
+    if (enabled) {
+      window.localStorage.setItem(DEMO_PRESET_KEY, "1");
+    } else {
+      window.localStorage.removeItem(DEMO_PRESET_KEY);
+    }
   } catch {
     // 무시
   }
@@ -238,6 +273,7 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState("");
   const [saveError, setSaveError] = useState(false);
   const [pendingMerge, setPendingMerge] = useState<PendingMerge | null>(null);
+  const [isDemoPreset, setIsDemoPreset] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const filesRef = useRef<readonly VaultFileMeta[]>([]);
   filesRef.current = files;
@@ -316,6 +352,7 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
       setPendingMerge(null);
       setState(saved);
       setFiles(list);
+      setIsDemoPreset(readDemoPresetFlag());
       setStorage(store.kind);
       setReady(true);
     };
@@ -386,6 +423,13 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
 
     const openAccount = async (client: SupabaseClient, userId: string, gen: number): Promise<void> => {
       setReady(false);
+      // 데모 학생 체험 중 로그인하면 가짜 데이터·예시 파일이 실제 계정으로 이관되지 않도록 먼저 비운다.
+      if (readDemoPresetFlag()) {
+        clearSavedState(STORAGE_KEY);
+        clearSavedState(DIRTY_KEY);
+        writeDemoPresetFlag(false);
+        await clearLocalFiles().catch(() => undefined);
+      }
       const remote = remoteFileStore(client, userId);
       try {
         const loaded = await loadRemoteState(client);
@@ -418,6 +462,7 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
         setPendingMerge(conflict);
         setState(result.state);
         setFiles(list);
+        setIsDemoPreset(false);
         setStorage("account");
         setReady(true);
       } catch {
@@ -588,6 +633,28 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
     const base = mergeCatalogWithSchedules(SCHOLARSHIP_CATALOG, serverSchedules);
     return [...base, ...state.custom];
   }, [serverSchedules, state.custom]);
+
+  const clearAllLocalData = useCallback(async (): Promise<void> => {
+    // 원격 debounced save가 삭제된 계정에 다시 저장하거나 DIRTY_KEY를 남기지 않도록 먼저 끊는다.
+    backendRef.current = null;
+    lastSaved.current = null;
+    saveFailed.current = false;
+    setSaveError(false);
+    setPendingMerge(null);
+    clearSavedState(STORAGE_KEY);
+    clearSavedState(DIRTY_KEY);
+    writeDemoPresetFlag(false);
+    await clearLocalFiles().catch(() => undefined);
+    setState(DEFAULT_STATE);
+    setFiles([]);
+    setIsDemoPreset(false);
+    setStorage(null);
+  }, []);
+
+  const hasUserData = useMemo(
+    () => hasMeaningfulLocalData({ state, saved: true }, files.length),
+    [state, files.length],
+  );
 
   const value = useMemo<ManagerStoreValue>(() => {
     const store = (): FileStore | null => backendRef.current?.store ?? null;
@@ -847,6 +914,58 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
         await refreshFiles();
         return true;
       },
+      isDemoPreset,
+      hasUserData,
+      loadDemoStudent: async () => {
+        const target = store();
+        const nowMs = Date.now();
+        let nextFiles = filesRef.current;
+        if (target) {
+          try {
+            await addSampleFiles(target, () => makeId("f"), nowMs);
+            nextFiles = await target.list();
+            if (backendRef.current?.store === target) {
+              setFiles(nextFiles);
+            }
+          } catch {
+            // 예시 파일 추가에 실패해도 프로필 체험은 이어서 진행한다.
+          }
+        }
+        const prepared = DEMO_PREPARED_IDS.flatMap((sid) => {
+          const scholarship = catalog.find((item) => item.id === sid);
+          return scholarship ? [createPrepared(scholarship, nextFiles, () => makeId("p"))] : [];
+        });
+        setState({
+          ...DEFAULT_STATE,
+          profile: createDemoStudentProfile(),
+          prepared,
+        });
+        if (backendRef.current?.kind === "local") {
+          writeDemoPresetFlag(true);
+        }
+        setIsDemoPreset(true);
+        notify("경기대 3학년 데모 학생 정보와 예시 서류를 불러왔어요");
+        return true;
+      },
+      clearDemoStudent: async () => {
+        const target = store();
+        if (target) {
+          const currentFiles = await target.list().catch(() => filesRef.current);
+          for (const meta of currentFiles) {
+            if (meta.sample) {
+              await target.remove(meta.id).catch(() => undefined);
+            }
+          }
+          await refreshFiles();
+        }
+        clearSavedState(STORAGE_KEY);
+        clearSavedState(DIRTY_KEY);
+        writeDemoPresetFlag(false);
+        setState(DEFAULT_STATE);
+        setIsDemoPreset(false);
+        notify("데모 학생 데이터를 초기화했어요");
+      },
+      clearAllLocalData,
     };
   }, [
     ready,
@@ -859,6 +978,9 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
     retrySave,
     pendingMerge,
     resolveMerge,
+    isDemoPreset,
+    hasUserData,
+    clearAllLocalData,
     notify,
     refreshFiles,
   ]);

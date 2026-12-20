@@ -125,10 +125,12 @@ function ReceivedList({ catalog }: { readonly catalog: readonly Scholarship[] })
 export function InfoView() {
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
-  const { state, catalog, setProfile, signedIn, notify } = useManager();
+  const { state, catalog, setProfile, signedIn, notify, isDemoPreset, hasUserData, loadDemoStudent, clearDemoStudent } = useManager();
   const profile = state.profile;
   const percent = completeness(profile);
   const [tab, setTab] = useState<TabKey>("academic");
+  const [confirmDemo, setConfirmDemo] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
   const tabRefs = useRef<Partial<Record<TabKey, HTMLButtonElement | null>>>({});
 
   // /info?tab=received 처럼 들어오면 그 탭을 연다. 정적 HTML과 첫 그림이 같도록 그린 뒤에 바꾼다.
@@ -243,10 +245,58 @@ export function InfoView() {
       <h2 id="info-form-title" className="sr-only">
         학생 정보 입력
       </h2>
-      <div className="row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
         <span className="meta">
           입력 {percent}% · 탭마다 따로 저장돼요. <span aria-hidden="true">*</span> 표시는 채우면 추천이 더 정확해져요
         </span>
+        {isDemoPreset ? (
+          <button
+            type="button"
+            className="btn sm"
+            disabled={demoBusy}
+            onClick={() => {
+              setDemoBusy(true);
+              void clearDemoStudent().finally(() => setDemoBusy(false));
+            }}
+          >
+            {demoBusy ? "초기화 중…" : "데모 초기화"}
+          </button>
+        ) : confirmDemo ? (
+          <span className="row" style={{ gap: 6 }}>
+            <span className="meta small">입력한 내용을 데모 예시로 바꿀까요?</span>
+            <button
+              type="button"
+              className="btn sm primary"
+              disabled={demoBusy}
+              onClick={() => {
+                setDemoBusy(true);
+                setConfirmDemo(false);
+                void loadDemoStudent().finally(() => setDemoBusy(false));
+              }}
+            >
+              바꾸기
+            </button>
+            <button type="button" className="btn sm" onClick={() => setConfirmDemo(false)}>
+              취소
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="btn sm"
+            disabled={demoBusy}
+            onClick={() => {
+              if (signedIn || (hasUserData && !isDemoPreset)) {
+                setConfirmDemo(true);
+                return;
+              }
+              setDemoBusy(true);
+              void loadDemoStudent().finally(() => setDemoBusy(false));
+            }}
+          >
+            {demoBusy ? "불러오는 중…" : "데모 학생 예시 채우기"}
+          </button>
+        )}
       </div>
       <div className="prog" role="progressbar" aria-label="입력 완성도" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
         <i style={{ width: `${percent}%` }} />

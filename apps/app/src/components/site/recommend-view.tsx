@@ -30,6 +30,7 @@ import {
   findEntryByRef,
   isReceivedActive,
   missingFields,
+  nextCycleGuidance,
   summarize,
   urgentDeadlines,
   type Check,
@@ -228,6 +229,7 @@ function ScholarshipCard({
   const { state, addPrepared, notify } = useManager();
   const item = evaluation.scholarship;
   const dday = ddayLabel(item.deadline, nowMs, item.deadlineTime);
+  const nextCycle = nextCycleGuidance(item, nowMs);
   const preparedItem = state.prepared.find((prepared) => prepared.sid === item.id);
   const inPrepared = Boolean(preparedItem);
   const isSubmitted = preparedItem?.status === "제출 완료";
@@ -248,6 +250,7 @@ function ScholarshipCard({
             {item.deadlineTime && dday !== "마감 지남" ? ` · ${item.deadlineTime}` : ""}
           </span>
         ) : null}
+        {nextCycle ? <span className="tag prep">{nextCycle.badge}</span> : null}
         {isSubmitted ? <span className="tag ok">제출 완료</span> : null}
         {item.verifiedNotice ? <span className="tag ok">검수 공고</span> : null}
         {item.generic ? <span className="tag gray">일반 유형</span> : null}
@@ -264,6 +267,7 @@ function ScholarshipCard({
         </p>
       ) : null}
       <p className="sch-summary-line">{topSummaryLine(evaluation)}</p>
+      {nextCycle ? <p className="next-cycle-note">{nextCycle.summary}</p> : null}
 
       <div className="row actions">
         <button type="button" className="btn sm primary" onClick={() => onDetail(evaluation)}>
@@ -326,6 +330,7 @@ function ScholarshipDetailDialog({
   }
   const item = evaluation.scholarship;
   const dday = ddayLabel(item.deadline, nowMs, item.deadlineTime);
+  const nextCycle = nextCycleGuidance(item, nowMs);
   const preparedItem = state.prepared.find((prepared) => prepared.sid === item.id);
   const existingEntry = findEntryByRef(state.entries, `sch:${item.id}`);
   const passes = evaluation.checks.filter((check) => check.tone === "pass" || check.tone === "info");
@@ -341,6 +346,7 @@ function ScholarshipDetailDialog({
             {item.deadlineTime && dday !== "마감 지남" ? ` · ${item.deadlineTime}` : ""}
           </span>
         ) : null}
+        {nextCycle ? <span className="tag prep">{nextCycle.badge}</span> : null}
         {preparedItem?.status === "제출 완료" ? <span className="tag ok">제출 완료</span> : null}
         {item.verifiedNotice ? <span className="tag ok">검수 공고</span> : null}
         {item.generic ? <span className="tag gray">일반 유형</span> : null}
@@ -355,6 +361,14 @@ function ScholarshipDetailDialog({
         </p>
       ) : null}
       {item.desc ? <p className="desc" style={{ marginTop: 8 }}>{item.desc}</p> : null}
+      {nextCycle ? (
+        <div className="next-cycle-box" role="note">
+          <strong>{nextCycle.badge} 안내</strong>
+          <p>{nextCycle.summary}</p>
+          <p className="meta small">미리 준비: {nextCycle.prepTip}</p>
+          <p className="meta small">정확한 신청 기간은 원문 공지에서 확인해 주세요.</p>
+        </div>
+      ) : null}
       {item.id === "mj1" ? <MiraeType1Panel profile={state.profile} files={files} nowMs={nowMs} /> : null}
       {item.id === "mj2" ? <MiraeType2Panel profile={state.profile} files={files} nowMs={nowMs} /> : null}
       <PublicMatches

@@ -190,6 +190,7 @@ test("POST /api/explain은 Gemini와 Jev를 병렬 호출하고 24시간 캐시�
   const realFetch = globalThis.fetch;
   let geminiCalls = 0;
   let jevCalls = 0;
+  let budgetCalls = 0;
   const env: Env = {
     SUPABASE_URL: "https://proj.supabase.test",
     SUPABASE_SERVICE_ROLE_KEY: "service-key",
@@ -200,6 +201,10 @@ test("POST /api/explain은 Gemini와 Jev를 병렬 호출하고 24시간 캐시�
     const url = String(input);
     if (url.endsWith("/auth/v1/user")) {
       return json({ id: "22222222-2222-4222-8222-222222222222" });
+    }
+    if (url.endsWith("/rest/v1/rpc/consume_ai_daily_budget")) {
+      budgetCalls += 1;
+      return json([{ allowed: true, reason: "ok", user_count: budgetCalls, global_count: budgetCalls }]);
     }
     if (url === JEV_API_URL) {
       jevCalls += 1;
@@ -284,6 +289,7 @@ test("POST /api/explain은 Gemini와 Jev를 병렬 호출하고 24시간 캐시�
     assert.equal(d2.jevCheck?.priority?.choice, "조건확인");
     assert.equal(geminiCalls, 1);
     assert.equal(jevCalls, 1);
+    assert.equal(budgetCalls, 1);
   } finally {
     globalThis.fetch = realFetch;
     resetCachesForTests();

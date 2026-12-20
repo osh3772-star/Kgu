@@ -408,6 +408,8 @@ const tables = await runQuery<{ relname: string; relrowsecurity: boolean }>(
 );
 const expectedTables = [
   "admins",
+  // 20261223000000_ai_daily_usage.sql: DB 기반 AI 일일 예산 상한(service_role 전용)
+  "ai_daily_usage",
   "graduation_checks",
   "graduation_requirements",
   "interests",
@@ -425,7 +427,7 @@ const expectedTables = [
   "sources",
   "vault_files",
 ];
-const serverOnlyTables = new Set(["schedule_reports"]);
+const serverOnlyTables = new Set(["ai_daily_usage", "schedule_reports"]);
 check(
   `테이블 ${expectedTables.length}개가 모두 있다`,
   tables.rows.length === expectedTables.length &&
@@ -1643,6 +1645,142 @@ await expectDenied("동일 extract_hash 중복 초안은 거부된다", () =>
     ),
   ),
 );
+
+// ── 11. AI 일일 예산 상한 (ai_daily_usage + consume_ai_daily_budget) ───────────
+console.log("\n[11] AI 일일 예산 상한");
+
+await expectDenied("anon은 ai_daily_usage를 읽지 못한다", () =>
+  as("anon", null, () => runQuery("select * from public.ai_daily_usage")),
+);
+await expectDenied("일반 학생은 ai_daily_usage를 읽지 못한다", () =>
+  as("authenticated", USERS.alice, () => runQuery("select * from public.ai_daily_usage")),
+);
+await expectDenied("일반 학생은 ai_daily_usage에 INSERT할 수 없다", () =>
+  as("authenticated", USERS.alice, () =>
+    runQuery(
+      `insert into public.ai_daily_usage (usage_date, scope, bucket_key, count)
+       values ('2026-12-23', 'global', 'all', 0)`,
+    ),
+  ),
+);
+
+const budgetFnInfo = await runQuery<{
+  anon_exec: boolean;
+  auth_exec: boolean;
+  prosecdef: boolean;
+  proconfig: string[] | null;
+}>(
+  `select has_function_privilege('anon', p.oid, 'execute') as anon_exec,
+          has_function_privilege('authenticated', p.oid, 'execute') as auth_exec,
+          p.prosecdef,
+          p.proconfig
+     from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'consume_ai_daily_budget'`,
+);
+const budgetFn = budgetFnInfo.rows[0];
+check(
+  "consume_ai_daily_budget는 anon·authenticated 실행 불가 + security definer + search_path 고정이다",
+  budgetFn?.anon_exec === false &&
+    budgetFn?.auth_exec === false &&
+    budgetFn?.prosecdef === true &&
+    Array.isArray(budgetFn?.proconfig) &&
+    budgetFn.proconfig.some((entry) => entry.startsWith("search_path=")),
+  JSON.stringify(budgetFn),
+);
+
+await as("service_role", null, async () => {
+  const r1 = await runQuery<{
+    allowed: boolean;
+    reason: string;
+    user_count: number;
+    global_count: number;
+  }>("select * from public.consume_ai_daily_budget('2026-12-23', $1, 'explain', 2, 3)", [
+    USERS.alice,
+  ]);
+  check(
+    "첫 호출은 허용되고 user=1, global=1이다",
+    row0(r1.rows).allowed === true &&
+      row0(r1.rows).reason === "ok" &&
+      row0(r1.rows).user_count === 1 &&
+      row0(r1.rows).global_count === 1,
+    JSON.stringify(r1.rows),
+  );
+
+  const r2 = await runQuery<{
+    allowed: boolean;
+    reason: string;
+    user_count: number;
+    global_count: number;
+  }>("select * from public.consume_ai_daily_budget('2026-12-23', $1, 'explain', 2, 3)", [
+    USERS.alice,
+  ]);
+  check(
+    "두 번째 호출은 허용되고 user=2, global=2이다",
+    row0(r2.rows).allowed === true &&
+      row0(r2.rows).user_count === 2 &&
+      row0(r2.rows).global_count === 2,
+    JSON.stringify(r2.rows),
+  );
+
+  const r3 = await runQuery<{
+    allowed: boolean;
+    reason: string;
+    user_count: number;
+    global_count: number;
+  }>("select * from public.consume_ai_daily_budget('2026-12-23', $1, 'explain', 2, 3)", [
+    USERS.alice,
+  ]);
+  check(
+    "유저 상한 초과 시 거부되고 global count는 증가하지 않는다",
+    row0(r3.rows).allowed === false &&
+      row0(r3.rows).reason === "user_limit_exceeded" &&
+      row0(r3.rows).user_count === 2 &&
+      row0(r3.rows).global_count === 2,
+    JSON.stringify(r3.rows),
+  );
+
+  const r4 = await runQuery<{
+    allowed: boolean;
+    reason: string;
+    user_count: number;
+    global_count: number;
+  }>("select * from public.consume_ai_daily_budget('2026-12-23', $1, 'explain', 2, 3)", [
+    USERS.bob,
+  ]);
+  check(
+    "다른 유저의 호출은 global=3으로 허용된다",
+    row0(r4.rows).allowed === true &&
+      row0(r4.rows).user_count === 1 &&
+      row0(r4.rows).global_count === 3,
+    JSON.stringify(r4.rows),
+  );
+
+  const r5 = await runQuery<{
+    allowed: boolean;
+    reason: string;
+    user_count: number;
+    global_count: number;
+  }>("select * from public.consume_ai_daily_budget('2026-12-23', $1, 'explain', 2, 3)", [
+    USERS.bob,
+  ]);
+  check(
+    "전체 상한 초과 시 거부되고 user count는 증가하지 않는다",
+    row0(r5.rows).allowed === false &&
+      row0(r5.rows).reason === "global_limit_exceeded" &&
+      row0(r5.rows).user_count === 1 &&
+      row0(r5.rows).global_count === 3,
+    JSON.stringify(r5.rows),
+  );
+
+  const bobRow = await runQuery<{ count: number }>(
+    `select count from public.ai_daily_usage
+      where usage_date = '2026-12-23' and scope = 'user:explain' and bucket_key = $1`,
+    [USERS.bob],
+  );
+  check("DB에 저장된 bob 카운트는 그대로 1이다", row0(bobRow.rows).count === 1);
+});
 
 await db.close();
 

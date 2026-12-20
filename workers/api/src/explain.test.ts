@@ -59,6 +59,9 @@ function fakeNetwork(options: {
       const status = options.authStatus ?? 200;
       return status === 200 ? Response.json({ id: USER_ID, aud: "authenticated" }) : new Response("no", { status });
     }
+    if (url.endsWith("/rest/v1/rpc/consume_ai_daily_budget")) {
+      return Response.json([{ allowed: true, reason: "ok", user_count: 1, global_count: 1 }]);
+    }
     const next = options.gemini?.[geminiCalls];
     geminiCalls += 1;
     assert.ok(next, `Gemini를 예상보다 많이 불렀음(${geminiCalls}번째)`);

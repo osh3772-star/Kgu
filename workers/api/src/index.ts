@@ -21,6 +21,8 @@ import {
   type JobSourcesMeta,
 } from "@kgu/shared";
 
+import { deleteUserAccount } from "./account-delete.ts";
+import { consumeAiDailyBudget, resetAiBudgetForTests } from "./ai-budget.ts";
 import {
   addStaffAdminByEmail,
   createCrawlSource,
@@ -70,6 +72,7 @@ import {
 
 export {
   resetAdminOpsDemoForTests,
+  resetAiBudgetForTests,
   resetCachesForTests,
   resetDemoJobStoreForTests,
   resetDemoStoreForTests,
@@ -81,6 +84,10 @@ export interface Env {
   AI_MODEL_ID?: string;
   /** 기본 모델이 계속 실패할 때 넘길 상위 모델. "none"이면 넘기지 않는다. */
   AI_FALLBACK_MODEL_ID?: string;
+  /** 선택: AI 일일 예산 상한(비우면 설명 20회·채용 추천 10회·전체 300회). */
+  AI_DAILY_USER_LIMIT_EXPLAIN?: string;
+  AI_DAILY_USER_LIMIT_JOBS?: string;
+  AI_DAILY_GLOBAL_LIMIT?: string;
   FIRECRAWL_API_KEY?: string;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
@@ -540,6 +547,22 @@ async function handleJobRecommend(
     return fail(503, "ai_not_configured", "AI 추천을 아직 쓸 수 없어요(관리자 설정 전).");
   }
 
+  const budget = await consumeAiDailyBudget(
+    env,
+    { userId: auth.userId, feature: "jobs_recommend", nowMs },
+    fetchFn,
+  );
+  if (!budget.ok) {
+    return jsonResponse(
+      { status: "error", error: budget.error, message: budget.message },
+      budget.status,
+      {
+        ...cors,
+        ...(budget.retryAfterSec ? { "retry-after": String(budget.retryAfterSec) } : {}),
+      },
+    );
+  }
+
   const outcome = await recommendJobsWithGemini(parsed.data.profile, ranked, config, fetchFn);
   if (outcome.status === "failed") {
     return jsonResponse(
@@ -655,6 +678,22 @@ async function handleExplain(
   const config = readGeminiConfig(env);
   if (!config) {
     return fail(503, "ai_not_configured", "AI 설명을 아직 쓸 수 없어요(관리자 설정 전).");
+  }
+
+  const budget = await consumeAiDailyBudget(
+    env,
+    { userId: auth.userId, feature: "explain" },
+    fetchFn,
+  );
+  if (!budget.ok) {
+    return jsonResponse(
+      { status: "error", error: budget.error, message: budget.message },
+      budget.status,
+      {
+        ...cors,
+        ...(budget.retryAfterSec ? { "retry-after": String(budget.retryAfterSec) } : {}),
+      },
+    );
   }
 
   const [result, jevOutcome] = await Promise.all([
@@ -1916,6 +1955,39 @@ export default {
       }
       await deleteEdgeCache(SCHEDULES_CACHE_KEY);
       return jsonResponse({ schedule: item }, 200, cors);
+    }
+
+    if (pathname === "/api/me") {
+      if (request.method !== "DELETE") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "DELETE",
+        });
+      }
+
+      const auth = await verifySupabaseUser(request, env, fetch);
+      if (!auth.ok) {
+        return jsonResponse(
+          { status: "error", error: auth.error, message: auth.message },
+          auth.status,
+          cors,
+        );
+      }
+
+      const limit = checkRateLimit(`delete_me:${auth.userId}`, 5, 3_600_000);
+      if (!limit.ok) {
+        return rateLimitedResponse(limit.retryAfterSec, cors);
+      }
+
+      const deleted = await deleteUserAccount(auth.userId, env, fetch);
+      if (!deleted.ok) {
+        return jsonResponse(
+          { status: "error", error: deleted.error, message: deleted.message },
+          deleted.status,
+          cors,
+        );
+      }
+      return jsonResponse({ status: "ok", deleted: true }, 200, cors);
     }
 
     return jsonResponse({ error: "not_found" }, 404);

@@ -243,6 +243,10 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
   .ai-box .btn { width: 100%; }
 }
 .save-err-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--no-bg); border: 2px solid var(--no); color: var(--no); font-size: 15px; margin-bottom: 16px; }
+.demo-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--warn-bg); border: 2px solid var(--warn-line); color: var(--warn); font-size: 14px; margin-bottom: 16px; }
+.next-cycle-note { margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: var(--brand-soft); color: var(--brand); font-size: 13px; line-height: 1.5; }
+.next-cycle-box { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--brand-soft); border: 1px solid var(--line-strong); display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink); }
+.next-cycle-box strong { color: var(--brand); font-size: 15px; }
 .urgent-hub { background: var(--warn-bg); border-color: var(--warn-line); }
 .urgent-hub h2 { color: var(--warn); font-size: 19px; }
 .urgent-list { list-style: none; margin-top: 10px !important; }

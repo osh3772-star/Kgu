@@ -222,10 +222,15 @@ test("POST /api/explain은 같은 요청을 24시간 캐시해 Gemini를 한 번
     AI_API_KEY: "fake-key",
   };
   let geminiCalls = 0;
+  let budgetCalls = 0;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.endsWith("/auth/v1/user")) {
       return Response.json({ id: STUDENT_UUID });
+    }
+    if (url.endsWith("/rest/v1/rpc/consume_ai_daily_budget")) {
+      budgetCalls += 1;
+      return Response.json([{ allowed: true, reason: "ok", user_count: budgetCalls, global_count: budgetCalls }]);
     }
     geminiCalls += 1;
     return Response.json({
@@ -286,6 +291,7 @@ test("POST /api/explain은 같은 요청을 24시간 캐시해 Gemini를 한 번
   assert.equal(r2.status, 200);
   assert.equal(((await r2.json()) as { cached?: boolean }).cached, true);
   assert.equal(geminiCalls, 1);
+  assert.equal(budgetCalls, 1);
 });
 
 test("fetchKosaf는 장애 시 마지막 정상 스냅샷을 stale: true로 돌려준다", async () => {

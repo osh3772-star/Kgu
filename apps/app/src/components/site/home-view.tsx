@@ -12,7 +12,7 @@ import { useManager } from "@/state/manager-store";
 
 /** 처음 화면: 무엇을 하는 곳인지와 다음 행동(시작하기)을 3초 안에 보여 준다. */
 export function HomeView() {
-  const { ready, signedIn, state, files } = useManager();
+  const { ready, signedIn, state, files, loadDemoStudent } = useManager();
   useScreenTitle(HOME_META.title, { full: true });
   useFocusTitleOnNavigate("screen-title-home");
 
@@ -87,6 +87,21 @@ export function HomeView() {
               ? "내 계정에 저장하고 있어요. 다른 기기에서 로그인해도 이어져요."
               : "로그인 없이 바로 써요. 로그인하면 정보와 서류가 내 계정에 저장돼요."}
           </p>
+          {ready && !filled && !signedIn ? (
+            <p style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  void loadDemoStudent().then(() => {
+                    router.push("/recommend" as Href);
+                  });
+                }}
+              >
+                입력 없이 데모 학생으로 먼저 둘러보기
+              </button>
+            </p>
+          ) : null}
 
           <ol className="home-steps" aria-label="이용 순서">
             <li>
