@@ -121,6 +121,7 @@ export const JOB_REGIONS = [
   "metro_any",
   "nationwide",
   "remote_hybrid",
+  "other_local",
 ] as const;
 export const jobRegionSchema = z.enum(JOB_REGIONS);
 export type JobRegion = z.infer<typeof jobRegionSchema>;

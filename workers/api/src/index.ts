@@ -472,15 +472,16 @@ async function handleJobRecommend(
   const filters = parsed.data.filters;
   if (filters?.employmentTypes && filters.employmentTypes.length > 0) {
     const allowed = new Set(filters.employmentTypes);
-    const narrowed = candidatePool.filter((job) => allowed.has(job.employmentType));
-    if (narrowed.length > 0) candidatePool = narrowed;
+    candidatePool = candidatePool.filter((job) => allowed.has(job.employmentType));
   }
   if (filters?.categories && filters.categories.length > 0) {
     const allowed = new Set(filters.categories);
-    const narrowed = candidatePool.filter(
+    candidatePool = candidatePool.filter(
       (job) => job.jobCategories.length === 0 || job.jobCategories.some((c) => allowed.has(c)),
     );
-    if (narrowed.length > 0) candidatePool = narrowed;
+  }
+  if ((filters?.employmentTypes?.length || filters?.categories?.length) && candidatePool.length === 0) {
+    return fail(404, "no_candidates", "선택한 필터 조건에 맞는 진행 중 공고가 없어요.");
   }
 
   const ranked = rankJobPostings(candidatePool, parsed.data.profile, nowIso)
@@ -493,30 +494,44 @@ async function handleJobRecommend(
 
   const cacheFingerprint = JSON.stringify({
     profile: parsed.data.profile,
-    candidates: ranked.map((entry) => `${entry.job.id}:${entry.job.updatedAt ?? ""}:${entry.score}`),
+    filters: filters ?? null,
+    candidates: ranked.map((entry) => ({
+      id: entry.job.id,
+      company: entry.job.company,
+      title: entry.job.title,
+      summary: entry.job.summary,
+      requirements: entry.job.requirements,
+      preferred: entry.job.preferred,
+      updatedAt: entry.job.updatedAt ?? "",
+      score: entry.score,
+    })),
   });
   const cacheKey = `https://cache.jangak.internal/jobs-recommend/${await sha256Hex(cacheFingerprint)}`;
-  const cached = await readEdgeCache(cacheKey, nowMs);
-  if (cached) {
-    try {
-      const hit = JSON.parse(cached.body) as {
-        model: string;
-        recommendation: unknown;
-        demoCandidates?: boolean;
-      };
-      return jsonResponse(
-        {
-          status: "ok",
-          model: hit.model,
-          recommendation: hit.recommendation,
-          demoCandidates: hit.demoCandidates === true,
-          cached: true,
-        },
-        200,
-        cors,
-      );
-    } catch {
-      // 손상된 캐시는 무시하고 다시 만든다.
+  if (!usingDemoCandidates) {
+    const cached = await readEdgeCache(cacheKey, nowMs);
+    if (cached) {
+      try {
+        const hit = JSON.parse(cached.body) as {
+          model: string;
+          recommendation: unknown;
+          demoCandidates?: boolean;
+          jobs?: unknown;
+        };
+        return jsonResponse(
+          {
+            status: "ok",
+            model: hit.model,
+            recommendation: hit.recommendation,
+            demoCandidates: hit.demoCandidates === true,
+            ...(Array.isArray(hit.jobs) ? { jobs: hit.jobs } : {}),
+            cached: true,
+          },
+          200,
+          cors,
+        );
+      } catch {
+        // 손상된 캐시는 무시하고 다시 만든다.
+      }
     }
   }
 
@@ -539,23 +554,32 @@ async function handleJobRecommend(
     );
   }
 
+  const recIds = new Set(outcome.recommendation.recommendations.map((rec) => rec.jobId));
+  const referencedJobs = ranked
+    .filter((entry) => recIds.has(entry.job.id))
+    .map((entry) => entry.job);
+
   const payload = {
     status: "ok",
     model: outcome.model,
     recommendation: outcome.recommendation,
     demoCandidates: usingDemoCandidates,
+    jobs: referencedJobs,
   };
-  await writeEdgeCache(
-    cacheKey,
-    JSON.stringify({
-      model: outcome.model,
-      recommendation: outcome.recommendation,
-      demoCandidates: usingDemoCandidates,
-    }),
-    JOB_RECOMMEND_CACHE_TTL_SEC,
-    "application/json; charset=utf-8",
-    nowMs,
-  );
+  if (!usingDemoCandidates) {
+    await writeEdgeCache(
+      cacheKey,
+      JSON.stringify({
+        model: outcome.model,
+        recommendation: outcome.recommendation,
+        demoCandidates: false,
+        jobs: referencedJobs,
+      }),
+      JOB_RECOMMEND_CACHE_TTL_SEC,
+      "application/json; charset=utf-8",
+      nowMs,
+    );
+  }
   return jsonResponse(payload, 200, cors);
 }
 
@@ -1131,13 +1155,13 @@ export default {
 
     const adminJobMatch = pathname.match(/^\/api\/admin\/jobs\/([^/]+)$/);
     if (adminJobMatch) {
-      const admin = await requireAdmin(request, env, cors);
-      if (!admin.ok) return admin.response;
-      const storeCheck = requireJobStore(env, cors);
-      if (!storeCheck.ok) return storeCheck.response;
       const jobId = adminJobMatch[1] ?? "";
 
       if (request.method === "PATCH") {
+        const admin = await requireAdmin(request, env, cors);
+        if (!admin.ok) return admin.response;
+        const storeCheck = requireJobStore(env, cors);
+        if (!storeCheck.ok) return storeCheck.response;
         const rawBody = await readJsonBody(request);
         const parsed = jobPatchSchema.safeParse(rawBody);
         if (!parsed.success) {
@@ -1159,6 +1183,10 @@ export default {
       }
 
       if (request.method === "DELETE") {
+        const owner = await requireOwner(request, env, cors);
+        if (!owner.ok) return owner.response;
+        const storeCheck = requireJobStore(env, cors);
+        if (!storeCheck.ok) return storeCheck.response;
         let deleted;
         try {
           deleted = await storeCheck.store.remove(jobId);

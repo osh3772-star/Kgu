@@ -93,6 +93,35 @@ export type GeminiJobRecommendOutcome =
   | { readonly status: "ok"; readonly model: string; readonly recommendation: AiJobRecommendation; readonly attempts: AttemptLog[] }
   | { readonly status: "failed"; readonly reason: string; readonly attempts: AttemptLog[] };
 
+function clampRecommendationPayload(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
+  const record = raw as Record<string, unknown>;
+  const recs = Array.isArray(record["recommendations"])
+    ? record["recommendations"].slice(0, 8).map((item) => {
+        if (typeof item !== "object" || item === null || Array.isArray(item)) return item;
+        const entry = item as Record<string, unknown>;
+        return {
+          ...entry,
+          ...(Array.isArray(entry["strengths"])
+            ? { strengths: entry["strengths"].slice(0, 5) }
+            : {}),
+          ...(Array.isArray(entry["gaps"]) ? { gaps: entry["gaps"].slice(0, 5) } : {}),
+          ...(Array.isArray(entry["prepTips"])
+            ? { prepTips: entry["prepTips"].slice(0, 4) }
+            : {}),
+        };
+      })
+    : record["recommendations"];
+  const roadmap = Array.isArray(record["skillRoadmap"])
+    ? record["skillRoadmap"].slice(0, 3)
+    : record["skillRoadmap"];
+  return {
+    ...record,
+    recommendations: recs,
+    skillRoadmap: roadmap,
+  };
+}
+
 /**
  * Gemini로 인턴·취업 추천을 생성하고 후보 jobId 화이트리스트로 환각 결과를 제거한다.
  */
@@ -124,7 +153,7 @@ export async function recommendJobsWithGemini(
         0.2,
         fetchFn,
       );
-      const parsed = aiJobRecommendationSchema.safeParse(json);
+      const parsed = aiJobRecommendationSchema.safeParse(clampRecommendationPayload(json));
       if (!parsed.success) {
         throw new AttemptError("schema", summarizeIssues(parsed.error));
       }

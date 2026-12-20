@@ -147,13 +147,6 @@ export function MyView() {
     [catalog, state.received, profile, now],
   );
 
-  const setPlan = (patch: Partial<StudentPlan>): void => setProfile({ plan: { ...plan, ...patch } });
-  const setDone = (todo: Todo, done: boolean): void => {
-    setPlan({ done: done ? [...new Set([...plan.done, todo.id])] : plan.done.filter((id) => id !== todo.id) });
-    setUndo(done ? todo : null);
-  };
-
-  // 훅은 아래의 이른 return보다 먼저 불러야 한다
   const rankedJobs = useMemo(
     () =>
       rankJobPostings(
@@ -167,6 +160,12 @@ export function MyView() {
     () => rankedJobs.filter((entry) => entry.phase !== "closed"),
     [rankedJobs],
   );
+
+  const setPlan = (patch: Partial<StudentPlan>): void => setProfile({ plan: { ...plan, ...patch } });
+  const setDone = (todo: Todo, done: boolean): void => {
+    setPlan({ done: done ? [...new Set([...plan.done, todo.id])] : plan.done.filter((id) => id !== todo.id) });
+    setUndo(done ? todo : null);
+  };
 
   if (!ready || !plan.answered) {
     return (
@@ -201,11 +200,18 @@ export function MyView() {
 
   const first = todos.now[0];
   const after = todos.soon[0];
-  const results = myResults(profile, groups, dates, today, {
-    count: openRankedJobs.length,
-    topTitle: openRankedJobs[0]?.job.title ?? null,
-    demo: jobFeedMode === "demo",
-  });
+  const results = myResults(
+    profile,
+    groups,
+    dates,
+    today,
+    {
+      count: openRankedJobs.length,
+      topTitle: openRankedJobs[0]?.job.title ?? null,
+      demo: jobFeedMode === "demo",
+    },
+    now ?? undefined,
+  );
   const pane: Readonly<Record<Tab, () => ReactNode>> = {
     todo: () => <TodoPane todos={todos} onDone={setDone} />,
     credits: () => <CreditsPane profile={profile} setPlan={setPlan} />,
@@ -220,7 +226,7 @@ export function MyView() {
       />
     ),
     days: () => {
-      const next = today ? nextDate(dates, today) : null;
+      const next = today ? nextDate(dates, today, now ?? undefined) : null;
       return (
         <>
           <h2>
@@ -379,7 +385,7 @@ export function MyView() {
         <div>
           {wiping ? (
             <>
-              <span>여기서 답한 학점, 스펙, 필수과목, 할 일 표시를 지울까요?</span>
+              <span>내 대학생활에서 답한 학점·필수과목·할 일과 인턴·취업 희망 조건·저장 공고를 지울까요? 내 정보(학과·자격증·어학)는 그대로 남아요.</span>
               <button
                 type="button"
                 onClick={() => {

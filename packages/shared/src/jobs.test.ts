@@ -3,12 +3,14 @@ import { test } from "node:test";
 
 import { parseJobAlioResponse } from "./job-alio.ts";
 import { computeSkillImpact, evaluateJobForStudent, rankJobPostings } from "./job-matching.ts";
+import { parseSaraminResponse } from "./job-saramin.ts";
 import {
   AI_JOB_EXTRACT_JSON_SCHEMA,
   AI_JOB_RECOMMEND_JSON_SCHEMA,
   aiJobExtractDraftSchema,
   aiJobRecommendationSchema,
   careerProfileSchema,
+  jobPatchSchema,
   jobPostingSchema,
   type CareerProfile,
   type JobPosting,
@@ -218,4 +220,113 @@ test("잡알리오 응답 파서는 진행 중 공고만 정규화하고 마감 
   assert.ok(parsed[0]?.regions.includes("metro_any"));
 
   assert.equal(parseJobAlioResponse({ unexpected: true }, "2026-12-20"), null);
+});
+
+test("부분 일치 오탐을 막고 별칭·기타 지역·잡알리오/사람인 경계 케이스를 정확히 처리한다", () => {
+  // 기술 'C'는 React/Excel/Docker를 충족하지 않고, 'Go'는 Google Analytics를 충족하지 않아야 한다.
+  const skillJob: JobPosting = {
+    ...SAMPLE_JOBS[0]!,
+    id: "job-skill-check",
+    preferredSkills: ["React", "Excel", "Docker", "Google Analytics"],
+  };
+  const evaluated = evaluateJobForStudent(
+    skillJob,
+    { ...DEV_PROFILE, skills: ["C", "Go"] },
+    NOW,
+  );
+  assert.deepEqual(evaluated.missingSkills, ["React", "Excel", "Docker", "Google Analytics"]);
+
+  // 별칭(js -> JavaScript)은 정확히 매칭된다.
+  const jsJob: JobPosting = {
+    ...SAMPLE_JOBS[0]!,
+    id: "job-js-alias",
+    preferredSkills: ["JavaScript"],
+  };
+  const jsEval = evaluateJobForStudent(jsJob, { ...DEV_PROFILE, skills: ["JS"] }, NOW);
+  assert.deepEqual(jsEval.missingSkills, []);
+
+  // 지방(other_local) 공고는 서울 희망 학생에게 불일치 감점(5점), 전국 희망 학생에겐 15점이다.
+  const busanJob: JobPosting = {
+    ...SAMPLE_JOBS[0]!,
+    id: "job-busan",
+    regions: ["other_local"],
+  };
+  const seoulEval = evaluateJobForStudent(
+    busanJob,
+    { ...DEV_PROFILE, preferredRegions: ["seoul"] },
+    NOW,
+  );
+  const nationwideEval = evaluateJobForStudent(
+    busanJob,
+    { ...DEV_PROFILE, preferredRegions: ["nationwide"] },
+    NOW,
+  );
+  assert.ok(nationwideEval.score > seoulEval.score);
+
+  // 잡알리오: 인턴 공고는 '인턴 경험 필요'를 오추론하지 않고, 부산은 other_local, '·'은 보존, 무일련번호 ID는 고유 해시로 분리.
+  const alioParsed = parseJobAlioResponse(
+    {
+      result: [
+        {
+          instNm: "부산기관",
+          recrutPbancTtl: "청년인턴(체험형) A",
+          pbancEndYmd: "20270115",
+          hireTypeNmLst: "청년인턴(체험형)",
+          workRgnNmLst: "부산",
+          aplyQlfcCn: "인문·사회 계열 전공자\n청년인턴 모집",
+          srcUrl: "https://example.org/a",
+        },
+        {
+          instNm: "부산기관",
+          recrutPbancTtl: "청년인턴(체험형) B",
+          pbancEndYmd: "20270115",
+          hireTypeNmLst: "청년인턴(체험형)",
+          workRgnNmLst: "부산",
+          srcUrl: "https://example.org/b",
+        },
+      ],
+    },
+    "2026-12-20",
+  );
+  assert.ok(alioParsed && alioParsed.length === 2);
+  assert.notEqual(alioParsed[0]!.id, alioParsed[1]!.id);
+  assert.deepEqual(alioParsed[0]!.regions, ["other_local"]);
+  assert.equal(alioParsed[0]!.requiredSpecs.includes("intern"), false);
+  assert.equal(alioParsed[0]!.requirements[0], "인문·사회 계열 전공자");
+
+  // 사람인: 영문 단어 경계 및 빈 회사명 건너뛰기.
+  const saraminParsed = parseSaraminResponse({
+    jobs: {
+      job: [
+        {
+          id: "1",
+          url: "https://example.org/s1",
+          company: { detail: { name: "테스트사" } },
+          position: { title: "Recruiter / Email Maintenance", location: { name: "대전" } },
+        },
+        {
+          id: "2",
+          url: "https://example.org/s2",
+          company: { detail: { name: "   " } },
+          position: { title: "Blank Company" },
+        },
+      ],
+    },
+  });
+  assert.ok(saraminParsed && saraminParsed.length === 1);
+  assert.deepEqual(saraminParsed[0]!.jobCategories, ["other"]);
+  assert.deepEqual(saraminParsed[0]!.regions, ["other_local"]);
+
+  // jobPatchSchema: 빈 문자열 -> null, 시작/마감 역순 거부.
+  const patched = jobPatchSchema.safeParse({ requiredLang: "", compensation: "   " });
+  assert.equal(patched.success, true);
+  if (patched.success) {
+    assert.equal(patched.data.requiredLang, null);
+    assert.equal(patched.data.compensation, null);
+  }
+  const badRange = jobPatchSchema.safeParse({
+    startsAt: "2027-01-10T09:00:00+09:00",
+    endsAt: "2027-01-01T18:00:00+09:00",
+  });
+  assert.equal(badRange.success, false);
 });

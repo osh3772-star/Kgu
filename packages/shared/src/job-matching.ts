@@ -58,6 +58,42 @@ function normalizeToken(value: string): string {
   return value.toLowerCase().replace(/[\s()_\-·,/]/g, "");
 }
 
+const SKILL_ALIASES: Readonly<Record<string, string>> = {
+  js: "javascript",
+  ts: "typescript",
+  py: "python",
+  node: "nodejs",
+  reactjs: "react",
+  nextjs: "nextjs",
+  vuejs: "vue",
+  "c++": "cpp",
+  "c#": "csharp",
+  ga: "googleanalytics",
+  ga4: "googleanalytics",
+  googleanalytics: "googleanalytics",
+  포토샵: "photoshop",
+  일러스트: "illustrator",
+  엑셀: "excel",
+  컴활: "컴퓨터활용능력",
+  파이썬: "python",
+  자바: "java",
+  자바스크립트: "javascript",
+  타입스크립트: "typescript",
+  springboot: "spring",
+};
+
+function normalizeSkill(value: string): string {
+  const cleaned = value.toLowerCase().replace(/[\s()_\-·,/.]/g, "");
+  return SKILL_ALIASES[cleaned] ?? cleaned;
+}
+
+function tokenMatchesWithMinLen(a: string, b: string, minSubstrLen = 3): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length < minSubstrLen || b.length < minSubstrLen) return false;
+  return a.includes(b) || b.includes(a);
+}
+
 function normalizeGpaTo45(gpa: number, scale: CareerProfile["gpaMax"]): number {
   if (scale === "4.3") return (gpa / 4.3) * 4.5;
   if (scale === "4.0") return (gpa / 4.0) * 4.5;
@@ -199,7 +235,7 @@ export function evaluateJobForStudent(
     } else {
       const hit = job.majors.some((jm) => {
         const nj = normalizeToken(jm);
-        return studentMajors.some((sm) => sm.includes(nj) || nj.includes(sm));
+        return studentMajors.some((sm) => tokenMatchesWithMinLen(sm, nj, 3));
       });
       if (hit) {
         majorScore = 15;
@@ -227,7 +263,7 @@ export function evaluateJobForStudent(
   if (profile.langScores.length > 0) specSet.add("lang");
 
   const certTokens = profile.certs.map(normalizeToken).filter(Boolean);
-  const skillTokens = profile.skills.map(normalizeToken).filter(Boolean);
+  const skillSet = new Set(profile.skills.map(normalizeSkill).filter(Boolean));
 
   let criteriaTotal = 0;
   let criteriaHit = 0;
@@ -245,7 +281,7 @@ export function evaluateJobForStudent(
   for (const cert of job.requiredCerts) {
     criteriaTotal += 1;
     const target = normalizeToken(cert);
-    const hasIt = certTokens.some((ct) => ct.includes(target) || target.includes(ct));
+    const hasIt = certTokens.some((ct) => tokenMatchesWithMinLen(ct, target, 3));
     if (hasIt) {
       criteriaHit += 1;
       matched.push(cert);
@@ -267,10 +303,10 @@ export function evaluateJobForStudent(
 
   for (const skill of job.preferredSkills) {
     criteriaTotal += 0.6;
-    const target = normalizeToken(skill);
+    const target = normalizeSkill(skill);
     const hasSkill =
-      skillTokens.some((st) => st.includes(target) || target.includes(st)) ||
-      certTokens.some((ct) => ct.includes(target));
+      (target.length > 0 && skillSet.has(target)) ||
+      certTokens.some((ct) => (target.length >= 3 ? ct.includes(target) : ct === target));
     if (hasSkill) {
       criteriaHit += 0.6;
       matched.push(skill);

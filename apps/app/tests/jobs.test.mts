@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { getDemoJobPostings } from "../src/content/job-catalog.ts";
 import { buildTodos, myResults } from "../src/lib/campus.ts";
 import {
   buildCareerProfilePayload,
@@ -182,4 +183,31 @@ test("findMiraeJobkkiBenefitForItem은 자격증·어학을 미래잡끼 유형�
   assert.match(lang.label, /어학/);
 
   assert.equal(findMiraeJobkkiBenefitForItem("Figma"), null);
+});
+
+test("aiConsent 병합은 최신 타임스탬프의 철회를 보존하고, 예시 공고는 미래 상대 날짜를 쓴다", () => {
+  const remoteConsented = parsePlan({
+    career: {
+      aiConsent: true,
+      aiConsentUpdatedAt: "2026-12-20T10:00:00.000Z",
+    },
+  });
+  const localRevoked = parsePlan({
+    career: {
+      aiConsent: false,
+      aiConsentUpdatedAt: "2026-12-20T11:00:00.000Z",
+    },
+  });
+  const merged = mergePlans(remoteConsented, localRevoked);
+  assert.equal(merged.career.aiConsent, false);
+  assert.equal(merged.career.aiConsentUpdatedAt, "2026-12-20T11:00:00.000Z");
+
+  // 2027년 3월 기준으로 생성해도 고정 마감 예시 공고가 모두 진행 중으로 남는다.
+  const futureMs = Date.parse("2027-03-15T12:00:00+09:00");
+  const demo = getDemoJobPostings(futureMs);
+  for (const job of demo) {
+    if (job.endsAt) {
+      assert.ok(Date.parse(job.endsAt) > futureMs, `${job.id} should be in the future`);
+    }
+  }
 });

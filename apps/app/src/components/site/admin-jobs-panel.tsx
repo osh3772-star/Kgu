@@ -18,6 +18,7 @@ import {
   JOB_REGION_LABELS,
   JOB_REGION_OPTIONS,
 } from "@/content/job-catalog";
+import type { AdminRole } from "@/lib/admin-access";
 import {
   createManualAdminJob,
   deleteAdminJob,
@@ -43,13 +44,16 @@ const STATUS_BADGE: Readonly<Record<JobStatus, { readonly label: string; readonl
  */
 export function AdminJobsPanel({
   apiBase,
+  role,
   emergencyToken,
   onNotify,
 }: {
   readonly apiBase: string | undefined;
+  readonly role: AdminRole;
   readonly emergencyToken: string;
   readonly onNotify: (tone: "ok" | "err", text: string) => void;
 }) {
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [filter, setFilter] = useState<JobStatus | "all">("all");
   const [jobs, setJobs] = useState<JobPosting[]>([]);
   const [counts, setCounts] = useState<AdminJobCounts>({
@@ -216,6 +220,7 @@ export function AdminJobsPanel({
     const token = await getToken();
     if (!token) return;
     const result = await deleteAdminJob(apiBase, token, job.id);
+    setConfirmDeleteId(null);
     if (!result.ok) {
       onNotify("err", adminFailureMessage(result.reason, result.message));
       return;
@@ -466,13 +471,34 @@ export function AdminJobsPanel({
                       숨기기
                     </button>
                   ) : null}
-                  <button
-                    type="button"
-                    className="btn sm danger"
-                    onClick={() => void handleDelete(job)}
-                  >
-                    삭제
-                  </button>
+                  {role === "owner" ? (
+                    confirmDeleteId === job.id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn sm danger"
+                          onClick={() => void handleDelete(job)}
+                        >
+                          삭제 확인
+                        </button>
+                        <button
+                          type="button"
+                          className="btn sm"
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          취소
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn sm danger"
+                        onClick={() => setConfirmDeleteId(job.id)}
+                      >
+                        삭제
+                      </button>
+                    )
+                  ) : null}
                 </div>
               </li>
             );

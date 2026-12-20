@@ -93,7 +93,7 @@ export function LandingView() {
   const dates = buildDates(schedules, null);
   const example = demoProfile(student);
   const groups = now === null ? null : fitGroups(analyze(SCHOLARSHIP_CATALOG, example, now), example, now);
-  const results = demoResults(student, groups, dates, today);
+  const results = demoResults(student, groups, dates, today, now ?? undefined);
   const left = GRADUATION_CREDITS - student.earned;
   const terms = splitTerms(left, student.load, demoRemaining(student));
   const jobs = rankJobs(DEMO_JOBS, student.specs, student.major);

@@ -1664,6 +1664,7 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
       {tab === "jobs" ? (
         <AdminJobsPanel
           apiBase={apiBase}
+          role={role}
           emergencyToken={emergencyToken}
           onNotify={(tone, text) => setGlobalMsg({ tone, text })}
         />

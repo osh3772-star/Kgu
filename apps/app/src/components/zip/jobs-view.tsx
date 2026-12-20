@@ -116,6 +116,7 @@ export function JobsView() {
   const [aiCached, setAiCached] = useState(false);
   const [aiDemo, setAiDemo] = useState(false);
   const [aiRec, setAiRec] = useState<AiJobRecommendation | null>(null);
+  const [aiJobs, setAiJobs] = useState<readonly JobPosting[]>([]);
   const [consentChecked, setConsentChecked] = useState(false);
 
   const modalCloseRef = useRef<HTMLButtonElement>(null);
@@ -331,12 +332,24 @@ export function JobsView() {
       return;
     }
     if (!career.aiConsent) {
-      setCareer({ aiConsent: true });
+      setCareer({ aiConsent: true, aiConsentUpdatedAt: new Date().toISOString() });
     }
     setAiModel(outcome.model);
     setAiCached(outcome.cached);
     setAiDemo(outcome.demoCandidates);
+    setAiJobs(outcome.jobs ?? []);
     setAiRec(outcome.recommendation);
+  };
+
+  const handleRevokeAiConsent = () => {
+    setCareer({ aiConsent: false, aiConsentUpdatedAt: new Date().toISOString() });
+    setConsentChecked(false);
+    setAiRec(null);
+    setAiJobs([]);
+    setAiModel(null);
+    setAiCached(false);
+    setAiDemo(false);
+    notify("외부 AI 전송 동의를 철회했어요");
   };
 
   const vaultChecks = useMemo(() => {
@@ -349,10 +362,16 @@ export function JobsView() {
     ];
   }, [files]);
 
-  const jobById = useMemo(
-    () => new Map(evaluatedAll.map((entry) => [entry.job.id, entry])),
-    [evaluatedAll],
-  );
+  const jobById = useMemo(() => {
+    const map = new Map(evaluatedAll.map((entry) => [entry.job.id, entry]));
+    if (aiJobs.length > 0) {
+      const evaluatedExtras = rankJobPostings(aiJobs, careerProfile, nowIso);
+      for (const entry of evaluatedExtras) {
+        if (!map.has(entry.job.id)) map.set(entry.job.id, entry);
+      }
+    }
+    return map;
+  }, [evaluatedAll, aiJobs, careerProfile, nowIso]);
 
   const openCount = evaluatedAll.filter((entry) => entry.phase !== "closed").length;
   const profileSummaryBits = [
@@ -694,9 +713,23 @@ export function JobsView() {
                 onChange={(event) => setConsentChecked(event.target.checked)}
               />
               <span>
-                비식별 커리어 조건(전공·학년·평점·희망 직무·보유 자격증/기술·경험 메모)만 외부 AI(Gemini)로 보내는 데 동의해요. 이름·학번·연락처·소득분위는 보내지 않아요.
+                비식별 커리어 조건(전공·계열·학년·학적·평점·자격증·어학 성적·스펙·희망 직무·채용 유형·근무 지역·근무 가능 시기·보유 기술·경험 메모)만 외부 AI(Gemini)로 보내는 데 동의해요. 메모 속 이메일·전화번호 패턴은 자동 가림 처리하며, 이름·학번·연락처·소득분위는 보내지 않아요.
               </span>
             </label>
+          ) : null}
+
+          {signedIn && career.aiConsent ? (
+            <p className="z-jhint">
+              외부 AI 전송에 동의한 상태예요.{" "}
+              <button
+                type="button"
+                className="z-jmirae"
+                style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }}
+                onClick={handleRevokeAiConsent}
+              >
+                AI 전송 동의 철회
+              </button>
+            </p>
           ) : null}
 
           {!signedIn ? (

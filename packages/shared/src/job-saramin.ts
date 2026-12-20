@@ -51,23 +51,25 @@ function mapSaraminType(raw: string | undefined): JobEmploymentType {
 function mapSaraminCategories(raw: string | undefined, title: string): JobCategory[] {
   const text = `${raw ?? ""} ${title}`;
   const out: JobCategory[] = [];
-  if (/IT|개발|SW|소프트웨어|프론트|백엔드/i.test(text)) out.push("it_dev");
-  if (/데이터|AI|인공지능/i.test(text)) out.push("data_ai");
-  if (/기획|PM|서비스/i.test(text)) out.push("product_pm");
-  if (/마케팅|홍보|광고/i.test(text)) out.push("marketing");
-  if (/디자인|UX|UI/i.test(text)) out.push("design_ux");
-  if (/경영|회계|재무|세무/i.test(text)) out.push("business_finance");
-  if (/영업|제휴/i.test(text)) out.push("sales_bd");
+  if (/\b(?:IT|SW)\b|개발|소프트웨어|프론트|백엔드/.test(text)) out.push("it_dev");
+  if (/\bAI\b|데이터|인공지능/.test(text)) out.push("data_ai");
+  if (/\bPM\b|기획|서비스/.test(text)) out.push("product_pm");
+  if (/마케팅|홍보|광고/.test(text)) out.push("marketing");
+  if (/\b(?:UX|UI)\b|디자인/.test(text)) out.push("design_ux");
+  if (/경영|회계|재무|세무/.test(text)) out.push("business_finance");
+  if (/영업|제휴/.test(text)) out.push("sales_bd");
   return out.length > 0 ? out : ["other"];
 }
 
 function mapSaraminRegions(raw: string | undefined): JobRegion[] {
-  const text = raw ?? "";
+  const text = raw?.trim() ?? "";
+  if (!text) return [];
   const out: JobRegion[] = [];
   if (/서울/.test(text)) out.push("seoul");
   if (/경기|인천/.test(text)) out.push("gyeonggi_incheon");
   if (/전국/.test(text)) out.push("nationwide");
-  return out;
+  if (/원격|재택/.test(text)) out.push("remote_hybrid");
+  return out.length > 0 ? out : ["other_local"];
 }
 
 export function parseSaraminResponse(raw: unknown): JobPosting[] | null {
@@ -76,6 +78,9 @@ export function parseSaraminResponse(raw: unknown): JobPosting[] | null {
 
   const items: JobPosting[] = [];
   for (const row of parsed.data.jobs.job) {
+    const company = row.company.detail.name.trim().slice(0, 120);
+    const title = row.position.title.trim().slice(0, 200);
+    if (!company || !title) continue;
     const urlText = row.url.trim();
     if (!/^https?:\/\/[^\s]+$/i.test(urlText)) continue;
     const endsAt = epochToKstIso(row["expiration-timestamp"]);
@@ -84,8 +89,8 @@ export function parseSaraminResponse(raw: unknown): JobPosting[] | null {
     items.push({
       id: `saramin-${String(row.id)}`.slice(0, 160),
       source: "saramin",
-      company: row.company.detail.name.trim().slice(0, 120),
-      title: row.position.title.trim().slice(0, 200),
+      company,
+      title,
       employmentType: mapSaraminType(row.position["job-type"]?.name),
       jobCategories: mapSaraminCategories(row.position["job-mid-code"]?.name, row.position.title),
       majors: [],

@@ -567,4 +567,44 @@ test("parseProfile은 경기대 학과로 단과대학과 내부 계열을 자�
     evaluateScholarship(humRule, student({ major: "AI컴퓨터공학부", field: "이공·자연", doubleMajor: true, major2: "경영학부" })).eligible,
     true,
   );
+
+  // 단과대학 이름('소프트웨어경영대학') 때문에 AI컴퓨터공학부 학생이 '경영' 대상 공고에 일치하면 안 된다.
+  const bizOnlyRule: Scholarship = {
+    ...byId("cmerit"),
+    id: "c_biz_only",
+    rules: { majors: ["경영"] },
+  };
+  assert.equal(
+    evaluateScholarship(bizOnlyRule, student({ major: "AI컴퓨터공학부" })).eligible,
+    false,
+  );
+  assert.equal(
+    evaluateScholarship(bizOnlyRule, student({ major: "경영학부" })).eligible,
+    true,
+  );
+
+  // 단과대학 키워드('인문', '사회과학')가 부분 일치로 통과되면 안 된다.
+  const humCollegeKeyword: Scholarship = {
+    ...byId("cmerit"),
+    id: "c_hum_kw",
+    rules: { majors: ["인문"] },
+  };
+  assert.equal(
+    evaluateScholarship(humCollegeKeyword, student({ major: "사학과" })).eligible,
+    false,
+  );
+  const socCollegeKeyword: Scholarship = {
+    ...byId("cmerit"),
+    id: "c_soc_kw",
+    rules: { majors: ["사회과학"] },
+  };
+  assert.equal(
+    evaluateScholarship(socCollegeKeyword, student({ major: "법학과" })).eligible,
+    false,
+  );
+
+  // 옛 저장값의 잘못된 계열/단과대학보다 공식 학과 표의 값을 우선한다.
+  const fixedOld = parseProfile({ major: "경영학부", field: "이공·자연", college: "잘못된단과대" });
+  assert.equal(fixedOld.field, "인문·사회");
+  assert.equal(fixedOld.college, "소프트웨어경영대학");
 });

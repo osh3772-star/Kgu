@@ -1,4 +1,4 @@
-import { findKguDepartment, inferLangGroupForDepartment } from "@kgu/scholarship-data/departments";
+import { findKguDepartment, inferLangGroupForDepartment, type KguDepartment } from "@kgu/scholarship-data/departments";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 
@@ -10,6 +10,7 @@ import type { ShapeKind } from "@/content/screens";
 import {
   CAMPUSES,
   completeness,
+  FIELDS,
   FLAG_LABELS,
   GPA_SCALES,
   isReceivedActive,
@@ -158,12 +159,23 @@ export function InfoView() {
   const applyMajorChange = (rawMajor: string) => {
     const dept = findKguDepartment(rawMajor);
     if (!dept) {
-      setProfile({ major: rawMajor, college: "", field: "" });
+      setProfile({ major: rawMajor, college: "" });
       return;
     }
     const inferredLangGroup = inferLangGroupForDepartment(dept, profile.admissionYear);
     setProfile({
       major: rawMajor,
+      college: dept.college,
+      ...(dept.field ? { field: dept.field } : {}),
+      ...(!profile.langGroup && inferredLangGroup ? { langGroup: inferredLangGroup } : {}),
+      ...(!profile.campus && dept.campus ? { campus: dept.campus } : {}),
+    });
+  };
+
+  const applyMajorSelect = (dept: KguDepartment) => {
+    const inferredLangGroup = inferLangGroupForDepartment(dept, profile.admissionYear);
+    setProfile({
+      major: dept.name,
       college: dept.college,
       field: dept.field,
       ...(inferredLangGroup ? { langGroup: inferredLangGroup } : {}),
@@ -283,10 +295,14 @@ export function InfoView() {
               <Field label="학교" important>
                 <input type="text" autoComplete="organization" {...text("school")} />
               </Field>
-              <Field label="학과·전공" important hint="목록에서 고르면 단과대학이 자동으로 채워져요">
+              <Field label="학과·전공" important hint="목록에서 고르면 단과대학·계열이 자동으로 채워져요">
                 <DepartmentPicker
                   value={profile.major}
                   onChange={applyMajorChange}
+                  onPick={(name) => {
+                    const dept = findKguDepartment(name);
+                    if (dept) applyMajorSelect(dept);
+                  }}
                   placeholder="예: 경영학부, AI컴퓨터공학부"
                 />
               </Field>
@@ -297,10 +313,10 @@ export function InfoView() {
                     ? `${matchedDept.school ? `${matchedDept.school} · ` : ""}${
                         matchedDept.field
                           ? `장학 판정 계열: ${matchedDept.field}`
-                          : "단과대 통합·자유전공(계열 미지정)"
+                          : "단과대 통합·자유전공(아래에서 계열을 직접 고를 수 있어요)"
                       }`
                     : profile.major.trim()
-                      ? "경기대 학과 목록에 없는 이름이에요. 그대로 저장되며 계열 조건은 공고 원문에서 확인해 주세요."
+                      ? "경기대 학과 목록에 없는 이름이에요. 아래에서 계열을 직접 골라 주세요."
                       : "예: 경영학부 → 소프트웨어경영대학"
                 }
               >
@@ -312,6 +328,17 @@ export function InfoView() {
                   placeholder="학과를 고르면 자동으로 채워져요"
                 />
               </Field>
+              {!matchedDept || !matchedDept.field ? (
+                <Field label="계열 (장학 판정용)" hint="목록 밖 전공이나 자유전공은 직접 고를 수 있어요">
+                  <Dropdown
+                    {...choose("field")}
+                    options={[
+                      { value: "", label: "선택 안 함" },
+                      ...FIELDS.map((field) => ({ value: field, label: field })),
+                    ]}
+                  />
+                </Field>
+              ) : null}
               <div className="field">
                 <span>복수전공</span>
                 <label className="chk">

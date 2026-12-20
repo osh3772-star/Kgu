@@ -112,27 +112,46 @@ function mapRegions(raw: string | undefined): JobRegion[] {
   if (regions.includes("seoul") && regions.includes("gyeonggi_incheon")) {
     regions.push("metro_any");
   }
-  return [...new Set(regions)];
+  return regions.length > 0 ? [...new Set(regions)] : ["other_local"];
 }
 
 function splitLines(raw: string | undefined, maxItems = 8, maxLen = 280): string[] {
   if (!raw) return [];
   return raw
-    .split(/[\r\n•·■▶]+/)
+    .split(/[\r\n•■▶]+/)
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter((line) => line.length >= 2)
     .map((line) => (line.length > maxLen ? `${line.slice(0, maxLen - 1)}…` : line))
     .slice(0, maxItems);
 }
 
-function inferSpecs(text: string): { specs: CareerSpecKey[]; lang: string | null } {
+function fnv1aHex(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+function inferSpecs(
+  text: string,
+  employmentType: JobEmploymentType,
+): { specs: CareerSpecKey[]; lang: string | null } {
   const specs: CareerSpecKey[] = [];
   if (/자격증|기사|컴퓨터활용|한국사|면허/.test(text)) specs.push("cert");
   const langMatch = text.match(/(토익|TOEIC|토스|OPIc|오픽|TEPS|텝스)[^.,;\n]{0,30}/i);
   if (langMatch || /어학|영어\s*성적|공인\s*외국어/.test(text)) specs.push("lang");
   if (/포트폴리오/.test(text)) specs.push("folio");
   if (/수상|공모전/.test(text)) specs.push("award");
-  if (/인턴|경력\s*증빙|실무\s*경험/.test(text)) specs.push("intern");
+  const isInternRole =
+    employmentType === "intern_exp" ||
+    employmentType === "intern_hire" ||
+    employmentType === "field_practice";
+  const internPattern = isInternRole
+    ? /경력\s*증빙|실무\s*경험|유관\s*경력/
+    : /인턴|경력\s*증빙|실무\s*경험/;
+  if (internPattern.test(text)) specs.push("intern");
   return {
     specs: [...new Set(specs)],
     lang: langMatch ? langMatch[0].trim().slice(0, 120) : null,
@@ -183,8 +202,9 @@ export function parseJobAlioResponse(raw: unknown, todayKst: string): JobPosting
 
     const startsAt = toKstIso(row.pbancBgngYmd, false);
     const endsAt = toKstIso(row.pbancEndYmd, true);
+    const employmentType = mapEmploymentType(row.hireTypeNmLst, title);
     const combinedText = `${row.aplyQlfcCn ?? ""}\n${row.prefCn ?? ""}`;
-    const { specs, lang } = inferSpecs(combinedText);
+    const { specs, lang } = inferSpecs(combinedText, employmentType);
     const requirements = splitLines(row.aplyQlfcCn);
     const preferred = splitLines(row.prefCn);
 
@@ -194,12 +214,13 @@ export function parseJobAlioResponse(raw: unknown, todayKst: string): JobPosting
       row.ncsCdNmLst ? `분야: ${row.ncsCdNmLst.trim()}` : "",
     ].filter(Boolean);
 
+    const fallbackId = `alio-${company}-${endCompact || "open"}-${fnv1aHex(`${sourceUrl}|${title}`)}`;
     jobs.push({
-      id: `alio-${sn || `${company}-${endCompact || "open"}`}`.slice(0, 160),
+      id: (sn ? `alio-${sn}` : fallbackId).slice(0, 160),
       source: "job_alio",
       company,
       title,
-      employmentType: mapEmploymentType(row.hireTypeNmLst, title),
+      employmentType,
       jobCategories: mapCategories(row.ncsCdNmLst, title),
       majors: [],
       fields: [],

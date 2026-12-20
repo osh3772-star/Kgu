@@ -98,6 +98,8 @@ export type FixedDate = {
   /** YYYY-MM-DD(KST) */
   readonly from: string;
   readonly to: string;
+  /** 정확한 마감 시각(KST ISO). 있으면 날짜 대신 시각까지 확인한다 */
+  readonly endsAt?: string;
   /** 마감일에 덧붙이는 말 */
   readonly until: string;
   /** 아직 시작 전일 때 보여 줄 설명(없으면 기간) */
@@ -118,6 +120,7 @@ export const FIXED_DATES: readonly FixedDate[] = [
     title: "국가장학금 서류와 가구원 동의",
     from: "2026-11-24",
     to: "2027-01-14",
+    endsAt: "2027-01-14T18:00:00+09:00",
     until: "18시까지",
     kind: "deadline",
     sourceUrl: "https://www.kosaf.go.kr/ko/notice.do?mode=view&seqNo=21508",
@@ -129,6 +132,7 @@ export const FIXED_DATES: readonly FixedDate[] = [
     title: "기말 성적 확인",
     from: "2026-12-29",
     to: "2027-01-05",
+    endsAt: "2027-01-05T13:00:00+09:00",
     until: "13시까지 정정할 수 있어요",
     before: "12월 29일 10시에 나와요. 정정은 1월 4일부터예요",
     kind: "academic",

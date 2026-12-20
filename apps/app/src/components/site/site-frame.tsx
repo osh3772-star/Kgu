@@ -173,11 +173,11 @@ export function SiteFrame({
           >
             <img className="logo" src="/brand/jangak-logo.png" alt={SITE_NAME} width={119} height={34} />
           </NavLink>
-          <div className="hub-links" aria-label="통합 허브 이동">
+          <nav className="hub-links" aria-label="통합 허브 이동">
             <NavLink href="/">← 대학생zip</NavLink>
             <NavLink href="/my">내 대학생활</NavLink>
             <NavLink href="/jobs">인턴·취업 AI</NavLink>
-          </div>
+          </nav>
         </div>
         <SiteNav active={screen} />
       </header>
@@ -288,11 +288,11 @@ export function DocFrame({
           <NavLink href="/scholarship" className="logo-link" aria-label={`${SITE_NAME} 처음 화면`}>
             <img className="logo" src="/brand/jangak-logo.png" alt={SITE_NAME} width={119} height={34} />
           </NavLink>
-          <div className="hub-links" aria-label="통합 허브 이동">
+          <nav className="hub-links" aria-label="통합 허브 이동">
             <NavLink href="/">← 대학생zip</NavLink>
             <NavLink href="/my">내 대학생활</NavLink>
             <NavLink href="/jobs">인턴·취업 AI</NavLink>
-          </div>
+          </nav>
         </div>
         <SiteNav active={null} />
       </header>

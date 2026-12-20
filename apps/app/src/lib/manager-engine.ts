@@ -490,22 +490,31 @@ export function evaluateScholarship(
   }
 
   if (rules.majors && rules.majors.length > 0) {
+    const normDept = (value: string) => value.toLowerCase().replace(/\s+/g, "");
     const primaryMajor = profile.major.trim();
     const secondMajor = profile.doubleMajor ? profile.major2.trim() : "";
     const primaryDept = primaryMajor ? findKguDepartment(primaryMajor) : null;
     const secondDept = secondMajor ? findKguDepartment(secondMajor) : null;
     const actualMajors = [primaryMajor, secondMajor].filter(Boolean);
-    const matchCandidates = [
+    const majorCandidates = [
       ...new Set(
         [
           primaryMajor,
           primaryDept?.name ?? "",
           primaryDept?.school ?? "",
-          primaryDept?.college ?? "",
-          profile.college.trim(),
+          ...(primaryDept?.aliases ?? []),
           secondMajor,
           secondDept?.name ?? "",
           secondDept?.school ?? "",
+          ...(secondDept?.aliases ?? []),
+        ].filter(Boolean),
+      ),
+    ];
+    const collegeCandidates = [
+      ...new Set(
+        [
+          primaryDept?.college ?? "",
+          profile.college.trim(),
           secondDept?.college ?? "",
         ].filter(Boolean),
       ),
@@ -513,15 +522,28 @@ export function evaluateScholarship(
     if (actualMajors.length === 0) {
       add("need", `대상 학과(${rules.majors.join("·")}) — 학과·전공을 입력해 주세요`);
     } else {
-      const matched = matchCandidates.find((candidate) =>
-        rules.majors!.some((item) => {
-          const needle = item.trim().toLowerCase();
-          const actual = candidate.toLowerCase();
-          return needle.length > 0 && (actual.includes(needle) || needle.includes(actual));
-        }),
-      );
-      if (matched) {
-        add("pass", `학과 일치 (${matched})`);
+      const matchedCollege = collegeCandidates.find((candidate) => {
+        const actual = normDept(candidate);
+        return rules.majors!.some((item) => {
+          const needle = normDept(item);
+          return needle.length > 0 && actual === needle;
+        });
+      });
+      const matchedMajor =
+        matchedCollege ??
+        majorCandidates.find((candidate) => {
+          const actual = normDept(candidate);
+          return rules.majors!.some((item) => {
+            const needle = normDept(item);
+            if (!needle || !actual) return false;
+            if (actual === needle) return true;
+            if (needle.length >= 2 && actual.includes(needle)) return true;
+            if (actual.length >= 3 && needle.includes(actual)) return true;
+            return false;
+          });
+        });
+      if (matchedMajor) {
+        add("pass", `학과 일치 (${matchedMajor})`);
       } else {
         add("fail", `대상 학과: ${rules.majors.join("·")} (지금: ${actualMajors.join(", ")})`);
       }
@@ -1429,11 +1451,11 @@ export function parseProfile(raw: unknown): ManagerProfile {
   const matchedDept = findKguDepartment(major);
   return {
     school: str(record["school"], base.school),
-    college: str(record["college"]).trim().slice(0, 60) || (matchedDept?.college ?? ""),
+    college: matchedDept?.college || str(record["college"]).trim().slice(0, 60),
     major,
     doubleMajor: bool(record["doubleMajor"]),
     major2: bool(record["doubleMajor"]) ? str(record["major2"]).trim().slice(0, 60) : "",
-    field: str(record["field"]) || (matchedDept?.field ?? ""),
+    field: matchedDept?.field || str(record["field"]),
     year: str(record["year"]),
     semesters: str(record["semesters"]),
     status: oneOf(record["status"], STATUSES, "재학"),

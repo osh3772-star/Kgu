@@ -35,6 +35,8 @@ export type CareerPlan = {
   readonly bio: string;
   /** 인턴·취업 AI 추천 외부 전송 고지 확인 여부 */
   readonly aiConsent: boolean;
+  /** 동의·철회 시각(ISO). 기기 간 병합 시 최신 선택이 이기도록 쓴다 */
+  readonly aiConsentUpdatedAt: string | null;
 };
 
 export type SavedJob = {
@@ -88,6 +90,7 @@ export const DEFAULT_CAREER_PLAN: CareerPlan = {
   availability: null,
   bio: "",
   aiConsent: false,
+  aiConsentUpdatedAt: null,
 };
 
 export const DEFAULT_PLAN: StudentPlan = {
@@ -131,6 +134,11 @@ function parseCareerPlan(raw: unknown): CareerPlan {
       ? (availabilityRaw as CareerAvailability)
       : null;
   const bio = typeof record["bio"] === "string" ? record["bio"].trim().slice(0, CAREER_BIO_MAX) : "";
+  const updatedRaw = record["aiConsentUpdatedAt"];
+  const aiConsentUpdatedAt =
+    typeof updatedRaw === "string" && !Number.isNaN(Date.parse(updatedRaw))
+      ? updatedRaw.trim().slice(0, 40)
+      : null;
   return {
     targetRoles: pickEnumList(record["targetRoles"], JOB_CATEGORIES, 5),
     employmentTypes: pickEnumList(record["employmentTypes"], JOB_EMPLOYMENT_TYPES, 5),
@@ -139,6 +147,7 @@ function parseCareerPlan(raw: unknown): CareerPlan {
     availability,
     bio,
     aiConsent: record["aiConsent"] === true,
+    aiConsentUpdatedAt,
   };
 }
 
@@ -209,6 +218,13 @@ export function mergePlans(remote: StudentPlan, local: StudentPlan): StudentPlan
   const useLocalEarned = remote.earned === null || (remote.guessed && local.earned !== null && !local.guessed);
   const rc = remote.career;
   const lc = local.career;
+  const rTs = rc.aiConsentUpdatedAt ? Date.parse(rc.aiConsentUpdatedAt) : 0;
+  const lTs = lc.aiConsentUpdatedAt ? Date.parse(lc.aiConsentUpdatedAt) : 0;
+  const useLocalConsent = lTs > rTs || (lTs === rTs && lTs === 0 && lc.aiConsent && !rc.aiConsent);
+  const aiConsent = useLocalConsent ? lc.aiConsent : rc.aiConsent;
+  const aiConsentUpdatedAt = useLocalConsent
+    ? lc.aiConsentUpdatedAt
+    : rc.aiConsentUpdatedAt;
   return {
     answered: remote.answered || local.answered,
     earned: useLocalEarned ? local.earned : remote.earned,
@@ -224,7 +240,8 @@ export function mergePlans(remote: StudentPlan, local: StudentPlan): StudentPlan
       skills: [...new Set([...rc.skills, ...lc.skills])].slice(0, SKILLS_MAX),
       availability: rc.availability ?? lc.availability,
       bio: rc.bio || lc.bio,
-      aiConsent: rc.aiConsent || lc.aiConsent,
+      aiConsent,
+      aiConsentUpdatedAt,
     },
     savedJobs: mergeSavedJobs(remote.savedJobs, local.savedJobs),
   };

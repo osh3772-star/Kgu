@@ -305,6 +305,7 @@ export function demoResults(
   groups: FitGroups | null,
   dates: readonly CampusDate[],
   today: string | null,
+  nowMs?: number,
 ): Record<TopicKey, Result> {
   const left = GRADUATION_CREDITS - student.earned;
   const remaining = demoRemaining(student);
@@ -320,7 +321,7 @@ export function demoResults(
     },
     coins: scholarshipResult(groups, demoProfile(student)),
     career: { value: `${fit.length}곳`, detail: fit[0]?.title ?? "스펙을 더하면 늘어나요" },
-    calendar: nextDateResult(dates, today),
+    calendar: nextDateResult(dates, today, nowMs),
   };
 }
 
@@ -331,10 +332,23 @@ export type CampusDate = {
   readonly title: string;
   readonly from: string;
   readonly to: string;
+  readonly endsAt?: string;
   readonly until: string;
   readonly kind: FixedDate["kind"];
   readonly sourceUrl: string;
 };
+
+function isPastDate(
+  item: { readonly to: string; readonly endsAt?: string },
+  today: string,
+  nowMs?: number,
+): boolean {
+  if (item.endsAt && nowMs !== undefined) {
+    const endMs = Date.parse(item.endsAt);
+    if (!Number.isNaN(endMs)) return nowMs > endMs;
+  }
+  return item.to < today;
+}
 
 /** "국가장학금 1차 신청 (2027년 1학기)" → "국가장학금 1차 신청" */
 export function shortTitle(title: string): string {
@@ -367,6 +381,7 @@ function fromSchedule(item: CalendarScheduleItem): CampusDate | null {
     title: shortTitle(item.title),
     from,
     to,
+    ...(item.endsAt ? { endsAt: item.endsAt } : {}),
     until: untilText(item.endsAt),
     kind: "deadline",
     sourceUrl: item.sourceUrl,
@@ -390,18 +405,18 @@ export function buildDates(
   return [...picked, ...fixed].sort((a, b) => a.to.localeCompare(b.to)); // 같은 날이면 받은 순서 그대로
 }
 
-/** 가장 먼저 챙길 날. 마감일이 먼저고, 없으면 학사일정을 본다. */
-export function nextDate(dates: readonly CampusDate[], today: string): CampusDate | null {
+/** 가장 먼저 챙길 날. 마감일이 먼저고, 없으면 학사일정을 본다. 마감 시각이 지났으면 뺀다. */
+export function nextDate(dates: readonly CampusDate[], today: string, nowMs?: number): CampusDate | null {
   return (
-    dates.find((date) => date.kind === "deadline" && date.to >= today) ??
+    dates.find((date) => date.kind === "deadline" && !isPastDate(date, today, nowMs)) ??
     dates.find((date) => date.kind === "academic" && date.from >= today) ??
     null
   );
 }
 
-export function nextDateResult(dates: readonly CampusDate[], today: string | null): Result {
+export function nextDateResult(dates: readonly CampusDate[], today: string | null, nowMs?: number): Result {
   if (today === null) return { value: "\u00a0", detail: "\u00a0" };
-  const next = nextDate(dates, today);
+  const next = nextDate(dates, today, nowMs);
   if (!next) return { value: "없음", detail: "새 일정이 나오면 알려 줄게요" };
   const target = next.kind === "deadline" ? next.to : next.from;
   const gap = dayGap(today, target);
@@ -462,12 +477,14 @@ export function buildTodos({ profile, schedules, prepared, nameOf, nowMs }: Todo
     base: Pick<Todo, "id" | "topic" | "title" | "action" | "sourceUrl"> & {
       readonly from: string;
       readonly to: string;
+      readonly endsAt?: string;
       readonly until: string;
       readonly before?: string;
       readonly more?: string;
       readonly name: string;
     },
   ): void => {
+    if (isPastDate(base, today, nowMs)) return;
     const toEnd = dayGap(today, base.to);
     const toStart = dayGap(today, base.from);
     if (toEnd < 0 || toStart > SOON_DAYS) return;
@@ -644,6 +661,7 @@ export function myResults(
   dates: readonly CampusDate[],
   today: string | null,
   jobSummary?: JobSummary,
+  nowMs?: number,
 ): Record<TopicKey, Result> {
   const left = leftCredits(profile);
   const { load, required } = profile.plan;
@@ -667,7 +685,7 @@ export function myResults(
         : { value: "적어 두기", detail: "적어 두면 수강신청 때 알려 줘요" },
     coins: scholarshipResult(groups, profile),
     career: careerResult,
-    calendar: nextDateResult(dates, today),
+    calendar: nextDateResult(dates, today, nowMs),
   };
 }
 

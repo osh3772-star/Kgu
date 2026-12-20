@@ -327,8 +327,12 @@ export function createJobStore(
     kind: "supabase",
     async list(status) {
       const filter = status === "all" ? "" : `&status=eq.${encodeURIComponent(status)}`;
+      const activeOnly =
+        status === "verified"
+          ? `&or=(ends_at.is.null,ends_at.gte.${encodeURIComponent(new Date().toISOString())})`
+          : "";
       const raw = await requestJson(
-        `/rest/v1/job_postings?select=${COLUMNS}${filter}&order=ends_at.asc.nullslast,created_at.desc&limit=${LIST_LIMIT}`,
+        `/rest/v1/job_postings?select=${COLUMNS}${filter}${activeOnly}&order=ends_at.asc.nullslast,created_at.desc&limit=${LIST_LIMIT}`,
       );
       return parseRows(raw);
     },
@@ -449,11 +453,21 @@ export function createJobStore(
       if (patch.requiredSpecs !== undefined) body["required_specs"] = patch.requiredSpecs;
       if (patch.preferredSkills !== undefined) body["preferred_skills"] = patch.preferredSkills;
       if (patch.requiredCerts !== undefined) body["required_certs"] = patch.requiredCerts;
-      if (patch.requiredLang !== undefined) body["required_lang"] = patch.requiredLang;
+      if (patch.requiredLang !== undefined) {
+        body["required_lang"] =
+          typeof patch.requiredLang === "string" && patch.requiredLang.trim() === ""
+            ? null
+            : patch.requiredLang;
+      }
       if (patch.startsAt !== undefined) body["starts_at"] = patch.startsAt;
       if (patch.endsAt !== undefined) body["ends_at"] = patch.endsAt;
       if (patch.deadlineType !== undefined) body["deadline_type"] = patch.deadlineType;
-      if (patch.compensation !== undefined) body["compensation"] = patch.compensation;
+      if (patch.compensation !== undefined) {
+        body["compensation"] =
+          typeof patch.compensation === "string" && patch.compensation.trim() === ""
+            ? null
+            : patch.compensation;
+      }
       if (patch.summary !== undefined) body["summary"] = patch.summary;
       if (patch.requirements !== undefined) body["requirements"] = patch.requirements;
       if (patch.preferred !== undefined) body["preferred"] = patch.preferred;

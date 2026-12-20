@@ -11,7 +11,7 @@ import {
   type JobSourcesMeta,
 } from "@kgu/shared";
 
-import { DEMO_JOB_POSTINGS } from "../content/job-catalog.ts";
+import { getDemoJobPostings } from "../content/job-catalog.ts";
 import { findCertificate } from "./certificates.ts";
 import type { ManagerProfile } from "./manager-engine.ts";
 
@@ -109,7 +109,7 @@ export async function fetchLiveJobs(
 ): Promise<JobsFeedResult> {
   const base = apiBase?.trim().replace(/\/+$/, "");
   if (!base) {
-    return { mode: "demo", jobs: DEMO_JOB_POSTINGS, sources: EMPTY_SOURCES };
+    return { mode: "demo", jobs: getDemoJobPostings(), sources: EMPTY_SOURCES };
   }
   try {
     const response = await fetchImpl(`${base}/api/jobs`, {
@@ -118,7 +118,7 @@ export async function fetchLiveJobs(
     if (!response.ok) {
       return {
         mode: "demo",
-        jobs: DEMO_JOB_POSTINGS,
+        jobs: getDemoJobPostings(),
         sources: null,
         error: "실시간 공고를 불러오지 못해 예시 공고로 보여 드려요.",
       };
@@ -127,7 +127,7 @@ export async function fetchLiveJobs(
     if (typeof raw !== "object" || raw === null || !("jobs" in raw)) {
       return {
         mode: "demo",
-        jobs: DEMO_JOB_POSTINGS,
+        jobs: getDemoJobPostings(),
         sources: null,
         error: "공고 응답 형식이 올바르지 않아 예시 공고로 보여 드려요.",
       };
@@ -144,13 +144,13 @@ export async function fetchLiveJobs(
     const sources = parsedSources.success ? parsedSources.data : EMPTY_SOURCES;
 
     if (jobs.length === 0) {
-      return { mode: "demo", jobs: DEMO_JOB_POSTINGS, sources };
+      return { mode: "demo", jobs: getDemoJobPostings(), sources };
     }
     return { mode: "live", jobs, sources };
   } catch {
     return {
       mode: "demo",
-      jobs: DEMO_JOB_POSTINGS,
+      jobs: getDemoJobPostings(),
       sources: null,
       error: "네트워크 연결 문제로 예시 공고를 먼저 보여 드려요.",
     };
@@ -164,6 +164,7 @@ export type AiJobRecommendResult =
       readonly recommendation: AiJobRecommendation;
       readonly demoCandidates: boolean;
       readonly cached: boolean;
+      readonly jobs?: readonly JobPosting[];
     }
   | {
       readonly ok: false;
@@ -262,6 +263,7 @@ export async function requestAiJobRecommendations(
       recommendation?: unknown;
       demoCandidates?: unknown;
       cached?: unknown;
+      jobs?: unknown;
     };
     const parsedRec = aiJobRecommendationSchema.safeParse(recRecord.recommendation);
     if (!parsedRec.success) {
@@ -271,12 +273,20 @@ export async function requestAiJobRecommendations(
         message: "AI 추천 형식이 올바르지 않아요.",
       };
     }
+    const returnedJobs: JobPosting[] = [];
+    if (Array.isArray(recRecord.jobs)) {
+      for (const item of recRecord.jobs) {
+        const parsedJob = jobPostingSchema.safeParse(item);
+        if (parsedJob.success) returnedJobs.push(parsedJob.data);
+      }
+    }
     const success: Extract<AiJobRecommendResult, { readonly ok: true }> = {
       ok: true,
       model: typeof recRecord.model === "string" ? recRecord.model : "gemini-4-hydrogen",
       recommendation: parsedRec.data,
       demoCandidates: recRecord.demoCandidates === true,
       cached: recRecord.cached === true,
+      ...(returnedJobs.length > 0 ? { jobs: returnedJobs } : {}),
     };
     sessionJobRecCache.set(cacheKey, success);
     return success;

@@ -18,6 +18,7 @@ import {
   grantResult,
   incomeBand,
   leftText,
+  nextDate,
   objectParticle,
   quickNeeds,
   rankJobs,
@@ -214,4 +215,31 @@ test("지퍼는 충분히 당기거나 빠르게 튕겼을 때만 열린다", ()
   assert.equal(pullOpens(25, 0.1, 1440), false);
   assert.equal(pullOpens(-120, -1, 1440), false);
   assert.equal(pullOpens(60, 0.1, 1440), false);
+});
+
+test("마감 시각이 지난 고정 일정은 당일 저녁에 할 일과 다음 마감에서 제외된다", () => {
+  const beforeClose = Date.parse("2027-01-14T17:30:00+09:00");
+  const afterClose = Date.parse("2027-01-14T19:00:00+09:00");
+  const profile = student({ bracket: "5" });
+
+  const todosBefore = buildTodos({ profile, schedules: [], prepared: [], nameOf: () => null, nowMs: beforeClose });
+  assert.ok(todosBefore.now.some((t) => t.id === "consent-2027-1"));
+
+  const todosAfter = buildTodos({ profile, schedules: [], prepared: [], nameOf: () => null, nowMs: afterClose });
+  assert.equal(todosAfter.now.some((t) => t.id === "consent-2027-1"), false);
+
+  const dates = [
+    {
+      id: "consent-2027-1",
+      title: "국가장학금 서류와 가구원 동의",
+      from: "2026-11-24",
+      to: "2027-01-14",
+      endsAt: "2027-01-14T18:00:00+09:00",
+      until: "18시까지",
+      kind: "deadline" as const,
+      sourceUrl: "https://www.kosaf.go.kr/ko/notice.do?mode=view&seqNo=21508",
+    },
+  ];
+  assert.equal(nextDate(dates, "2027-01-14", beforeClose)?.id, "consent-2027-1");
+  assert.equal(nextDate(dates, "2027-01-14", afterClose), null);
 });

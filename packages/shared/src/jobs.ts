@@ -172,6 +172,7 @@ export const AI_JOB_RECOMMEND_JSON_SCHEMA = {
     },
     recommendations: {
       type: "array",
+      maxItems: 8,
       items: {
         type: "object",
         properties: {
@@ -196,16 +197,19 @@ export const AI_JOB_RECOMMEND_JSON_SCHEMA = {
           },
           strengths: {
             type: "array",
+            maxItems: 5,
             items: { type: "string" },
             description: "학생이 이미 갖춘 강점 매칭 항목(최대 4개).",
           },
           gaps: {
             type: "array",
+            maxItems: 5,
             items: { type: "string" },
             description: "부족하거나 원문에서 꼭 확인해야 하는 항목(최대 4개).",
           },
           prepTips: {
             type: "array",
+            maxItems: 4,
             items: { type: "string" },
             description: "자소서·포트폴리오·면접에서 어필할 준비 팁(최대 3개).",
           },
@@ -224,6 +228,7 @@ export const AI_JOB_RECOMMEND_JSON_SCHEMA = {
     },
     skillRoadmap: {
       type: "array",
+      maxItems: 3,
       items: {
         type: "object",
         properties: {
@@ -483,18 +488,32 @@ export const jobPatchSchema = z
     requiredSpecs: z.array(careerSpecKeySchema).max(5).optional(),
     preferredSkills: z.array(z.string().trim().min(1).max(40)).max(25).optional(),
     requiredCerts: z.array(z.string().trim().min(1).max(80)).max(15).optional(),
-    requiredLang: z.string().trim().max(120).nullable().optional(),
+    requiredLang: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+      z.string().trim().min(1).max(120).nullable().optional(),
+    ),
     startsAt: kstIsoOrNullSchema.optional(),
     endsAt: kstIsoOrNullSchema.optional(),
     deadlineType: jobDeadlineTypeSchema.optional(),
-    compensation: z.string().trim().max(200).nullable().optional(),
+    compensation: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+      z.string().trim().min(1).max(200).nullable().optional(),
+    ),
     summary: z.string().trim().max(1500).optional(),
     requirements: z.array(z.string().trim().min(1).max(300)).max(25).optional(),
     preferred: z.array(z.string().trim().min(1).max(300)).max(25).optional(),
     evidenceQuote: z.string().trim().max(1000).optional(),
     sourceUrl: httpUrlSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) =>
+      !data.startsAt || !data.endsAt || Date.parse(data.endsAt) >= Date.parse(data.startsAt),
+    {
+      message: "마감 시각이 시작 시각보다 빠릅니다.",
+      path: ["endsAt"],
+    },
+  );
 
 export type JobPatchInput = z.infer<typeof jobPatchSchema>;
 

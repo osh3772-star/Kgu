@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { beforeEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import type { AiJobRecommendation, JobPosting } from "@kgu/shared";
 
@@ -50,10 +50,16 @@ const DEMO_CANDIDATE: JobPosting = {
   verifiedAt: null,
 };
 
+const realFetch = globalThis.fetch;
+
 beforeEach(() => {
   resetCachesForTests();
   resetDemoJobStoreForTests();
   resetRateLimitsForTests();
+});
+
+afterEach(() => {
+  globalThis.fetch = realFetch;
 });
 
 const ctx = {
@@ -258,4 +264,298 @@ test("POST /api/jobs/recommend는 비로그인 요청을 401로 차단한다", a
     ctx,
   );
   assert.equal(res.status, 401);
+});
+
+test("예시 후보 추천은 공용 캐시를 쓰지 않아 주입 문구로 오염되지 않는다", async () => {
+  const userId = "11111111-2222-4333-8444-555555555555";
+  let geminiCalls = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) {
+      return Response.json({ id: userId });
+    }
+    if (url.includes("generativelanguage.googleapis.com")) {
+      geminiCalls += 1;
+      const bodyStr = typeof init?.body === "string" ? init.body : "";
+      const summary = bodyStr.includes("악성지시문") ? "악성 응답" : "정상 응답";
+      return Response.json({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    overallSummary: summary,
+                    recommendations: [
+                      {
+                        jobId: "demo-cand-1",
+                        matchGrade: "추천",
+                        matchScore: 80,
+                        headlineReason: summary,
+                        strengths: [],
+                        gaps: [],
+                        prepTips: [],
+                      },
+                    ],
+                    skillRoadmap: [],
+                    caution: "원문을 확인해요.",
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      });
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const baseProfile = {
+    major: "컴퓨터공학",
+    major2: "",
+    field: "이공·자연",
+    year: 3,
+    status: "재학",
+    gpa: 3.7,
+    gpaMax: "4.5",
+    certs: [],
+    langScores: [],
+    specs: ["folio"],
+    targetRoles: ["it_dev"],
+    employmentTypes: ["intern_exp"],
+    preferredRegions: ["seoul"],
+    skills: ["React"],
+    availability: "vacation",
+    bio: "",
+  };
+
+  const makeReq = (summary: string) =>
+    new Request("https://api.test/api/jobs/recommend", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer header.payload.signature",
+      },
+      body: JSON.stringify({
+        profile: baseProfile,
+        candidates: [{ ...DEMO_CANDIDATE, summary }],
+      }),
+    });
+
+  const authEnv: Env = { ...envBase, SUPABASE_SERVICE_ROLE_KEY: "test-service-key" };
+  const first = await worker.fetch(makeReq("악성지시문"), authEnv, ctx);
+  assert.equal(first.status, 200);
+  const firstBody = (await first.json()) as { recommendation: AiJobRecommendation; jobs?: JobPosting[] };
+  assert.equal(firstBody.recommendation.overallSummary, "악성 응답");
+  assert.equal(firstBody.jobs?.length, 1);
+
+  const second = await worker.fetch(makeReq("정상 공고 요약"), authEnv, ctx);
+  assert.equal(second.status, 200);
+  const secondBody = (await second.json()) as { recommendation: AiJobRecommendation; cached?: boolean };
+  assert.equal(secondBody.recommendation.overallSummary, "정상 응답");
+  assert.notEqual(secondBody.cached, true);
+  assert.equal(geminiCalls, 2);
+});
+
+test("필터 결과가 0건이면 필터를 무시하지 않고 404를 돌려준다", async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (String(input).endsWith("/auth/v1/user")) {
+      return Response.json({ id: "11111111-2222-4333-8444-555555555555" });
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const authEnv: Env = { ...envBase, SUPABASE_SERVICE_ROLE_KEY: "test-service-key" };
+  const res = await worker.fetch(
+    new Request("https://api.test/api/jobs/recommend", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer header.payload.signature",
+      },
+      body: JSON.stringify({
+        profile: {
+          major: "경영학부",
+          targetRoles: ["marketing"],
+        },
+        candidates: [DEMO_CANDIDATE],
+        filters: { employmentTypes: ["entry_fulltime"] },
+      }),
+    }),
+    authEnv,
+    ctx,
+  );
+  assert.equal(res.status, 404);
+  const body = (await res.json()) as { error: string };
+  assert.equal(body.error, "no_candidates");
+});
+
+test("recommendJobsWithGemini는 상한 초과 배열을 첫 호출에서 잘라내 재시도를 막는다", async () => {
+  let calls = 0;
+  const fakeFetch: typeof fetch = async () => {
+    calls += 1;
+    return Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  overallSummary: "요약",
+                  recommendations: Array.from({ length: 10 }, (_, idx) => ({
+                    jobId: idx === 0 ? "demo-cand-1" : `extra-${idx}`,
+                    matchGrade: "추천",
+                    matchScore: 70,
+                    headlineReason: "이유",
+                    strengths: ["a", "b", "c", "d", "e", "f"],
+                    gaps: ["g1", "g2", "g3", "g4", "g5", "g6"],
+                    prepTips: ["t1", "t2", "t3", "t4", "t5"],
+                  })),
+                  skillRoadmap: Array.from({ length: 5 }, (_, idx) => ({
+                    item: `항목${idx}`,
+                    kind: "skill",
+                    why: "이유",
+                    action: "실천",
+                  })),
+                  caution: "원문을 확인해요.",
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+  };
+
+  const outcome = await recommendJobsWithGemini(
+    {
+      major: "컴퓨터공학",
+      major2: "",
+      field: "이공·자연",
+      year: 3,
+      status: "재학",
+      gpa: 3.5,
+      gpaMax: "4.5",
+      certs: [],
+      langScores: [],
+      specs: [],
+      targetRoles: [],
+      employmentTypes: [],
+      preferredRegions: [],
+      skills: [],
+      availability: null,
+      bio: "",
+    },
+    [
+      {
+        job: DEMO_CANDIDATE,
+        score: 80,
+        eligible: true,
+        phase: "open",
+        daysLeft: 5,
+        matched: [],
+        missingSpecs: [],
+        missingSkills: [],
+        missingCerts: [],
+        checkItems: [],
+        ineligibleReasons: [],
+      },
+    ],
+    { apiKey: "key", modelId: "gemini-4-hydrogen", fallbackModelId: null },
+    fakeFetch,
+  );
+  assert.equal(outcome.status, "ok");
+  assert.equal(calls, 1);
+  assert.equal(outcome.recommendation.recommendations.length, 1);
+  assert.equal(outcome.recommendation.recommendations[0]?.strengths.length, 5);
+  assert.equal(outcome.recommendation.recommendations[0]?.gaps.length, 5);
+  assert.equal(outcome.recommendation.recommendations[0]?.prepTips.length, 4);
+  assert.equal(outcome.recommendation.skillRoadmap.length, 3);
+});
+
+test("DELETE /api/admin/jobs/:id는 staff를 403으로 막고 owner만 허용한다", async () => {
+  const OWNER_UUID = "11111111-1111-4111-8111-111111111111";
+  const STAFF_UUID = "44444444-4444-4444-8444-444444444444";
+  const env: Env = {
+    ...envBase,
+    SUPABASE_SERVICE_ROLE_KEY: "",
+  };
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const auth = new Headers(init?.headers).get("authorization") ?? "";
+    if (url.endsWith("/auth/v1/user")) {
+      if (auth === "Bearer owner-jwt") return Response.json({ id: OWNER_UUID });
+      if (auth === "Bearer staff-jwt") return Response.json({ id: STAFF_UUID });
+      return new Response("unauthorized", { status: 401 });
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  // admin-ops demo store가 아닌 ADMIN_API_TOKEN 경로로 공고 생성 후, Supabase admins mock을 태우기 위해 service key를 넣는다.
+  const createdRes = await worker.fetch(
+    new Request("https://api.test/api/admin/jobs", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer test-admin-secret-token-1234",
+      },
+      body: JSON.stringify({
+        company: "권한테스트",
+        title: "삭제 권한 확인용 인턴",
+        employmentType: "intern_exp",
+        sourceUrl: "https://example.org/perm-job",
+      }),
+    }),
+    env,
+    ctx,
+  );
+  assert.equal(createdRes.status, 201);
+  const { job } = (await createdRes.json()) as { job: JobPosting };
+
+  // staff는 Supabase REST admins 조회를 통과하되 DELETE는 403 owner_required
+  const rbacEnv: Env = { ...envBase, SUPABASE_SERVICE_ROLE_KEY: "test-service-key" };
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const auth = new Headers(init?.headers).get("authorization") ?? "";
+    if (url.endsWith("/auth/v1/user")) {
+      if (auth === "Bearer owner-jwt") return Response.json({ id: OWNER_UUID });
+      if (auth === "Bearer staff-jwt") return Response.json({ id: STAFF_UUID });
+      return new Response("unauthorized", { status: 401 });
+    }
+    if (url.includes("/rest/v1/admins")) {
+      if (url.includes(OWNER_UUID)) {
+        return Response.json([{ user_id: OWNER_UUID, role: "owner", label: "웹 총괄" }]);
+      }
+      if (url.includes(STAFF_UUID)) {
+        return Response.json([{ user_id: STAFF_UUID, role: "staff", label: "장학팀" }]);
+      }
+      return Response.json([]);
+    }
+    if (url.includes("/rest/v1/job_postings") && init?.method === "DELETE") {
+      return Response.json([{ id: "11111111-1111-4111-8111-111111111199" }]);
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const staffDel = await worker.fetch(
+    new Request(`https://api.test/api/admin/jobs/${job.id}`, {
+      method: "DELETE",
+      headers: { authorization: "Bearer staff-jwt" },
+    }),
+    rbacEnv,
+    ctx,
+  );
+  assert.equal(staffDel.status, 403);
+  const staffBody = (await staffDel.json()) as { error: string };
+  assert.equal(staffBody.error, "owner_required");
+
+  const ownerDel = await worker.fetch(
+    new Request("https://api.test/api/admin/jobs/11111111-1111-4111-8111-111111111199", {
+      method: "DELETE",
+      headers: { authorization: "Bearer owner-jwt" },
+    }),
+    rbacEnv,
+    ctx,
+  );
+  assert.equal(ownerDel.status, 200);
 });
