@@ -56,3 +56,71 @@ export const REPORT_STATUSES = [
 ] as const;
 export const reportStatusSchema = z.enum(REPORT_STATUSES);
 export type ReportStatus = z.infer<typeof reportStatusSchema>;
+
+/** SQL enum `public.job_employment_type`과 1:1로 맞춘다. */
+export const JOB_EMPLOYMENT_TYPES = [
+  "intern_exp",
+  "intern_hire",
+  "field_practice",
+  "entry_fulltime",
+  "contract",
+] as const;
+export const jobEmploymentTypeSchema = z.enum(JOB_EMPLOYMENT_TYPES);
+export type JobEmploymentType = z.infer<typeof jobEmploymentTypeSchema>;
+
+/** SQL enum `public.job_posting_status`와 1:1로 맞춘다. 학생에게는 verified만 보인다. */
+export const JOB_STATUSES = ["draft", "verified", "hidden"] as const;
+export const jobStatusSchema = z.enum(JOB_STATUSES);
+export type JobStatus = z.infer<typeof jobStatusSchema>;
+
+/** 공고 출처 구분. */
+export const JOB_SOURCES = ["curated_db", "job_alio", "saramin", "demo"] as const;
+export const jobSourceSchema = z.enum(JOB_SOURCES);
+export type JobSource = z.infer<typeof jobSourceSchema>;
+
+/** 희망/채용 직무군 10종. */
+export const JOB_CATEGORIES = [
+  "it_dev",
+  "data_ai",
+  "product_pm",
+  "marketing",
+  "design_ux",
+  "business_finance",
+  "sales_bd",
+  "public_admin",
+  "engineering",
+  "other",
+] as const;
+export const jobCategorySchema = z.enum(JOB_CATEGORIES);
+export type JobCategory = z.infer<typeof jobCategorySchema>;
+
+/** 공고 마감 유형. */
+export const JOB_DEADLINE_TYPES = ["fixed", "rolling", "until_filled"] as const;
+export const jobDeadlineTypeSchema = z.enum(JOB_DEADLINE_TYPES);
+export type JobDeadlineType = z.infer<typeof jobDeadlineTypeSchema>;
+
+/** 커리어 공고 매칭에 쓰는 스펙 키 (알바는 장려금 전용이라 제외). */
+export const CAREER_SPEC_KEYS = ["cert", "lang", "folio", "award", "intern"] as const;
+export const careerSpecKeySchema = z.enum(CAREER_SPEC_KEYS);
+export type CareerSpecKey = z.infer<typeof careerSpecKeySchema>;
+
+/** 학생 근무 가능 시기. */
+export const CAREER_AVAILABILITIES = [
+  "vacation",
+  "semester",
+  "leave",
+  "graduating",
+] as const;
+export const careerAvailabilitySchema = z.enum(CAREER_AVAILABILITIES);
+export type CareerAvailability = z.infer<typeof careerAvailabilitySchema>;
+
+/** 희망/공고 근무 지역 구분. */
+export const JOB_REGIONS = [
+  "seoul",
+  "gyeonggi_incheon",
+  "metro_any",
+  "nationwide",
+  "remote_hybrid",
+] as const;
+export const jobRegionSchema = z.enum(JOB_REGIONS);
+export type JobRegion = z.infer<typeof jobRegionSchema>;

@@ -39,6 +39,7 @@ const screenHtml = (current: Screen | (typeof LEGAL)[number], extraBody = "") =>
 
 const homeHtml = `${head}<main id="main-content" tabindex="-1"><h1 id="screen-title-home" tabindex="-1">처음 화면</h1></main></body></html>`;
 const zipHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-my" tabindex="-1">내 대학생활</h1></main></body></html>`;
+const jobsHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-jobs" tabindex="-1">인턴·취업 AI 추천</h1></main></body></html>`;
 const notFoundHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-not-found" tabindex="-1">없음</h1></main></body></html>`;
 
 const officialLinks = Array.from(
@@ -51,6 +52,7 @@ function pages(overrides: Partial<Record<string, string | null>> = {}): Record<s
   const base: Record<string, string> = {
     "index.html": homeHtml,
     "my.html": zipHtml,
+    "jobs.html": jobsHtml,
     "scholarship.html": homeHtml,
     "+not-found.html": notFoundHtml,
     "_sitemap.html": homeHtml,
@@ -121,6 +123,7 @@ test("정적 HTML을 확인하고 화면별 메타와 404.html을 만든다", (t
   const home = readFileSync(join(dist, "index.html"), "utf8");
   assert.match(home, /<title>대학생zip · [^<]+<\/title>/);
   assert.match(readFileSync(join(dist, "my.html"), "utf8"), /<title>내 대학생활 · 대학생zip<\/title>/);
+  assert.match(readFileSync(join(dist, "jobs.html"), "utf8"), /<title>인턴·취업 AI 추천 · 대학생zip<\/title>/);
   assert.match(readFileSync(join(dist, "scholarship.html"), "utf8"), /<title>장학닷컴 · 장학금 AI 매니저<\/title>/);
 
   const info = readFileSync(join(dist, "info.html"), "utf8");

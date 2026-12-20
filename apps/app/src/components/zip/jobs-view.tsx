@@ -1,0 +1,1132 @@
+import { findKguDepartment } from "@kgu/scholarship-data/departments";
+import {
+  computeSkillImpact,
+  rankJobPostings,
+  type AiJobRecommendation,
+  type EvaluatedJob,
+  type JobCategory,
+  type JobEmploymentType,
+  type JobPosting,
+  type JobRegion,
+  type JobSourcesMeta,
+} from "@kgu/shared";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+
+import { DepartmentPicker } from "@/components/site/department-picker";
+import { ExternalLink, NavLink } from "@/components/site/nav-link";
+import { Sticker, useNow, ZipStyle } from "@/components/zip/parts";
+import {
+  CAREER_AVAILABILITY_OPTIONS,
+  DEMO_JOB_POSTINGS,
+  JOB_CATEGORY_LABELS,
+  JOB_CATEGORY_OPTIONS,
+  JOB_EMPLOYMENT_TYPE_LABELS,
+  JOB_EMPLOYMENT_TYPE_OPTIONS,
+  JOB_REGION_LABELS,
+  JOB_REGION_OPTIONS,
+  JOB_SOURCE_LABELS,
+  ROLE_SKILL_PRESETS,
+  SAVED_JOB_STAGE_LABELS,
+  SAVED_JOB_STAGE_OPTIONS,
+} from "@/content/job-catalog";
+import { CAREER_NOTICE_URL, CAREER_SPECS, JOBS_META, ZIP_NAME } from "@/content/zip";
+import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
+import { useScreenTitle } from "@/hooks/use-screen-title";
+import { specLabel, specsOf, toggleSpec } from "@/lib/campus";
+import {
+  buildCareerProfilePayload,
+  fetchLiveJobs,
+  findMiraeJobkkiBenefitForItem,
+  requestAiJobRecommendations,
+} from "@/lib/jobs-client";
+import {
+  CAREER_BIO_MAX,
+  SKILL_NAME_MAX,
+  SKILLS_MAX,
+  type CareerPlan,
+  type SavedJob,
+  type SavedJobStage,
+} from "@/lib/student-plan";
+import { getSupabase } from "@/lib/supabase";
+import { useManager } from "@/state/manager-store";
+
+type ListTab = "matched" | "deadline" | "saved";
+
+const LOGO = <img src="/zip/logo.webp" width={372} height={107} alt={ZIP_NAME} />;
+
+function ddayText(entry: EvaluatedJob): string {
+  if (entry.phase === "closed") return "마감";
+  if (entry.daysLeft === null) {
+    return entry.job.deadlineType === "until_filled" ? "채용 시 마감" : "상시";
+  }
+  if (entry.daysLeft === 0) return "오늘 마감";
+  if (entry.daysLeft < 0) return "마감";
+  return `D-${entry.daysLeft}`;
+}
+
+function toggleList<T extends string>(
+  list: readonly T[],
+  value: T,
+  max: number,
+): T[] {
+  if (list.includes(value)) return list.filter((item) => item !== value);
+  if (list.length >= max) return [...list];
+  return [...list, value];
+}
+
+function deadlineDateOnly(iso: string | null): string | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return null;
+  return new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/**
+ * 인턴·취업 AI 추천 전용 워크스페이스(/jobs).
+ * - 세팅 전에도 무장벽으로 진입해 30초 입력 → 1차 규칙 추천(비로그인 즉시) → 2차 Gemini AI 추천(로그인).
+ * - 이름·학번·연락처·캠퍼스·소득정보는 외부 AI로 절대 전송하지 않는다.
+ */
+export function JobsView() {
+  const manager = useManager();
+  const { ready, signedIn, state, files, setProfile, addEntry, notify } = manager;
+  const { profile } = state;
+  const { career, savedJobs } = profile.plan;
+  const now = useNow();
+  const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
+
+  const [feedMode, setFeedMode] = useState<"live" | "demo">("demo");
+  const [feedLoading, setFeedLoading] = useState(true);
+  const [feedError, setFeedError] = useState<string | null>(null);
+  const [sources, setSources] = useState<JobSourcesMeta | null>(null);
+  const [jobs, setJobs] = useState<readonly JobPosting[]>(DEMO_JOB_POSTINGS);
+
+  const [profileOpen, setProfileOpen] = useState(true);
+  const [initializedFold, setInitializedFold] = useState(false);
+  const [skillInput, setSkillInput] = useState("");
+  const [majorDraft, setMajorDraft] = useState("");
+
+  const [listTab, setListTab] = useState<ListTab>("matched");
+  const [typeFilter, setTypeFilter] = useState<JobEmploymentType | "all">("all");
+  const [searchText, setSearchText] = useState("");
+  const [selectedJob, setSelectedJob] = useState<EvaluatedJob | null>(null);
+
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiModel, setAiModel] = useState<string | null>(null);
+  const [aiCached, setAiCached] = useState(false);
+  const [aiDemo, setAiDemo] = useState(false);
+  const [aiRec, setAiRec] = useState<AiJobRecommendation | null>(null);
+  const [consentChecked, setConsentChecked] = useState(false);
+
+  const modalCloseRef = useRef<HTMLButtonElement>(null);
+
+  useScreenTitle(JOBS_META.title, { full: true });
+  useFocusTitleOnNavigate("screen-title-jobs");
+
+  useEffect(() => {
+    if (!ready || initializedFold) return;
+    setInitializedFold(true);
+    setMajorDraft(profile.major);
+    setConsentChecked(career.aiConsent);
+    if (career.targetRoles.length > 0 && profile.major.trim() !== "") {
+      setProfileOpen(false);
+    }
+  }, [ready, initializedFold, profile.major, career.targetRoles.length, career.aiConsent]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setFeedLoading(true);
+    void fetchLiveJobs(apiBase).then((result) => {
+      if (cancelled) return;
+      setFeedMode(result.mode);
+      setJobs(result.jobs);
+      setSources(result.sources);
+      setFeedError(result.error ?? null);
+      setFeedLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBase]);
+
+  useEffect(() => {
+    if (!selectedJob) return undefined;
+    modalCloseRef.current?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedJob(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedJob]);
+
+  const setCareer = (patch: Partial<CareerPlan>) => {
+    setProfile({
+      plan: {
+        ...profile.plan,
+        career: { ...career, ...patch },
+      },
+    });
+  };
+
+  const setSavedJobs = (next: readonly SavedJob[]) => {
+    setProfile({
+      plan: {
+        ...profile.plan,
+        savedJobs: [...next],
+      },
+    });
+  };
+
+  const savedMap = useMemo(
+    () => new Map(savedJobs.map((item) => [item.id, item])),
+    [savedJobs],
+  );
+
+  const careerProfile = useMemo(() => buildCareerProfilePayload(profile), [profile]);
+  const specs = specsOf(profile);
+  const nowIso = now === null ? "2026-12-20T09:00:00+09:00" : new Date(now).toISOString();
+
+  const evaluatedAll = useMemo(
+    () => rankJobPostings(jobs, careerProfile, nowIso),
+    [jobs, careerProfile, nowIso],
+  );
+
+  const skillImpacts = useMemo(() => computeSkillImpact(evaluatedAll, 5), [evaluatedAll]);
+
+  const filteredJobs = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+    let list = evaluatedAll;
+    if (listTab === "saved") {
+      list = list.filter((entry) => savedMap.has(entry.job.id));
+    }
+    if (typeFilter !== "all") {
+      list = list.filter((entry) => entry.job.employmentType === typeFilter);
+    }
+    if (query) {
+      list = list.filter((entry) => {
+        const hay = `${entry.job.company} ${entry.job.title} ${entry.job.summary} ${entry.job.preferredSkills.join(" ")}`.toLowerCase();
+        return hay.includes(query);
+      });
+    }
+    if (listTab === "deadline") {
+      return [...list].sort((a, b) => {
+        if (a.phase === "closed" && b.phase !== "closed") return 1;
+        if (a.phase !== "closed" && b.phase === "closed") return -1;
+        return (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999);
+      });
+    }
+    return list;
+  }, [evaluatedAll, listTab, savedMap, searchText, typeFilter]);
+
+  const recommendedSkills = useMemo(() => {
+    const roles: readonly JobCategory[] =
+      career.targetRoles.length > 0 ? career.targetRoles : ["it_dev", "business_finance", "marketing"];
+    const pool = roles.flatMap((role) => ROLE_SKILL_PRESETS[role]);
+    return [...new Set(pool)].slice(0, 12);
+  }, [career.targetRoles]);
+
+  const handleAddSkill = (event: FormEvent) => {
+    event.preventDefault();
+    const cleaned = skillInput.trim().slice(0, SKILL_NAME_MAX);
+    if (!cleaned) return;
+    if (!career.skills.includes(cleaned) && career.skills.length < SKILLS_MAX) {
+      setCareer({ skills: [...career.skills, cleaned] });
+    }
+    setSkillInput("");
+  };
+
+  const applyMajor = (value: string) => {
+    setMajorDraft(value);
+    const dept = findKguDepartment(value);
+    setProfile({
+      major: value,
+      college: dept?.college ?? "",
+      field: dept?.field ?? "",
+    });
+  };
+
+  const updateJobStage = (job: JobPosting, stage: SavedJobStage | null) => {
+    if (stage === null) {
+      setSavedJobs(savedJobs.filter((item) => item.id !== job.id));
+      notify("관심 공고에서 뺐어요");
+      return;
+    }
+    const existing = savedMap.get(job.id);
+    const nextItem: SavedJob = {
+      id: job.id,
+      company: job.company,
+      title: job.title,
+      sourceUrl: job.sourceUrl,
+      deadline: deadlineDateOnly(job.endsAt),
+      stage,
+      savedAt: existing?.savedAt ?? new Date().toISOString(),
+    };
+    const nextList = existing
+      ? savedJobs.map((item) => (item.id === job.id ? nextItem : item))
+      : [nextItem, ...savedJobs];
+    setSavedJobs(nextList);
+    notify(`'${SAVED_JOB_STAGE_LABELS[stage]}' 상태로 저장했어요`);
+  };
+
+  const addJobToCalendar = (entry: EvaluatedJob) => {
+    const day = deadlineDateOnly(entry.job.endsAt);
+    if (!day) {
+      notify("마감일이 정해지지 않은 공고예요");
+      return;
+    }
+    const created = addEntry({
+      date: day,
+      end: null,
+      title: `[취업] ${entry.job.company} · ${entry.job.title}`,
+      memo: `지원 마감일 (대학생zip 인턴·취업 AI에서 추가)`,
+      url: entry.job.sourceUrl,
+      ref: `job:${entry.job.id}`,
+      reminderDays: [7, 3, 1],
+    });
+    if (created) {
+      notify("일정 캘린더에 마감일을 담았어요");
+    } else {
+      notify("이미 캘린더에 담긴 공고예요");
+    }
+  };
+
+  const handleRunAi = async () => {
+    if (!career.aiConsent && !consentChecked) {
+      setAiError("먼저 외부 AI 전송 안내를 확인해 주세요.");
+      return;
+    }
+    const client = getSupabase();
+    const session = client
+      ? ((await client.auth.getSession().catch(() => null))?.data.session ?? null)
+      : null;
+    const token = session?.access_token?.trim() ?? "";
+    if (!token) {
+      setAiError("로그인하면 AI 맞춤 공고 추천과 스펙 로드맵을 받을 수 있어요.");
+      return;
+    }
+    setAiLoading(true);
+    setAiError(null);
+    const candidatePayload =
+      feedMode === "demo"
+        ? evaluatedAll
+            .filter((entry) => entry.phase !== "closed")
+            .slice(0, 20)
+            .map((entry) => entry.job)
+        : undefined;
+    const outcome = await requestAiJobRecommendations(apiBase, token, {
+      profile: careerProfile,
+      ...(career.employmentTypes.length > 0 || career.targetRoles.length > 0
+        ? {
+            filters: {
+              ...(career.employmentTypes.length > 0 ? { employmentTypes: [...career.employmentTypes] } : {}),
+              ...(career.targetRoles.length > 0 ? { categories: [...career.targetRoles] } : {}),
+            },
+          }
+        : {}),
+      ...(candidatePayload ? { candidates: candidatePayload } : {}),
+    });
+    setAiLoading(false);
+    if (!outcome.ok) {
+      setAiError(outcome.message);
+      return;
+    }
+    if (!career.aiConsent) {
+      setCareer({ aiConsent: true });
+    }
+    setAiModel(outcome.model);
+    setAiCached(outcome.cached);
+    setAiDemo(outcome.demoCandidates);
+    setAiRec(outcome.recommendation);
+  };
+
+  const vaultChecks = useMemo(() => {
+    const hasCat = (cat: string) => files.some((file) => !file.sample && file.cat === cat);
+    return [
+      { key: "essay", label: "자기소개서", ok: hasCat("essay") },
+      { key: "cert", label: "자격증 사본", ok: hasCat("cert") },
+      { key: "lang", label: "어학 성적표", ok: hasCat("lang") },
+      { key: "activity", label: "활동·포폴 증빙", ok: hasCat("activity") },
+    ];
+  }, [files]);
+
+  const jobById = useMemo(
+    () => new Map(evaluatedAll.map((entry) => [entry.job.id, entry])),
+    [evaluatedAll],
+  );
+
+  const openCount = evaluatedAll.filter((entry) => entry.phase !== "closed").length;
+  const profileSummaryBits = [
+    profile.major ? profile.major : null,
+    profile.year ? `${profile.year}학년` : null,
+    career.targetRoles.length > 0
+      ? career.targetRoles.map((r) => JOB_CATEGORY_LABELS[r]).join(" · ")
+      : null,
+    career.skills.length > 0 ? `기술 ${career.skills.length}개` : null,
+    specs.filter((k) => k !== "job").length > 0
+      ? `스펙 ${specs.filter((k) => k !== "job").length}개`
+      : null,
+  ].filter(Boolean);
+
+  return (
+    <div className="zip z-jobspage">
+      <ZipStyle />
+      <a className="z-skip" href="#main-content">
+        본문으로 건너뛰기
+      </a>
+
+      <header className="z-jhead">
+        <div className="z-bar">
+          <NavLink href="/" aria-label={`${ZIP_NAME} 처음 화면`}>
+            {LOGO}
+          </NavLink>
+          <nav className="z-hnav" aria-label="서비스 이동">
+            <NavLink href="/my">내 대학생활</NavLink>
+            <NavLink href="/jobs" aria-current="page">
+              인턴·취업
+            </NavLink>
+            <NavLink href="/recommend">장학닷컴</NavLink>
+            <NavLink href="/calendar">일정 캘린더</NavLink>
+          </nav>
+          <NavLink className="z-login" href={signedIn ? "/login" : "/login?next=/jobs"}>
+            {signedIn ? "내 계정" : "로그인"}
+          </NavLink>
+        </div>
+
+        <section className="z-jhero" aria-labelledby="screen-title-jobs">
+          <div>
+            <p className="z-jeyebrow">
+              {feedMode === "live"
+                ? `실제 공고 ${openCount}건 연동 중`
+                : `예시 공고 체험 모드 · ${openCount}건`}
+            </p>
+            <h1 id="screen-title-jobs" tabIndex={-1}>
+              인턴·취업 AI 추천
+            </h1>
+            <p className="z-when">
+              내 전공·스펙·희망 직무만 넣으면 맞는 공고를 먼저 골라 주고, 부족한 자격증은 미래잡끼 장학금까지 이어 줘요.
+            </p>
+          </div>
+          <Sticker topic="career" className="z-nowimg" />
+        </section>
+      </header>
+
+      <main id="main-content" className="z-jmain" tabIndex={-1}>
+        {feedError ? (
+          <div className="z-jnotice" role="status">
+            <span>{feedError}</span>
+          </div>
+        ) : feedMode === "demo" && !feedLoading ? (
+          <div className="z-jnotice z-demo" role="status">
+            <span>
+              <strong>예시 공고 체험 모드</strong>예요. 실제 공고가 등록·연동되면 바로 이 자리에 표시돼요.{" "}
+              <ExternalLink href={CAREER_NOTICE_URL}>경기대 인재개발처 공지</ExternalLink>
+            </span>
+          </div>
+        ) : null}
+
+        {/* 1. 커리어 프로필 입력 (무장벽, 자동 저장) */}
+        <section className="z-jcard" aria-labelledby="career-profile-heading">
+          <div className="z-jcard-head">
+            <div>
+              <h2 id="career-profile-heading">내 커리어 조건</h2>
+              <p className="z-sub">
+                {profileSummaryBits.length > 0
+                  ? profileSummaryBits.join(" · ")
+                  : "희망 직무와 스펙을 고르면 바로 순위가 바뀌어요."}
+              </p>
+            </div>
+            <div className="z-jcard-actions">
+              <NavLink className="z-src" href="/info">
+                학적·자격증 자세히 수정
+              </NavLink>
+              <button
+                type="button"
+                className="z-jtoggle"
+                aria-expanded={profileOpen}
+                onClick={() => setProfileOpen((prev) => !prev)}
+              >
+                {profileOpen ? "접기" : "조건 수정"}
+              </button>
+            </div>
+          </div>
+
+          {profileOpen ? (
+            <div className="z-jform">
+              <div className="z-jgrid2">
+                <div className="z-jfield">
+                  <label className="z-jlabel">전공 (내 정보와 자동 연동)</label>
+                  <DepartmentPicker
+                    value={majorDraft}
+                    onChange={applyMajor}
+                    ariaLabel="전공"
+                    placeholder="예: 경영학부, AI컴퓨터공학부"
+                  />
+                </div>
+                <div className="z-jfield">
+                  <span className="z-jlabel">학년</span>
+                  <div className="z-chips">
+                    {[1, 2, 3, 4].map((yr) => (
+                      <button
+                        key={yr}
+                        type="button"
+                        aria-pressed={Number(profile.year) === yr}
+                        onClick={() => setProfile({ year: String(yr) })}
+                      >
+                        {yr}학년
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="z-jfield">
+                <span className="z-jlabel">희망 직무 (최대 3개)</span>
+                <div className="z-chips">
+                  {JOB_CATEGORY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      aria-pressed={career.targetRoles.includes(opt.key)}
+                      onClick={() =>
+                        setCareer({ targetRoles: toggleList(career.targetRoles, opt.key, 3) })
+                      }
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="z-jgrid2">
+                <div className="z-jfield">
+                  <span className="z-jlabel">희망 채용 유형</span>
+                  <div className="z-chips">
+                    {JOB_EMPLOYMENT_TYPE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        aria-pressed={career.employmentTypes.includes(opt.key)}
+                        onClick={() =>
+                          setCareer({
+                            employmentTypes: toggleList<JobEmploymentType>(
+                              career.employmentTypes,
+                              opt.key,
+                              5,
+                            ),
+                          })
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="z-jfield">
+                  <span className="z-jlabel">희망 근무 지역</span>
+                  <div className="z-chips">
+                    {JOB_REGION_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        aria-pressed={career.preferredRegions.includes(opt.key)}
+                        onClick={() =>
+                          setCareer({
+                            preferredRegions: toggleList<JobRegion>(
+                              career.preferredRegions,
+                              opt.key,
+                              5,
+                            ),
+                          })
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="z-jgrid2">
+                <div className="z-jfield">
+                  <span className="z-jlabel">보유 스펙</span>
+                  <div className="z-chips">
+                    {CAREER_SPECS.map((spec) => (
+                      <button
+                        key={spec.key}
+                        type="button"
+                        aria-pressed={specs.includes(spec.key)}
+                        onClick={() => setProfile(toggleSpec(profile, spec.key))}
+                      >
+                        {specLabel(spec.key)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="z-jfield">
+                  <span className="z-jlabel">근무 가능 시기</span>
+                  <div className="z-chips">
+                    {CAREER_AVAILABILITY_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        aria-pressed={career.availability === opt.key}
+                        onClick={() =>
+                          setCareer({
+                            availability: career.availability === opt.key ? null : opt.key,
+                          })
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="z-jfield">
+                <span className="z-jlabel">보유 기술 · 역량 태그</span>
+                <div className="z-chips">
+                  {recommendedSkills.map((skill) => {
+                    const on = career.skills.includes(skill);
+                    return (
+                      <button
+                        key={skill}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() =>
+                          setCareer({
+                            skills: on
+                              ? career.skills.filter((item) => item !== skill)
+                              : [...career.skills, skill].slice(0, SKILLS_MAX),
+                          })
+                        }
+                      >
+                        {skill}
+                      </button>
+                    );
+                  })}
+                </div>
+                <form className="z-addform z-jadd" onSubmit={handleAddSkill}>
+                  <input
+                    type="text"
+                    value={skillInput}
+                    maxLength={SKILL_NAME_MAX}
+                    placeholder="직접 추가 (예: Next.js, SPSS, 전산회계)"
+                    aria-label="기술 또는 역량 직접 추가"
+                    onChange={(event) => setSkillInput(event.target.value)}
+                  />
+                  <button type="submit" className="z-btn z-n">
+                    추가
+                  </button>
+                </form>
+                {career.skills.length > 0 ? (
+                  <div className="z-jtagrow" aria-label="내가 선택한 기술 태그">
+                    {career.skills.map((skill) => (
+                      <button
+                        key={skill}
+                        type="button"
+                        className="z-jtag"
+                        aria-label={`${skill} 지우기`}
+                        onClick={() =>
+                          setCareer({ skills: career.skills.filter((item) => item !== skill) })
+                        }
+                      >
+                        {skill} ×
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="z-jfield">
+                <label className="z-jlabel" htmlFor="career-bio">
+                  경험 · 관심 메모 (선택, 최대 {CAREER_BIO_MAX}자)
+                </label>
+                <textarea
+                  id="career-bio"
+                  className="z-jtextarea"
+                  maxLength={CAREER_BIO_MAX}
+                  rows={2}
+                  value={career.bio}
+                  placeholder="예: 교내 캡스톤에서 React 프론트엔드와 API 연동을 맡았어요. 실무 협업 경험을 쌓고 싶어요."
+                  onChange={(event) => setCareer({ bio: event.target.value })}
+                />
+                <p className="z-jhint">
+                  이름·학번·연락처·이메일은 적지 마세요. 전송 전에 이메일·전화번호 패턴은 자동으로 제외돼요.
+                </p>
+              </div>
+            </div>
+          ) : null}
+        </section>
+
+        {/* 2. Gemini 온디맨드 AI 맞춤 분석 & 미래잡끼 교차 로드맵 */}
+        <section className="z-jcard z-jai" aria-labelledby="ai-rec-heading">
+          <div className="z-jcard-head">
+            <div>
+              <h2 id="ai-rec-heading">AI 맞춤 분석 & 스펙 로드맵</h2>
+              <p className="z-sub">
+                1차 규칙 추천 상위 공고 중 내 전공·경험과 가장 잘 맞는 곳과 보강 스펙을 골라 줘요.
+              </p>
+            </div>
+            {signedIn ? (
+              <button
+                type="button"
+                className="z-btn z-o"
+                disabled={aiLoading || openCount === 0}
+                onClick={() => void handleRunAi()}
+              >
+                {aiLoading ? "분석하는 중…" : aiRec ? "다시 AI 분석하기" : "AI 맞춤 공고 추천 받기"}
+              </button>
+            ) : (
+              <NavLink className="z-btn z-o" href="/login?next=/jobs">
+                로그인하고 AI 추천 받기
+              </NavLink>
+            )}
+          </div>
+
+          {signedIn && !career.aiConsent && !aiRec ? (
+            <label className="z-jconsent">
+              <input
+                type="checkbox"
+                checked={consentChecked}
+                onChange={(event) => setConsentChecked(event.target.checked)}
+              />
+              <span>
+                비식별 커리어 조건(전공·학년·평점·희망 직무·보유 자격증/기술·경험 메모)만 외부 AI(Gemini)로 보내는 데 동의해요. 이름·학번·연락처·소득분위는 보내지 않아요.
+              </span>
+            </label>
+          ) : null}
+
+          {!signedIn ? (
+            <p className="z-jhint">
+              1차 규칙 매칭 추천은 로그인 없이 바로 볼 수 있어요. 로그인하면 AI 상세 이유와 스펙 로드맵이 열려요.
+            </p>
+          ) : null}
+
+          {aiError ? (
+            <p className="z-jerr" role="alert">
+              {aiError}
+            </p>
+          ) : null}
+
+          {aiRec ? (
+            <div className="z-jai-body" aria-live="polite">
+              <p className="z-jai-summary">{aiRec.overallSummary}</p>
+              <p className="z-jhint">
+                모델: {aiModel ?? "gemini-4-hydrogen"}
+                {aiCached ? " · 캐시 결과" : ""}
+                {aiDemo ? " · 예시 공고 후보 기반 분석" : ""}
+              </p>
+
+              <ol className="z-jai-list">
+                {aiRec.recommendations.map((rec) => {
+                  const matchedEntry = jobById.get(rec.jobId);
+                  if (!matchedEntry) return null;
+                  return (
+                    <li key={rec.jobId} className="z-jai-item">
+                      <div className="z-jai-top">
+                        <span className={`z-jgrade ${rec.matchGrade === "강력 추천" ? "z-best" : rec.matchGrade === "도전" ? "z-try" : ""}`}>
+                          {rec.matchGrade} · {rec.matchScore}점
+                        </span>
+                        <span className="z-jdday">{ddayText(matchedEntry)}</span>
+                      </div>
+                      <h3>{matchedEntry.job.title}</h3>
+                      <p className="z-jcomp">{matchedEntry.job.company}</p>
+                      <p className="z-jai-why">{rec.headlineReason}</p>
+                      {rec.strengths.length > 0 ? (
+                        <p className="z-jai-line">
+                          <strong>맞는 점</strong> {rec.strengths.join(", ")}
+                        </p>
+                      ) : null}
+                      {rec.gaps.length > 0 ? (
+                        <p className="z-jai-line">
+                          <strong>확인할 점</strong> {rec.gaps.join(", ")}
+                        </p>
+                      ) : null}
+                      {rec.prepTips.length > 0 ? (
+                        <ul className="z-jai-tips">
+                          {rec.prepTips.map((tip) => (
+                            <li key={tip}>{tip}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      <div className="z-jacts">
+                        <button
+                          type="button"
+                          className="z-jtoggle"
+                          onClick={() => setSelectedJob(matchedEntry)}
+                        >
+                          상세 보기
+                        </button>
+                        <ExternalLink className="z-src" href={matchedEntry.job.sourceUrl}>
+                          원문 공고 보기
+                        </ExternalLink>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+
+              {aiRec.skillRoadmap.length > 0 ? (
+                <div className="z-jroad">
+                  <h3>지금 보강하면 좋은 스펙</h3>
+                  <ul>
+                    {aiRec.skillRoadmap.map((step) => {
+                      const benefit = findMiraeJobkkiBenefitForItem(step.item);
+                      return (
+                        <li key={step.item}>
+                          <strong>{step.item}</strong>
+                          <p>{step.why}</p>
+                          <em>실천: {step.action}</em>
+                          {benefit ? (
+                            <NavLink className="z-jmirae" href={benefit.href}>
+                              {benefit.label} →
+                            </NavLink>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ) : null}
+              <p className="z-jhint">{aiRec.caution}</p>
+            </div>
+          ) : skillImpacts.length > 0 ? (
+            <div className="z-jroad">
+              <h3>지금 하나만 더하면 유리해지는 스펙 (규칙 분석)</h3>
+              <ul>
+                {skillImpacts.slice(0, 3).map((impact) => {
+                  const benefit = findMiraeJobkkiBenefitForItem(impact.label);
+                  return (
+                    <li key={impact.key}>
+                      <strong>
+                        {impact.label} <small>· {impact.count}곳 관련</small>
+                      </strong>
+                      {benefit ? (
+                        <NavLink className="z-jmirae" href={benefit.href}>
+                          {benefit.label} →
+                        </NavLink>
+                      ) : (
+                        <em>보유 기술·스펙에 추가하면 추천 순위에 바로 반영돼요.</em>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+        </section>
+
+        {/* 3. 전체 공고 탐색 & 지원 현황 관리 */}
+        <section className="z-jcard" aria-labelledby="job-explorer-heading">
+          <div className="z-jcard-head">
+            <h2 id="job-explorer-heading">맞춤 공고 목록</h2>
+            <p className="z-sub">
+              {sources
+                ? `검수 ${sources.db} · 잡알리오 ${sources.alio.count}${sources.saramin.count > 0 ? ` · 사람인 ${sources.saramin.count}` : ""}${feedMode === "demo" ? " (현재 예시 체험)" : ""}`
+                : feedLoading
+                  ? "불러오는 중…"
+                  : `예시 체험 ${jobs.length}건`}
+            </p>
+          </div>
+
+          <div className="z-jfilters">
+            <div className="z-seg" role="tablist" aria-label="공고 보기 기준">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={listTab === "matched"}
+                aria-pressed={listTab === "matched"}
+                onClick={() => setListTab("matched")}
+              >
+                맞춤 추천순
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={listTab === "deadline"}
+                aria-pressed={listTab === "deadline"}
+                onClick={() => setListTab("deadline")}
+              >
+                마감 임박순
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={listTab === "saved"}
+                aria-pressed={listTab === "saved"}
+                onClick={() => setListTab("saved")}
+              >
+                내 관심 공고 {savedJobs.length}
+              </button>
+            </div>
+            <input
+              type="search"
+              className="z-jsearch"
+              value={searchText}
+              placeholder="기업명·직무·기술 검색"
+              aria-label="공고 검색"
+              onChange={(event) => setSearchText(event.target.value)}
+            />
+          </div>
+
+          <div className="z-chips z-jtypes" role="group" aria-label="채용 유형 필터">
+            <button
+              type="button"
+              aria-pressed={typeFilter === "all"}
+              onClick={() => setTypeFilter("all")}
+            >
+              전체
+            </button>
+            {JOB_EMPLOYMENT_TYPE_OPTIONS.map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                aria-pressed={typeFilter === opt.key}
+                onClick={() => setTypeFilter(opt.key)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {filteredJobs.length === 0 ? (
+            <p className="z-jempty">
+              {listTab === "saved"
+                ? "아직 저장한 공고가 없어요. 마음에 드는 공고를 눌러 저장해 보세요."
+                : "조건에 맞는 공고가 없어요. 검색어나 유형 필터를 넓혀 보세요."}
+            </p>
+          ) : (
+            <ol className="z-jlist">
+              {filteredJobs.map((entry) => {
+                const { job } = entry;
+                const saved = savedMap.get(job.id);
+                const hot = entry.phase !== "closed" && entry.daysLeft !== null && entry.daysLeft <= 7;
+                return (
+                  <li
+                    key={job.id}
+                    className={`z-jitem${entry.phase === "closed" ? " z-closed" : entry.score >= 75 && entry.eligible ? " z-strong" : ""}`}
+                  >
+                    <div className="z-jitem-main">
+                      <div className="z-jbadges">
+                        <span className="z-jb-type">{JOB_EMPLOYMENT_TYPE_LABELS[job.employmentType]}</span>
+                        <span className={`z-jb-src${job.source === "demo" ? " z-demo" : ""}`}>
+                          {JOB_SOURCE_LABELS[job.source]}
+                        </span>
+                        <span className={`z-jdday${hot ? " z-hot" : ""}`}>{ddayText(entry)}</span>
+                        {saved ? (
+                          <span className="z-jb-saved">{SAVED_JOB_STAGE_LABELS[saved.stage]}</span>
+                        ) : null}
+                      </div>
+                      <h3>{job.title}</h3>
+                      <p className="z-jcomp">
+                        {job.company}
+                        {job.regions.length > 0
+                          ? ` · ${job.regions.map((r) => JOB_REGION_LABELS[r]).join(", ")}`
+                          : ""}
+                      </p>
+                      <div className="z-need">
+                        {entry.matched.slice(0, 4).map((m) => (
+                          <i key={m} className="z-y">
+                            {m}
+                          </i>
+                        ))}
+                        {entry.missingSpecs.map((spec) => (
+                          <i key={spec}>{specLabel(spec)} 필요</i>
+                        ))}
+                        {entry.missingCerts.slice(0, 2).map((cert) => (
+                          <i key={cert}>{cert}</i>
+                        ))}
+                      </div>
+                      {!entry.eligible && entry.ineligibleReasons.length > 0 ? (
+                        <p className="z-jwarn">{entry.ineligibleReasons.join(" · ")}</p>
+                      ) : null}
+                    </div>
+                    <div className="z-jitem-side">
+                      <strong className="z-jscore">
+                        {entry.phase === "closed" ? "종료" : `${entry.score}점`}
+                      </strong>
+                      <div className="z-jacts">
+                        <button
+                          type="button"
+                          className="z-jtoggle"
+                          onClick={() => setSelectedJob(entry)}
+                        >
+                          상세 보기
+                        </button>
+                        <button
+                          type="button"
+                          className={`z-jsave${saved ? " z-on" : ""}`}
+                          onClick={() => updateJobStage(job, saved ? null : "saved")}
+                        >
+                          {saved ? "저장됨" : "저장"}
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+
+        <footer className="z-own">
+          <p>
+            <ExternalLink href={CAREER_NOTICE_URL}>경기대 인재개발처 공지</ExternalLink> ·{" "}
+            <ExternalLink href="https://job.alio.go.kr/">잡알리오 공공기관 채용</ExternalLink>
+          </p>
+          <div>
+            <NavLink href="/my">내 대학생활</NavLink>
+            <NavLink href="/recommend">장학닷컴</NavLink>
+            <NavLink href="/calendar">일정 캘린더</NavLink>
+            <NavLink href="/vault">서류함</NavLink>
+            <NavLink href="/privacy">개인정보처리방침</NavLink>
+            <NavLink href="/terms">이용약관</NavLink>
+          </div>
+        </footer>
+      </main>
+
+      {/* 공고 상세 모달 */}
+      {selectedJob ? (
+        <div
+          className="z-jmodal-bg"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="job-modal-title"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSelectedJob(null);
+          }}
+        >
+          <div className="z-jmodal">
+            <div className="z-jmodal-head">
+              <div>
+                <div className="z-jbadges">
+                  <span className="z-jb-type">
+                    {JOB_EMPLOYMENT_TYPE_LABELS[selectedJob.job.employmentType]}
+                  </span>
+                  <span className={`z-jb-src${selectedJob.job.source === "demo" ? " z-demo" : ""}`}>
+                    {JOB_SOURCE_LABELS[selectedJob.job.source]}
+                  </span>
+                  <span className="z-jdday">{ddayText(selectedJob)}</span>
+                </div>
+                <h2 id="job-modal-title">{selectedJob.job.title}</h2>
+                <p className="z-jcomp">{selectedJob.job.company}</p>
+              </div>
+              <button
+                ref={modalCloseRef}
+                type="button"
+                className="z-jtoggle"
+                onClick={() => setSelectedJob(null)}
+              >
+                닫기
+              </button>
+            </div>
+
+            <p className="z-jmodal-sum">{selectedJob.job.summary}</p>
+            <dl className="z-jdl">
+              <div>
+                <dt>급여·보상</dt>
+                <dd>{selectedJob.job.compensation ?? "공고 원문 확인"}</dd>
+              </div>
+              <div>
+                <dt>마감일</dt>
+                <dd>
+                  {deadlineDateOnly(selectedJob.job.endsAt) ??
+                    (selectedJob.job.deadlineType === "until_filled" ? "채용 시 마감" : "상시 채용")}
+                </dd>
+              </div>
+              <div>
+                <dt>지역</dt>
+                <dd>
+                  {selectedJob.job.regions.length > 0
+                    ? selectedJob.job.regions.map((r) => JOB_REGION_LABELS[r]).join(", ")
+                    : "원문 확인"}
+                </dd>
+              </div>
+              <div>
+                <dt>적합도(1차)</dt>
+                <dd>{selectedJob.score}점</dd>
+              </div>
+            </dl>
+
+            {selectedJob.job.requirements.length > 0 ? (
+              <div className="z-jsec">
+                <h3>지원 자격</h3>
+                <ul>
+                  {selectedJob.job.requirements.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {selectedJob.job.preferred.length > 0 ? (
+              <div className="z-jsec">
+                <h3>우대 사항</h3>
+                <ul>
+                  {selectedJob.job.preferred.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            <div className="z-jsec">
+              <h3>지원 현황 기록</h3>
+              <div className="z-chips">
+                <button
+                  type="button"
+                  aria-pressed={!savedMap.has(selectedJob.job.id)}
+                  onClick={() => updateJobStage(selectedJob.job, null)}
+                >
+                  저장 안 함
+                </button>
+                {SAVED_JOB_STAGE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={savedMap.get(selectedJob.job.id)?.stage === opt.key}
+                    onClick={() => updateJobStage(selectedJob.job, opt.key)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="z-jsec">
+              <h3>내 서류함 준비 체크</h3>
+              <ul className="z-jvault">
+                {vaultChecks.map((item) => (
+                  <li key={item.key} className={item.ok ? "z-ok" : undefined}>
+                    <span>{item.label}</span>
+                    <b>{item.ok ? "서류함에 있어요" : "없음"}</b>
+                  </li>
+                ))}
+              </ul>
+              <NavLink className="z-src" href="/vault">
+                서류함 열기
+              </NavLink>
+            </div>
+
+            <div className="z-jmodal-foot">
+              <button
+                type="button"
+                className="z-btn z-n"
+                onClick={() => addJobToCalendar(selectedJob)}
+                disabled={!deadlineDateOnly(selectedJob.job.endsAt)}
+              >
+                마감일 캘린더에 담기
+              </button>
+              <ExternalLink className="z-btn z-o" href={selectedJob.job.sourceUrl}>
+                원문 공고 보기
+              </ExternalLink>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

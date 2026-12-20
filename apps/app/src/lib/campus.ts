@@ -541,6 +541,22 @@ export function buildTodos({ profile, schedules, prepared, nameOf, nowMs }: Todo
     });
   }
 
+  for (const saved of plan.savedJobs) {
+    if ((saved.stage !== "saved" && saved.stage !== "preparing") || !saved.deadline) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(saved.deadline)) continue;
+    dated({
+      id: `job:${saved.id}`,
+      topic: "career",
+      name: `${saved.company} ${saved.title}`,
+      title: `${saved.company} 지원 마감 챙기기`,
+      from: today,
+      to: saved.deadline,
+      until: "까지",
+      action: { label: "인턴·취업 열기", href: "/jobs", external: false },
+      sourceUrl: saved.sourceUrl,
+    });
+  }
+
   const prep = (id: string, topic: TopicKey, title: string, sub: string, label: string, href: string): void => {
     all.push({
       id,
@@ -616,14 +632,30 @@ export function toggleSpec(profile: ManagerProfile, key: SpecKey): Partial<Manag
   };
 }
 
+export type JobSummary = {
+  readonly count: number;
+  readonly topTitle: string | null;
+  readonly demo?: boolean;
+};
+
 export function myResults(
   profile: ManagerProfile,
   groups: FitGroups | null,
   dates: readonly CampusDate[],
   today: string | null,
+  jobSummary?: JobSummary,
 ): Record<TopicKey, Result> {
   const left = leftCredits(profile);
   const { load, required } = profile.plan;
+  const careerResult: Result =
+    jobSummary && jobSummary.count > 0
+      ? {
+          value: `${jobSummary.count}곳`,
+          detail: jobSummary.topTitle
+            ? `${jobSummary.demo ? "[예시] " : ""}${jobSummary.topTitle}`
+            : "내 스펙 맞춤 공고를 찾았어요",
+        }
+      : { value: "AI 추천", detail: "희망 직무와 스펙으로 공고를 찾아요" };
   return {
     credits: {
       value: leftText(profile),
@@ -634,7 +666,7 @@ export function myResults(
         ? { value: `${required.length}과목`, detail: `${required[0]}부터 들어요` }
         : { value: "적어 두기", detail: "적어 두면 수강신청 때 알려 줘요" },
     coins: scholarshipResult(groups, profile),
-    career: { value: "준비 중", detail: "고른 스펙에 맞는 공고를 모으고 있어요" },
+    career: careerResult,
     calendar: nextDateResult(dates, today),
   };
 }

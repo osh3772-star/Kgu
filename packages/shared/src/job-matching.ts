@@ -1,0 +1,386 @@
+import type { CareerSpecKey, JobRegion } from "./enums.ts";
+import type { CareerProfile, JobPosting } from "./jobs.ts";
+
+/**
+ * 1차 결정론적 인턴·취업 공고 매칭 엔진(0원 · 즉시 계산).
+ * 브라우저와 Cloudflare Workers 양쪽에서 같은 기준으로 동작하도록 순수 함수만 둔다.
+ */
+
+const KST_OFFSET_MS = 9 * 3_600_000;
+const DAY_MS = 86_400_000;
+
+export const CAREER_SPEC_LABEL: Readonly<Record<CareerSpecKey, string>> = {
+  cert: "자격증",
+  lang: "어학 성적",
+  folio: "포트폴리오",
+  award: "공모전 수상",
+  intern: "인턴 경험",
+};
+
+export type JobPhase = "open" | "upcoming" | "closed";
+
+export type EvaluatedJob = {
+  readonly job: JobPosting;
+  readonly score: number;
+  readonly eligible: boolean;
+  readonly phase: JobPhase;
+  /** 마감까지 남은 일수(KST 날짜 기준). 마감일 미정·상시면 null */
+  readonly daysLeft: number | null;
+  readonly matched: readonly string[];
+  readonly missingSpecs: readonly CareerSpecKey[];
+  readonly missingSkills: readonly string[];
+  readonly missingCerts: readonly string[];
+  readonly checkItems: readonly string[];
+  readonly ineligibleReasons: readonly string[];
+};
+
+export type SkillImpactItem = {
+  readonly key: string;
+  readonly label: string;
+  readonly kind: "spec" | "skill" | "cert";
+  readonly count: number;
+};
+
+function kstDateKey(iso: string): string | null {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return null;
+  return new Date(ms + KST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function dayDiffKst(fromIso: string, toIso: string): number | null {
+  const from = kstDateKey(fromIso);
+  const to = kstDateKey(toIso);
+  if (!from || !to) return null;
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+}
+
+function normalizeToken(value: string): string {
+  return value.toLowerCase().replace(/[\s()_\-·,/]/g, "");
+}
+
+function normalizeGpaTo45(gpa: number, scale: CareerProfile["gpaMax"]): number {
+  if (scale === "4.3") return (gpa / 4.3) * 4.5;
+  if (scale === "4.0") return (gpa / 4.0) * 4.5;
+  return gpa;
+}
+
+function regionMatches(preferred: readonly JobRegion[], jobRegions: readonly JobRegion[]): boolean {
+  if (preferred.length === 0 || jobRegions.length === 0) return true;
+  if (preferred.includes("nationwide") || jobRegions.includes("nationwide")) return true;
+  if (preferred.includes("remote_hybrid") && jobRegions.includes("remote_hybrid")) return true;
+  for (const p of preferred) {
+    if (jobRegions.includes(p)) return true;
+    if (p === "metro_any" && (jobRegions.includes("seoul") || jobRegions.includes("gyeonggi_incheon"))) {
+      return true;
+    }
+    if (
+      (p === "seoul" || p === "gyeonggi_incheon") &&
+      jobRegions.includes("metro_any")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function computePhase(job: JobPosting, nowIso: string): { phase: JobPhase; daysLeft: number | null } {
+  const nowMs = Date.parse(nowIso);
+  if (Number.isNaN(nowMs)) {
+    return { phase: "open", daysLeft: null };
+  }
+  if (job.startsAt) {
+    const startMs = Date.parse(job.startsAt);
+    if (!Number.isNaN(startMs) && startMs > nowMs) {
+      const daysLeft = job.endsAt ? dayDiffKst(nowIso, job.endsAt) : null;
+      return { phase: "upcoming", daysLeft };
+    }
+  }
+  if (job.deadlineType === "fixed" && job.endsAt) {
+    const endMs = Date.parse(job.endsAt);
+    const daysLeft = dayDiffKst(nowIso, job.endsAt);
+    if (!Number.isNaN(endMs) && endMs < nowMs) {
+      return { phase: "closed", daysLeft };
+    }
+    return { phase: "open", daysLeft };
+  }
+  if (job.endsAt) {
+    const endMs = Date.parse(job.endsAt);
+    const daysLeft = dayDiffKst(nowIso, job.endsAt);
+    if (!Number.isNaN(endMs) && endMs < nowMs) {
+      return { phase: "closed", daysLeft };
+    }
+    return { phase: "open", daysLeft };
+  }
+  return { phase: "open", daysLeft: null };
+}
+
+/**
+ * 공고 하나와 학생의 비식별 커리어 프로필을 비교해 적합도와 갭을 계산한다.
+ * - 희망 직무군(30) + 채용 유형(15) + 전공·계열(15) + 스펙·자격증·어학·기술(25) + 지역·시기(15) = 100점
+ */
+export function evaluateJobForStudent(
+  job: JobPosting,
+  profile: CareerProfile,
+  nowIso: string,
+): EvaluatedJob {
+  const { phase, daysLeft } = computePhase(job, nowIso);
+  const matched: string[] = [];
+  const missingSpecs: CareerSpecKey[] = [];
+  const missingSkills: string[] = [];
+  const missingCerts: string[] = [];
+  const checkItems: string[] = [];
+  const ineligibleReasons: string[] = [];
+
+  // ── 자격 하드 체크 ─────────────────────────────────────────────────────────
+  if (
+    profile.status &&
+    job.allowedStatuses.length > 0 &&
+    !job.allowedStatuses.includes(profile.status)
+  ) {
+    ineligibleReasons.push(`학적 조건(${job.allowedStatuses.join("·")})과 달라요`);
+  }
+
+  if (job.minGpa !== null) {
+    if (profile.gpa === null) {
+      checkItems.push(`최소 평점 ${job.minGpa} 확인 필요`);
+    } else {
+      const normalized = normalizeGpaTo45(profile.gpa, profile.gpaMax);
+      if (normalized + 1e-6 < job.minGpa) {
+        ineligibleReasons.push(`최소 평점 기준(${job.minGpa})보다 낮아요`);
+      } else {
+        matched.push(`평점 ${job.minGpa} 이상`);
+      }
+    }
+  }
+
+  if (job.targetGrades.length > 0) {
+    if (profile.year === null) {
+      checkItems.push(`대상 학년(${job.targetGrades.join(", ")}학년) 확인 필요`);
+    } else if (job.targetGrades.includes(profile.year)) {
+      matched.push(`${profile.year}학년 대상`);
+    } else {
+      checkItems.push(`권장 학년(${job.targetGrades.join(", ")}학년)과 달라요`);
+    }
+  }
+
+  // ── 1) 희망 직무군 (30점) ─────────────────────────────────────────────────
+  let roleScore = 20;
+  if (profile.targetRoles.length > 0) {
+    if (job.jobCategories.length === 0 || job.jobCategories.includes("other")) {
+      roleScore = 15;
+    } else if (job.jobCategories.some((cat) => profile.targetRoles.includes(cat))) {
+      roleScore = 30;
+      matched.push("희망 직무 일치");
+    } else {
+      roleScore = 6;
+    }
+  }
+
+  // ── 2) 채용 유형 (15점) ───────────────────────────────────────────────────
+  let typeScore = 10;
+  if (profile.employmentTypes.length > 0) {
+    if (profile.employmentTypes.includes(job.employmentType)) {
+      typeScore = 15;
+      matched.push("희망 채용 유형 일치");
+    } else {
+      typeScore = 4;
+    }
+  }
+
+  // ── 3) 전공 · 계열 적합도 (15점) ───────────────────────────────────────────
+  let majorScore = 12;
+  const studentMajors = [profile.major, profile.major2]
+    .map(normalizeToken)
+    .filter((value) => value.length > 0);
+  if (job.majors.length > 0) {
+    if (studentMajors.length === 0) {
+      majorScore = 8;
+      checkItems.push(`우대 전공(${job.majors.slice(0, 2).join(", ")}) 확인 필요`);
+    } else {
+      const hit = job.majors.some((jm) => {
+        const nj = normalizeToken(jm);
+        return studentMajors.some((sm) => sm.includes(nj) || nj.includes(sm));
+      });
+      if (hit) {
+        majorScore = 15;
+        matched.push("전공 우대·일치");
+      } else {
+        majorScore = 5;
+        checkItems.push(`관련 전공(${job.majors.slice(0, 2).join(", ")}) 우대`);
+      }
+    }
+  } else if (job.fields.length > 0 && profile.field.trim()) {
+    const hitField = job.fields.some(
+      (f) => normalizeToken(f) === normalizeToken(profile.field),
+    );
+    if (hitField) {
+      majorScore = 15;
+      matched.push(`${profile.field} 계열 일치`);
+    } else {
+      majorScore = 7;
+    }
+  }
+
+  // ── 4) 스펙 · 자격증 · 어학 · 기술 스택 (25점) ────────────────────────────
+  const specSet = new Set<CareerSpecKey>(profile.specs);
+  if (profile.certs.length > 0) specSet.add("cert");
+  if (profile.langScores.length > 0) specSet.add("lang");
+
+  const certTokens = profile.certs.map(normalizeToken).filter(Boolean);
+  const skillTokens = profile.skills.map(normalizeToken).filter(Boolean);
+
+  let criteriaTotal = 0;
+  let criteriaHit = 0;
+
+  for (const spec of job.requiredSpecs) {
+    criteriaTotal += 1;
+    if (specSet.has(spec)) {
+      criteriaHit += 1;
+      matched.push(CAREER_SPEC_LABEL[spec]);
+    } else {
+      missingSpecs.push(spec);
+    }
+  }
+
+  for (const cert of job.requiredCerts) {
+    criteriaTotal += 1;
+    const target = normalizeToken(cert);
+    const hasIt = certTokens.some((ct) => ct.includes(target) || target.includes(ct));
+    if (hasIt) {
+      criteriaHit += 1;
+      matched.push(cert);
+    } else {
+      missingCerts.push(cert);
+    }
+  }
+
+  if (job.requiredLang) {
+    criteriaTotal += 1;
+    if (profile.langScores.length > 0 || specSet.has("lang")) {
+      criteriaHit += 0.85;
+      checkItems.push(`어학 기준(${job.requiredLang}) 점수 확인 필요`);
+    } else {
+      if (!missingSpecs.includes("lang")) missingSpecs.push("lang");
+      checkItems.push(`어학 조건(${job.requiredLang})`);
+    }
+  }
+
+  for (const skill of job.preferredSkills) {
+    criteriaTotal += 0.6;
+    const target = normalizeToken(skill);
+    const hasSkill =
+      skillTokens.some((st) => st.includes(target) || target.includes(st)) ||
+      certTokens.some((ct) => ct.includes(target));
+    if (hasSkill) {
+      criteriaHit += 0.6;
+      matched.push(skill);
+    } else {
+      missingSkills.push(skill);
+    }
+  }
+
+  const specScore =
+    criteriaTotal === 0 ? 18 : Math.round((criteriaHit / criteriaTotal) * 25);
+
+  // ── 5) 지역 · 시기 (15점) ─────────────────────────────────────────────────
+  let regionScore = 12;
+  if (profile.preferredRegions.length > 0 && job.regions.length > 0) {
+    if (regionMatches(profile.preferredRegions, job.regions)) {
+      regionScore = 15;
+      matched.push("희망 근무 지역");
+    } else {
+      regionScore = 5;
+    }
+  } else if (profile.preferredRegions.length > 0) {
+    regionScore = 10;
+  }
+
+  if (
+    profile.availability === "semester" &&
+    (job.employmentType === "entry_fulltime" || job.employmentType === "intern_hire")
+  ) {
+    regionScore = Math.max(0, regionScore - 3);
+    checkItems.push("학기 병행 가능 여부 확인 필요");
+  }
+
+  const rawScore = roleScore + typeScore + majorScore + specScore + regionScore;
+  const score = Math.max(0, Math.min(100, Math.round(rawScore)));
+
+  return {
+    job,
+    score,
+    eligible: ineligibleReasons.length === 0,
+    phase,
+    daysLeft,
+    matched: [...new Set(matched)],
+    missingSpecs,
+    missingSkills,
+    missingCerts,
+    checkItems: [...new Set(checkItems)],
+    ineligibleReasons,
+  };
+}
+
+/**
+ * 공고 목록을 평가하고 정렬한다:
+ * 1) 진행 중/예정 + 자격 충족 → 점수 높은 순 → 마감 임박 순
+ * 2) 자격 미충족(진행 중) → 점수 높은 순
+ * 3) 마감된 공고 → 맨 뒤
+ */
+export function rankJobPostings(
+  jobs: readonly JobPosting[],
+  profile: CareerProfile,
+  nowIso: string,
+): EvaluatedJob[] {
+  const evaluated = jobs.map((job) => evaluateJobForStudent(job, profile, nowIso));
+  return evaluated.sort((a, b) => {
+    const bucket = (item: EvaluatedJob): number => {
+      if (item.phase === "closed") return 2;
+      if (!item.eligible) return 1;
+      return 0;
+    };
+    const bucketDiff = bucket(a) - bucket(b);
+    if (bucketDiff !== 0) return bucketDiff;
+    if (b.score !== a.score) return b.score - a.score;
+    const da = a.daysLeft ?? 9999;
+    const db = b.daysLeft ?? 9999;
+    if (da !== db) return da - db;
+    return a.job.title.localeCompare(b.job.title, "ko");
+  });
+}
+
+/**
+ * 진행 중인 공고 중 하나를 보강하면 가장 많은 공고에 유리해지는 스펙·자격증·기술 랭킹.
+ */
+export function computeSkillImpact(
+  evaluated: readonly EvaluatedJob[],
+  limit = 6,
+): SkillImpactItem[] {
+  const open = evaluated.filter((item) => item.phase !== "closed");
+  const map = new Map<string, SkillImpactItem>();
+
+  const bump = (key: string, label: string, kind: SkillImpactItem["kind"]): void => {
+    const existing = map.get(key);
+    if (existing) {
+      map.set(key, { ...existing, count: existing.count + 1 });
+    } else {
+      map.set(key, { key, label, kind, count: 1 });
+    }
+  };
+
+  for (const item of open) {
+    for (const spec of item.missingSpecs) {
+      bump(`spec:${spec}`, CAREER_SPEC_LABEL[spec], "spec");
+    }
+    for (const cert of item.missingCerts) {
+      bump(`cert:${normalizeToken(cert)}`, cert, "cert");
+    }
+    for (const skill of item.missingSkills) {
+      bump(`skill:${normalizeToken(skill)}`, skill, "skill");
+    }
+  }
+
+  return [...map.values()]
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "ko"))
+    .slice(0, limit);
+}

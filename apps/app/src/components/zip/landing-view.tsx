@@ -58,7 +58,7 @@ export function LandingView() {
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<ZipStage | null>(null);
   const [student, setStudent] = useState<DemoStudent>(DEMO_STUDENT);
-  const { ready, state } = useManager();
+  const { ready, signedIn, state } = useManager();
   const { schedules } = useAppStore();
   const now = useNow();
   useScreenTitle(ZIP_META.title, { full: true });
@@ -82,6 +82,12 @@ export function LandingView() {
   const change = (patch: Partial<DemoStudent>): void => setStudent((prev) => ({ ...prev, ...patch }));
 
   const answered = ready && state.profile.plan.answered;
+  const hasScholarshipInfo =
+    ready &&
+    (state.profile.major.trim() !== "" ||
+      state.profile.year.trim() !== "" ||
+      state.profile.bracket.trim() !== "");
+  const moneyHref = hasScholarshipInfo ? "/recommend" : "/scholarship";
   const today = now === null ? null : todayKst(now);
   const dates = buildDates(schedules, null);
   const example = demoProfile(student);
@@ -118,7 +124,10 @@ export function LandingView() {
                     {topic.name}
                   </a>
                 ))}
-                <NavLink href="/login">로그인</NavLink>
+                {answered ? <NavLink href="/my">내 대학생활</NavLink> : null}
+                <NavLink href={signedIn ? "/login" : "/login?next=/"}>
+                  {signedIn ? "내 계정" : "로그인"}
+                </NavLink>
               </nav>
             </div>
             <div className="z-say z-lid">
@@ -136,6 +145,11 @@ export function LandingView() {
                   </a>
                 )}
                 <p>{answered ? "저번에 답한 내용이 남아 있어요." : "질문 다섯 개에 답하면 돼요."}</p>
+              </div>
+              <div className="z-quicklinks" aria-label="바로가기">
+                <NavLink href="/jobs">인턴·취업 AI 추천</NavLink>
+                <NavLink href={moneyHref}>장학금 추천</NavLink>
+                <NavLink href="/calendar">일정 캘린더</NavLink>
               </div>
             </div>
             <p className="z-foot z-sole">학점, 필수과목, 장학금, 인턴, 마감일까지</p>
@@ -253,9 +267,9 @@ export function LandingView() {
               </div>
             </div>
             {groups ? <FitBoard groups={groups} /> : <div className="z-fits" />}
-            <NavLink className="z-src z-jang" href="/scholarship">
+            <NavLink className="z-src z-jang" href={moneyHref}>
               <img src="/brand/jangak-logo.png" width={800} height={229} alt="장학닷컴" />
-              열기
+              {hasScholarshipInfo ? "내 추천 보기" : "열기"}
             </NavLink>
           </div>
         </section>
@@ -292,10 +306,15 @@ export function LandingView() {
                     ? "스펙을 하나 더 고르면 다음에 준비할 것을 알려 줘요."
                     : "지금 스펙으로 모두 지원할 수 있어요."}
               </p>
+              <div className="z-act">
+                <NavLink className="z-btn z-o" href="/jobs">
+                  내 스펙으로 AI 추천 받기
+                </NavLink>
+              </div>
             </div>
             <div>
               <JobRows jobs={jobs} major={student.major} />
-              <p className="z-ex">예시 공고예요. 실제 공고는 준비하고 있어요.</p>
+              <p className="z-ex">예시 공고예요. 실제 맞춤 추천은 인턴·취업 AI에서 받아 보세요.</p>
             </div>
           </div>
         </section>
@@ -347,6 +366,7 @@ export function LandingView() {
             <footer>
               {LOGO}
               <nav aria-label="다른 화면">
+                <NavLink href="/jobs">인턴·취업 AI</NavLink>
                 <NavLink href="/scholarship">장학닷컴</NavLink>
                 <NavLink href="/vault">서류함</NavLink>
                 <NavLink href="/calendar">일정 캘린더</NavLink>

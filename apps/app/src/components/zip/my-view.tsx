@@ -1,11 +1,12 @@
+import { computeSkillImpact, rankJobPostings, type EvaluatedJob, type JobPosting } from "@kgu/shared";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { FitBoard } from "@/components/zip/fit-board";
 import { DeskCalendar, GradZipper, Sticker, TermList, useNow, ZipStyle } from "@/components/zip/parts";
+import { DEMO_JOB_POSTINGS, JOB_EMPLOYMENT_TYPE_LABELS, JOB_SOURCE_LABELS } from "@/content/job-catalog";
 import {
   CAREER_NOTICE_URL,
-  DEMO_JOBS,
   GRADUATION_SOURCE_URL,
   MY_META,
   SPECS,
@@ -28,7 +29,6 @@ import {
   myResults,
   nextDate,
   quickNeeds,
-  rankJobs,
   specLabel,
   specsOf,
   splitTerms,
@@ -37,6 +37,11 @@ import {
   type Todo,
   type TodoGroup,
 } from "@/lib/campus";
+import {
+  buildCareerProfilePayload,
+  fetchLiveJobs,
+  findMiraeJobkkiBenefitForItem,
+} from "@/lib/jobs-client";
 import {
   analyze,
   effectiveBracket,
@@ -78,11 +83,26 @@ export function MyView() {
   const [tab, setTab] = useState<Tab>("todo");
   const [undo, setUndo] = useState<Todo | null>(null);
   const [wiping, setWiping] = useState(false);
+  const [jobFeedMode, setJobFeedMode] = useState<"live" | "demo">("demo");
+  const [jobList, setJobList] = useState<readonly JobPosting[]>(DEMO_JOB_POSTINGS);
   const workRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLHeadingElement>(null);
+  const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
   useScreenTitle(MY_META.title, { full: true });
   useFocusTitleOnNavigate("screen-title-my");
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchLiveJobs(apiBase).then((result) => {
+      if (cancelled) return;
+      setJobFeedMode(result.mode);
+      setJobList(result.jobs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBase]);
 
   useEffect(() => {
     setTab(tabFromHash());
@@ -164,15 +184,39 @@ export function MyView() {
     );
   }
 
+  const rankedJobs = useMemo(
+    () =>
+      rankJobPostings(
+        jobList,
+        buildCareerProfilePayload(profile),
+        now === null ? "2026-12-20T09:00:00+09:00" : new Date(now).toISOString(),
+      ),
+    [jobList, profile, now],
+  );
+  const openRankedJobs = useMemo(
+    () => rankedJobs.filter((entry) => entry.phase !== "closed"),
+    [rankedJobs],
+  );
   const first = todos.now[0];
   const after = todos.soon[0];
-  const results = myResults(profile, groups, dates, today);
+  const results = myResults(profile, groups, dates, today, {
+    count: openRankedJobs.length,
+    topTitle: openRankedJobs[0]?.job.title ?? null,
+    demo: jobFeedMode === "demo",
+  });
   const pane: Readonly<Record<Tab, () => ReactNode>> = {
     todo: () => <TodoPane todos={todos} onDone={setDone} />,
     credits: () => <CreditsPane profile={profile} setPlan={setPlan} />,
     plan: () => <CoursesPane profile={profile} setPlan={setPlan} />,
     money: () => <MoneyPane profile={profile} groups={groups} setProfile={setProfile} />,
-    jobs: () => <JobsPane profile={profile} setProfile={setProfile} />,
+    jobs: () => (
+      <JobsPane
+        profile={profile}
+        setProfile={setProfile}
+        rankedJobs={openRankedJobs}
+        demoMode={jobFeedMode === "demo"}
+      />
+    ),
     days: () => {
       const next = today ? nextDate(dates, today) : null;
       return (
@@ -220,8 +264,10 @@ export function MyView() {
           <p className="z-whoami">
             <span>{profile.major}</span> <span>{profile.year}학년</span>
             <NavLink href="/info">내 정보 고치기</NavLink>
+            <NavLink href="/jobs">인턴·취업 AI</NavLink>
+            <NavLink href="/recommend">장학닷컴</NavLink>
           </p>
-          <NavLink className="z-login" href="/login">
+          <NavLink className="z-login" href={signedIn ? "/login" : "/login?next=/my"}>
             {signedIn ? "내 계정" : "로그인"}
           </NavLink>
         </div>
@@ -666,17 +712,35 @@ function MoneyPane({
 function JobsPane({
   profile,
   setProfile,
+  rankedJobs,
+  demoMode,
 }: {
   readonly profile: ManagerProfile;
   readonly setProfile: (patch: Partial<ManagerProfile>) => void;
+  readonly rankedJobs: readonly EvaluatedJob[];
+  readonly demoMode: boolean;
 }) {
   const specs = specsOf(profile);
-  const jobs = rankJobs(DEMO_JOBS, specs, null);
+  const topImpact = computeSkillImpact(rankedJobs, 1)[0] ?? null;
+  const topBenefit = topImpact ? findMiraeJobkkiBenefitForItem(topImpact.label) : null;
+  const savedCount = profile.plan.savedJobs.length;
   return (
     <>
-      <h2>맞는 공고를 모으고 있어요</h2>
-      <p className="z-sub">공고가 들어오면 아래 스펙으로 먼저 골라 줄게요. 그동안은 학교 인재개발처 공지에서 찾아봐요.</p>
-      <div className="z-links" style={{ marginTop: 6 }}>
+      <h2>
+        {demoMode
+          ? `추천 후보 ${rankedJobs.length}곳을 미리 보고 있어요`
+          : `내 조건에 맞는 공고가 ${rankedJobs.length}곳 있어요`}
+      </h2>
+      <p className="z-sub">
+        {demoMode
+          ? "지금은 예시 체험 공고예요. 인턴·취업 AI 화면에서 희망 직무·기술을 넣고 AI 분석을 받아 보세요."
+          : "희망 직무·스펙과 1차로 맞춘 순서예요. AI 맞춤 분석과 지원 현황 관리는 전용 화면에서 할 수 있어요."}
+        {savedCount > 0 ? ` 관심 저장한 공고는 ${savedCount}개예요.` : ""}
+      </p>
+      <div className="z-links" style={{ marginTop: 12 }}>
+        <NavLink className="z-btn z-n" href="/jobs">
+          인턴·취업 AI 추천 자세히 보기
+        </NavLink>
         <ExternalLink className="z-src" href={CAREER_NOTICE_URL} label="인재개발처 공지 열기 (새 탭)">
           인재개발처 공지 열기
         </ExternalLink>
@@ -694,23 +758,39 @@ function JobsPane({
           </button>
         ))}
       </div>
-      <h3>공고가 들어오면 이렇게 보여 줘요</h3>
-      <p className="z-sub">아래는 예시 공고예요.</p>
+      {topImpact ? (
+        <p className="z-sub" style={{ marginTop: 14 }}>
+          지금 <strong>{topImpact.label}</strong>을 더하면 {topImpact.count}곳에 더 유리해져요.
+          {topBenefit ? (
+            <>
+              {" "}
+              <NavLink href={topBenefit.href}>{topBenefit.label} 보기 →</NavLink>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      <h3>{demoMode ? "추천 미리보기 (예시)" : "우선 추천 공고"}</h3>
       <ol className="z-jobs2">
-        {jobs.map((job) => (
-          <li key={job.id} className={job.missing.length === 0 ? "z-fit" : undefined}>
+        {rankedJobs.slice(0, 5).map((entry) => (
+          <li
+            key={entry.job.id}
+            className={entry.score >= 75 && entry.eligible ? "z-fit" : undefined}
+          >
             <div>
-              <strong>{job.title}</strong>
+              <strong>{entry.job.title}</strong>
               <span className="z-need">
-                {job.needs.map((need) => (
-                  <i key={need} className={job.missing.includes(need) ? undefined : "z-y"}>
-                    {specLabel(need)}
-                    {job.missing.includes(need) ? <span className="z-sr"> 없음</span> : null}
-                  </i>
+                <i className="z-y">{entry.job.company}</i>
+                <i>{JOB_EMPLOYMENT_TYPE_LABELS[entry.job.employmentType]}</i>
+                <i>{JOB_SOURCE_LABELS[entry.job.source]}</i>
+                {entry.missingSpecs.map((need) => (
+                  <i key={need}>{specLabel(need)} 필요</i>
                 ))}
               </span>
             </div>
-            <b>{job.missing.length === 0 ? "모두 맞아요" : `${job.missing.length}개 부족`}</b>
+            <b>{entry.score}점</b>
+            <ExternalLink className="z-src" href={entry.job.sourceUrl}>
+              원문 보기
+            </ExternalLink>
           </li>
         ))}
       </ol>

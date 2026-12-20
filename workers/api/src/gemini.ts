@@ -97,7 +97,7 @@ export type GeminiExtraction =
       attempts: AttemptLog[];
     };
 
-class AttemptError extends Error {
+export class AttemptError extends Error {
   readonly code: string;
   /** true면 더 시도해도 소용없다(키 문제 등). */
   readonly fatal: boolean;
@@ -137,7 +137,7 @@ function buildPrompt(input: NoticeInput, feedback: string | null): string {
   return lines.join("\n");
 }
 
-function summarizeIssues(error: { issues: readonly { path: readonly PropertyKey[]; message: string }[] }): string {
+export function summarizeIssues(error: { issues: readonly { path: readonly PropertyKey[]; message: string }[] }): string {
   return error.issues
     .slice(0, 8)
     .map((issue) => `- ${issue.path.map(String).join(".") || "(전체)"}: ${issue.message}`)
@@ -149,7 +149,7 @@ function summarizeIssues(error: { issues: readonly { path: readonly PropertyKey[
  * Gemini에 프롬프트를 보내고 구조화 출력(JSON)을 받아 파싱까지 한다. 형식 검사는 부르는 쪽이 한다.
  * 실패하면 AttemptError를 던진다(원문이나 키는 메시지에 담지 않는다).
  */
-async function requestGeminiJson(
+export async function requestGeminiJson(
   model: string,
   apiKey: string,
   prompt: string,
@@ -317,7 +317,7 @@ const TONE_LABEL: Record<ExplainRequest["checks"][number]["tone"], string> = {
 };
 
 /** 따옴표·꺾쇠를 바꿔 자료 칸을 벗어나지 못하게 한다. */
-function asData(value: string): string {
+export function asData(value: string): string {
   return value.replace(/[<>]/g, " ").replace(/"/g, "'");
 }
 
