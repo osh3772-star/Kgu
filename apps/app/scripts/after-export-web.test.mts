@@ -53,6 +53,7 @@ function pages(overrides: Partial<Record<string, string | null>> = {}): Record<s
   const base: Record<string, string> = {
     "index.html": homeHtml,
     "start.html": zipHtml,
+    "contact.html": zipHtml,
     "my.html": zipHtml,
     "jobs.html": jobsHtml,
     "+not-found.html": notFoundHtml,

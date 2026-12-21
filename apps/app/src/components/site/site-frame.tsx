@@ -268,6 +268,8 @@ export function SiteFooter() {
         <NavLink href="/privacy">개인정보처리방침</NavLink>
         <span aria-hidden="true"> · </span>
         <NavLink href="/terms">이용약관</NavLink>
+        <span aria-hidden="true"> · </span>
+        <NavLink href="/contact">문의하기</NavLink>
       </span>
       <small className="copy">© 2026 대학생zip</small>
     </footer>

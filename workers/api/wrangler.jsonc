@@ -12,7 +12,9 @@
   "vars": {
     "SUPABASE_URL": "https://uhzohngjekjalqamzodv.supabase.co",
     "AI_MODEL_ID": "gemini-4-hydrogen",
-    "ALLOWED_ORIGIN": "https://team03-app.team03click.workers.dev,https://kgu-calendar.pages.dev"
+    "ALLOWED_ORIGIN": "https://team03-app.team03click.workers.dev,https://kgu-calendar.pages.dev",
+    // 사이트 문의 알림을 받을 운영자 메일(보내는 키 RESEND_API_KEY는 wrangler secret으로만)
+    "CONTACT_TO": "team03click@gmail.com"
   },
   "observability": {
     "enabled": true

@@ -143,7 +143,7 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: var(--muted); }
 .field .req { color: var(--no); }
-.site input[type=text], .site input[type=number], .site input[type=date], .site input[type=search], .site select, .site textarea {
+.site input[type=text], .site input[type=email], .site input[type=url], .site input[type=number], .site input[type=date], .site input[type=search], .site select, .site textarea {
   width: 100%; min-width: 0; min-height: 46px; font-size: 16px; color: var(--ink); background: #fff;
   border: 2px solid var(--line); border-radius: 12px; padding: 9px 12px;
 }

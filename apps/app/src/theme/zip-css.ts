@@ -738,7 +738,7 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-t-high{background:var(--orange);color:var(--deep)} .zip .z-t-high:before{border-color:#B9690F} .zip .z-t-high li span{color:#4A2C05} .zip .z-t-high li .z-hot{background:var(--deep);color:#fff}
 .zip .z-t-low{background:#EADFC8} .zip .z-t-low:before{border-color:#C2A876} .zip .z-quick{background:var(--mist)}
 /* 제목·버튼·큰 숫자는 장학닷컴과 같은 배스킨라빈스 R(굵기 한 가지라 크기로 강약을 준다) */
-html body .zip :is(h1,h2,h3,.z-btn,.z-did,.z-opt,.z-obj span,.z-set strong,.z-rail strong,.z-tier li b,.z-tier>header p,.z-grad span,.z-count input,.z-pane h2,.z-first h1),html body .zip :is(h1,h2,h3) *{font-family:'BRR',"Wanted Sans Variable",sans-serif !important;font-weight:400;letter-spacing:-.005em;font-synthesis:none}
+html body .zip :is(h1,h2,h3,.z-btn,.z-did,.z-opt,.z-obj span,.z-set strong,.z-peek dd,.z-receipt button strong,.z-got-list strong,.z-fitlist b,.z-rail strong,.z-tier li b,.z-tier>header p,.z-grad span,.z-count input,.z-pane h2,.z-first h1),html body .zip :is(h1,h2,h3) *{font-family:'BRR',"Wanted Sans Variable",sans-serif !important;font-weight:400;letter-spacing:-.005em;font-synthesis:none}
 .zip .z-say h1,.zip .z-say .z-big{font-size:min(7.1vw,11.4svh,112px);line-height:1.15;letter-spacing:-.01em}
 .zip .z-obj span{font-size:clamp(17px,1.75vw,27px)} .zip .z-btn{font-size:22px} .zip .z-start .z-btn{font-size:26px} .zip .z-did{font-size:21px} .zip .z-opt{font-size:23px}
 .zip .z-tier h3 span{font-size:1.9em} .zip .z-t-high li b{font-size:clamp(27px,2.5vw,37px)} .zip .z-rail strong{font-size:24px} .zip .z-gr.z-in{font-size:27px}

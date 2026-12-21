@@ -519,6 +519,7 @@ export function MyView() {
           )}
           <NavLink href="/privacy">개인정보처리방침</NavLink>
           <NavLink href="/terms">이용약관</NavLink>
+          <NavLink href="/contact">문의하기</NavLink>
         </div>
       </footer>
       <div className={`z-toast${undo ? " z-on" : ""}`} role="status">

@@ -412,6 +412,8 @@ const expectedTables = [
   "ai_daily_usage",
   "graduation_checks",
   "graduation_requirements",
+  // 20261225000000_inquiries.sql: 사이트 문의(service_role 전용)
+  "inquiries",
   "interests",
   // 20261222000000_job_postings.sql: 검수 기반 인턴·취업 공고
   "job_postings",
@@ -429,7 +431,7 @@ const expectedTables = [
   // 20261224000000_youth_policies.sql: 온통청년 청년정책API 공개 캐시(service_role 쓰기 전용)
   "youth_policies",
 ];
-const serverOnlyTables = new Set(["ai_daily_usage", "schedule_reports"]);
+const serverOnlyTables = new Set(["ai_daily_usage", "inquiries", "schedule_reports"]);
 check(
   `테이블 ${expectedTables.length}개가 모두 있다`,
   tables.rows.length === expectedTables.length &&

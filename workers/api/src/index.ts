@@ -2,6 +2,7 @@ import {
   aiJobExtractRequestSchema,
   aiJobRecommendRequestSchema,
   buildIcs,
+  createInquiryRequestSchema,
   createReportRequestSchema,
   draftPatchSchema,
   explainRequestSchema,
@@ -22,6 +23,7 @@ import {
 } from "@kgu/shared";
 
 import { deleteUserAccount } from "./account-delete.ts";
+import { createInquiry } from "./contact.ts";
 import { consumeAiDailyBudget, resetAiBudgetForTests } from "./ai-budget.ts";
 import {
   addStaffAdminByEmail,
@@ -99,6 +101,12 @@ export interface Env {
   FIRECRAWL_API_KEY?: string;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  /** 사이트 문의 메일 알림(Resend). 없으면 문의는 저장만 하고 알림은 건너뛴다. wrangler secret으로만 넣는다. */
+  RESEND_API_KEY?: string;
+  /** 문의 알림을 받을 운영자 메일 */
+  CONTACT_TO?: string;
+  /** 선택: 문의 메일 보내는 사람(Resend에서 인증한 주소) */
+  CONTACT_FROM?: string;
   /** 쉼표로 구분된 허용 웹 출처 목록(예: https://team03-app.team03click.workers.dev). */
   ALLOWED_ORIGIN?: string;
   /** "true"일 때만 메모리 데모 저장소 허용(로컬 개발·단위 테스트 전용). */
@@ -1549,6 +1557,29 @@ export default {
       }
       await deleteEdgeCache(SCHEDULES_CACHE_KEY);
       return jsonResponse({ schedule: updated }, 200, cors);
+    }
+
+    if (pathname === "/api/contact") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "POST" });
+      }
+      // 로그인 없이도 보낼 수 있다. 같은 곳에서 한 시간에 5건까지
+      const limit = checkRateLimit(`contact:${readClientIp(request)}`, 5, 3_600_000);
+      if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec, cors);
+      const parsed = createInquiryRequestSchema.safeParse(await readJsonBody(request));
+      if (!parsed.success) {
+        return jsonResponse(
+          { error: "invalid_request", message: "문의 내용을 5~2,000자로 적고, 메일은 비우거나 올바르게 적어 주세요." },
+          400,
+          cors,
+        );
+      }
+      // 사람에게 안 보이는 칸이 채워져 있으면 봇이다. 저장하지 않고 받은 척만 한다
+      if (parsed.data.website) return jsonResponse({ ok: true }, 201, cors);
+      const auth = request.headers.has("authorization") ? await verifySupabaseUser(request, env, fetch) : null;
+      const created = await createInquiry(env, auth?.ok ? auth.userId : null, parsed.data, fetch);
+      if (!created.ok) return jsonResponse({ error: created.error, message: created.message }, created.status, cors);
+      return jsonResponse({ ok: true }, 201, cors);
     }
 
     if (pathname === "/api/reports") {

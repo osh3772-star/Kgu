@@ -254,6 +254,7 @@ export function LandingView() {
           <NavLink href="/calendar">일정 캘린더</NavLink>
           <NavLink href="/privacy">개인정보처리방침</NavLink>
           <NavLink href="/terms">이용약관</NavLink>
+          <NavLink href="/contact">문의하기</NavLink>
         </nav>
         <small className="z-copy">© 2026 대학생zip</small>
       </footer>

@@ -64,6 +64,7 @@ const routeMeta: readonly RouteMeta[] = [
     description: doc.lead,
   })),
   ADMIN_META,
+  { file: "contact.html", title: `문의하기 · ${SITE_NAME}`, description: "궁금한 점, 틀린 정보, 바라는 기능을 알려 주세요. 로그인하지 않아도 보낼 수 있어요." },
   { file: "+not-found.html", title: NOT_FOUND_META.title, description: NOT_FOUND_META.description },
 ];
 

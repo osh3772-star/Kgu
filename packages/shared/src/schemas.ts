@@ -323,6 +323,24 @@ export const createReportRequestSchema = z
   })
   .strict();
 
+/**
+ * 사이트 문의(로그인 없이도 보낼 수 있다). website는 사람에게 보이지 않는 칸이라 채워져 있으면 봇으로 본다.
+ * 답장 받을 메일은 선택이고, 문의에 답하는 데만 쓴다.
+ */
+export const createInquiryRequestSchema = z
+  .object({
+    message: z.string().trim().min(5).max(2000),
+    replyEmail: z.union([z.literal(""), z.string().trim().email().max(200)]).optional(),
+    page: z.string().trim().max(200).optional(),
+    website: z.string().max(200).optional(),
+  })
+  .strict();
+
+/** Supabase에 문의를 넣은 뒤 돌아오는 행 */
+export const inquiryInsertedRowsSchema = z.array(z.object({ id: z.string().uuid() })).min(1);
+/** Resend(메일 보내기) 성공 응답 */
+export const resendEmailResponseSchema = z.object({ id: z.string().min(1) });
+
 export const resolveReportSchema = z
   .object({
     status: z.enum(["resolved", "dismissed"]),
@@ -373,6 +391,7 @@ export type DraftPatchInput = z.infer<typeof draftPatchSchema>;
 export type ManualScheduleCreateInput = z.infer<typeof manualScheduleCreateSchema>;
 export type ScheduleStatusPatchInput = z.infer<typeof scheduleStatusPatchSchema>;
 export type CreateReportRequestInput = z.infer<typeof createReportRequestSchema>;
+export type CreateInquiryRequestInput = z.infer<typeof createInquiryRequestSchema>;
 export type ResolveReportInput = z.infer<typeof resolveReportSchema>;
 export type OwnerAddAdminInput = z.infer<typeof ownerAddAdminSchema>;
 export type OwnerSourceCreateInput = z.infer<typeof ownerSourceCreateSchema>;
