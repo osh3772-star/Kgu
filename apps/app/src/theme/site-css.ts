@@ -73,15 +73,16 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 .shape.s { border-radius: 2px; }
 .shape.t { -webkit-mask: var(--tri) center/100% 100% no-repeat; mask: var(--tri) center/100% 100% no-repeat; }
 
-.wrap { position: relative; z-index: 1; width: 100%; max-width: var(--max); margin: 0 auto; padding-left: 20px; padding-right: 20px; }
-@media (max-width: 640px) { .wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); } }
-@media (min-width: 880px) { .wrap { padding-left: 32px; padding-right: 32px; } }
+/* 모든 화면이 같은 좌우 폭: 대학생zip 화면(.zip의 --pad, 1300px)과 같은 값이라 탭을 옮겨도 로고·메뉴·본문이 같은 자리에 있다 */
+:root { --page-pad: clamp(20px, 4.4vw, 72px); --page-max: 1300px; }
+.wrap { position: relative; z-index: 1; width: 100%; max-width: calc(var(--page-max) + 2 * var(--page-pad)); margin: 0 auto; padding-left: max(var(--page-pad), env(safe-area-inset-left, 0px)); padding-right: max(var(--page-pad), env(safe-area-inset-right, 0px)); }
 
 .skip { position: absolute; left: 16px; top: -80px; z-index: 50; background: var(--brand); color: var(--on-brand) !important; padding: 10px 16px; border-radius: 999px; text-decoration: none; }
 .skip:focus { top: 12px; }
 
 /* 머리말 */
-.site-header { position: relative; z-index: 5; padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
+.site-header { position: relative; z-index: 5; padding-top: calc(18px + env(safe-area-inset-top, 0px)); }
+@media (max-width: 820px) { .site-header { padding-top: calc(14px + env(safe-area-inset-top, 0px)); } }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 /* 오른쪽 위 메뉴(TopMenu): 모든 화면이 같은 글자·같은 간격·같은 밑줄. 좁은 화면은 "메뉴" 단추 하나로 접는다. */
 html body .tmenu { position: relative; margin-left: auto; color: #102A46; }
@@ -100,7 +101,7 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
   html body .tmenu .tmenu-login { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(16, 42, 70, .1); }
 }
 .logo-link { display: inline-flex; border-radius: 10px; align-items: center; min-height: 44px; }
-.logo { height: 34px; width: auto; display: block; }
+.logo { width: clamp(128px, 11vw, 158px); height: auto; display: block; }
 .tabs { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: 14px; color: var(--brand) !important; text-decoration: none; font-size: 16px; white-space: nowrap; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .tab:hover { background: rgba(16, 42, 70, .08); }
@@ -108,7 +109,6 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .tab .count { min-width: 22px; padding: 0 7px; border-radius: 999px; background: rgba(16, 42, 70, .12); font-size: 13px; text-align: center; }
 .tab[aria-current=page] .count { background: rgba(255, 253, 248, .24); }
 @media (max-width: 640px) {
-  .logo { height: 30px; }
   .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
   .tabs > li { min-width: 0; }
   .tab { width: 100%; justify-content: center; gap: 5px; min-height: 44px; padding: 6px 6px; border-radius: 12px; font-size: 14px; }

@@ -610,7 +610,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jeyebrow{font-size:15px;font-weight:750;color:#B9690F;margin-bottom:8px}
 .zip .z-jhero h1{font-size:clamp(34px,5.2vw,68px);line-height:1.1;outline:0}
 .zip .z-jhero .z-when{margin-top:12px;font-size:19px;color:var(--soft);max-width:38em}
-.zip .z-jmain{max-width:calc(1300px + 2*var(--pad));margin:0 auto;padding:28px var(--pad) 64px;display:grid;gap:22px;outline:0}
+.zip .z-jmain{max-width:calc(1300px + 2*var(--pad));margin:0 auto;padding:28px var(--pad) 64px;display:grid;grid-template-columns:minmax(0,1fr);gap:22px;outline:0}
 .zip .z-jnotice{background:#fff;border-left:6px solid var(--navy);border-radius:16px;padding:14px 20px;font-size:16px;font-weight:650}
 .zip .z-jnotice.z-demo{border-left-color:var(--orange);background:var(--cream);color:var(--deep)}
 .zip .z-jcard{background:#fff;border-radius:28px;padding:clamp(22px,2.8vw,38px)}
@@ -763,7 +763,7 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 /* ─ 첫 화면(z-land): 약속·숫자 셋·단추 → 가방 그림 → 예시 카드 한 장 → 마지막 단추 ─ */
 .zip.z-land{background:var(--fabric);color:var(--deep)}
 .zip .z-lbar{display:flex;align-items:center;justify-content:space-between;gap:20px;max-width:calc(1300px + 2*var(--pad));margin:auto;padding:18px var(--pad) 0}
-.zip .z-lbar img{width:clamp(132px,11vw,166px);height:auto}
+.zip .z-lbar img{width:clamp(128px,11vw,158px);height:auto}
 .zip .z-hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(28px,4vw,72px);align-items:center;max-width:calc(1300px + 2*var(--pad));margin:auto;padding:clamp(24px,4svh,56px) var(--pad) clamp(40px,6svh,80px)}
 .zip .z-hero h1{white-space:pre-line;font-size:clamp(40px,5.4vw,84px);line-height:1.14}
 .zip .z-lead{font-size:clamp(18px,1.5vw,22px);font-weight:600;margin-top:16px;color:var(--soft)}
@@ -831,10 +831,10 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-end .z-cta{justify-content:center}
 /* ─ 시작 질문(z-onboard): 한 화면에 질문 하나 ─ */
 .zip.z-onboard{background:var(--lining);min-height:100vh;min-height:100svh;color:var(--deep)}
-.zip .z-on-top{display:flex;align-items:center;justify-content:space-between;background:var(--fabric);padding:14px max(var(--pad),calc((100% - 760px)/2 + var(--pad))) 12px}
+.zip .z-on-top{display:flex;align-items:center;justify-content:space-between;background:var(--fabric);padding:18px max(var(--pad),calc((100% - 1300px)/2)) 12px}
 .zip .z-on-top:after{content:"";position:absolute;left:0;right:0;top:100%;height:14px;background:repeating-linear-gradient(90deg,var(--teeth) 0 7px,transparent 7px 14px) 0 0/100% 7px no-repeat,repeating-linear-gradient(90deg,transparent 0 7px,var(--teeth) 7px 14px) 0 100%/100% 7px no-repeat}
 .zip .z-on-top{position:relative}
-.zip .z-on-top img{width:128px;height:auto}
+.zip .z-on-top img{width:clamp(128px,11vw,158px);height:auto}
 .zip .z-on-later{min-height:44px;display:flex;align-items:center;font-weight:700;text-underline-offset:5px}
 .zip .z-on{max-width:760px;margin:auto;padding:30px var(--pad) 40px}
 .zip .z-on-prog{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
@@ -889,7 +889,7 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-hero .z-bag{max-width:560px;width:100%;justify-self:center}
 }
 @media (max-width:820px){
-.zip .z-lbar{padding-top:12px}
+.zip .z-lbar{padding-top:14px}
 .zip .z-hero{padding:16px var(--pad) 0;gap:24px}
 .zip .z-hero h1{font-size:min(10.6vw,52px)}
 .zip .z-lead{font-size:17px;margin-top:10px}
@@ -979,6 +979,7 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip.z-land .z-stick{width:84px}
 .zip.z-land .z-credits h2{font-size:min(9.4vw,40px)}
 .zip.z-land .z-cta .z-peek-next{margin:2px auto 0}
+.zip.z-mypage .z-bar{padding-top:14px}
 .zip.z-land .z-days .z-desk{display:none}
 .zip.z-land .z-tier{padding:20px 18px 22px}
 .zip.z-land .z-find .z-fits{gap:16px}
