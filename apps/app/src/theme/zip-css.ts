@@ -335,7 +335,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-pane{background:#fff;border-radius:30px;padding:clamp(24px,3vw,46px);min-height:560px;outline:0}
 .zip .z-pane h2{font-size:clamp(28px,3vw,42px)}
 .zip .z-pane h3{margin-top:34px}
-.zip .z-pane .z-sub{margin-top:8px;color:var(--soft);font-weight:550;text-wrap:pretty}
+.zip .z-pane .z-sub{margin:8px 0 0;padding:0;max-width:none;text-align:left;color:var(--soft);font-weight:550;text-wrap:pretty}
 .zip .z-links{display:flex;flex-wrap:wrap;gap:0 26px;margin-top:26px}
 /* 할 일 */
 .zip .z-tasks{list-style:none;padding:0;margin-top:8px}
@@ -617,7 +617,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jcard.z-jai{background:var(--cream);color:var(--deep)}
 .zip .z-jcard-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:14px 24px}
 .zip .z-jcard h2{font-size:clamp(24px,2.6vw,34px);margin:0}
-.zip .z-jcard .z-sub{margin-top:6px;font-size:17px;color:var(--soft);font-weight:550}
+.zip .z-jcard .z-sub{margin:6px 0 0;padding:0;max-width:none;text-align:left;text-wrap:pretty;font-size:17px;color:var(--soft);font-weight:550}
 .zip .z-jcard.z-jai .z-sub{color:#3F3A2F}
 .zip .z-jcard-actions{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
 .zip .z-jtoggle{border:0;border-radius:12px;background:var(--mist);color:var(--ink);min-height:44px;padding:0 16px;font-size:16px;font-weight:750;white-space:nowrap}

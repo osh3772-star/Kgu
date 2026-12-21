@@ -249,9 +249,11 @@ export async function requestAiJobRecommendations(
       }
       const friendlyByReason = serverReason.startsWith("network:")
         ? "AI 분석 시간이 초과됐어요. 잠시 뒤 다시 시도하거나 아래 조건별 추천 공고를 먼저 확인해 주세요."
-        : serverReason.startsWith("auth:")
-          ? "AI 서버 설정을 확인하고 있어요. 아래 조건별 추천 공고를 먼저 확인해 주세요."
-          : "";
+        : serverReason.includes("HTTP 503") || serverReason.includes("HTTP 429") || serverReason.toLowerCase().includes("high demand")
+          ? "지금 AI 서버에 요청이 몰려 있어요. 잠시 뒤 다시 눌러 보시거나 아래 조건별 추천 공고를 먼저 확인해 주세요."
+          : serverReason.startsWith("auth:")
+            ? "AI 서버 설정을 확인하고 있어요. 아래 조건별 추천 공고를 먼저 확인해 주세요."
+            : "";
       return {
         ok: false,
         reason: "unavailable",

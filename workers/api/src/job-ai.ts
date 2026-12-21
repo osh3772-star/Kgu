@@ -13,7 +13,7 @@ import {
 import {
   asData,
   AttemptError,
-  PRIMARY_MODEL_ATTEMPTS,
+  buildGeminiModelPlan,
   requestGeminiJson,
   summarizeIssues,
   type AttemptLog,
@@ -176,15 +176,14 @@ export async function recommendJobsWithGemini(
     return { status: "failed", reason: "empty_candidates", attempts: [] };
   }
   const allowedIds = new Set(candidates.map((item) => item.job.id));
-  const plan: string[] = Array.from({ length: PRIMARY_MODEL_ATTEMPTS }, () => config.modelId);
-  if (config.fallbackModelId) {
-    plan.push(config.fallbackModelId);
-  }
+  const plan = buildGeminiModelPlan(config);
 
   const attempts: AttemptLog[] = [];
+  const skippedModels = new Set<string>();
   let feedback: string | null = null;
 
   for (const model of plan) {
+    if (skippedModels.has(model)) continue;
     try {
       const json = await requestGeminiJson(
         model,
@@ -193,7 +192,7 @@ export async function recommendJobsWithGemini(
         AI_JOB_RECOMMEND_JSON_SCHEMA,
         0.2,
         fetchFn,
-        { thinkingLevel: "LOW", timeoutMs: 45_000 },
+        { thinkingLevel: "LOW", timeoutMs: 18_000 },
       );
       const parsed = aiJobRecommendationSchema.safeParse(clampRecommendationPayload(json));
       if (!parsed.success) {
@@ -225,6 +224,9 @@ export async function recommendJobsWithGemini(
       attempts.push({ model, ok: false, error: `${attemptError.code}: ${attemptError.message}` });
       feedback = attemptError.code === "schema" ? attemptError.message : null;
       if (attemptError.fatal) break;
+      if (attemptError.skipSameModel) {
+        skippedModels.add(model);
+      }
     }
   }
 
@@ -268,14 +270,13 @@ export async function extractJobPostingWithGemini(
   config: GeminiConfig,
   fetchFn: typeof fetch = fetch,
 ): Promise<GeminiJobExtractOutcome> {
-  const plan: string[] = Array.from({ length: PRIMARY_MODEL_ATTEMPTS }, () => config.modelId);
-  if (config.fallbackModelId) {
-    plan.push(config.fallbackModelId);
-  }
+  const plan = buildGeminiModelPlan(config);
   const attempts: AttemptLog[] = [];
+  const skippedModels = new Set<string>();
   let feedback: string | null = null;
 
   for (const model of plan) {
+    if (skippedModels.has(model)) continue;
     try {
       const json = await requestGeminiJson(
         model,
@@ -303,6 +304,9 @@ export async function extractJobPostingWithGemini(
       attempts.push({ model, ok: false, error: `${attemptError.code}: ${attemptError.message}` });
       feedback = attemptError.code === "schema" ? attemptError.message : null;
       if (attemptError.fatal) break;
+      if (attemptError.skipSameModel) {
+        skippedModels.add(model);
+      }
     }
   }
 
