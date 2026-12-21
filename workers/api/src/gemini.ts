@@ -145,6 +145,11 @@ export function summarizeIssues(error: { issues: readonly { path: readonly Prope
     .slice(0, MAX_FEEDBACK_CHARS);
 }
 
+export type GeminiJsonOptions = {
+  readonly thinkingLevel?: "LOW" | "MEDIUM" | "HIGH";
+  readonly timeoutMs?: number;
+};
+
 /**
  * Gemini에 프롬프트를 보내고 구조화 출력(JSON)을 받아 파싱까지 한다. 형식 검사는 부르는 쪽이 한다.
  * 실패하면 AttemptError를 던진다(원문이나 키는 메시지에 담지 않는다).
@@ -156,7 +161,22 @@ export async function requestGeminiJson(
   schema: unknown,
   temperature: number,
   fetchFn: typeof fetch,
+  options?: GeminiJsonOptions,
 ): Promise<unknown> {
+  const generationConfig: Record<string, unknown> = {
+    temperature,
+    responseFormat: {
+      text: {
+        mimeType: "APPLICATION_JSON",
+        schema,
+      },
+    },
+  };
+  if (options?.thinkingLevel) {
+    generationConfig["thinkingConfig"] = {
+      thinkingLevel: options.thinkingLevel,
+    };
+  }
   let response: Response;
   try {
     response = await fetchFn(
@@ -169,17 +189,9 @@ export async function requestGeminiJson(
         },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature,
-            responseFormat: {
-              text: {
-                mimeType: "APPLICATION_JSON",
-                schema,
-              },
-            },
-          },
+          generationConfig,
         }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(options?.timeoutMs ?? REQUEST_TIMEOUT_MS),
       },
     );
   } catch (error) {

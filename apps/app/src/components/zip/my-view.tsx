@@ -8,6 +8,7 @@ import {
 } from "@kgu/scholarship-data/graduation";
 import {
   computeSkillImpact,
+  formatYouthPolicyRegionLabel,
   rankJobPostings,
   rankYouthPolicies,
   type EvaluatedJob,
@@ -69,7 +70,7 @@ import {
   findMiraeJobkkiBenefitForItem,
 } from "@/lib/jobs-client";
 import {
-  ageFromBirthYear,
+  ageRangeFromBirthYear,
   analyze,
   effectiveBracket,
   withoutReceived,
@@ -704,8 +705,24 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
             : "졸업 학점을 다 채웠어요"}
       </h2>
       <p className="z-sub">
-        {spec ? `${spec.majorName}` : profile.major || "기본"} 기준 졸업 학점은 <strong>{total}학점</strong>이에요
-        {resolved?.matchedYear ? ` (${resolved.matchedYear}학번 기준)` : resolved?.variesByYear ? " (입학년도를 고르면 정확해져요)" : ""}.
+        {rule ? (
+          <>
+            {spec ? spec.majorName : profile.major || "기본"} 기준 졸업 학점은 <strong>{total}학점</strong>이에요
+            {resolved?.matchedYear
+              ? ` (${resolved.matchedYear}학번 기준)`
+              : resolved?.fallbackToLatest && profile.admissionYear
+                ? ` (${profile.admissionYear}학번 규칙 미확인 · 최신 기준 참고)`
+                : resolved?.variesByYear
+                  ? " (입학년도를 고르면 정확해져요)"
+                  : ""}
+            .
+          </>
+        ) : (
+          <>
+            {spec ? spec.majorName : profile.major || "기본"}의 공개 졸업학점 규칙이 아직 없어{" "}
+            <strong>약 {total}학점(확인 필요)</strong>으로 어림했어요.
+          </>
+        )}{" "}
         참고용이며 최종 졸업사정은 경기대학교(KUTIS) 기준이에요.{" "}
         <ExternalLink href={GRADUATION_SOURCE_URL} label="학교 졸업요건 보기 (새 탭)">
           학교 졸업요건
@@ -734,7 +751,11 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
                 onChange={(event) => {
                   const digits = event.target.value.replace(/\D/g, "");
                   setTyping(digits);
-                  put(Number(digits) || 0);
+                  if (digits === "") {
+                    setPlan({ earned: null, guessed: false });
+                  } else {
+                    put(Number(digits));
+                  }
                 }}
                 onBlur={() => setTyping(null)}
               />{" "}
@@ -824,7 +845,12 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
         {rule?.note ? <p className="z-grad-note">{rule.note}</p> : null}
         {ge ? (
           <div className="z-grad-detail">
-            <strong>{ge.label} (최소 {ge.minCredits}학점)</strong>
+            <strong>
+              {ge.label}{" "}
+              {rule?.ge !== null && rule?.ge !== undefined && rule.ge !== ge.minCredits
+                ? `(공통 교양표 최소 ${ge.minCredits}학점 · 학과 표와 다르면 교육과정 원문 우선)`
+                : `(최소 ${ge.minCredits}학점)`}
+            </strong>
             <p>
               {ge.required.map((item) => `${item.name} ${item.credits}학점`).join(" · ")}
             </p>
@@ -1118,7 +1144,7 @@ function MoneyPane({
     return rankYouthPolicies(youthState.data.items, {
       region: profile.region,
       campus: profile.campus,
-      age: ageFromBirthYear(profile.birthYear),
+      ageRange: ageRangeFromBirthYear(profile.birthYear),
       today,
     }).slice(0, 4);
   }, [youthState, profile.region, profile.campus, profile.birthYear, today]);
@@ -1127,12 +1153,14 @@ function MoneyPane({
   const bracket = effectiveBracket(profile);
   const quick = quickNeeds(groups);
   const gaps = scholarshipGaps(profile);
+  const gapsText = gaps.join("·");
+  const gapsLast = gaps[gaps.length - 1] ?? "";
   return (
     <>
       <h2>{gaps.length > 0 ? `장학금 후보가 ${fitCount(groups)}개예요` : `신청해 볼 장학금이 ${fitCount(groups)}개예요`}</h2>
       <p className="z-sub">
         {gaps.length > 0
-          ? `${gaps.join("·")}을 넣으면 나에게 맞는 것만 남겨요. 바로 아래에서 넣을 수 있어요.`
+          ? `${gapsText}${objectParticle(gapsLast)} 넣으면 나에게 맞는 것만 남겨요. 바로 아래에서 넣을 수 있어요.`
           : "조건에 안 맞는 장학금은 뺐어요. 아래에서 온통청년 청년정책·지원금도 함께 볼 수 있어요."}
       </p>
       <div className="z-quick">
@@ -1168,7 +1196,14 @@ function MoneyPane({
             학자금 지원구간
             <select
               value={bracket === null ? "" : String(bracket)}
-              onChange={(event) => setProfile({ bracket: event.target.value, basic: false, nearPoor: false })}
+              onChange={(event) => {
+                const nextVal = event.target.value;
+                if (nextVal === "0") {
+                  setProfile({ bracket: "0" });
+                } else {
+                  setProfile({ bracket: nextVal, basic: false, nearPoor: false });
+                }
+              }}
             >
               <option value="">잘 모르겠어요</option>
               <option value="0">기초·차상위</option>
@@ -1194,8 +1229,7 @@ function MoneyPane({
                 <div>
                   <strong>{policy.title}</strong>
                   <em>
-                    {policy.lclsfNm || "청년정책"} ·{" "}
-                    {policy.isNationwide ? "전국" : policy.regions.slice(0, 2).join("·")}
+                    {policy.lclsfNm || "청년정책"} · {formatYouthPolicyRegionLabel(policy)}
                     {daysLeft !== null ? (daysLeft === 0 ? " · 오늘 마감" : ` · 마감 D-${daysLeft}`) : ""}
                   </em>
                 </div>
@@ -1250,7 +1284,7 @@ function JobsPane({
       <p className="z-sub">
         {demoMode
           ? "지금은 예시 체험 공고예요. 인턴·취업 AI 화면에서 희망 직무·기술을 넣고 AI 분석을 받아 보세요."
-          : "희망 직무·스펙과 1차로 맞춘 순서예요. AI 맞춤 분석과 지원 현황 관리는 전용 화면에서 할 수 있어요."}
+          : "희망 직무·스펙에 맞춰 정리한 순서예요. AI 맞춤 분석과 지원 현황 관리는 전용 화면에서 할 수 있어요."}
         {savedCount > 0 ? ` 관심 저장한 공고는 ${savedCount}개예요.` : ""}
       </p>
       <div className="z-links" style={{ marginTop: 12 }}>

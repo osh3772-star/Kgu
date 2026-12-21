@@ -87,14 +87,23 @@ export function allowedOriginsFromEnv(raw: string | undefined): string[] {
     .filter(Boolean);
 }
 
+/** 허용 출처(ALLOWED_ORIGIN 또는 로컬 개발)인지 확인한다. */
+export function isAllowedOrigin(
+  request: Request,
+  env: { ALLOWED_ORIGIN?: string },
+): boolean {
+  const origin = request.headers.get("origin")?.trim().replace(/\/+$/, "") ?? "";
+  const allowed = allowedOriginsFromEnv(env.ALLOWED_ORIGIN);
+  return origin !== "" && (allowed.includes(origin) || isLocalDevOrigin(origin));
+}
+
 /** 허용 출처(ALLOWED_ORIGIN 또는 로컬 개발)만 Access-Control-Allow-Origin으로 돌려준다. */
 export function corsHeadersFor(
   request: Request,
   env: { ALLOWED_ORIGIN?: string },
 ): Record<string, string> {
   const origin = request.headers.get("origin")?.trim().replace(/\/+$/, "") ?? "";
-  const allowed = allowedOriginsFromEnv(env.ALLOWED_ORIGIN);
-  const ok = origin !== "" && (allowed.includes(origin) || isLocalDevOrigin(origin));
+  const ok = isAllowedOrigin(request, env);
   return {
     ...(ok ? { "access-control-allow-origin": origin } : {}),
     vary: "Origin",

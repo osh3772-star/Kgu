@@ -45,9 +45,11 @@ import { type AdminRole, verifyAdminRequest, verifySupabaseUser } from "./explai
 import { extractWithGeminiOrFallback, validateExtractRequest } from "./extract.ts";
 import { explainScholarshipWithGemini, readGeminiConfig } from "./gemini.ts";
 import {
+  allowedOriginsFromEnv,
   checkRateLimit,
   corsHeadersFor,
   deleteEdgeCache,
+  isAllowedOrigin,
   isRobotsBlockedHost,
   isSafePublicHttpUrl,
   readClientIp,
@@ -511,7 +513,7 @@ async function handleJobRecommend(
 
   const ranked = rankJobPostings(candidatePool, parsed.data.profile, nowIso)
     .filter((entry) => entry.phase !== "closed")
-    .slice(0, 15);
+    .slice(0, 12);
 
   if (ranked.length === 0) {
     return fail(404, "no_candidates", "추천할 수 있는 진행 중 공고가 아직 없어요.");
@@ -587,7 +589,7 @@ async function handleJobRecommend(
       {
         status: "error",
         error: "ai_failed",
-        message: "AI 맞춤 추천을 만들지 못했어요. 1차 규칙 추천 목록을 먼저 확인해 주세요.",
+        message: "AI 맞춤 분석을 만들지 못했어요. 아래 조건별 추천 공고를 먼저 확인해 주세요.",
         reason: outcome.reason,
       },
       502,
@@ -1563,9 +1565,30 @@ export default {
       if (request.method !== "POST") {
         return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "POST" });
       }
-      // 로그인 없이도 보낼 수 있다. 같은 곳에서 한 시간에 5건까지
+      const ct = request.headers.get("content-type")?.toLowerCase() ?? "";
+      if (!ct.includes("application/json")) {
+        return jsonResponse(
+          { error: "unsupported_media_type", message: "JSON 형식으로만 보낼 수 있어요." },
+          415,
+          cors,
+        );
+      }
+      if (
+        request.headers.has("origin") &&
+        allowedOriginsFromEnv(env.ALLOWED_ORIGIN).length > 0 &&
+        !isAllowedOrigin(request, env)
+      ) {
+        return jsonResponse(
+          { error: "forbidden_origin", message: "허용된 사이트에서만 문의를 보낼 수 있어요." },
+          403,
+          cors,
+        );
+      }
+      // 로그인 없이도 보낼 수 있다. 같은 곳에서 한 시간에 5건, 전체 60건까지
       const limit = checkRateLimit(`contact:${readClientIp(request)}`, 5, 3_600_000);
       if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec, cors);
+      const globalLimit = checkRateLimit("contact:global", 60, 3_600_000);
+      if (!globalLimit.ok) return rateLimitedResponse(globalLimit.retryAfterSec, cors);
       const parsed = createInquiryRequestSchema.safeParse(await readJsonBody(request));
       if (!parsed.success) {
         return jsonResponse(
@@ -2009,14 +2032,10 @@ export default {
       if (blocked) return blocked;
 
       const reqUrl = new URL(request.url);
-      const rawCategory = reqUrl.searchParams.get("category")?.trim() ?? "";
-      const category = rawCategory && rawCategory !== "전체" ? rawCategory.slice(0, 40) : undefined;
       const rawLimit = Number(reqUrl.searchParams.get("limit") ?? "");
       const limit =
-        Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 300 ? rawLimit : 150;
-      const cacheKey = category || limit !== 150
-        ? `${YOUTH_POLICIES_CACHE_KEY}?c=${encodeURIComponent(category ?? "")}&l=${limit}`
-        : YOUTH_POLICIES_CACHE_KEY;
+        Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 1000 ? rawLimit : 600;
+      const cacheKey = limit !== 600 ? `${YOUTH_POLICIES_CACHE_KEY}?l=${limit}` : YOUTH_POLICIES_CACHE_KEY;
 
       const cached = await readEdgeCache(cacheKey);
       if (cached) {
@@ -2031,7 +2050,7 @@ export default {
         });
       }
 
-      const outcome = await listYouthPolicies(env, { category, limit }, fetch, Date.now());
+      const outcome = await listYouthPolicies(env, { limit }, fetch, Date.now());
       if (outcome.status === "not_configured") {
         return jsonResponse(
           { error: "not_configured", message: "청년정책 저장소가 설정되지 않았어요." },
@@ -2048,15 +2067,14 @@ export default {
       }
 
       const bodyText = JSON.stringify(outcome.data);
-      if (outcome.data.count > 0) {
-        await writeEdgeCache(cacheKey, bodyText, YOUTH_POLICIES_CACHE_TTL_SEC);
-      }
+      const ttlSec = outcome.data.count > 0 ? YOUTH_POLICIES_CACHE_TTL_SEC : 60;
+      await writeEdgeCache(cacheKey, bodyText, ttlSec);
       return new Response(bodyText, {
         status: 200,
         headers: {
           ...JSON_HEADERS,
           ...cors,
-          "cache-control": `public, max-age=${YOUTH_POLICIES_CACHE_TTL_SEC}, stale-while-revalidate=600`,
+          "cache-control": `public, max-age=${ttlSec}, stale-while-revalidate=600`,
           "x-cache": "MISS",
         },
       });

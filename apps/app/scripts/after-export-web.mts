@@ -36,7 +36,7 @@ const ADMIN_META = {
 } as const;
 /** 대학생zip 전용 레이아웃 화면: SiteNav 대신 대학생zip 전용 헤더를 쓴다 */
 const ZIP_FILES = ["index.html", "start.html", "my.html", "jobs.html"] as const;
-const requiredFiles = [...ZIP_FILES, ...screenFiles, ...legalFiles, ADMIN_META.file, "+not-found.html"];
+const requiredFiles = [...ZIP_FILES, ...screenFiles, ...legalFiles, "contact.html", ADMIN_META.file, "+not-found.html"];
 const FONT_FILE = "fonts/baskinrobbins-r.otf";
 const LOGO_FILE = "zip/logo.webp";
 

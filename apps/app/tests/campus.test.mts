@@ -14,6 +14,7 @@ import {
   fitCount,
   fitGroups,
   coreProgress,
+  myResults,
   myResultStates,
   graduationCredits,
   grantResult,
@@ -314,4 +315,8 @@ test("모르는 결과는 숫자 대신 무엇을 넣으면 나오는지 말한�
   assert.equal(coreProgress(full).done, 5);
   // 학년으로 어림했다고 표시된 값도 모르는 것으로 본다
   assert.equal(myResultStates(student({}, { earned: 61, guessed: true }), null, [], null).credits.state, "need");
+
+  // 학부기초필수 과목명이 미확인인 학과(산업디자인전공)는 "완료" 대신 "확인 필요"를 보여 준다
+  const designStudent = student({ major: "산업디자인전공" }, { earned: 72 });
+  assert.equal(myResults(designStudent, null, [], null).books.value, "확인 필요");
 });

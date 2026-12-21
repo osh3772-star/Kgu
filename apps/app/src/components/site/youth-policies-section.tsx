@@ -1,5 +1,6 @@
 import {
   extractStudentRegionKeys,
+  formatYouthPolicyRegionLabel,
   rankYouthPolicies,
   YOUTH_POLICY_CATEGORIES,
   type YouthPolicy,
@@ -11,7 +12,7 @@ import { ExternalLink } from "@/components/site/nav-link";
 import { useYouthPolicies } from "@/hooks/use-youth-policies";
 import { youthPolicyToEntryDraft } from "@/lib/calendar-mine";
 import { kstDate } from "@/lib/live-data";
-import { ageFromBirthYear, type ManagerProfile } from "@/lib/manager-engine";
+import { ageRangeFromBirthYear, type ManagerProfile } from "@/lib/manager-engine";
 
 type YouthPoliciesSectionProps = {
   readonly profile: ManagerProfile;
@@ -36,15 +37,17 @@ function periodText(policy: YouthPolicy): string {
     const prefix = policy.dateSource === "business" ? "사업기간 " : "";
     return `${prefix}${policy.startDate.replaceAll("-", ".")} ~ ${policy.endDate.replaceAll("-", ".")}`;
   }
-  if (policy.endDate) return `~ ${policy.endDate.replaceAll("-", ".")} 마감`;
+  if (policy.endDate) {
+    return policy.dateSource === "business"
+      ? `사업기간 ~ ${policy.endDate.replaceAll("-", ".")}`
+      : `~ ${policy.endDate.replaceAll("-", ".")} 마감`;
+  }
   if (policy.applyPeriodRaw) return policy.applyPeriodRaw.slice(0, 60);
   return "상시 · 공고 확인";
 }
 
 function regionLabel(policy: YouthPolicy): string {
-  if (policy.isNationwide || policy.regions.length === 0) return "전국";
-  if (policy.regions.length <= 2) return policy.regions.join(" · ");
-  return `${policy.regions.slice(0, 2).join(" · ")} 외 ${policy.regions.length - 2}`;
+  return formatYouthPolicyRegionLabel(policy);
 }
 
 function shortSnippet(text: string, maxLen: number): string {
@@ -68,7 +71,7 @@ export function YouthPoliciesSection({
   const [detail, setDetail] = useState<YouthPolicy | null>(null);
 
   const today = useMemo(() => kstDate(new Date()), []);
-  const studentAge = useMemo(() => ageFromBirthYear(profile.birthYear), [profile.birthYear]);
+  const studentAgeRange = useMemo(() => ageRangeFromBirthYear(profile.birthYear), [profile.birthYear]);
   const studentRegionKeys = useMemo(
     () => extractStudentRegionKeys(profile.region, profile.campus),
     [profile.region, profile.campus],
@@ -80,14 +83,14 @@ export function YouthPoliciesSection({
       rankYouthPolicies(items, {
         region: profile.region,
         campus: profile.campus,
-        age: studentAge,
+        ageRange: studentAgeRange,
         category,
         query,
         onlyMyRegion,
         onlyUrgent,
         today,
       }),
-    [items, profile.region, profile.campus, studentAge, category, query, onlyMyRegion, onlyUrgent, today],
+    [items, profile.region, profile.campus, studentAgeRange, category, query, onlyMyRegion, onlyUrgent, today],
   );
 
   if (state.status === "off") return null;
@@ -114,7 +117,7 @@ export function YouthPoliciesSection({
         ) : null}
       </div>
 
-      {studentRegionKeys.length > 0 || studentAge !== null ? (
+      {studentRegionKeys.length > 0 || studentAgeRange !== null ? (
         <p className="yp-hint">
           {studentRegionKeys.length > 0 ? (
             <>
@@ -123,10 +126,10 @@ export function YouthPoliciesSection({
           ) : (
             "전국 정책"
           )}
-          {studentAge !== null ? (
+          {studentAgeRange !== null ? (
             <>
               {" "}
-              · <strong>만 {studentAge}세</strong> 기준
+              · <strong>{profile.birthYear}년생(만 {studentAgeRange[0]}~{studentAgeRange[1]}세)</strong> 기준
             </>
           ) : null}
           으로 먼저 보여 주고 있어요.

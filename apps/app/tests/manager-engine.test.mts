@@ -266,7 +266,7 @@ test("학년별 최소 이수학점(1~3학년 17 / 4학년 11)과 학과·계열
   const customMajor: Scholarship = {
     ...cmerit,
     id: "c_major",
-    rules: { majors: ["컴퓨터"], fields: ["이공·자연"] },
+    rules: { majors: ["컴퓨터공학"], fields: ["이공·자연"] },
   };
   assert.equal(evaluateScholarship(customMajor, student({ major: "컴퓨터공학부", field: "이공·자연" })).eligible, true);
   assert.equal(evaluateScholarship(customMajor, student({ major: "국어국문학과", field: "이공·자연" })).eligible, false);
@@ -314,7 +314,7 @@ test("활성 일정·중복 ref 차단·서버 일정 병합·D-7 마감 임박 
     sourceUrl: "https://example.test/notice",
     sourceLabel: "관리자 검수",
     status: "verified",
-    target: { grades: [3], majors: ["컴퓨터"] },
+    target: { grades: [3], majors: ["컴퓨터공학"] },
     verifiedAt: "2026-12-18T10:00:00+09:00",
   });
   assert.equal(converted.id, "sched_new-sch-1");
@@ -609,6 +609,34 @@ test("parseProfile은 경기대 학과로 단과대학과 내부 계열을 자�
   const fixedOld = parseProfile({ major: "경영학부", field: "이공·자연", college: "잘못된단과대" });
   assert.equal(fixedOld.field, "인문·사회");
   assert.equal(fixedOld.college, "소프트웨어경영대학");
+
+  // 역방향 부분 일치·짧은 키워드 오탐 차단 및 단과대 별칭 정확 일치 검증.
+  const matchMajor = (studentMajor: string, targets: readonly string[]): boolean =>
+    evaluateScholarship(
+      { ...byId("cmerit"), id: "c_match_case", rules: { majors: [...targets] } },
+      student({ major: studentMajor }),
+    ).eligible;
+
+  // 불일치해야 하는 케이스
+  assert.equal(matchMajor("사학과", ["역사학과"]), false);
+  assert.equal(matchMajor("경영학부", ["관광경영학과"]), false);
+  assert.equal(matchMajor("경영학부", ["국제경영학과"]), false);
+  assert.equal(matchMajor("행정학과", ["경찰행정학과"]), false);
+  assert.equal(matchMajor("화학과", ["생화학과"]), false);
+  assert.equal(matchMajor("AI컴퓨터공학부", ["AI"]), false);
+  assert.equal(matchMajor("AI컴퓨터공학부", ["공학"]), false);
+  assert.equal(matchMajor("국제학전공", ["정보"]), false);
+  assert.equal(matchMajor("AI컴퓨터공학부", ["경영대학"]), false);
+
+  // 일치해야 하는 케이스
+  assert.equal(matchMajor("전자공학부", ["공과대학"]), true);
+  assert.equal(matchMajor("사학과", ["인문대"]), true);
+  assert.equal(matchMajor("경영학부", ["경영대학"]), true);
+  assert.equal(matchMajor("경영학전공", ["경영대학"]), true);
+  assert.equal(matchMajor("법학과", ["사회과학대학 전체"]), true);
+  assert.equal(matchMajor("컴퓨터공학전공", ["AI컴퓨터공학부"]), true);
+  assert.equal(matchMajor("컴퓨터공학전공", ["컴퓨터공학과"]), true);
+  assert.equal(matchMajor("경영학부", ["경영학과"]), true);
 });
 
 test("nextCycleGuidance는 마감 후 반복 장학금에만 다음 회차 안내를 돌려준다", () => {
@@ -638,6 +666,23 @@ test("nextCycleGuidance는 마감 후 반복 장학금에만 다음 회차 안�
     afterDeadline,
   );
   assert.equal(oneOff, null);
+
+  // 마감일이 미정(null)인 반복 장학금도 정기 모집 안내를 돌려준다.
+  const openHint = nextCycleGuidance(byId("natbest"), afterDeadline);
+  assert.equal(openHint?.badge, "정기 모집");
+  const openSemester = nextCycleGuidance(
+    { deadline: null, deadlineTime: null, recurring: "semester" },
+    afterDeadline,
+  );
+  assert.equal(openSemester?.badge, "매 학기 모집");
+  assert.equal(
+    nextCycleGuidance({ deadline: null, deadlineTime: null, recurring: "annual" }, afterDeadline)?.badge,
+    "매년 모집",
+  );
+  assert.equal(
+    nextCycleGuidance({ deadline: null, deadlineTime: null, recurring: "once" }, afterDeadline),
+    null,
+  );
 });
 
 test("createDemoStudentProfile은 PII와 AI 동의를 비운 채 parseManagerState를 통과하고 다수 장학금을 추천한다", () => {
@@ -656,7 +701,9 @@ test("createDemoStudentProfile은 PII와 AI 동의를 비운 채 parseManagerSta
   assert.equal(roundtrip.profile.gpa, "3.85");
   assert.equal(roundtrip.profile.plan.earned, 89);
 
-  const evaluations = analyze(SCHOLARSHIP_CATALOG, roundtrip.profile, Date.parse("2026-12-20T09:00:00+09:00"));
+  const evaluations = analyze(SCHOLARSHIP_CATALOG, roundtrip.profile, Date.parse("2026-12-21T09:00:00+09:00"));
   const summary = summarize(evaluations);
-  assert.ok(summary.상 + summary.중 >= 3, `추천 가능 장학금이 충분해야 함: ${JSON.stringify(summary)}`);
+  assert.ok(summary.상 >= 3, `상 등급 장학금이 3건 이상이어야 함: ${JSON.stringify(summary)}`);
+  assert.ok(summary.중 >= 1, `중 등급 장학금이 1건 이상이어야 함: ${JSON.stringify(summary)}`);
+  assert.ok(summary.하 >= 1, `하 등급 장학금이 1건 이상이어야 함: ${JSON.stringify(summary)}`);
 });

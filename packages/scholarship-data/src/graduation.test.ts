@@ -55,6 +55,18 @@ test("입학년도별 졸업학점·복수전공·MSC 규칙이 공식 기준과
   // 입학년도를 비우면 연도별 변동 학과에 variesByYear 표시
   assert.equal(resolveCreditRule("인공지능전공")?.variesByYear, true);
   assert.equal(resolveCreditRule("인공지능전공", "2025")?.variesByYear, false);
+
+  // 규칙 범위 밖 과거 학번은 matchedYear=null, fallbackToLatest=true로 정직 표시
+  const fallback2015 = resolveCreditRule("컴퓨터공학전공", "2015");
+  assert.equal(fallback2015?.matchedYear, null);
+  assert.equal(fallback2015?.fallbackToLatest, true);
+  assert.equal(fallback2015?.variesByYear, true);
+
+  // 2021학번 이하에는 2022 교양표를 오적용하지 않는다
+  assert.equal(generalEducationFor("컴퓨터공학전공", "2021"), null);
+
+  // 전공필수 빈 배열 + 학부기초필수 과목명 미확인 메모가 있으면 null(확인 필요)로 돌려준다
+  assert.equal(officialRequiredCoursesFor("산업디자인전공"), null);
 });
 
 test("2026 교육과정 책자 대조 전공필수·학부필수가 정확히 반영되어 있다", () => {

@@ -40,9 +40,13 @@ function supabaseBase(env: ContactEnv): { readonly url: string; readonly key: st
   }
 }
 
-/** 메일 제목: 첫 줄 앞부분만 */
+/** 메일 제목: 첫 줄 앞부분만(제어문자·줄 구분자 제거) */
 export function inquirySubject(message: string): string {
-  const first = message.trim().split(/\r?\n/)[0] ?? "";
+  const firstRaw = message.trim().split(/\r?\n|\u2028|\u2029/)[0] ?? "";
+  const first = firstRaw
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   return `[대학생zip 문의] ${first.length > 40 ? `${first.slice(0, 40)}…` : first}`;
 }
 

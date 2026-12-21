@@ -688,7 +688,7 @@ export function JobsView() {
             <div>
               <h2 id="ai-rec-heading">AI 맞춤 분석 & 스펙 로드맵</h2>
               <p className="z-sub">
-                1차 규칙 추천 상위 공고 중 내 전공·경험과 가장 잘 맞는 곳과 보강 스펙을 골라 줘요.
+                내 조건에 맞는 상위 공고 중에서 전공·경험과 가장 잘 맞는 곳과 보강할 스펙을 골라 줘요.
               </p>
             </div>
             {signedIn ? (
@@ -736,7 +736,7 @@ export function JobsView() {
 
           {!signedIn ? (
             <p className="z-jhint">
-              1차 규칙 매칭 추천은 로그인 없이 바로 볼 수 있어요. 로그인하면 AI 상세 이유와 스펙 로드맵이 열려요.
+              조건별 맞춤 공고는 로그인 없이 바로 볼 수 있어요. 로그인하면 AI 상세 분석과 스펙 로드맵이 열려요.
             </p>
           ) : null}
 
@@ -830,7 +830,7 @@ export function JobsView() {
             </div>
           ) : skillImpacts.length > 0 ? (
             <div className="z-jroad">
-              <h3>지금 하나만 더하면 유리해지는 스펙 (규칙 분석)</h3>
+              <h3>지금 하나만 더하면 유리해지는 스펙</h3>
               <ul>
                 {skillImpacts.slice(0, 3).map((impact) => {
                   const benefit = findMiraeJobkkiBenefitForItem(impact.label);
@@ -1079,7 +1079,7 @@ export function JobsView() {
                 </dd>
               </div>
               <div>
-                <dt>적합도(1차)</dt>
+                <dt>조건 적합도</dt>
                 <dd>{selectedJob.score}점</dd>
               </div>
             </dl>

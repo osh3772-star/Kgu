@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  formatYouthPolicyRegionLabel,
   mapZipCodesToRegions,
   normalizeYouthPolicyRaw,
   parseYmdDate,
@@ -65,11 +66,22 @@ test("mapZipCodesToRegions는 경기·수원과 전국 코드를 정확히 정�
   assert.deepEqual(suwon.regions, ["경기", "수원"]);
 
   const nationwide = mapZipCodesToRegions(
-    "11110,26110,27110,28110,29110,30110,31110,36110,41111,43111,44131,46110,47111,48121,50110",
+    "11110,26110,27110,28110,29110,30110,31110,36110,41111,42110,43111,44131,45111,46110,47111,48121,50110",
   );
   assert.equal(nationwide.isNationwide, true);
   assert.deepEqual(nationwide.regions, ["전국"]);
   assert.deepEqual(nationwide.zipCodes, []);
+
+  // 15개 시도만 포함된 경우 전국으로 잘못 뭉개지 않는다
+  const partial15 = mapZipCodesToRegions(
+    "11110,26110,27110,28110,29110,30110,31110,36110,41111,43111,44131,46110,47111,48121,50110",
+  );
+  assert.equal(partial15.isNationwide, false);
+
+  // 알 수 없는 지역 코드만 있으면 전국이 아니라 빈 지역·비전국으로 둔다
+  const unknownOnly = mapZipCodesToRegions("99999");
+  assert.equal(unknownOnly.isNationwide, false);
+  assert.deepEqual(unknownOnly.regions, []);
 
   const empty = mapZipCodesToRegions("");
   assert.equal(empty.isNationwide, true);
@@ -199,4 +211,85 @@ test("rankYouthPolicies는 만료 정책을 빼고 내 지역·마감 임박 순
     rankYouthPolicies([liveFinance, livePart], { category: "참여", today: "2026-12-21" }).length,
     1,
   );
+});
+
+test("시군구 범위·제목 오매칭·사업기간 D-day·연령 경계·금액 상한을 정확히 처리한다", () => {
+  const mk = (raw: Record<string, unknown>) => {
+    const p = normalizeYouthPolicyRaw(raw, "2026-12-21T00:00:00Z");
+    assert.ok(p);
+    return p;
+  };
+  const seongnam = mk({
+    plcyNo: "SN1",
+    plcyNm: "성남시 청년 통장",
+    lclsfNm: "금융･복지･문화",
+    zipCd: "41135",
+    aplyYmd: "20261215 ~ 20270110",
+  });
+  assert.equal(formatYouthPolicyRegionLabel(seongnam), "경기(성남)");
+  // 일반 경기 학생에게는 '내 지역'이 붙지 않고 onlyMyRegion에서 제외된다
+  const gyeonggiView = rankYouthPolicies([seongnam], { region: "경기", today: "2026-12-21" });
+  assert.equal(gyeonggiView[0]?.regionMatched, false);
+  assert.equal(gyeonggiView[0]?.matchTags.includes("내 지역"), false);
+  assert.equal(
+    rankYouthPolicies([seongnam], { region: "경기", onlyMyRegion: true, today: "2026-12-21" }).length,
+    0,
+  );
+  // 성남 학생에게는 '내 지역'이 붙는다
+  assert.equal(
+    rankYouthPolicies([seongnam], { region: "성남시", today: "2026-12-21" })[0]?.regionMatched,
+    true,
+  );
+
+  // 경기 광주시(41610)가 광주광역시 학생에게 제목 부분 일치로 매칭되지 않아야 한다
+  const gwangjuGyeonggi = mk({
+    plcyNo: "GJ1",
+    plcyNm: "광주시 청년지원",
+    lclsfNm: "복지",
+    zipCd: "41610",
+    aplyYmd: "20261215 ~ 20270110",
+  });
+  assert.equal(
+    rankYouthPolicies([gwangjuGyeonggi], { region: "광주광역시", today: "2026-12-21" })[0]?.regionMatched,
+    false,
+  );
+
+  // 사업기간(business) 종료일은 daysLeft가 null이고 마감 임박(onlyUrgent)에서 빠진다
+  const bizOnly = mk({
+    plcyNo: "BIZ1",
+    plcyNm: "상시 지원 사업",
+    lclsfNm: "교육",
+    aplyYmd: "",
+    bizPrdBgngYmd: "20260101",
+    bizPrdEndYmd: "20261225",
+  });
+  assert.equal(bizOnly.dateSource, "business");
+  const bizRanked = rankYouthPolicies([bizOnly], { today: "2026-12-21" });
+  assert.equal(bizRanked[0]?.daysLeft, null);
+  assert.equal(
+    rankYouthPolicies([bizOnly], { onlyUrgent: true, today: "2026-12-21" }).length,
+    0,
+  );
+
+  // 1991년생(만 34~35세)은 maxAge=34 정책에서 제외되지 않고 '연령 확인' 태그가 붙는다
+  const age34 = mk({
+    plcyNo: "AGE1",
+    plcyNm: "청년 지원",
+    lclsfNm: "교육",
+    sprtTrgtMinAge: "19",
+    sprtTrgtMaxAge: "34",
+    aplyYmd: "20261215 ~ 20270110",
+  });
+  const boundary = rankYouthPolicies([age34], { ageRange: [34, 35], today: "2026-12-21" });
+  assert.equal(boundary.length, 1);
+  assert.ok(boundary[0]?.matchTags.includes("연령 확인"));
+
+  // 30억 금액은 Postgres integer 상한 초과로 null 처리된다
+  const hugeAmt = mk({
+    plcyNo: "AMT1",
+    plcyNm: "대규모 사업",
+    lclsfNm: "교육",
+    earnMaxAmt: "3000000000",
+  });
+  assert.equal(hugeAmt.earnMaxAmt, null);
 });

@@ -93,6 +93,25 @@ export type GeminiJobRecommendOutcome =
   | { readonly status: "ok"; readonly model: string; readonly recommendation: AiJobRecommendation; readonly attempts: AttemptLog[] }
   | { readonly status: "failed"; readonly reason: string; readonly attempts: AttemptLog[] };
 
+const DEFAULT_JOB_CAUTION =
+  "최종 자격 요건과 마감 시각은 반드시 원문 공고에서 확인해 주세요.";
+
+function clampString(value: unknown, maxLen: number): string {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ").trim().slice(0, maxLen);
+}
+
+function clampStringList(value: unknown, maxItems: number, maxLen: number): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const entry of value) {
+    const cleaned = clampString(entry, maxLen);
+    if (cleaned.length > 0) out.push(cleaned);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
 function clampRecommendationPayload(raw: unknown): unknown {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
   const record = raw as Record<string, unknown>;
@@ -100,25 +119,47 @@ function clampRecommendationPayload(raw: unknown): unknown {
     ? record["recommendations"].slice(0, 8).map((item) => {
         if (typeof item !== "object" || item === null || Array.isArray(item)) return item;
         const entry = item as Record<string, unknown>;
+        const rawScore = entry["matchScore"];
+        const score =
+          typeof rawScore === "number" && Number.isFinite(rawScore)
+            ? Math.min(100, Math.max(0, Math.round(rawScore)))
+            : rawScore;
         return {
           ...entry,
-          ...(Array.isArray(entry["strengths"])
-            ? { strengths: entry["strengths"].slice(0, 5) }
-            : {}),
-          ...(Array.isArray(entry["gaps"]) ? { gaps: entry["gaps"].slice(0, 5) } : {}),
-          ...(Array.isArray(entry["prepTips"])
-            ? { prepTips: entry["prepTips"].slice(0, 4) }
-            : {}),
+          jobId: clampString(entry["jobId"], 160),
+          matchScore: score,
+          headlineReason: clampString(entry["headlineReason"], 180) || "내 조건과 맞는 공고예요.",
+          strengths: clampStringList(entry["strengths"], 5, 140),
+          gaps: clampStringList(entry["gaps"], 5, 140),
+          prepTips: clampStringList(entry["prepTips"], 4, 180),
         };
       })
     : record["recommendations"];
   const roadmap = Array.isArray(record["skillRoadmap"])
-    ? record["skillRoadmap"].slice(0, 3)
+    ? record["skillRoadmap"]
+        .map((item) => {
+          if (typeof item !== "object" || item === null || Array.isArray(item)) return null;
+          const entry = item as Record<string, unknown>;
+          const label = clampString(entry["item"], 80);
+          const why = clampString(entry["why"], 180);
+          const action = clampString(entry["action"], 180);
+          if (!label || !why || !action) return null;
+          return {
+            ...entry,
+            item: label,
+            why,
+            action,
+          };
+        })
+        .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+        .slice(0, 3)
     : record["skillRoadmap"];
   return {
     ...record,
+    overallSummary: clampString(record["overallSummary"], 500),
     recommendations: recs,
     skillRoadmap: roadmap,
+    caution: clampString(record["caution"], 300) || DEFAULT_JOB_CAUTION,
   };
 }
 
@@ -152,6 +193,7 @@ export async function recommendJobsWithGemini(
         AI_JOB_RECOMMEND_JSON_SCHEMA,
         0.2,
         fetchFn,
+        { thinkingLevel: "LOW", timeoutMs: 45_000 },
       );
       const parsed = aiJobRecommendationSchema.safeParse(clampRecommendationPayload(json));
       if (!parsed.success) {

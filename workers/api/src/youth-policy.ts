@@ -62,9 +62,11 @@ const UPSERT_CHUNK_SIZE = 250;
 const DEFAULT_PAGE_SIZE = 100;
 const DEFAULT_DELAY_MS = 500;
 const MAX_ATTEMPTS = 3;
-const DEFAULT_LIST_LIMIT = 150;
-const MAX_LIST_LIMIT = 300;
+const DEFAULT_LIST_LIMIT = 600;
+const MAX_LIST_LIMIT = 1000;
 const BOOTSTRAP_MAX_PAGES = 3;
+const BOOTSTRAP_COOLDOWN_MS = 5 * 60 * 1000;
+let lastBootstrapAtMs = 0;
 
 const defaultSleep = (ms: number): Promise<void> =>
   ms <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, ms));
@@ -75,6 +77,7 @@ const demoPolicies = new Map<string, YouthPolicy>();
 
 export function resetDemoYouthPoliciesForTests(): void {
   demoPolicies.clear();
+  lastBootstrapAtMs = 0;
 }
 
 function allowDemo(env: YouthPolicyEnv): boolean {
@@ -164,6 +167,25 @@ async function upsertRowsToSupabase(
     }
   }
   return true;
+}
+
+async function deleteStaleFromSupabase(
+  baseUrl: string,
+  serviceKey: string,
+  cutoffIso: string,
+  fetchFn: typeof fetch,
+): Promise<void> {
+  await fetchFn(
+    `${baseUrl}/rest/v1/youth_policies?synced_at=lt.${encodeURIComponent(cutoffIso)}`,
+    {
+      method: "DELETE",
+      headers: {
+        apikey: serviceKey,
+        authorization: `Bearer ${serviceKey}`,
+      },
+      signal: AbortSignal.timeout(DB_TIMEOUT_MS),
+    },
+  ).catch(() => undefined);
 }
 
 async function deleteExpiredFromSupabase(
@@ -310,6 +332,9 @@ export async function syncYouthPolicies(
     }
     if (nextPage === null) {
       await deleteExpiredFromSupabase(rest.baseUrl, rest.serviceKey, today, fetchFn);
+      if (startPage === 1 && failedPages.length === 0) {
+        await deleteStaleFromSupabase(rest.baseUrl, rest.serviceKey, syncedAt, fetchFn);
+      }
     }
   }
 
@@ -345,10 +370,6 @@ async function querySupabaseYouthPolicies(
     order: "end_date.asc.nullslast,synced_at.desc",
     limit: String(limit),
   });
-  const cat = query.category?.trim();
-  if (cat && cat !== "전체") {
-    params.set("lclsf_nm", `eq.${cat}`);
-  }
 
   try {
     const res = await fetchFn(`${baseUrl}/rest/v1/youth_policies?${params.toString()}`, {
@@ -409,8 +430,14 @@ export async function listYouthPolicies(
     return { status: "failed" };
   }
 
-  // 최초 배포 직후 빈 테이블이면 빠르게 3페이지만 부트스트랩한다(키가 있을 때만).
-  if (items.length === 0 && !query.category && env.YOUTH_POLICY_API_KEY?.trim()) {
+  // 최초 배포 직후 빈 테이블이면 쿨다운 간격으로 빠르게 3페이지만 부트스트랩한다.
+  if (
+    items.length === 0 &&
+    !query.category &&
+    env.YOUTH_POLICY_API_KEY?.trim() &&
+    (lastBootstrapAtMs === 0 || nowMs - lastBootstrapAtMs >= BOOTSTRAP_COOLDOWN_MS)
+  ) {
+    lastBootstrapAtMs = nowMs;
     const boot = await syncYouthPolicies(env, fetchFn, {
       startPage: 1,
       maxPages: BOOTSTRAP_MAX_PAGES,

@@ -208,11 +208,13 @@ export function youthPolicyToEntryDraft(
   readonly ref: string;
 } {
   const date = policy.endDate ?? policy.startDate ?? today;
+  const isApplyDeadline = policy.dateSource === "apply" && policy.endDate !== null;
+  const isBusinessPeriod = policy.dateSource === "business" && policy.endDate !== null;
   const periodLine =
     policy.startDate && policy.endDate
-      ? `기간: ${policy.startDate} ~ ${policy.endDate}`
+      ? `${policy.dateSource === "business" ? "사업기간" : "신청기간"}: ${policy.startDate} ~ ${policy.endDate}`
       : policy.endDate
-        ? `마감: ${policy.endDate}`
+        ? `${policy.dateSource === "business" ? "사업기간 종료" : "신청 마감"}: ${policy.endDate}`
         : policy.applyPeriodRaw
           ? `신청기간: ${policy.applyPeriodRaw}`
           : "";
@@ -220,8 +222,13 @@ export function youthPolicyToEntryDraft(
     policy.minAge !== null || policy.maxAge !== null
       ? `연령: 만 ${policy.minAge ?? ""}~${policy.maxAge ?? ""}세`
       : "";
+  const title = isApplyDeadline
+    ? `${policy.title} 마감`
+    : isBusinessPeriod
+      ? `${policy.title} (사업기간 참고)`
+      : `${policy.title} (신청 확인)`;
   return {
-    title: policy.endDate ? `${policy.title} 마감` : policy.title,
+    title,
     date,
     memo: [
       policy.lclsfNm ? `분야: ${policy.lclsfNm}${policy.mclsfNm ? ` · ${policy.mclsfNm}` : ""}` : "",

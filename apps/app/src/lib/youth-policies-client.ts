@@ -8,7 +8,7 @@ export async function fetchYouthPolicies(
   const base = apiBase?.trim().replace(/\/+$/, "");
   if (!base) return null;
   try {
-    const response = await fetchImpl(`${base}/api/youth-policies`, {
+    const response = await fetchImpl(`${base}/api/youth-policies?limit=600`, {
       headers: { accept: "application/json" },
     });
     if (!response.ok) return null;

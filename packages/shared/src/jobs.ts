@@ -172,7 +172,6 @@ export const AI_JOB_RECOMMEND_JSON_SCHEMA = {
     },
     recommendations: {
       type: "array",
-      maxItems: 8,
       items: {
         type: "object",
         properties: {
@@ -197,19 +196,16 @@ export const AI_JOB_RECOMMEND_JSON_SCHEMA = {
           },
           strengths: {
             type: "array",
-            maxItems: 5,
             items: { type: "string" },
             description: "학생이 이미 갖춘 강점 매칭 항목(최대 4개).",
           },
           gaps: {
             type: "array",
-            maxItems: 5,
             items: { type: "string" },
             description: "부족하거나 원문에서 꼭 확인해야 하는 항목(최대 4개).",
           },
           prepTips: {
             type: "array",
-            maxItems: 4,
             items: { type: "string" },
             description: "자소서·포트폴리오·면접에서 어필할 준비 팁(최대 3개).",
           },
@@ -228,7 +224,6 @@ export const AI_JOB_RECOMMEND_JSON_SCHEMA = {
     },
     skillRoadmap: {
       type: "array",
-      maxItems: 3,
       items: {
         type: "object",
         properties: {

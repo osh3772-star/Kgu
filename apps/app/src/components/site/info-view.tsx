@@ -140,7 +140,7 @@ function ReceivedList({ catalog }: { readonly catalog: readonly Scholarship[] })
 export function InfoView() {
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string; field?: string }>();
-  const { ready, state, catalog, setProfile, signedIn, notify, isDemoPreset, hasUserData, loadDemoStudent, clearDemoStudent } = useManager();
+  const { ready, state, catalog, setProfile, signedIn, notify, isDemoPreset, hasUserData, loadDemoStudent } = useManager();
   const profile = state.profile;
   const percent = completeness(profile);
   const [tab, setTab] = useState<TabKey>("academic");
@@ -277,19 +277,7 @@ export function InfoView() {
         <span className="meta">
           입력 {percent}% · 탭마다 따로 저장돼요. <span aria-hidden="true">*</span> 표시는 채우면 추천이 더 정확해져요
         </span>
-        {isDemoPreset ? (
-          <button
-            type="button"
-            className="btn sm"
-            disabled={demoBusy}
-            onClick={() => {
-              setDemoBusy(true);
-              void clearDemoStudent().finally(() => setDemoBusy(false));
-            }}
-          >
-            {demoBusy ? "초기화 중…" : "데모 초기화"}
-          </button>
-        ) : confirmDemo ? (
+        {signedIn || isDemoPreset ? null : confirmDemo ? (
           <span className="row" style={{ gap: 6 }}>
             <span className="meta small">입력한 내용을 데모 예시로 바꿀까요?</span>
             <button
@@ -314,7 +302,7 @@ export function InfoView() {
             className="btn sm"
             disabled={demoBusy}
             onClick={() => {
-              if (signedIn || (hasUserData && !isDemoPreset)) {
+              if (hasUserData && !isDemoPreset) {
                 setConfirmDemo(true);
                 return;
               }

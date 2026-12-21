@@ -1926,10 +1926,12 @@ function matchesYear(rule: MajorCreditRule, year: number): boolean {
 
 export type ResolvedCreditRule = {
   readonly rule: MajorCreditRule;
-  /** 입학년도가 비어 있어 최신 기준을 적용했고 연도별로 숫자가 다를 수 있는지 */
+  /** 입학년도가 비어 있거나 일치하는 연도 규칙이 없어 최신 기준을 참고로 적용했는지 */
   readonly variesByYear: boolean;
-  /** 실제 사용한 입학년도(모르면 null) */
+  /** 실제 일치한 입학년도(모르거나 폴백이면 null) */
   readonly matchedYear: number | null;
+  /** 입학년도는 입력됐지만 해당 연도 규칙이 없어 최신 기준을 참고로 보여 주는지 */
+  readonly fallbackToLatest?: boolean;
 };
 
 /** 학과·입학년도에 맞는 이수학점 규칙을 돌려준다. 미확인 학과는 null. */
@@ -1945,9 +1947,13 @@ export function resolveCreditRule(
   if (year !== null) {
     const matched = spec.creditRules.find((item) => matchesYear(item, year));
     if (matched) return { rule: matched, variesByYear: false, matchedYear: year };
+    const latest = spec.creditRules[0];
+    return latest
+      ? { rule: latest, variesByYear: true, matchedYear: null, fallbackToLatest: true }
+      : null;
   }
   const latest = spec.creditRules[0];
-  return latest ? { rule: latest, variesByYear, matchedYear: year } : null;
+  return latest ? { rule: latest, variesByYear, matchedYear: null } : null;
 }
 
 /** 졸업에 필요한 최소 학점(미확인 학과는 기본 130). */
@@ -1960,7 +1966,7 @@ export function graduationCreditsFor(
   return KGU_COMMON_GRADUATION.defaultCredits;
 }
 
-/** 학과·입학년도에 맞는 교양 이수 기준. 그룹 미확인이면 null. */
+/** 학과·입학년도에 맞는 교양 이수 기준. 그룹 미확인 또는 2021학번 이하는 null(2022 교양표 오적용 방지). */
 export function generalEducationFor(
   major: string,
   admissionYear?: string | number | null,
@@ -1968,6 +1974,7 @@ export function generalEducationFor(
   const spec = findMajorGraduation(major);
   if (!spec || !spec.geGroup) return null;
   const year = parseEntryYear(admissionYear);
+  if (year !== null && year < 2022) return null;
   const bucket =
     year === null || year >= 2025
       ? "2025plus"
@@ -1979,7 +1986,7 @@ export function generalEducationFor(
   return KGU_GENERAL_EDUCATION[bucket][spec.geGroup];
 }
 
-/** 공식 필수과목 목록(학부기초필수 + 전공필수). 학과 미확인 또는 공개 자료 없으면 null. */
+/** 공식 필수과목 목록(학부기초필수 + 전공필수). 학과 미확인·미확인 메모·공개 자료 없으면 null. */
 export function officialRequiredCoursesFor(major: string): readonly CourseItem[] | null {
   const spec = findMajorGraduation(major);
   if (!spec) return null;
@@ -1990,6 +1997,9 @@ export function officialRequiredCoursesFor(major: string): readonly CourseItem[]
     if (seen.has(item.name)) continue;
     seen.add(item.name);
     out.push(item);
+  }
+  if (out.length === 0 && (spec.notes ?? []).some((note) => note.includes("미확인"))) {
+    return null;
   }
   return out;
 }

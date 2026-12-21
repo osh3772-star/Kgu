@@ -728,6 +728,7 @@ export function myResults(
             : "내 스펙 맞춤 공고를 찾았어요",
         }
       : { value: "AI 추천", detail: "희망 직무와 스펙으로 공고를 찾아요" };
+  const officialRequired = officialRequiredCoursesFor(profile.major);
   return {
     credits: {
       value: leftText(profile),
@@ -736,9 +737,11 @@ export function myResults(
     books:
       reqCourses.length > 0
         ? { value: `${reqCourses.length}과목`, detail: `${reqCourses[0]?.name ?? ""}부터 들어요` }
-        : officialRequiredCoursesFor(profile.major) !== null
+        : officialRequired !== null && officialRequired.length > 0
           ? { value: "완료", detail: "공식 필수과목을 다 챙겼어요" }
-          : { value: "적어 두기", detail: "적어 두면 수강신청 때 알려 줘요" },
+          : officialRequired !== null && officialRequired.length === 0
+            ? { value: "전필 없음", detail: "전공필수 지정 없음 · 학과 공지 확인" }
+            : { value: "확인 필요", detail: "학과 교육과정에서 필수과목을 확인하세요" },
     coins: scholarshipResult(groups, profile),
     career: careerResult,
     calendar: nextDateResult(dates, today, nowMs),

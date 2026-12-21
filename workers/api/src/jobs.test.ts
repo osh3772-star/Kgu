@@ -473,6 +473,107 @@ test("recommendJobsWithGemini는 상한 초과 배열을 첫 호출에서 잘라
   assert.equal(outcome.recommendation.skillRoadmap.length, 3);
 });
 
+test("recommendJobsWithGemini는 thinkingLevel LOW를 보내고 긴 문자열·빈 항목·소수 점수를 안전 정규화한다", async () => {
+  let sentThinkingLevel: unknown = null;
+  let sentHasMaxItems = false;
+  const fakeFetch: typeof fetch = async (_url, init) => {
+    const parsedBody = JSON.parse(String(init?.body ?? "{}")) as {
+      generationConfig?: {
+        thinkingConfig?: { thinkingLevel?: string };
+        responseFormat?: { text?: { schema?: unknown } };
+      };
+    };
+    sentThinkingLevel = parsedBody.generationConfig?.thinkingConfig?.thinkingLevel ?? null;
+    sentHasMaxItems = JSON.stringify(parsedBody.generationConfig?.responseFormat?.text?.schema ?? {}).includes(
+      '"maxItems"',
+    );
+    return Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  overallSummary: "가".repeat(550),
+                  recommendations: [
+                    {
+                      jobId: " demo-cand-1 ",
+                      matchGrade: "추천",
+                      matchScore: 84.7,
+                      headlineReason: "이유".repeat(120),
+                      strengths: ["  ", "React 경험"],
+                      gaps: ["나".repeat(180), ""],
+                      prepTips: ["다".repeat(220)],
+                    },
+                  ],
+                  skillRoadmap: [
+                    { item: "   ", kind: "skill", why: "이유", action: "실천" },
+                    { item: "SQLD", kind: "cert", why: "라".repeat(200), action: "마".repeat(200) },
+                  ],
+                  caution: "   ",
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+  };
+
+  const outcome = await recommendJobsWithGemini(
+    {
+      major: "컴퓨터공학",
+      major2: "",
+      field: "이공·자연",
+      year: 3,
+      status: "재학",
+      gpa: 3.5,
+      gpaMax: "4.5",
+      certs: [],
+      langScores: [],
+      specs: [],
+      targetRoles: [],
+      employmentTypes: [],
+      preferredRegions: [],
+      skills: [],
+      availability: null,
+      bio: "",
+    },
+    [
+      {
+        job: DEMO_CANDIDATE,
+        score: 80,
+        eligible: true,
+        phase: "open",
+        daysLeft: 5,
+        matched: [],
+        missingSpecs: [],
+        missingSkills: [],
+        missingCerts: [],
+        checkItems: [],
+        ineligibleReasons: [],
+      },
+    ],
+    { apiKey: "key", modelId: "gemini-4-hydrogen", fallbackModelId: null },
+    fakeFetch,
+  );
+  assert.equal(sentThinkingLevel, "LOW");
+  assert.equal(sentHasMaxItems, false);
+  assert.equal(outcome.status, "ok");
+  assert.equal(outcome.recommendation.overallSummary.length, 500);
+  const first = outcome.recommendation.recommendations[0];
+  assert.equal(first?.jobId, "demo-cand-1");
+  assert.equal(first?.matchScore, 85);
+  assert.equal(first?.headlineReason.length, 180);
+  assert.deepEqual(first?.strengths, ["React 경험"]);
+  assert.equal(first?.gaps.length, 1);
+  assert.equal(first?.gaps[0]?.length, 140);
+  assert.equal(first?.prepTips[0]?.length, 180);
+  assert.equal(outcome.recommendation.skillRoadmap.length, 1);
+  assert.equal(outcome.recommendation.skillRoadmap[0]?.item, "SQLD");
+  assert.ok(outcome.recommendation.caution.length > 0);
+});
+
 test("DELETE /api/admin/jobs/:id는 staff를 403으로 막고 owner만 허용한다", async () => {
   const OWNER_UUID = "11111111-1111-4111-8111-111111111111";
   const STAFF_UUID = "44444444-4444-4444-8444-444444444444";

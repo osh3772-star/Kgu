@@ -96,3 +96,38 @@ test("Supabase 설정이 없으면 503", async () => {
   assert.equal((await post({ message: "충분히 긴 문의예요" }, { ALLOWED_ORIGIN: env.ALLOWED_ORIGIN })).status, 503);
   assert.equal(inquirySubject("a".repeat(50)).endsWith("…"), true);
 });
+
+test("/api/contact는 JSON 외 Content-Type(415), 비허용 Origin(403), 폭 없는 문자(400), 제어문자 제목을 차단·정리한다", async () => {
+  const calls: Call[] = [];
+  mockFetch(calls);
+
+  const plainRes = await worker.fetch(
+    new Request("https://api.test/api/contact", {
+      method: "POST",
+      headers: { "content-type": "text/plain", origin: "https://kgu-calendar.pages.dev", "cf-connecting-ip": "9.9.9.1" },
+      body: JSON.stringify({ message: "충분히 긴 문의예요" }),
+    }),
+    env,
+    ctx,
+  );
+  assert.equal(plainRes.status, 415);
+
+  const evilOriginRes = await worker.fetch(
+    new Request("https://api.test/api/contact", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://evil.example", "cf-connecting-ip": "9.9.9.2" },
+      body: JSON.stringify({ message: "충분히 긴 문의예요" }),
+    }),
+    env,
+    ctx,
+  );
+  assert.equal(evilOriginRes.status, 403);
+
+  const zwRes = await post({ message: "\u200b\u200b\u200b\u200b\u200b" }, env, "9.9.9.3");
+  assert.equal(zwRes.status, 400);
+  assert.equal(calls.length, 0);
+
+  const subject = inquirySubject("안녕\r\n\u2028테스트\x07");
+  assert.equal(/[\r\n\u2028\u2029\x07]/.test(subject), false);
+  assert.equal(subject, "[대학생zip 문의] 안녕");
+});

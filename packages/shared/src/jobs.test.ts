@@ -272,7 +272,7 @@ test("부분 일치 오탐을 막고 별칭·기타 지역·잡알리오/사람�
           recrutPbancTtl: "청년인턴(체험형) A",
           pbancEndYmd: "20270115",
           hireTypeNmLst: "청년인턴(체험형)",
-          workRgnNmLst: "부산",
+          workRgnNmLst: "부산 본사",
           aplyQlfcCn: "인문·사회 계열 전공자\n청년인턴 모집",
           srcUrl: "https://example.org/a",
         },
@@ -293,6 +293,24 @@ test("부분 일치 오탐을 막고 별칭·기타 지역·잡알리오/사람�
   assert.deepEqual(alioParsed[0]!.regions, ["other_local"]);
   assert.equal(alioParsed[0]!.requiredSpecs.includes("intern"), false);
   assert.equal(alioParsed[0]!.requirements[0], "인문·사회 계열 전공자");
+
+  // 2글자 전공 단방향 매칭 및 비일치 차단 + 자격증 급수 구분.
+  const bizJob: JobPosting = { ...SAMPLE_JOBS[0]!, id: "job-biz", majors: ["경영"] };
+  assert.ok(evaluateJobForStudent(bizJob, { ...DEV_PROFILE, major: "경영학부" }, NOW).matched.includes("전공 우대·일치"));
+  assert.equal(evaluateJobForStudent(bizJob, { ...DEV_PROFILE, major: "AI컴퓨터공학부" }, NOW).matched.includes("전공 우대·일치"), false);
+
+  const acctJob: JobPosting = { ...SAMPLE_JOBS[0]!, id: "job-acct", majors: ["회계", "세무"] };
+  assert.ok(evaluateJobForStudent(acctJob, { ...DEV_PROFILE, major: "회계세무학전공" }, NOW).matched.includes("전공 우대·일치"));
+
+  const statJob: JobPosting = { ...SAMPLE_JOBS[0]!, id: "job-stat", majors: ["통계"] };
+  assert.ok(evaluateJobForStudent(statJob, { ...DEV_PROFILE, major: "응용통계학과" }, NOW).matched.includes("전공 우대·일치"));
+
+  const histJob: JobPosting = { ...SAMPLE_JOBS[0]!, id: "job-hist", majors: ["역사"] };
+  assert.equal(evaluateJobForStudent(histJob, { ...DEV_PROFILE, major: "사학과" }, NOW).matched.includes("전공 우대·일치"), false);
+
+  const certJob: JobPosting = { ...SAMPLE_JOBS[0]!, id: "job-cert-grade", requiredCerts: ["컴퓨터활용능력1급"] };
+  assert.deepEqual(evaluateJobForStudent(certJob, { ...DEV_PROFILE, certs: ["컴퓨터활용능력"] }, NOW).missingCerts, ["컴퓨터활용능력1급"]);
+  assert.deepEqual(evaluateJobForStudent(certJob, { ...DEV_PROFILE, certs: ["컴퓨터활용능력 1급"] }, NOW).missingCerts, []);
 
   // 사람인: 영문 단어 경계 및 빈 회사명 건너뛰기.
   const saraminParsed = parseSaraminResponse({

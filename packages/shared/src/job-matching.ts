@@ -94,6 +94,38 @@ function tokenMatchesWithMinLen(a: string, b: string, minSubstrLen = 3): boolean
   return a.includes(b) || b.includes(a);
 }
 
+function stripMajorSuffix(normalized: string): string {
+  let s = normalized.replace(/(학전공|학부|학과|전공|계열)$/, "");
+  if (s.length >= 3 && s.endsWith("학")) {
+    s = s.slice(0, -1);
+  }
+  return s;
+}
+
+function jobMajorMatches(studentMajor: string, jobMajor: string): boolean {
+  if (!studentMajor || !jobMajor) return false;
+  if (studentMajor === jobMajor) return true;
+  const smStem = stripMajorSuffix(studentMajor);
+  const njStem = stripMajorSuffix(jobMajor);
+  if (smStem && njStem && smStem === njStem) return true;
+  // 단방향 포함만 허용: 학생 전공("경영학부", "회계세무학전공", "응용통계학과")이 공고의 2글자 이상 전공 토큰("경영", "회계", "통계")을 포함할 때만 일치.
+  if (njStem.length >= 2 && smStem.includes(njStem)) return true;
+  return false;
+}
+
+function extractCertGrade(normalized: string): string | null {
+  const match = normalized.match(/(\d)급/);
+  return match?.[1] ?? null;
+}
+
+function certTokenMatches(studentCert: string, requiredCert: string): boolean {
+  const reqGrade = extractCertGrade(requiredCert);
+  if (reqGrade !== null && extractCertGrade(studentCert) !== reqGrade) {
+    return false;
+  }
+  return tokenMatchesWithMinLen(studentCert, requiredCert, 3);
+}
+
 function normalizeGpaTo45(gpa: number, scale: CareerProfile["gpaMax"]): number {
   if (scale === "4.3") return (gpa / 4.3) * 4.5;
   if (scale === "4.0") return (gpa / 4.0) * 4.5;
@@ -235,7 +267,7 @@ export function evaluateJobForStudent(
     } else {
       const hit = job.majors.some((jm) => {
         const nj = normalizeToken(jm);
-        return studentMajors.some((sm) => tokenMatchesWithMinLen(sm, nj, 3));
+        return studentMajors.some((sm) => jobMajorMatches(sm, nj));
       });
       if (hit) {
         majorScore = 15;
@@ -281,7 +313,7 @@ export function evaluateJobForStudent(
   for (const cert of job.requiredCerts) {
     criteriaTotal += 1;
     const target = normalizeToken(cert);
-    const hasIt = certTokens.some((ct) => tokenMatchesWithMinLen(ct, target, 3));
+    const hasIt = certTokens.some((ct) => certTokenMatches(ct, target));
     if (hasIt) {
       criteriaHit += 1;
       matched.push(cert);

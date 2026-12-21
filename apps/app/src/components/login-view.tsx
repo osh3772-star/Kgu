@@ -95,7 +95,8 @@ export function LoginView({ compact }: LoginViewProps) {
   };
 
   const handleDemoPresetClick = () => {
-    if (signedIn || (hasUserData && !isDemoPreset)) {
+    if (signedIn) return;
+    if (hasUserData && !isDemoPreset) {
       setConfirmDemoOverwrite(true);
       return;
     }
@@ -206,7 +207,7 @@ export function LoginView({ compact }: LoginViewProps) {
           </Text>
         </Pressable>
 
-        {confirmDemoOverwrite ? (
+        {signedIn ? null : confirmDemoOverwrite ? (
           <View style={styles.confirmBox}>
             <Text style={styles.confirmText}>
               현재 입력된 정보를 경기대 3학년 데모 학생 예시로 바꿀까요?

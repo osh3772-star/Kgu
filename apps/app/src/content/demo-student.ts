@@ -14,7 +14,7 @@ import { DEFAULT_PROFILE, type ManagerProfile } from "../lib/manager-engine.ts";
  */
 
 export const DEMO_STUDENT_SUMMARY = "경기대 컴퓨터공학 3학년 예시 학생";
-export const DEMO_PREPARED_IDS = ["nat1", "mj1"] as const;
+export const DEMO_PREPARED_IDS = ["nat1", "natwork"] as const;
 
 export function createDemoStudentProfile(): ManagerProfile {
   const admissionYear = "2024";
@@ -35,8 +35,8 @@ export function createDemoStudentProfile(): ManagerProfile {
     firstSem: false,
     gpa: "3.85",
     gpaMax: "4.5",
-    credits: "18",
-    volunteer: "32",
+    credits: "",
+    volunteer: "",
     hasCert: true,
     hasLang: true,
     admissionYear,
@@ -53,7 +53,7 @@ export function createDemoStudentProfile(): ManagerProfile {
     hasJob: true,
     bracket: "5",
     region: "경기",
-    children: "2",
+    children: "",
     plan: {
       answered: true,
       earned: 89,

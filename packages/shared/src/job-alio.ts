@@ -101,13 +101,20 @@ function mapCategories(ncs: string | undefined, title: string): JobCategory[] {
   return out.length > 0 ? [...new Set(out)] : ["public_admin"];
 }
 
+const LOCAL_REGION_PATTERN = /(부산|대구|광주|대전|울산|세종|강원|충북|충남|전북|전남|경북|경남|제주|창원|청주|전주|포항|울산|천안|아산|김해|구미|여수|순천|춘천|원주|강릉)/;
+
 function mapRegions(raw: string | undefined): JobRegion[] {
   if (!raw || !raw.trim()) return [];
   const text = raw.trim();
   const regions: JobRegion[] = [];
   if (/서울/.test(text)) regions.push("seoul");
   if (/경기|인천/.test(text)) regions.push("gyeonggi_incheon");
-  if (/전국|본사|지사/.test(text)) regions.push("nationwide");
+  const hasSpecificLocal = LOCAL_REGION_PATTERN.test(text);
+  if (/전국|전지역/.test(text) || (!hasSpecificLocal && regions.length === 0 && /본사|지사/.test(text))) {
+    regions.push("nationwide");
+  } else if (/본사.*지사|지사.*본사/.test(text) && !hasSpecificLocal) {
+    regions.push("nationwide");
+  }
   if (/원격|재택/.test(text)) regions.push("remote_hybrid");
   if (regions.includes("seoul") && regions.includes("gyeonggi_incheon")) {
     regions.push("metro_any");

@@ -218,6 +218,13 @@ export async function requestAiJobRecommendations(
       typeof (raw as { message?: unknown }).message === "string"
         ? (raw as { message: string }).message.trim()
         : "";
+    const serverReason =
+      typeof raw === "object" &&
+      raw !== null &&
+      "reason" in raw &&
+      typeof (raw as { reason?: unknown }).reason === "string"
+        ? (raw as { reason: string }).reason.trim()
+        : "";
     if (!response.ok) {
       if (response.status === 401) {
         return {
@@ -240,10 +247,18 @@ export async function requestAiJobRecommendations(
           message: serverMsg || "AI 추천 기능이 아직 준비되지 않았어요.",
         };
       }
+      const friendlyByReason = serverReason.startsWith("network:")
+        ? "AI 분석 시간이 초과됐어요. 잠시 뒤 다시 시도하거나 아래 조건별 추천 공고를 먼저 확인해 주세요."
+        : serverReason.startsWith("auth:")
+          ? "AI 서버 설정을 확인하고 있어요. 아래 조건별 추천 공고를 먼저 확인해 주세요."
+          : "";
       return {
         ok: false,
         reason: "unavailable",
-        message: serverMsg || "AI 추천을 만들지 못했어요. 규칙 추천 목록을 확인해 주세요.",
+        message:
+          friendlyByReason ||
+          serverMsg ||
+          "AI 맞춤 분석을 만들지 못했어요. 아래 조건별 추천 공고를 먼저 확인해 주세요.",
       };
     }
 

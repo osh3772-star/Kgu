@@ -48,14 +48,63 @@ const SIDO_BY_PREFIX: Readonly<Record<string, string>> = {
   "50": "제주",
 };
 
-const SIGUNGU_HIGHLIGHTS: Readonly<Record<string, string>> = {
+const SIGUNGU_NAME_BY_CODE: Readonly<Record<string, string>> = {
   "4111": "수원",
   "41111": "수원",
   "41113": "수원",
   "41115": "수원",
   "41117": "수원",
+  "4113": "성남",
+  "41131": "성남",
+  "41133": "성남",
+  "41135": "성남",
+  "41150": "의정부",
+  "4117": "안양",
+  "41171": "안양",
+  "41173": "안양",
+  "4119": "부천",
+  "41190": "부천",
+  "41192": "부천",
+  "41194": "부천",
+  "41196": "부천",
+  "41210": "광명",
+  "41220": "평택",
+  "41250": "동두천",
+  "4127": "안산",
+  "41271": "안산",
+  "41273": "안산",
+  "4128": "고양",
+  "41281": "고양",
+  "41285": "고양",
+  "41287": "고양",
+  "41290": "과천",
+  "41310": "구리",
+  "41360": "남양주",
+  "41370": "오산",
+  "41390": "시흥",
+  "41410": "군포",
+  "41430": "의왕",
+  "41450": "하남",
+  "4146": "용인",
+  "41461": "용인",
+  "41463": "용인",
+  "41465": "용인",
+  "41480": "파주",
+  "41500": "이천",
+  "41550": "안성",
+  "41570": "김포",
+  "41590": "화성",
+  "41610": "경기 광주",
+  "41630": "양주",
+  "41650": "포천",
+  "41670": "여주",
+  "41800": "연천",
+  "41820": "가평",
+  "41830": "양평",
   "11410": "서대문구",
 };
+
+const SIGUNGU_HIGHLIGHTS = SIGUNGU_NAME_BY_CODE;
 
 const REGION_SYNONYMS: Readonly<Record<string, string>> = {
   서울특별시: "서울",
@@ -255,7 +304,8 @@ function parseNonNegInt(raw: unknown): number | null {
   const text = asTrimmed(raw, 20).replaceAll(",", "");
   if (!text || !/^\d+$/.test(text)) return null;
   const n = Number(text);
-  if (!Number.isSafeInteger(n) || n <= 0) return null;
+  // Postgres INTEGER 상한(약 21억) 초과 시 배치 upsert가 실패하지 않도록 null 처리한다.
+  if (!Number.isSafeInteger(n) || n <= 0 || n > 2_000_000_000) return null;
   return n;
 }
 
@@ -297,7 +347,10 @@ export function mapZipCodesToRegions(zipCdRaw: unknown): ParsedYouthRegions {
     else if (sig4) highlights.add(sig4);
   }
 
-  if (sidos.size === 0 || sidos.size >= 14) {
+  if (sidos.size === 0) {
+    return { regions: [], zipCodes: codes.slice(0, 40), isNationwide: false };
+  }
+  if (sidos.size >= 17) {
     return { regions: ["전국"], zipCodes: [], isNationwide: true };
   }
 
@@ -613,17 +666,101 @@ export type YouthPolicyFilter = {
   readonly campus?: string;
   /** 선택: 학생 만 나이(없으면 연령 필터 생략) */
   readonly age?: number | null;
+  /** 선택: 출생연도 기반 가능한 만 나이 범위([생일 전, 생일 후]) */
+  readonly ageRange?: readonly [number, number] | null;
   /** 대분류 필터("전체" 또는 "교육" 등) */
   readonly category?: string;
   /** 검색어 */
   readonly query?: string;
   /** 내 지역 + 전국 정책만 보기 */
   readonly onlyMyRegion?: boolean;
-  /** 14일 이내 마감 임박만 보기 */
+  /** 14일 이내 신청 마감 임박만 보기(사업기간 종료일은 제외) */
   readonly onlyUrgent?: boolean;
   /** 한국 시간 오늘 날짜(YYYY-MM-DD) */
   readonly today: string;
 };
+
+export type YouthPolicyRegionScope = {
+  readonly scope: "nationwide" | "sido" | "sigungu";
+  readonly sidoNames: readonly string[];
+  readonly sigunguNames: readonly string[];
+};
+
+const KNOWN_SIDO_NAMES = new Set(Object.values(SIDO_BY_PREFIX));
+const KNOWN_SIGUNGU_NAMES = new Set(Object.values(SIGUNGU_NAME_BY_CODE));
+
+/** 정책의 zipCodes·regions에서 전국 / 시도 전체 / 특정 시군구 전용 범위를 판정한다. */
+export function policyRegionScope(
+  policy: Pick<YouthPolicy, "isNationwide" | "regions" | "zipCodes">,
+): YouthPolicyRegionScope {
+  if (policy.isNationwide) {
+    return { scope: "nationwide", sidoNames: [], sigunguNames: [] };
+  }
+  const sidoSet = new Set<string>();
+  const sigunguSet = new Set<string>();
+  const countBySido = new Map<string, Set<string>>();
+  let hasWildcardSido = false;
+
+  for (const code of policy.zipCodes) {
+    const prefix = code.slice(0, 2);
+    const sido = SIDO_BY_PREFIX[prefix];
+    if (sido) {
+      sidoSet.add(sido);
+      const bucket = countBySido.get(sido) ?? new Set<string>();
+      bucket.add(code.slice(0, 5));
+      countBySido.set(sido, bucket);
+      if (prefix === "36" || (code.length >= 5 && code.slice(2, 5) === "000")) {
+        hasWildcardSido = true;
+      }
+    }
+    const sig5 = SIGUNGU_NAME_BY_CODE[code.slice(0, 5)];
+    const sig4 = SIGUNGU_NAME_BY_CODE[code.slice(0, 4)];
+    if (sig5) sigunguSet.add(sig5);
+    else if (sig4) sigunguSet.add(sig4);
+  }
+
+  for (const r of policy.regions) {
+    if (KNOWN_SIDO_NAMES.has(r)) sidoSet.add(r);
+    else if (KNOWN_SIGUNGU_NAMES.has(r)) sigunguSet.add(r);
+  }
+
+  if (policy.zipCodes.length === 0) {
+    if (sigunguSet.size > 0) {
+      return { scope: "sigungu", sidoNames: [...sidoSet], sigunguNames: [...sigunguSet] };
+    }
+    return { scope: "sido", sidoNames: [...sidoSet], sigunguNames: [] };
+  }
+
+  const maxPerSido = Math.max(0, ...[...countBySido.values()].map((s) => s.size));
+  if (hasWildcardSido || maxPerSido >= 10) {
+    return { scope: "sido", sidoNames: [...sidoSet], sigunguNames: [...sigunguSet] };
+  }
+  return { scope: "sigungu", sidoNames: [...sidoSet], sigunguNames: [...sigunguSet] };
+}
+
+/** 카드·목록용 지역 배지 문구(시군구 전용 정책은 "경기(성남)" 또는 "경기 일부"로 구분). */
+export function formatYouthPolicyRegionLabel(
+  policy: Pick<YouthPolicy, "isNationwide" | "regions" | "zipCodes">,
+): string {
+  if (policy.isNationwide) return "전국";
+  const info = policyRegionScope(policy);
+  if (info.scope === "sigungu") {
+    const sido = info.sidoNames[0] ?? "";
+    if (info.sigunguNames.length === 1) {
+      const sig = info.sigunguNames[0]!;
+      return sido && !sig.startsWith(sido) ? `${sido}(${sig})` : sig;
+    }
+    if (info.sigunguNames.length > 1) {
+      return sido ? `${sido}(${info.sigunguNames[0]} 외)` : `${info.sigunguNames[0]} 외`;
+    }
+    return sido ? `${sido} 일부` : "일부 지역";
+  }
+  if (info.sidoNames.length === 0) {
+    return policy.regions.length > 0 ? policy.regions.slice(0, 2).join(" · ") : "지역 확인";
+  }
+  if (info.sidoNames.length <= 2) return info.sidoNames.join(" · ");
+  return `${info.sidoNames.slice(0, 2).join(" · ")} 외 ${info.sidoNames.length - 2}`;
+}
 
 export type RankedYouthPolicy = {
   readonly policy: YouthPolicy;
@@ -684,17 +821,32 @@ export function rankYouthPolicies(
   const studentKeys = extractStudentRegionKeys(filter.region, filter.campus);
   const category = (filter.category ?? "").trim();
   const q = (filter.query ?? "").trim().toLowerCase();
-  const age = typeof filter.age === "number" && Number.isFinite(filter.age) ? filter.age : null;
+  const ageRange =
+    filter.ageRange &&
+    Number.isFinite(filter.ageRange[0]) &&
+    Number.isFinite(filter.ageRange[1])
+      ? ([Math.min(filter.ageRange[0], filter.ageRange[1]), Math.max(filter.ageRange[0], filter.ageRange[1])] as const)
+      : typeof filter.age === "number" && Number.isFinite(filter.age)
+        ? ([filter.age, filter.age] as const)
+        : null;
 
   const out: RankedYouthPolicy[] = [];
   for (const policy of items) {
     // 마감된 정책 제외
     if (policy.endDate !== null && policy.endDate < filter.today) continue;
 
-    // 나이 조건 검증(ageLimited 여부와 상관없이 min/max가 있으면 검증)
-    if (age !== null) {
-      if (policy.minAge !== null && age < policy.minAge) continue;
-      if (policy.maxAge !== null && age > policy.maxAge) continue;
+    // 나이 조건 검증(출생연도 범위가 경계에 걸리면 제외하지 않고 '연령 확인' 표시)
+    let ageBoundaryCheck = false;
+    if (ageRange !== null) {
+      const [minStudentAge, maxStudentAge] = ageRange;
+      if (policy.minAge !== null && maxStudentAge < policy.minAge) continue;
+      if (policy.maxAge !== null && minStudentAge > policy.maxAge) continue;
+      if (
+        (policy.minAge !== null && minStudentAge < policy.minAge) ||
+        (policy.maxAge !== null && maxStudentAge > policy.maxAge)
+      ) {
+        ageBoundaryCheck = true;
+      }
     }
 
     // 대분류 필터(실 온통청년 API의 '금융･복지･문화', '교육･직업훈련', '참여･기반' 모두 매칭)
@@ -721,17 +873,25 @@ export function rankYouthPolicies(
       if (!hay.includes(q)) continue;
     }
 
-    const daysLeft = policy.endDate ? daysBetweenYmd(filter.today, policy.endDate) : null;
+    // 신청기간(apply) 종료일만 마감 D-day로 계산한다(사업기간 종료일은 마감 임박 오인 방지).
+    const daysLeft =
+      policy.dateSource === "apply" && policy.endDate
+        ? daysBetweenYmd(filter.today, policy.endDate)
+        : null;
     if (filter.onlyUrgent && (daysLeft === null || daysLeft > 14)) {
       continue;
     }
 
-    const regionDirectHit =
-      !policy.isNationwide &&
-      studentKeys.length > 0 &&
-      studentKeys.some(
-        (key) => policy.regions.includes(key) || policy.title.includes(key),
-      );
+    // 지역 판정: 코드 기반만 사용(제목 부분 일치 제거). 시군구 전용 정책은 해당 시군구 학생에게만 '내 지역'.
+    const scopeInfo = policyRegionScope(policy);
+    let regionDirectHit = false;
+    if (!policy.isNationwide && studentKeys.length > 0) {
+      if (scopeInfo.scope === "sido") {
+        regionDirectHit = scopeInfo.sidoNames.some((sido) => studentKeys.includes(sido));
+      } else if (scopeInfo.scope === "sigungu") {
+        regionDirectHit = scopeInfo.sigunguNames.some((sig) => studentKeys.includes(sig));
+      }
+    }
     const regionMatched = policy.isNationwide || regionDirectHit;
 
     if (filter.onlyMyRegion && studentKeys.length > 0 && !regionMatched) {
@@ -747,6 +907,9 @@ export function rankYouthPolicies(
     } else if (policy.isNationwide) {
       score += 30;
       matchTags.push("전국");
+    }
+    if (ageBoundaryCheck) {
+      matchTags.push("연령 확인");
     }
 
     if (daysLeft !== null && daysLeft <= 7) {
@@ -767,7 +930,7 @@ export function rankYouthPolicies(
 
     if (COLLEGE_KEYWORDS.test(`${policy.title} ${policy.support} ${policy.keywords.join(" ")}`)) {
       score += 14;
-      matchTags.push("대학생 추천");
+      matchTags.push("관심 키워드");
     }
 
     if (policy.dateSource === "apply") {

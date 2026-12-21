@@ -497,7 +497,55 @@ export function evaluateScholarship(
   }
 
   if (rules.majors && rules.majors.length > 0) {
-    const normDept = (value: string) => value.toLowerCase().replace(/\s+/g, "");
+    const normDept = (value: string) => value.toLowerCase().replace(/[\s·ㆍ・()]/g, "");
+    const deptStem = (value: string): string => {
+      let s = normDept(value);
+      s = s.replace(/(학전공|학부|학과|전공)$/, "");
+      if (s.length >= 3 && s.endsWith("학")) {
+        s = s.slice(0, -1);
+      }
+      return s;
+    };
+    const normCollege = (value: string): string => {
+      let s = normDept(value);
+      s = s.replace(/(전체|소속|학생)$/, "");
+      if (s.endsWith("대") && !s.endsWith("대학")) {
+        s = `${s}학`;
+      }
+      return s;
+    };
+    const COLLEGE_ALIASES: Readonly<Record<string, readonly string[]>> = {
+      창의공과대학: ["공과대학", "공대", "창의공과대", "창의공대"],
+      인문대학: ["인문대"],
+      사회과학대학: ["사회과학대", "사과대"],
+      융합과학대학: ["융합과학대", "자연과학대학", "자연대"],
+      관광문화대학: ["관광문화대", "관광대"],
+      예술체육대학: ["예술체육대", "예체대", "예술대학", "체육대학"],
+      소프트웨어경영대학: ["소프트웨어경영대", "소경대"],
+      자유교양대학: ["자유교양대"],
+      자유전공학부: ["자유전공"],
+    };
+    const expandCollege = (
+      college: string,
+      deptName: string,
+      schoolName: string,
+      fieldName: string,
+    ): string[] => {
+      const cleaned = college.trim();
+      if (!cleaned) return [];
+      const baseNorm = normCollege(cleaned);
+      const out = [cleaned, baseNorm, ...(COLLEGE_ALIASES[baseNorm] ?? [])];
+      if (baseNorm === "소프트웨어경영대학") {
+        const lowerDept = `${deptName} ${schoolName}`;
+        if (schoolName === "경영학부" || /(경영|회계|세무)/.test(lowerDept)) {
+          out.push("경영대학", "경영대");
+        } else if (fieldName === "이공·자연" && !/(경영|회계|세무)/.test(lowerDept)) {
+          out.push("소프트웨어대학", "SW대학");
+        }
+      }
+      return out;
+    };
+
     const primaryMajor = profile.major.trim();
     const secondMajor = profile.doubleMajor ? profile.major2.trim() : "";
     const primaryDept = primaryMajor ? findKguDepartment(primaryMajor) : null;
@@ -520,32 +568,49 @@ export function evaluateScholarship(
     const collegeCandidates = [
       ...new Set(
         [
-          primaryDept?.college ?? "",
-          profile.college.trim(),
-          secondDept?.college ?? "",
+          ...expandCollege(
+            primaryDept?.college ?? "",
+            primaryDept?.name ?? primaryMajor,
+            primaryDept?.school ?? "",
+            primaryDept?.field ?? profile.field,
+          ),
+          ...expandCollege(
+            profile.college.trim(),
+            primaryDept?.name ?? primaryMajor,
+            primaryDept?.school ?? "",
+            primaryDept?.field ?? profile.field,
+          ),
+          ...expandCollege(
+            secondDept?.college ?? "",
+            secondDept?.name ?? secondMajor,
+            secondDept?.school ?? "",
+            secondDept?.field ?? "",
+          ),
         ].filter(Boolean),
       ),
     ];
     if (actualMajors.length === 0) {
       add("need", `대상 학과(${rules.majors.join("·")}) — 학과·전공을 입력해 주세요`);
     } else {
-      const matchedCollege = collegeCandidates.find((candidate) => {
-        const actual = normDept(candidate);
-        return rules.majors!.some((item) => {
-          const needle = normDept(item);
-          return needle.length > 0 && actual === needle;
-        });
+      const collegeNormSet = new Set(collegeCandidates.map(normCollege));
+      const matchedCollege = rules.majors.find((item) => {
+        const needle = normCollege(item);
+        return needle.length > 0 && collegeNormSet.has(needle);
       });
       const matchedMajor =
         matchedCollege ??
         majorCandidates.find((candidate) => {
           const actual = normDept(candidate);
+          const actualStem = deptStem(candidate);
           return rules.majors!.some((item) => {
             const needle = normDept(item);
             if (!needle || !actual) return false;
             if (actual === needle) return true;
-            if (needle.length >= 2 && actual.includes(needle)) return true;
-            if (actual.length >= 3 && needle.includes(actual)) return true;
+            const needleStem = deptStem(item);
+            // 학과·학부·전공 접미사만 뗀 어간이 정확히 같을 때 일치 처리(역방향 부분 일치 오탐 차단).
+            if (actualStem.length >= 2 && needleStem.length >= 2 && actualStem === needleStem) {
+              return true;
+            }
             return false;
           });
         });
@@ -834,16 +899,43 @@ export type NextCycleGuidance = {
 const DEFAULT_PREP_TIP =
   "지금 준비함에 담아 필요 서류를 미리 모아 두면 다음 공고 때 바로 신청할 수 있어요.";
 
-/** 마감일이 지난 반복 장학금에 대해 다음 회차 안내를 돌려준다(마감 전·날짜 미상·일회성은 null). */
+/**
+ * 마감일이 지난 반복 장학금에는 다음 회차 안내를, 마감일이 미정(`null`)인 반복 장학금에는 정기 모집 안내를 돌려준다.
+ * 마감 전 고정 날짜가 있거나 일회성 장학금은 null.
+ */
 export function nextCycleGuidance(
   scholarship: Pick<Scholarship, "deadline" | "deadlineTime" | "recurring" | "nextCycleHint" | "prepHint">,
   nowMs: number,
 ): NextCycleGuidance | null {
+  const prepTip = scholarship.prepHint?.trim() || DEFAULT_PREP_TIP;
+  if (scholarship.deadline === null) {
+    if (scholarship.nextCycleHint?.trim()) {
+      return {
+        badge: "정기 모집",
+        summary: scholarship.nextCycleHint.trim(),
+        prepTip,
+      };
+    }
+    if (scholarship.recurring === "semester") {
+      return {
+        badge: "매 학기 모집",
+        summary: "매 학기 반복 모집하는 장학금이에요. 이번 학기 공고 일정은 원문에서 확인해 주세요.",
+        prepTip,
+      };
+    }
+    if (scholarship.recurring === "annual") {
+      return {
+        badge: "매년 모집",
+        summary: "매년 반복 모집하는 장학금이에요. 올해 모집 공고 일정은 원문에서 확인해 주세요.",
+        prepTip,
+      };
+    }
+    return null;
+  }
   const days = daysUntil(scholarship.deadline, nowMs, scholarship.deadlineTime);
   if (days === null || days >= 0) {
     return null;
   }
-  const prepTip = scholarship.prepHint?.trim() || DEFAULT_PREP_TIP;
   if (scholarship.nextCycleHint?.trim()) {
     return {
       badge: "다음 회차 예정",
@@ -1502,6 +1594,16 @@ export function ageFromBirthYear(birthYear: string, nowMs: number = Date.now()):
   const currentYear = new Date(nowMs + 9 * 3_600_000).getUTCFullYear();
   const age = currentYear - born;
   return age >= 14 && age <= 70 ? age : null;
+}
+
+/** 출생연도 기준 가능한 만 나이 범위([생일 전, 생일 후]). 예: 2026년 기준 2004년생 -> [21, 22]. */
+export function ageRangeFromBirthYear(
+  birthYear: string,
+  nowMs: number = Date.now(),
+): readonly [number, number] | null {
+  const age = ageFromBirthYear(birthYear, nowMs);
+  if (age === null) return null;
+  return [age - 1, age];
 }
 
 export function parseProfile(raw: unknown): ManagerProfile {

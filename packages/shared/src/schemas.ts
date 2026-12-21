@@ -319,7 +319,14 @@ export const createReportRequestSchema = z
     targetTitle: z.string().trim().min(1).max(200).nullable().optional(),
     reasonCode: reportReasonSchema,
     sourceUrl: httpUrlSchema.max(500).nullable().optional(),
-    message: z.string().trim().min(5).max(2000),
+    message: z
+      .string()
+      .trim()
+      .min(5)
+      .max(2000)
+      .refine((value) => value.replace(/[\s\u200B-\u200D\uFEFF]/g, "").length >= 5, {
+        message: "보이는 글자를 5자 이상 적어 주세요.",
+      }),
   })
   .strict();
 
@@ -329,7 +336,14 @@ export const createReportRequestSchema = z
  */
 export const createInquiryRequestSchema = z
   .object({
-    message: z.string().trim().min(5).max(2000),
+    message: z
+      .string()
+      .trim()
+      .min(5)
+      .max(2000)
+      .refine((value) => value.replace(/[\s\u200B-\u200D\uFEFF]/g, "").length >= 5, {
+        message: "보이는 글자를 5자 이상 적어 주세요.",
+      }),
     replyEmail: z.union([z.literal(""), z.string().trim().email().max(200)]).optional(),
     page: z.string().trim().max(200).optional(),
     website: z.string().max(200).optional(),

@@ -658,6 +658,12 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ManagerStoreValue>(() => {
     const store = (): FileStore | null => backendRef.current?.store ?? null;
+    const clearDemoIfActive = (): void => {
+      if (readDemoPresetFlag()) {
+        writeDemoPresetFlag(false);
+      }
+      setIsDemoPreset(false);
+    };
     return {
       ready,
       signedIn: storage === "account",
@@ -672,6 +678,7 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
       resolveMerge,
       notify,
       setProfile: (patch) => {
+        clearDemoIfActive();
         setState((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
       },
       addCategory: (name) => {
@@ -679,14 +686,17 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
         if (!trimmed) return null;
         const found = state.cats.find((cat) => cat.name === trimmed);
         if (found) return found.id;
+        clearDemoIfActive();
         const id = makeId("u_");
         setState((prev) => ({ ...prev, cats: [...prev.cats, { id, name: trimmed }] }));
         return id;
       },
       addCustom: (scholarship) => {
+        clearDemoIfActive();
         setState((prev) => ({ ...prev, custom: [...prev.custom, scholarship] }));
       },
       removeCustom: (id) => {
+        clearDemoIfActive();
         setState((prev) => ({
           ...prev,
           custom: prev.custom.filter((item) => item.id !== id),
@@ -695,6 +705,7 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
         }));
       },
       setReceived: (scholarshipId, received, scholarship) => {
+        clearDemoIfActive();
         const nowMs = Date.now();
         const target = scholarship ?? catalog.find((item) => item.id === scholarshipId);
         const key = target ? receivedKey(target, nowMs) : scholarshipId;
@@ -764,6 +775,7 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
         if (stateRef.current.prepared.some((item) => item.sid === scholarship.id)) {
           return false;
         }
+        clearDemoIfActive();
         const prepared = createPrepared(scholarship, filesRef.current, () => makeId("p"));
         setState((prev) => ({ ...prev, prepared: [prepared, ...prev.prepared] }));
         return true;
@@ -917,6 +929,10 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
       isDemoPreset,
       hasUserData,
       loadDemoStudent: async () => {
+        if (backendRef.current?.kind === "account") {
+          notify("로그인한 계정에서는 데모 예시를 덮어쓸 수 없어요. 로그아웃 후 체험해 주세요");
+          return false;
+        }
         const target = store();
         const nowMs = Date.now();
         let nextFiles = filesRef.current;
@@ -948,6 +964,10 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
         return true;
       },
       clearDemoStudent: async () => {
+        if (backendRef.current?.kind === "account") {
+          setIsDemoPreset(false);
+          return;
+        }
         const target = store();
         if (target) {
           const currentFiles = await target.list().catch(() => filesRef.current);
