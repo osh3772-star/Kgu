@@ -169,7 +169,7 @@ export function AiExplainPanel({
       ) : (
         <>
           <p className="meta small">
-            미리 써 둔 정적 설명이 없는 신규·외부 공고예요. AI(Gemini·Jev)가 공고 내용을 바탕으로 쉬운 요약과
+            미리 써 둔 정적 설명이 없는 신규·외부 공고예요. AI(Upstage Solar·Jev)가 공고 내용을 바탕으로 쉬운 요약과
             지원 포인트를 정리해 드려요.
           </p>
           <p className="meta small ai-privacy">
@@ -206,7 +206,7 @@ export function AiExplainPanel({
                       if (event.target.checked) setError(null);
                     }}
                   />
-                  공고 내용을 외부 AI(Google Gemini·TypeSafe Jev)로 보내는 내용을 확인했어요
+                  공고 내용을 외부 AI(Upstage Solar·TypeSafe Jev)로 보내는 내용을 확인했어요
                 </label>
               ) : null}
             </div>

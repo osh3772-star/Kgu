@@ -6,6 +6,8 @@ import {
   geminiGenerateContentResponseSchema,
   quoteAppearsInSource,
   readGeminiAnswerText,
+  readUpstageAnswerText,
+  upstageChatCompletionResponseSchema,
   type AiExplanation,
   type AiNoticeDraft,
   type ExplainRequest,
@@ -34,15 +36,34 @@ export const DEFAULT_AI_FALLBACK_MODEL_ID = DEFAULT_AI_MODEL_ID;
 /** 기본 모델 시도 횟수(첫 호출 + 재시도). 그다음 상위 모델이 1번 더 시도한다. */
 export const PRIMARY_MODEL_ATTEMPTS = 2;
 const REQUEST_TIMEOUT_MS = 30_000;
+const HIGH_REASONING_TIMEOUT_MS = 90_000;
 const MAX_SOURCE_CHARS = 15_000;
 const MAX_FEEDBACK_CHARS = 600;
 
 const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
+const UPSTAGE_ENDPOINT = "https://api.upstage.ai/v1/chat/completions";
+
+export type AiReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+
+const VALID_REASONING_EFFORTS: ReadonlySet<string> = new Set([
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+]);
+
+export function isUpstageSolarModel(model: string): boolean {
+  return /^solar-/i.test(model.trim());
+}
 
 export type GeminiConfig = {
   apiKey: string;
   modelId: string;
   fallbackModelId: string | null;
+  reasoningEffort?: AiReasoningEffort;
 };
 
 /** 기본 모델 + 쉼표 구분 대체 모델 목록으로 시도 순서를 만든다. */
@@ -67,6 +88,7 @@ export function readGeminiConfig(env: {
   AI_API_KEY?: string;
   AI_MODEL_ID?: string;
   AI_FALLBACK_MODEL_ID?: string;
+  AI_REASONING_EFFORT?: string;
 }): GeminiConfig | null {
   const apiKey = env.AI_API_KEY?.trim();
   if (!apiKey) {
@@ -79,10 +101,16 @@ export function readGeminiConfig(env: {
     fallbackRaw === "none"
       ? null
       : fallbackRaw || DEFAULT_AI_FALLBACK_MODEL_ID;
+  const effortRaw = env.AI_REASONING_EFFORT?.trim().toLowerCase();
+  const reasoningEffort =
+    effortRaw && VALID_REASONING_EFFORTS.has(effortRaw)
+      ? (effortRaw as AiReasoningEffort)
+      : undefined;
   return {
     apiKey,
     modelId,
     fallbackModelId: fallbackModelId === modelId ? null : fallbackModelId,
+    ...(reasoningEffort ? { reasoningEffort } : {}),
   };
 }
 
@@ -166,13 +194,168 @@ export function summarizeIssues(error: { issues: readonly { path: readonly Prope
 }
 
 export type GeminiJsonOptions = {
-  readonly thinkingLevel?: "LOW" | "MEDIUM" | "HIGH";
+  readonly thinkingLevel?: "MINIMAL" | "LOW" | "MEDIUM" | "HIGH" | "XHIGH";
+  readonly reasoningEffort?: AiReasoningEffort;
   readonly timeoutMs?: number;
 };
 
+function sanitizeApiErrorText(raw: string): string {
+  return raw
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[key]")
+    .replace(/up_[0-9A-Za-z_-]{16,}/g, "[key]")
+    .slice(0, 200);
+}
+
 /**
- * Gemini에 프롬프트를 보내고 구조화 출력(JSON)을 받아 파싱까지 한다. 형식 검사는 부르는 쪽이 한다.
- * 실패하면 AttemptError를 던진다(원문이나 키는 메시지에 담지 않는다).
+ * OpenAI/Upstage Strict Structured Outputs 규칙에 맞게 JSON Schema를 정규화한다.
+ * - 모든 object 노드에 additionalProperties: false와 전체 properties의 required를 보강한다.
+ * - strict 모드 호환성을 위해 minimum/maximum은 제외하고, 숫자 범위는 서버 Zod 스키마가 검증한다.
+ */
+export function toStrictOpenAiJsonSchema(node: unknown): unknown {
+  if (Array.isArray(node)) {
+    return node.map((item) => toStrictOpenAiJsonSchema(item));
+  }
+  if (typeof node !== "object" || node === null) {
+    return node;
+  }
+  const src = node as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(src)) {
+    if (key === "minimum" || key === "maximum") continue;
+    if (key === "properties" && typeof value === "object" && value !== null && !Array.isArray(value)) {
+      const nextProps: Record<string, unknown> = {};
+      for (const [propKey, propVal] of Object.entries(value as Record<string, unknown>)) {
+        nextProps[propKey] = toStrictOpenAiJsonSchema(propVal);
+      }
+      out[key] = nextProps;
+    } else if (key === "items") {
+      out[key] = toStrictOpenAiJsonSchema(value);
+    } else {
+      out[key] = value;
+    }
+  }
+  const isObjectSchema =
+    out["type"] === "object" ||
+    (Array.isArray(out["type"]) && out["type"].includes("object")) ||
+    "properties" in out;
+  if (isObjectSchema && typeof out["properties"] === "object" && out["properties"] !== null) {
+    out["additionalProperties"] = false;
+    out["required"] = Object.keys(out["properties"] as Record<string, unknown>);
+  }
+  return out;
+}
+
+function parseJsonAnswerText(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    // 간혹 코드펜스(```json ... ```)로 감싸져 올 때 한 번만 벗겨 본다.
+    const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text.trim());
+    if (fenced?.[1]) {
+      try {
+        return JSON.parse(fenced[1]) as unknown;
+      } catch {
+        // 아래에서 invalid_json으로 처리
+      }
+    }
+    throw new AttemptError("invalid_json", "답이 올바른 JSON이 아님");
+  }
+}
+
+async function requestUpstageJson(
+  model: string,
+  apiKey: string,
+  prompt: string,
+  schema: unknown,
+  temperature: number,
+  fetchFn: typeof fetch,
+  options?: GeminiJsonOptions,
+): Promise<unknown> {
+  const effort = options?.reasoningEffort;
+  const isHighReasoning = effort === "max" || effort === "xhigh" || effort === "high";
+  const timeoutMs = isHighReasoning
+    ? Math.max(options?.timeoutMs ?? 0, HIGH_REASONING_TIMEOUT_MS)
+    : (options?.timeoutMs ?? REQUEST_TIMEOUT_MS);
+
+  const bodyPayload: Record<string, unknown> = {
+    model,
+    temperature,
+    messages: [{ role: "user", content: prompt }],
+    response_format: {
+      type: "json_schema",
+      json_schema: {
+        name: "structured_output",
+        strict: true,
+        schema: toStrictOpenAiJsonSchema(schema),
+      },
+    },
+  };
+  if (effort) {
+    bodyPayload["reasoning_effort"] = effort;
+  }
+
+  let response: Response;
+  try {
+    response = await fetchFn(UPSTAGE_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(bodyPayload),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "Error";
+    const isTimeout = name === "TimeoutError" || name === "AbortError";
+    throw new AttemptError("network", `호출 실패(${name})`, false, isTimeout);
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    throw new AttemptError("auth", `API 키가 거부됨(HTTP ${response.status})`, true);
+  }
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const body: unknown = await response.json();
+      if (body && typeof body === "object" && "error" in body) {
+        const err = (body as { error?: { message?: unknown } }).error;
+        if (typeof err?.message === "string") {
+          detail = ` ${sanitizeApiErrorText(err.message)}`;
+        }
+      }
+    } catch {
+      detail = "";
+    }
+    throw new AttemptError(
+      "http",
+      `HTTP ${response.status}${detail}`,
+      false,
+      response.status === 503 || response.status === 429,
+    );
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new AttemptError("bad_envelope", "응답이 JSON이 아님");
+  }
+  const envelope = upstageChatCompletionResponseSchema.safeParse(payload);
+  if (!envelope.success) {
+    throw new AttemptError("bad_envelope", "응답 구조가 예상과 다름");
+  }
+  const text = readUpstageAnswerText(envelope.data);
+  if (!text) {
+    const finish = envelope.data.choices?.[0]?.finish_reason ?? "unknown";
+    throw new AttemptError("empty", `답이 비어 있음(finishReason=${finish})`);
+  }
+  return parseJsonAnswerText(text);
+}
+
+/**
+ * AI 모델(Gemini 또는 Upstage Solar)에 프롬프트를 보내고 구조화 출력(JSON)을 받아 파싱까지 한다.
+ * 형식 검사는 부르는 쪽이 한다. 실패하면 AttemptError를 던진다(원문이나 키는 메시지에 담지 않는다).
  */
 export async function requestGeminiJson(
   model: string,
@@ -183,6 +366,9 @@ export async function requestGeminiJson(
   fetchFn: typeof fetch,
   options?: GeminiJsonOptions,
 ): Promise<unknown> {
+  if (isUpstageSolarModel(model)) {
+    return requestUpstageJson(model, apiKey, prompt, schema, temperature, fetchFn, options);
+  }
   const generationConfig: Record<string, unknown> = {
     temperature,
     responseFormat: {
@@ -192,11 +378,28 @@ export async function requestGeminiJson(
       },
     },
   };
-  if (options?.thinkingLevel) {
+  const thinkingLevel =
+    options?.thinkingLevel ??
+    (options?.reasoningEffort === "max" || options?.reasoningEffort === "xhigh"
+      ? "XHIGH"
+      : options?.reasoningEffort === "high"
+        ? "HIGH"
+        : options?.reasoningEffort === "medium"
+          ? "MEDIUM"
+          : options?.reasoningEffort === "low"
+            ? "LOW"
+            : options?.reasoningEffort === "minimal"
+              ? "MINIMAL"
+              : undefined);
+  if (thinkingLevel) {
     generationConfig["thinkingConfig"] = {
-      thinkingLevel: options.thinkingLevel,
+      thinkingLevel,
     };
   }
+  const timeoutMs =
+    thinkingLevel === "XHIGH" || thinkingLevel === "HIGH"
+      ? Math.max(options?.timeoutMs ?? 0, HIGH_REASONING_TIMEOUT_MS)
+      : (options?.timeoutMs ?? REQUEST_TIMEOUT_MS);
   let response: Response;
   try {
     response = await fetchFn(
@@ -211,7 +414,7 @@ export async function requestGeminiJson(
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           generationConfig,
         }),
-        signal: AbortSignal.timeout(options?.timeoutMs ?? REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       },
     );
   } catch (error) {
@@ -231,7 +434,7 @@ export async function requestGeminiJson(
       if (body && typeof body === "object" && "error" in body) {
         const err = (body as { error?: { message?: unknown } }).error;
         if (typeof err?.message === "string") {
-          detail = ` ${err.message.replace(/AIza[0-9A-Za-z_-]{20,}/g, "[key]").slice(0, 200)}`;
+          detail = ` ${sanitizeApiErrorText(err.message)}`;
         }
       }
     } catch {
@@ -265,11 +468,7 @@ export async function requestGeminiJson(
     throw new AttemptError("empty", `답이 비어 있음(finishReason=${finish})`);
   }
 
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    throw new AttemptError("invalid_json", "답이 올바른 JSON이 아님");
-  }
+  return parseJsonAnswerText(text);
 }
 
 async function callOnce(
@@ -278,6 +477,7 @@ async function callOnce(
   apiKey: string,
   feedback: string | null,
   fetchFn: typeof fetch,
+  reasoningEffort?: AiReasoningEffort,
 ): Promise<AiNoticeDraft> {
   const json = await requestGeminiJson(
     model,
@@ -286,6 +486,7 @@ async function callOnce(
     AI_NOTICE_DRAFT_JSON_SCHEMA,
     0,
     fetchFn,
+    reasoningEffort ? { reasoningEffort } : undefined,
   );
   const parsed = aiNoticeDraftSchema.safeParse(json);
   if (!parsed.success) {
@@ -318,7 +519,14 @@ export async function extractNoticeWithGemini(
   for (const model of plan) {
     if (skippedModels.has(model)) continue;
     try {
-      const draft = await callOnce(input, model, config.apiKey, feedback, fetchFn);
+      const draft = await callOnce(
+        input,
+        model,
+        config.apiKey,
+        feedback,
+        fetchFn,
+        config.reasoningEffort,
+      );
       attempts.push({ model, ok: true });
       return { status: "ok", model, draft, sourceUrl: input.sourceUrl, attempts };
     } catch (error) {
@@ -426,6 +634,7 @@ export async function explainScholarshipWithGemini(
         AI_EXPLANATION_JSON_SCHEMA,
         0.2,
         fetchFn,
+        config.reasoningEffort ? { reasoningEffort: config.reasoningEffort } : undefined,
       );
       const parsed = aiExplanationSchema.safeParse(json);
       if (!parsed.success) {
