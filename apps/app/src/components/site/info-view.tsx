@@ -251,7 +251,7 @@ export function InfoView() {
     if (next) {
       select(next.key, true);
     } else {
-      router.push("/recommend" as Href);
+      router.push("/my" as Href);
     }
   };
 
@@ -812,11 +812,13 @@ export function InfoView() {
             {signedIn ? "내 계정에 저장돼요." : "로그인 전에는 이 브라우저에만 저장돼요."}
           </p>
           <div className="row">
-            <button type="button" className="btn" onClick={() => router.push("/my" as Href)}>
-              내 대학생활 보기
-            </button>
+            {next ? (
+              <button type="button" className="btn" onClick={() => router.push("/my" as Href)}>
+                내 대학생활 보기
+              </button>
+            ) : null}
             <button type="button" className="btn primary" onClick={saveAndContinue}>
-              {next ? `저장하고 ${next.label}` : "저장하고 장학·지원금 보기"}
+              {next ? `다음: ${next.label}` : "다 넣었어요, 내 대학생활 보기"}
             </button>
           </div>
         </div>

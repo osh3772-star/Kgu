@@ -39,7 +39,10 @@ import {
   buildDates,
   buildTodos,
   CORE_LABEL,
+  CORE_OPENS,
+  CORE_STEPS,
   CORE_TARGET,
+  CORE_TOPIC,
   coreProgress,
   earnedCredits,
   fitCount,
@@ -331,21 +334,26 @@ export function MyView() {
         </div>
         {progress.missing.length > 0 || welcome ? (
           <div className={`z-fill${welcome ? " z-hello" : ""}`} role="status">
-            <p>
-              <b>
-                {welcome
-                  ? progress.missing.length > 0
-                    ? "답한 만큼 세팅했어요"
-                    : "다 세팅했어요"
-                  : `내 정보 ${progress.done}/${progress.done + progress.missing.length}`}
-              </b>
-              {progress.missing.length > 0
-                ? ` ${progress.missing.map((step) => CORE_LABEL[step]).join(", ")}${objectParticle(CORE_LABEL[progress.missing[progress.missing.length - 1] ?? "major"])} 넣으면 비어 있는 칸이 채워져요`
-                : " 아래 할 일부터 챙겨요"}
-            </p>
+            {progress.missing[0] ? <Sticker topic={CORE_TOPIC[progress.missing[0]]} /> : null}
+            <div className="z-fill-text">
+              <p className="z-fill-step">
+                <span className="z-fill-bar" aria-hidden="true">
+                  {CORE_STEPS.map((step) => (
+                    <i key={step} className={progress.missing.includes(step) ? undefined : "z-filled"} />
+                  ))}
+                </span>
+                내 정보 {progress.done}/{CORE_STEPS.length}
+                {welcome ? " · 답한 만큼 세팅했어요" : ""}
+              </p>
+              <p className="z-fill-main">
+                {progress.missing[0]
+                  ? `${CORE_LABEL[progress.missing[0]]}${progress.missing.length === 1 ? "만" : "부터"} 넣으면 ${CORE_OPENS[progress.missing[0]]}`
+                  : "다 세팅했어요. 아래 할 일부터 챙겨요."}
+              </p>
+            </div>
             {progress.missing[0] ? (
               <NavLink className="z-btn z-n" href={infoHref(CORE_TARGET[progress.missing[0]])}>
-                마저 넣기
+                {CORE_LABEL[progress.missing[0]]} {progress.missing[0] === "career" ? "고르기" : "넣기"}
               </NavLink>
             ) : null}
           </div>

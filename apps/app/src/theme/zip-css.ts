@@ -872,11 +872,16 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-lock-list i{font-size:15px;font-weight:750;text-decoration:underline;text-underline-offset:4px}
 .zip .z-on-peek .z-on-act .z-skipq{text-align:center}
 /* ─ 내 대학생활: 채운 정도와 다음에 넣을 것 ─ */
-.zip .z-fill{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;max-width:calc(1300px + 2*var(--pad));margin:6px auto 0;padding:12px var(--pad)}
-.zip .z-fill p{flex:1 1 300px;font-size:17px;font-weight:600;line-height:1.45}
-.zip .z-fill b{font-weight:800;margin-right:6px}
-.zip .z-fill .z-btn{min-height:48px;padding:0 22px;font-size:18px}
-.zip .z-fill.z-hello{background:#fff;border-radius:18px;max-width:calc(1300px);margin:8px var(--pad) 0}
+/* 내 정보 안내: 무엇을 넣으면 무엇이 좋아지는지 한 장의 카드로 */
+.zip .z-fill{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 20px;max-width:1300px;margin:8px max(var(--pad),calc((100% - 1300px)/2)) 0;padding:16px 22px;background:#fff;border-radius:22px;box-shadow:0 0 0 2px var(--line),0 10px 24px rgba(16,42,70,.08)}
+.zip .z-fill>img{width:64px;height:auto}
+.zip .z-fill:not(:has(>img)){grid-template-columns:minmax(0,1fr)}
+.zip .z-fill-step{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;color:var(--soft)}
+.zip .z-fill-bar{display:inline-flex;gap:4px}
+.zip .z-fill-bar i{width:22px;height:8px;border-radius:4px;background:var(--line)}
+.zip .z-fill-bar i.z-filled{background:var(--orange)}
+.zip .z-fill-main{margin-top:4px;font-size:clamp(19px,1.6vw,22px);font-weight:800;line-height:1.4;color:var(--deep);text-wrap:balance}
+.zip .z-fill .z-btn{min-height:52px;padding:0 24px;font-size:18px;white-space:nowrap}
 .zip .z-rail a.z-need strong,.zip .z-rail a.z-part strong{color:var(--soft)}
 .zip .z-rail a.z-need strong{font-size:18px}
 @media (max-width:1080px){
@@ -915,8 +920,7 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-on-act .z-skipq,.zip .z-on-act .z-back{align-self:center}
 /* 끝 화면: "다 열기" 단추를 엄지 자리에 붙여 둔다 */
 .zip .z-on-peek .z-on-act{position:sticky;bottom:0;z-index:2;margin:6px calc(-1*var(--pad)) 0;padding:22px var(--pad) max(12px,env(safe-area-inset-bottom));background:linear-gradient(rgba(242,161,54,0),var(--lining) 26%)}
-.zip .z-fill{padding:10px var(--pad)} .zip .z-fill p{font-size:16px} .zip .z-fill .z-btn{width:100%}
-.zip .z-fill.z-hello{margin:8px var(--pad) 0;padding:12px 14px}
+.zip .z-fill{grid-template-columns:48px minmax(0,1fr);padding:14px 16px;gap:4px 12px;margin:8px var(--pad) 0} .zip .z-fill>img{width:48px} .zip .z-fill-main{font-size:18px} .zip .z-fill .z-btn{grid-column:1/-1;width:100%;margin-top:8px}
 /* 내 대학생활: 할 일이 먼저 보이게 학점 지퍼 대신 이빨 한 줄만 */
 .zip .z-grad{display:none} .zip .z-head{background:var(--fabric);margin-bottom:22px}
 .zip .z-head:after{content:"";display:block;height:14px;margin-bottom:-7px;background:repeating-linear-gradient(90deg,var(--teeth) 0 7px,transparent 7px 14px) 0 0/100% 7px no-repeat,repeating-linear-gradient(90deg,transparent 0 7px,var(--teeth) 7px 14px) 0 100%/100% 7px no-repeat}

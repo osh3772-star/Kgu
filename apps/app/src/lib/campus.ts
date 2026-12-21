@@ -765,6 +765,24 @@ export const CORE_TARGET: Readonly<Record<CoreStep, InfoTarget>> = {
   career: { tab: "grades", field: "specs" },
 };
 
+/** 그 정보를 넣으면 무엇이 좋아지는지(내 대학생활 위 안내에 쓴다) */
+export const CORE_OPENS: Readonly<Record<CoreStep, string>> = {
+  major: "졸업 학점과 전공필수 과목이 나와요",
+  year: "학년에 맞는 일정과 장학금을 골라 줘요",
+  earned: "졸업까지 남은 학점과 학기 계획이 나와요",
+  bracket: "받을 수 있는 장학금이 상·중·하로 정확해져요",
+  career: "나에게 맞는 인턴·채용 공고가 열려요",
+};
+
+/** 안내에 붙일 그림 */
+export const CORE_TOPIC: Readonly<Record<CoreStep, TopicKey>> = {
+  major: "books",
+  year: "calendar",
+  earned: "credits",
+  bracket: "coins",
+  career: "career",
+};
+
 export const CORE_LABEL: Readonly<Record<CoreStep, string>> = {
   major: "학과",
   year: "학년",
