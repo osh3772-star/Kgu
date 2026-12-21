@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { NavLink } from "@/components/site/nav-link";
+import { TopMenu } from "@/components/site/top-menu";
 import { BagMouth, DeskCalendar, ResultText, Sticker, TermList, useNow, ZipStyle } from "@/components/zip/parts";
 import { SCHOLARSHIP_CATALOG } from "@/content/scholarship-catalog";
 import {
@@ -51,7 +52,7 @@ export function LandingView() {
   const rootRef = useRef<HTMLDivElement>(null);
   const [student, setStudent] = useState<DemoStudent>(DEMO_STUDENT);
   const [open, setOpen] = useState<TopicKey | null>(null);
-  const { ready, signedIn, state } = useManager();
+  const { ready, state } = useManager();
   const { schedules } = useAppStore();
   const now = useNow();
   useScreenTitle(ZIP_META.title, { full: true });
@@ -130,13 +131,7 @@ export function LandingView() {
       </a>
       <header className="z-lbar">
         {LOGO}
-        <nav aria-label="주요 메뉴">
-          <NavLink href="/recommend">장학·지원금</NavLink>
-          <NavLink href="/jobs">인턴·취업</NavLink>
-          <NavLink href="/calendar">캘린더</NavLink>
-          {answered ? <NavLink href="/my">내 대학생활</NavLink> : null}
-          <NavLink href={signedIn ? "/login" : "/login?next=/"}>{signedIn ? "내 계정" : "로그인"}</NavLink>
-        </nav>
+        <TopMenu />
       </header>
 
       <main id="main-content" tabIndex={-1} style={{ outline: 0 }}>

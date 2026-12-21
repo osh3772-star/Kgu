@@ -83,31 +83,37 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 /* 머리말 */
 .site-header { position: relative; z-index: 5; padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.hub-links { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.hub-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 5px 14px; border-radius: 999px; background: rgba(16, 42, 70, .08); color: var(--brand) !important; text-decoration: none; font-size: 15px; white-space: nowrap; }
-.hub-links a:hover { background: rgba(16, 42, 70, .16); }
-.hub-links a.hub-primary { background: var(--accent); color: var(--ink) !important; }
-.hub-links a.hub-primary:hover { filter: brightness(0.96); }
+/* 오른쪽 위 메뉴(TopMenu): 모든 화면이 같은 글자·같은 간격·같은 밑줄. 좁은 화면은 "메뉴" 단추 하나로 접는다. */
+html body .tmenu { position: relative; margin-left: auto; color: #102A46; }
+html body .tmenu ul { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 0 clamp(14px, 1.8vw, 26px); }
+html body .tmenu a { display: inline-flex; align-items: center; min-height: 44px; color: inherit !important; text-decoration: none; white-space: nowrap; }
+html body .tmenu a:hover, html body .tmenu a[aria-current] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 7px; }
+html body .tmenu-btn { display: none; }
+/* 글꼴도 모든 화면에서 같게: 어디서나 이미 받아 둔 BRR을 쓴다(대학생zip 화면의 본문 글꼴 지정보다 앞선다). */
+html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sans Variable", Pretendard, sans-serif !important; font-weight: 400; font-synthesis: none; font-size: 17px; letter-spacing: -.005em; }
+@media (max-width: 820px) {
+  html body .tmenu-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1.5px solid currentColor; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
+  html body .tmenu ul { display: none; position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; flex-direction: column; align-items: stretch; min-width: 210px; padding: 8px; border-radius: 16px; background: #fff; color: #102A46; box-shadow: 0 14px 36px rgba(16, 42, 70, .2); }
+  html body .tmenu ul.tmenu-open { display: flex; }
+  html body .tmenu a { width: 100%; min-height: 48px; padding: 0 14px; border-radius: 10px; }
+  html body .tmenu a:hover, html body .tmenu a[aria-current] { text-decoration: none; background: rgba(16, 42, 70, .07); }
+  html body .tmenu .tmenu-login { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(16, 42, 70, .1); }
+}
 .logo-link { display: inline-flex; border-radius: 10px; align-items: center; min-height: 44px; }
 .logo { height: 34px; width: auto; display: block; }
 .tabs { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: 14px; color: var(--brand) !important; text-decoration: none; font-size: 16px; white-space: nowrap; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .tab:hover { background: rgba(16, 42, 70, .08); }
 .tab[aria-current=page] { background: var(--brand); color: var(--on-brand) !important; }
-.tab .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: var(--on-brand); font-size: 13px; line-height: 1; flex: none; }
-.tab[aria-current=page] .num { background: var(--accent); color: var(--ink); }
 .tab .count { min-width: 22px; padding: 0 7px; border-radius: 999px; background: rgba(16, 42, 70, .12); font-size: 13px; text-align: center; }
 .tab[aria-current=page] .count { background: rgba(255, 253, 248, .24); }
-.tab.side { margin-left: auto; }
 @media (max-width: 640px) {
   .logo { height: 30px; }
   .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
   .tabs > li { min-width: 0; }
   .tab { width: 100%; justify-content: center; gap: 5px; min-height: 44px; padding: 6px 6px; border-radius: 12px; font-size: 14px; }
-  .tab .num { width: 20px; height: 20px; font-size: 12px; }
-  .tab .count { min-width: 18px; padding: 0 5px; font-size: 12px; }
-  .tab.side { margin-left: 0; }
-}
+    .tab .count { min-width: 18px; padding: 0 5px; font-size: 12px; }
+  }
 @media (max-width: 350px) {
   .tab { font-size: 13px; gap: 4px; padding: 6px 4px; }
 }

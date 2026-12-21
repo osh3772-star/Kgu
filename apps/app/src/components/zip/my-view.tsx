@@ -18,6 +18,7 @@ import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
+import { TopMenu } from "@/components/site/top-menu";
 import { FitBoard } from "@/components/zip/fit-board";
 import { DeskCalendar, GradZipper, Sticker, TermList, useNow, ZipStyle } from "@/components/zip/parts";
 import { DEMO_JOB_POSTINGS, JOB_EMPLOYMENT_TYPE_LABELS, JOB_SOURCE_LABELS } from "@/content/job-catalog";
@@ -323,15 +324,9 @@ export function MyView() {
             <img src="/zip/logo.webp" width={372} height={107} alt={ZIP_NAME} />
           </NavLink>
           <p className="z-whoami">
-            <span>{profile.major}</span> <span>{profile.year}학년</span>
-            <NavLink href="/info">내 정보</NavLink>
-            <NavLink href="/recommend">장학·지원금</NavLink>
-            <NavLink href="/jobs">인턴·취업</NavLink>
-            <NavLink href="/calendar">캘린더</NavLink>
+            {profile.major ? <span>{profile.major}</span> : null} {profile.year ? <span>{profile.year}학년</span> : null}
           </p>
-          <NavLink className="z-login" href={signedIn ? "/login" : "/login?next=/my"}>
-            {signedIn ? "내 계정" : "로그인"}
-          </NavLink>
+          <TopMenu />
         </div>
         {progress.missing.length > 0 || welcome ? (
           <div className={`z-fill${welcome ? " z-hello" : ""}`} role="status">
@@ -489,7 +484,9 @@ export function MyView() {
       <footer className="z-own">
         <p>
           {signedIn ? (
-            "답한 내용은 내 계정에 저장돼요."
+            <>
+              답한 내용은 내 계정에 저장돼요. <NavLink href="/login">계정 관리</NavLink>
+            </>
           ) : (
             <>
               답한 내용은 이 브라우저에만 저장돼요. <NavLink href="/login">로그인하면</NavLink> 다른 기기에서도 볼 수 있어요.

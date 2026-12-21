@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { DepartmentPicker } from "@/components/site/department-picker";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
+import { TopMenu } from "@/components/site/top-menu";
 import { Sticker, useNow, ZipStyle } from "@/components/zip/parts";
 import {
   CAREER_AVAILABILITY_OPTIONS,
@@ -398,19 +399,7 @@ export function JobsView() {
           <NavLink href="/" aria-label={`${ZIP_NAME} 처음 화면`}>
             {LOGO}
           </NavLink>
-          <nav className="z-hnav" aria-label="서비스 이동">
-            <NavLink href="/my">내 대학생활</NavLink>
-            <NavLink href="/my#credits">학점·졸업</NavLink>
-            <NavLink href="/recommend">장학·지원금</NavLink>
-            <NavLink href="/jobs" aria-current="page">
-              인턴·취업
-            </NavLink>
-            <NavLink href="/calendar">캘린더</NavLink>
-            <NavLink href="/info">내 정보</NavLink>
-          </nav>
-          <NavLink className="z-login" href={signedIn ? "/login" : "/login?next=/jobs"}>
-            {signedIn ? "내 계정" : "로그인"}
-          </NavLink>
+          <TopMenu />
         </div>
 
         <section className="z-jhero" aria-labelledby="screen-title-jobs">

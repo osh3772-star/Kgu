@@ -298,11 +298,10 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-bar{display:flex;align-items:center;gap:30px;min-height:84px}
 .zip .z-bar img{width:clamp(128px,11vw,158px);height:auto}
 .zip .z-whoami{margin-left:auto;display:flex;gap:18px}
+html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-whoami select{appearance:none;width:auto;field-sizing:content;font-weight:700;font-size:18px;min-height:44px;border:0;border-bottom:2px solid #7FA0BF;border-radius:0;padding:0 24px 0 0;color:#fff;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 7l6 6 6-6' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 2px center/14px;cursor:pointer}
 .zip .z-whoami select:hover{border-color:#fff}
 .zip .z-whoami option{color:var(--ink)}
-.zip .z-login{font-weight:700;text-decoration:none;min-height:44px;display:flex;align-items:center}
-.zip .z-login:hover{text-decoration:underline;text-underline-offset:5px}
 .zip .z-now{display:flex;justify-content:space-between;align-items:center;gap:40px;padding-top:14px;padding-bottom:26px;min-height:262px}
 .zip .z-now h1{font-size:clamp(34px,4.7vw,66px);line-height:1.14;outline:0}
 .zip .z-when{font-size:clamp(19px,1.7vw,24px);font-weight:650;margin-top:12px}
@@ -607,9 +606,6 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 /* /jobs 인턴·취업 AI 추천 워크스페이스 */
 .zip.z-jobspage{background:var(--page);min-height:100vh}
 .zip .z-jhead{background:var(--fabric);color:var(--deep);padding-bottom:34px}
-.zip .z-hnav{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center}
-.zip .z-hnav a{text-decoration:none;font-size:16px;font-weight:650;min-height:44px;display:inline-flex;align-items:center;opacity:.88;white-space:nowrap}
-.zip .z-hnav a:hover,.zip .z-hnav a[aria-current=page]{opacity:1;text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
 .zip .z-jhero{max-width:calc(1300px + 2*var(--pad));margin:0 auto;padding:24px var(--pad) 0;display:grid;grid-template-columns:minmax(0,1fr) 156px;gap:24px;align-items:end}
 .zip .z-jeyebrow{font-size:15px;font-weight:750;color:#B9690F;margin-bottom:8px}
 .zip .z-jhero h1{font-size:clamp(34px,5.2vw,68px);line-height:1.1;outline:0}
@@ -721,8 +717,7 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
   .zip .z-jgrid2,.zip .z-jdl,.zip .z-jvault{grid-template-columns:minmax(0,1fr)}
   .zip .z-jitem{grid-template-columns:minmax(0,1fr)}
   .zip .z-jitem-side{justify-items:start;width:100%}
-  .zip .z-hnav{order:3;width:100%;gap:4px 14px;overflow-x:auto}
-  .zip .z-jsearch{width:100%;flex:1 1 100%}
+    .zip .z-jsearch{width:100%;flex:1 1 100%}
   .zip .z-jmodal{padding:20px 18px}
 }
 /* 천과 지퍼의 색 */
@@ -760,7 +755,6 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-later{display:none !important}
 .zip .z-more{display:block;width:100%;min-height:52px;margin-top:22px;border:0;border-radius:14px;background:rgba(255,255,255,.5);font-weight:750;font-size:18px}
 .zip .z-tier:not(.z-t-high) h3 span{display:block;line-height:1.15}
-.zip .z-whoami a[href="/jobs"],.zip .z-whoami a[href="/recommend"]{display:none}
 .zip .z-ask h2{scroll-margin-top:14px}
 .zip .z-typing{padding-bottom:46svh} .zip .z-typing .z-mine,.zip .z-typing .z-hint{display:none} .zip .z-typing .z-qbox{min-height:0}
 }
@@ -770,9 +764,6 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip.z-land{background:var(--fabric);color:var(--deep)}
 .zip .z-lbar{display:flex;align-items:center;justify-content:space-between;gap:20px;max-width:calc(1300px + 2*var(--pad));margin:auto;padding:18px var(--pad) 0}
 .zip .z-lbar img{width:clamp(132px,11vw,166px);height:auto}
-.zip .z-lbar nav{display:flex;gap:clamp(14px,2vw,30px)}
-.zip .z-lbar nav a{min-height:44px;display:flex;align-items:center;font-size:17px;font-weight:650;text-decoration:none;white-space:nowrap}
-.zip .z-lbar nav a:hover{text-decoration:underline;text-underline-offset:6px}
 .zip .z-hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(28px,4vw,72px);align-items:center;max-width:calc(1300px + 2*var(--pad));margin:auto;padding:clamp(24px,4svh,56px) var(--pad) clamp(40px,6svh,80px)}
 .zip .z-hero h1{white-space:pre-line;font-size:clamp(40px,5.4vw,84px);line-height:1.14}
 .zip .z-lead{font-size:clamp(18px,1.5vw,22px);font-weight:600;margin-top:16px;color:var(--soft)}
@@ -886,7 +877,6 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 }
 @media (max-width:820px){
 .zip .z-lbar{padding-top:12px}
-.zip .z-lbar nav a:not(:last-child){display:none}
 .zip .z-hero{padding:16px var(--pad) 0;gap:24px}
 .zip .z-hero h1{font-size:min(10.6vw,52px)}
 .zip .z-lead{font-size:17px;margin-top:10px}

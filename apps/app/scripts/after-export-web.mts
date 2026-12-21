@@ -180,14 +180,15 @@ function assertStaticMarkers() {
       throw new Error(`${file}에 본문 건너뛰기 링크(href="#main-content")가 없습니다.`);
     }
     if (screenFiles.includes(file)) {
-      for (const marker of ["<header", '<nav aria-label="주요 화면"', "<footer"]) {
+      for (const marker of ["<header", 'aria-label="주요 화면"', "<footer"]) {
         if (!html.includes(marker)) {
           throw new Error(`${file}에 랜드마크 ${marker}가 없습니다.`);
         }
       }
-      for (const key of SCREEN_ORDER) {
-        if (!html.includes(`href="${SCREENS[key].path}"`)) {
-          throw new Error(`${file} 내비게이션에 ${SCREENS[key].path} 링크가 없습니다.`);
+      // 오른쪽 위 메뉴(TopMenu)는 모든 화면이 같은 항목을 쓴다. 로그인 링크는 돌아올 화면(next)이 붙을 수 있다.
+      for (const link of ['href="/my"', 'href="/recommend"', 'href="/jobs"', 'href="/calendar"', 'href="/info"', 'href="/login']) {
+        if (!html.includes(link)) {
+          throw new Error(`${file} 메뉴에 ${link} 링크가 없습니다.`);
         }
       }
       const currentCount = (html.match(/aria-current="page"/g) ?? []).length;
@@ -318,9 +319,10 @@ function assertStaticMarkers() {
   );
   const externalBlank = officialAnchors.length;
   const externalRel = officialAnchors.filter((anchor) => anchor.includes('rel="noopener noreferrer"')).length;
-  if (externalBlank !== expectedLinks || externalRel !== expectedLinks) {
+  // 공식 출처 묶음은 꼭 있어야 하고, 일정 칸의 원문 링크가 더 붙을 수 있다. 새 창 링크는 모두 noopener여야 한다.
+  if (externalBlank < expectedLinks || externalRel !== externalBlank) {
     throw new Error(
-      `calendar.html 공식 링크가 ${expectedLinks}개가 아닙니다 (target=${externalBlank}, rel=${externalRel}).`,
+      `calendar.html 공식 링크가 ${expectedLinks}개보다 적거나 안전하지 않습니다 (target=${externalBlank}, rel=${externalRel}).`,
     );
   }
   const labeledLinks = (calendar.match(/aria-label="[^"]*사이트 열기/g) ?? []).length;

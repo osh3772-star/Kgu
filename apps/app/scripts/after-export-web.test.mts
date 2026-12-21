@@ -31,7 +31,7 @@ const LEGAL = ["privacy", "terms", "admin"] as const;
 
 const screenHtml = (current: Screen | (typeof LEGAL)[number], extraBody = "") => `${head}
 <div class="site"><a class="skip" href="#main-content">본문으로 건너뛰기</a>
-<header class="site-header"><nav aria-label="주요 화면"><ul>${SCREENS.map(
+<header class="site-header"><nav class="tmenu" aria-label="주요 화면"><ul><li><a href="/my">내 대학생활</a></li><li><a href="/jobs">인턴·취업</a></li>${SCREENS.map(
   (key) => `<li><a href="/${key}"${key === current ? ' aria-current="page"' : ""}>${key}</a></li>`,
 ).join("")}</ul></nav></header>
 <main id="main-content" tabindex="-1"><h1 id="screen-title-${current}" tabindex="-1">화면 제목</h1>${extraBody}</main>
@@ -166,7 +166,7 @@ test("건너뛰기 링크가 빠지면 실패한다", (t) => {
 });
 
 test("내비게이션 링크나 현재 화면 표시가 틀리면 실패한다", (t) => {
-  const missingLink = makeDist(pages({ "prepare.html": screenHtml("prepare").replace('href="/vault"', 'href="/somewhere"') }));
+  const missingLink = makeDist(pages({ "prepare.html": screenHtml("prepare").replace('href="/jobs"', 'href="/somewhere"') }));
   const twoCurrent = makeDist(
     pages({ "info.html": screenHtml("info").replace('href="/recommend"', 'href="/recommend" aria-current="page"') }),
   );
@@ -177,7 +177,7 @@ test("내비게이션 링크나 현재 화면 표시가 틀리면 실패한다",
 
   const first = runScript(missingLink);
   assert.equal(first.status, 1);
-  assert.match(first.stderr, /\/vault 링크가 없습니다/);
+  assert.match(first.stderr, /\/jobs" 링크가 없습니다/);
 
   const second = runScript(twoCurrent);
   assert.equal(second.status, 1);
@@ -331,7 +331,7 @@ test("관리자 화면 정적 HTML에 검수 도구가 있거나 noindex가 빠�
   assert.match(second.stderr, /관리자 화면 noindex/);
 });
 
-test("공식 링크가 8개가 아니면 실패한다", (t) => {
+test("공식 링크가 8개보다 적으면 실패한다", (t) => {
   const fewer = screenHtml(
     "calendar",
     `${officialLinks.replace(/<a [^>]*>사이트 5<\/a>/, "")}<span>2026-12-18 확인</span>`,
@@ -341,5 +341,5 @@ test("공식 링크가 8개가 아니면 실패한다", (t) => {
 
   const result = runScript(root);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /8개가 아닙니다/);
+  assert.match(result.stderr, /8개보다 적거나/);
 });

@@ -1,11 +1,9 @@
-import { usePathname } from "expo-router";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Dialog } from "@/components/site/dialog";
-import { NavLink, Shape } from "@/components/site/nav-link";
-import { SCREEN_ORDER, SCREENS, SITE_NAME, type ScreenKey } from "@/content/screens";
-import { useAdminAccess } from "@/hooks/use-admin-access";
-import { isAdminAccess } from "@/lib/admin-access";
+import { NavLink } from "@/components/site/nav-link";
+import { TopMenu } from "@/components/site/top-menu";
+import { SCREENS, SITE_NAME, type ScreenKey } from "@/content/screens";
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
 import { animateScreenText, finishMorphIntoPage } from "@/lib/page-motion";
@@ -46,45 +44,24 @@ export function StorageNote() {
   return <span>{signedIn ? "내 정보와 서류는 내 계정에 저장돼요" : "로그인 전에는 이 브라우저에만 저장돼요"}</span>;
 }
 
-export function SiteNav({ active }: { readonly active: ScreenKey | null }) {
-  const pathname = usePathname();
-  const { ready, files, state } = useManager();
-  // 관리자 화면 링크는 관리자 목록에 있는 사람에게만 보인다(정적 HTML에는 없다).
-  const adminAccess = useAdminAccess();
-  const isAdmin = isAdminAccess(adminAccess);
-  const listRef = useRef<HTMLUListElement>(null);
+/** 장학·지원금 묶음(찾기 → 신청 준비함 → 서류함) 안에서만 보이는 아래 줄. 다른 화면에서는 그리지 않는다. */
+const SCHOLAR_TABS: readonly ScreenKey[] = ["recommend", "prepare", "vault"];
 
-  // 좁은 화면에서는 메뉴가 가로로 넘친다. 지금 화면 탭이 보이도록 메뉴만 옆으로 민다(페이지는 그대로).
-  useEffect(() => {
-    const list = listRef.current;
-    const current = list?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!list || !current || list.scrollWidth <= list.clientWidth) return;
-    list.scrollLeft = Math.max(0, current.offsetLeft - (list.clientWidth - current.offsetWidth) / 2);
-  }, [active, pathname]);
+export function SiteNav({ active }: { readonly active: ScreenKey | null }) {
+  const { ready, files, state } = useManager();
+  if (active === null || !SCHOLAR_TABS.includes(active)) return null;
 
   return (
-    <nav aria-label="주요 화면">
-      <ul className="tabs" ref={listRef}>
-        {SCREEN_ORDER.map((key) => {
+    <nav aria-label="장학·지원금 안에서 이동">
+      <ul className="tabs">
+        {SCHOLAR_TABS.map((key) => {
           const spec = SCREENS[key];
-          const current = active === key || (active === null && pathname === spec.path);
           const count =
             !ready ? null : key === "prepare" ? state.prepared.length : key === "vault" ? files.length : null;
           return (
             <li key={key}>
-              <NavLink
-                href={spec.path}
-                className={`tab${key === "login" ? " side" : ""}`}
-                aria-current={current ? "page" : undefined}
-              >
-                {spec.step !== null ? (
-                  <span className="num" aria-hidden="true">
-                    {spec.step}
-                  </span>
-                ) : (
-                  <Shape kind={spec.shape} />
-                )}
-                {spec.navLabel}
+              <NavLink href={spec.path} className="tab" aria-current={active === key ? "page" : undefined}>
+                {key === "recommend" ? "찾기" : spec.navLabel}
                 {count !== null && count > 0 ? (
                   <span className="count">
                     <span className="sr-only">, </span>
@@ -96,14 +73,6 @@ export function SiteNav({ active }: { readonly active: ScreenKey | null }) {
             </li>
           );
         })}
-        {isAdmin ? (
-          <li>
-            <NavLink href="/admin" className="tab" aria-current={pathname === "/admin" ? "page" : undefined}>
-              <Shape kind="s" />
-              {adminAccess === "owner" ? "총괄 관리" : "장학팀 관리"}
-            </NavLink>
-          </li>
-        ) : null}
       </ul>
     </nav>
   );
@@ -169,13 +138,7 @@ export function SiteFrame({
           <NavLink href="/" className="logo-link" aria-label={`${SITE_NAME} 처음 화면`}>
             <img className="logo" src="/zip/logo.webp" alt={SITE_NAME} width={118} height={34} />
           </NavLink>
-          <nav className="hub-links" aria-label="대학생zip 허브 이동">
-            <NavLink href="/my" className="hub-primary">
-              내 대학생활
-            </NavLink>
-            <NavLink href="/my#credits">학점·졸업</NavLink>
-            <NavLink href="/jobs">인턴·취업</NavLink>
-          </nav>
+          <TopMenu withAdmin />
         </div>
         <SiteNav active={screen} />
       </header>
@@ -302,15 +265,8 @@ export function DocFrame({
           <NavLink href="/" className="logo-link" aria-label={`${SITE_NAME} 처음 화면`}>
             <img className="logo" src="/zip/logo.webp" alt={SITE_NAME} width={118} height={34} />
           </NavLink>
-          <nav className="hub-links" aria-label="대학생zip 허브 이동">
-            <NavLink href="/my" className="hub-primary">
-              내 대학생활
-            </NavLink>
-            <NavLink href="/my#credits">학점·졸업</NavLink>
-            <NavLink href="/jobs">인턴·취업</NavLink>
-          </nav>
+          <TopMenu withAdmin />
         </div>
-        <SiteNav active={null} />
       </header>
       <main id="main-content" className="main wrap" tabIndex={-1}>
         <div className="page-head">
