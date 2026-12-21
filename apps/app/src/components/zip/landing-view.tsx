@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
-import { BagMouth, DeskCalendar, ResultText, Sticker, TermList, useNow, ZipStyle } from "@/components/zip/parts";
+import { FitBoard } from "@/components/zip/fit-board";
+import { BagMouth, DeskCalendar, Sticker, TermList, useNow, ZipStyle } from "@/components/zip/parts";
 import { SCHOLARSHIP_CATALOG } from "@/content/scholarship-catalog";
 import {
+  CAREER_SPECS,
   DEMO_CLOCK,
+  DEMO_FACTS,
   DEMO_JOBS,
   DEMO_MAJORS,
   DEMO_STUDENT,
@@ -22,6 +25,7 @@ import {
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
 import {
+  bestNextSpec,
   buildDates,
   demoMajor,
   demoProfile,
@@ -29,19 +33,28 @@ import {
   demoResults,
   fitGroups,
   nextDate,
+  objectParticle,
   rankJobs,
   specLabel,
   splitTerms,
-  type FitGroups,
 } from "@/lib/campus";
 import { analyze } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
+import { LOADS } from "@/lib/student-plan";
 import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
 
 const LOGO = <img src="/zip/logo.webp" width={372} height={107} alt={ZIP_NAME} />;
 /** 첫 화면 숫자 세 개: 남은 학점·장학금·다음 마감 */
 const PEEK: readonly TopicKey[] = ["credits", "coins", "calendar"];
+/** 무엇을 해 주는지 한 줄씩. 첫 화면 목록과 아래 섹션 제목이 같은 말을 쓴다 */
+const DOES: Readonly<Record<TopicKey, string>> = {
+  credits: "졸업까지 남은 학점을 학기별로 나눠 줘요",
+  books: "아직 안 들은 필수과목을 골라 줘요",
+  coins: "받을 수 있는 장학금을 상·중·하로 알려 줘요",
+  career: "내 스펙에 맞는 인턴·채용을 골라 줘요",
+  calendar: "놓치면 안 되는 마감일을 모아 줘요",
+};
 
 /**
  * 대학생zip 첫 화면. 약속 한 줄과 예시 학생의 숫자 세 개를 먼저 보여 주고, 단추 하나로 시작 질문(/start)에 보낸다.
@@ -51,7 +64,6 @@ const PEEK: readonly TopicKey[] = ["credits", "coins", "calendar"];
 export function LandingView() {
   const rootRef = useRef<HTMLDivElement>(null);
   const [student, setStudent] = useState<DemoStudent>(DEMO_STUDENT);
-  const [open, setOpen] = useState<TopicKey | null>(null);
   const { ready, state } = useManager();
   const { schedules } = useAppStore();
   const now = useNow();
@@ -89,39 +101,10 @@ export function LandingView() {
   const left = GRADUATION_CREDITS - student.earned;
   const terms = splitTerms(left, student.load, demoRemaining(student));
   const jobs = rankJobs(DEMO_JOBS, student.specs, student.major);
+  const gain = bestNextSpec(jobs);
   const major = demoMajor(student.major);
   const next = nextDate(dates, today, clock);
 
-  const detail: Readonly<Record<TopicKey, () => ReactNode>> = {
-    credits: () => (
-      <>
-        <p>
-          한 학기 {student.load}학점씩 들으면 {terms.length}학기면 채워요. 필수과목을 먼저 담았어요.
-        </p>
-        <TermList terms={terms} />
-      </>
-    ),
-    books: () => (
-      <>
-        <p>들은 과목을 체크하면 남은 과목만 남아요.</p>
-        <ul className="z-pills">
-          {demoRemaining(student).map((course) => (
-            <li key={course}>{course}</li>
-          ))}
-        </ul>
-      </>
-    ),
-    coins: () => <TopFits groups={groups} />,
-    career: () => <JobRows jobs={jobs.slice(0, 3)} major={student.major} />,
-    calendar: () => (
-      <DeskCalendar
-        dates={dates}
-        today={today}
-        focus={next ? (next.kind === "deadline" ? next.to : next.from) : null}
-        render={(_calendar, list) => <div className="z-days z-dlist">{list}</div>}
-      />
-    ),
-  };
 
   return (
     <div className="zip z-land" ref={rootRef}>
@@ -172,8 +155,10 @@ export function LandingView() {
 
         <section className="z-demo" id="example" aria-labelledby="zip-example">
           <div className="z-demo-in">
-            <h2 id="zip-example">
-              <span>
+            <div className="z-demo-head">
+              <h2 id="zip-example">이런 걸 대신 챙겨 줘요</h2>
+              <p className="z-pick">
+                예시{" "}
                 <select
                   aria-label="예시 전공"
                   value={student.major}
@@ -198,34 +183,184 @@ export function LandingView() {
                       {year}학년
                     </option>
                   ))}
-                </select>
-                이라면
-              </span>{" "}
-              <span>이렇게 정리돼요</span>
-            </h2>
+                </select>{" "}
+                학생이라면
+              </p>
+            </div>
             <ul className="z-receipt">
-              {TOPICS.map((topic) => {
-                const shown = open === topic.key;
-                return (
-                  <li key={topic.key} className={shown ? "z-shown" : undefined}>
-                    <button
-                      type="button"
-                      aria-expanded={shown}
-                      aria-controls={`zip-row-${topic.key}`}
-                      onClick={() => setOpen(shown ? null : topic.key)}
-                    >
-                      <Sticker topic={topic.key} />
-                      <ResultText name={topic.name} result={results[topic.key]} />
-                      <i className="z-caret" aria-hidden="true" />
-                    </button>
-                    <div id={`zip-row-${topic.key}`} className="z-row-more" hidden={!shown}>
-                      {shown ? detail[topic.key]() : null}
-                    </div>
-                  </li>
-                );
-              })}
+              {TOPICS.map((topic) => (
+                <li key={topic.key}>
+                  <a href={`#${topic.anchor}`}>
+                    <Sticker topic={topic.key} />
+                    <span>
+                      <em>{DOES[topic.key]}</em>
+                      <i>{results[topic.key].detail}</i>
+                      <strong>{results[topic.key].value}</strong>
+                    </span>
+                  </a>
+                </li>
+              ))}
             </ul>
-            <p className="z-note">줄을 누르면 자세히 볼 수 있어요. 전공과 학년도 바꿔 보세요.</p>
+            <p className="z-note">줄을 누르면 아래에서 자세히 보여 줘요. 전공과 학년도 바꿔 보세요.</p>
+          </div>
+        </section>
+
+        <section className="z-credits" id="credits" aria-labelledby="zip-credits">
+          <Sticker topic="credits" className="z-stick" />
+          <h2 id="zip-credits">
+            {left > 0 ? (
+              <>
+                졸업까지 <b>{left}학점</b> 남았어요
+              </>
+            ) : (
+              "졸업 학점을 다 채웠어요"
+            )}
+          </h2>
+          <p className="z-sub">들은 학점만 알려 주면 졸업까지 몇 학기가 남았는지 바로 계산해 줘요.</p>
+          <div className="z-plan" id="plan">
+            <div className="z-ph">
+              <Sticker topic="books" className="z-stick" />
+              <div className="z-pt">
+                <h3>안 들은 필수과목부터 학기에 담아 줘요</h3>
+                <p>
+                  {terms.length > 0
+                    ? `남은 과목을 ${terms.length}학기로 나눴어요. 과목은 예시예요.`
+                    : "남은 과목이 없어요."}
+                </p>
+              </div>
+              <div className="z-load">
+                <div className="z-seg" role="group" aria-label="한 학기에 들을 학점">
+                  {LOADS.map((load) => (
+                    <button
+                      key={load}
+                      type="button"
+                      aria-pressed={student.load === load}
+                      onClick={() => change({ load })}
+                    >
+                      {load}학점씩
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <TermList terms={terms} />
+          </div>
+        </section>
+
+        <section className="z-find" id="money" aria-labelledby="zip-money">
+          <div className="z-in">
+            <div>
+              <Sticker topic="coins" className="z-stick" />
+              <h2 id="zip-money">{DOES.coins}</h2>
+              <p className="z-why">
+                조건이 다 맞으면 <b>상</b>, 하나만 더 확인하면 <b>중</b>, 더 필요하면 <b>하</b>예요. 지갑이 활짝
+                열릴수록 잘 맞는 장학금이에요.
+              </p>
+              <p className="z-q">아는 정보를 켜고 꺼 보세요</p>
+              <div className="z-chips z-facts">
+                {DEMO_FACTS.map((fact) => {
+                  const on = student.facts.includes(fact.key);
+                  return (
+                    <button
+                      key={fact.key}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        change({
+                          facts: on ? student.facts.filter((key) => key !== fact.key) : [...student.facts, fact.key],
+                        })
+                      }
+                    >
+                      {fact.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <NavLink className="z-src" href="/recommend">
+                장학·지원금 전체 보기
+              </NavLink>
+            </div>
+            <FitBoard groups={groups} />
+          </div>
+        </section>
+
+        <section className="z-jobs" id="jobs" aria-labelledby="zip-jobs">
+          <div className="z-in">
+            <div className="z-jl">
+              <Sticker topic="career" className="z-stick" />
+              <h2 id="zip-jobs">AI가 내 스펙에 맞는 인턴·채용을 골라 줘요</h2>
+              <p className="z-q">가진 스펙을 눌러 보세요</p>
+              <div className="z-chips">
+                {CAREER_SPECS.map((spec) => {
+                  const on = student.specs.includes(spec.key);
+                  return (
+                    <button
+                      key={spec.key}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        change({
+                          specs: on ? student.specs.filter((key) => key !== spec.key) : [...student.specs, spec.key],
+                        })
+                      }
+                    >
+                      {spec.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="z-tip" aria-live="polite">
+                {gain
+                  ? `${specLabel(gain.key)}${objectParticle(specLabel(gain.key))} 더하면 ${gain.count}곳이 더 맞아요.`
+                  : jobs.some((job) => job.missing.length > 0)
+                    ? "스펙을 하나 더 고르면 다음에 준비할 것을 알려 줘요."
+                    : "지금 스펙으로 모두 지원할 수 있어요."}
+              </p>
+              <div className="z-act">
+                <NavLink className="z-btn z-o" href="/jobs">
+                  내 스펙으로 AI 추천 받기
+                </NavLink>
+              </div>
+            </div>
+            <div>
+              <JobRows jobs={jobs} major={student.major} />
+              <p className="z-ex">예시 공고예요. 실제 맞춤 추천은 인턴·취업 AI에서 받아 보세요.</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="z-days" id="days" aria-labelledby="zip-days">
+          <div className="z-in">
+            <DeskCalendar
+              dates={dates}
+              today={today}
+              focus={next ? (next.kind === "deadline" ? next.to : next.from) : null}
+              render={(calendar, list) => (
+                <>
+                  <div className="z-dl">
+                    <Sticker topic="calendar" className="z-stick" />
+                    <h2 id="zip-days">놓치면 안 되는 마감일만 모아 줘요</h2>
+                    <p className="z-sub">장학금·국가장학금·근로장려금 신청일을 한 달력에 모으고, 원문 링크도 같이 붙여요.</p>
+                    {list}
+                    <NavLink className="z-src" href="/calendar">
+                      일정 캘린더 열기
+                    </NavLink>
+                  </div>
+                  {calendar}
+                </>
+              )}
+            />
+          </div>
+        </section>
+
+        <section className="z-no" aria-labelledby="zip-safe">
+          <div className="z-in">
+            <h2 id="zip-safe">학교 포털 비밀번호는 묻지 않아요</h2>
+            <ul className="z-safe">
+              <li>주민등록번호, 계좌번호, 실제 소득 금액도 묻지 않아요.</li>
+              <li>모르는 질문은 건너뛰어도 돼요. 아는 만큼만 채워져요.</li>
+              <li>로그인 전에는 이 브라우저에만 저장돼요. 로그인하면 다른 기기에서도 이어서 봐요.</li>
+            </ul>
           </div>
         </section>
 
@@ -233,7 +368,18 @@ export function LandingView() {
           <h2 id="zip-end">
             <span>예시는 끝,</span> <span>이제 내 차례예요</span>
           </h2>
-          <p>학교 포털 비밀번호, 주민등록번호, 계좌번호는 묻지 않아요. 모르는 질문은 건너뛰어도 돼요.</p>
+          <ol className="z-steps">
+            <li>
+              <b>1</b> 학과 고르기
+            </li>
+            <li>
+              <b>2</b> 학년 고르기
+            </li>
+            <li>
+              <b>3</b> 들은 학점 (몰라도 돼요)
+            </li>
+          </ol>
+          <p>질문 세 개면 위 예시가 내 결과로 바뀌어요.</p>
           <div className="z-cta" data-cta>
             {cta}
           </div>
@@ -255,31 +401,6 @@ export function LandingView() {
       </footer>
       <div className="z-dock">{cta}</div>
     </div>
-  );
-}
-
-/** 예시 학생에게 조건이 다 맞는 장학금 세 개와 나머지 개수 */
-function TopFits({ groups }: { readonly groups: FitGroups }) {
-  const top = groups.상.slice(0, 3);
-  return (
-    <>
-      <p>
-        조건이 다 맞는 장학금 {groups.상.length}개, 하나만 더 확인하면 되는 장학금 {groups.중.length}개예요.
-      </p>
-      <ul className="z-fitlist">
-        {top.map((item) => (
-          <li key={item.id}>
-            <b>{item.amount}</b>
-            <span>
-              {item.name} · {item.kind}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <NavLink className="z-src" href="/recommend">
-        장학·지원금 전체 보기
-      </NavLink>
-    </>
   );
 }
 
