@@ -12,6 +12,7 @@ export * from "./ai-check.ts";
 export * from "./jev.ts";
 export * from "./jobs.ts";
 export * from "./job-matching.ts";
+export * from "./job-quality.ts";
 export * from "./job-alio.ts";
 export * from "./job-saramin.ts";
 export * from "./youth-policies.ts";

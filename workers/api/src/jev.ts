@@ -7,6 +7,11 @@ import {
   JOB_CATEGORY_BATCH,
   buildJobCategoryQuestions,
   readJobCategoryAnswers,
+  buildJobReviewJevRequest,
+  readJobReview,
+  type AiJobRecommendItem,
+  type EvaluatedJob,
+  type JobReview,
   summarizeJev,
   summarizeStudentJev,
   type AiCheck,
@@ -160,4 +165,31 @@ export async function classifyJobsWithJev<T extends { readonly title: string; re
     }),
   );
   return out;
+}
+
+/**
+ * AI 추천 글 채점: 추천 전부를 한 번에 묻는다(구체적인가, 공고에 없는 걸 지어냈나).
+ * 키가 없거나 실패하면 전부 null(채점 못 함 → 글은 그대로 두고 로드맵 대조만 한다).
+ */
+export async function reviewJobRecommendationsWithJev(
+  recs: readonly AiJobRecommendItem[],
+  byId: ReadonlyMap<string, EvaluatedJob>,
+  config: JevConfig | null,
+  fetchFn: typeof fetch = fetch,
+): Promise<(JobReview | null)[]> {
+  const none = recs.map(() => null);
+  if (!config || recs.length === 0) return none;
+  const request = buildJobReviewJevRequest(recs, byId, config.model);
+  if (Object.keys(request.questions).length === 0) return none;
+  try {
+    let response = await post(JSON.stringify(request), config.apiKey, fetchFn);
+    if (RETRY_STATUSES.has(response.status)) {
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+      response = await post(JSON.stringify(request), config.apiKey, fetchFn);
+    }
+    if (!response.ok) return none;
+    return readJobReview(await response.json(), recs.length);
+  } catch {
+    return none;
+  }
 }

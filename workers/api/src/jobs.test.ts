@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
-import type { AiJobRecommendation, JobPosting } from "@kgu/shared";
+import type { AiJobRecommendation, CareerProfile, EvaluatedJob, JobPosting } from "@kgu/shared";
 
 import worker, {
   resetCachesForTests,
@@ -925,4 +925,105 @@ test("DELETE /api/admin/jobs/:id는 staff를 403으로 막고 owner만 허용한
     ctx,
   );
   assert.equal(ownerDel.status, 200);
+});
+
+test("AI 추천 하네스: Jev가 뻔하다고 하면 한 번 다시 쓰게 하고, 그래도 걸리면 코드 문장으로 바꾼다", async () => {
+  const geminiBodies: string[] = [];
+  let jevCalls = 0;
+  const answer = (headline: string) =>
+    Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  overallSummary: "요약",
+                  recommendations: [
+                    { jobId: "demo-cand-1", matchGrade: "추천", matchScore: 80, headlineReason: headline, strengths: ["좋은 기회"], gaps: [], prepTips: [] },
+                  ],
+                  skillRoadmap: [{ item: "지어낸 자격증", kind: "cert", why: "이유", action: "실천" }],
+                  caution: "원문을 확인해요.",
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+  const fakeFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes("typesafe.ai")) {
+      jevCalls += 1;
+      // 첫 채점·다시 쓴 뒤 채점 모두 "뻔함"
+      return Response.json({
+        model: "jev-1.16.0",
+        answers: {
+          rec_0_specific: { type: "choice", choice: "generic", confidence: 0.9, probabilities: { specific: 0.05, partial: 0.15, generic: 0.8 } },
+          rec_0_invented: { type: "noul", noul: 0.1 },
+        },
+      });
+    }
+    geminiBodies.push(String(init?.body ?? ""));
+    return answer(geminiBodies.length === 1 ? "좋은 기회예요" : "성장할 수 있어요");
+  };
+  const outcome = await recommendJobsWithGemini(
+    { major: "컴퓨터공학", major2: "", field: "이공·자연", year: 3, status: "재학", gpa: 3.5, gpaMax: "4.5", certs: [], langScores: [], specs: [], targetRoles: [], employmentTypes: [], preferredRegions: [], skills: [], availability: null, bio: "" },
+    [
+      {
+        job: DEMO_CANDIDATE,
+        score: 80,
+        eligible: true,
+        phase: "open",
+        daysLeft: 5,
+        matched: ["전공 일치"],
+        missingSpecs: ["folio"],
+        missingSkills: ["SQL"],
+        missingCerts: [],
+        checkItems: [],
+        ineligibleReasons: [],
+      },
+    ],
+    { apiKey: "key", modelId: "gemini-4-hydrogen", fallbackModelId: null },
+    fakeFetch,
+    { apiKey: "jev", model: "jev-1.16.0" },
+  );
+  assert.equal(outcome.status, "ok");
+  if (outcome.status !== "ok") return;
+  assert.equal(geminiBodies.length, 2, "뻔한 추천은 한 번 다시 쓰게 한다");
+  assert.match(geminiBodies[1] ?? "", /뻔한 말/);
+  assert.equal(jevCalls, 2);
+  const rec = outcome.recommendation.recommendations[0];
+  assert.match(rec?.headlineReason ?? "", /전공 일치/);
+  assert.match(rec?.headlineReason ?? "", /포트폴리오|SQL/);
+  assert.deepEqual(outcome.quality, { reviewed: true, rewritten: 0, replacedByFacts: 1, roadmapGrounded: true });
+  assert.ok(outcome.recommendation.skillRoadmap.every((item) => item.item !== "지어낸 자격증"));
+  assert.ok(outcome.recommendation.skillRoadmap.some((item) => item.item === "포트폴리오" || item.item === "SQL"));
+});
+
+test("AI 추천 하네스: Jev가 통과시키면 다시 부르지 않고, Jev가 없으면 글은 그대로 둔다", async () => {
+  let geminiCalls = 0;
+  const fakeFetch: typeof fetch = async (input) => {
+    if (String(input).includes("typesafe.ai")) {
+      return Response.json({
+        model: "jev-1.16.0",
+        answers: {
+          rec_0_specific: { type: "choice", choice: "specific", confidence: 0.9, probabilities: { specific: 0.9, partial: 0.08, generic: 0.02 } },
+          rec_0_invented: { type: "noul", noul: 0.05 },
+        },
+      });
+    }
+    geminiCalls += 1;
+    return Response.json({
+      candidates: [{ content: { parts: [{ text: JSON.stringify({ overallSummary: "요약", recommendations: [{ jobId: "demo-cand-1", matchGrade: "추천", matchScore: 80, headlineReason: "React 경험이 맞아요", strengths: [], gaps: [], prepTips: [] }], skillRoadmap: [], caution: "확인" }) }] } }],
+    });
+  };
+  const profile: CareerProfile = { major: "컴퓨터공학", major2: "", field: "이공·자연", year: 3, status: "재학", gpa: 3.5, gpaMax: "4.5", certs: [], langScores: [], specs: [], targetRoles: [], employmentTypes: [], preferredRegions: [], skills: [], availability: null, bio: "" };
+  const candidates: EvaluatedJob[] = [{ job: DEMO_CANDIDATE, score: 80, eligible: true, phase: "open", daysLeft: 5, matched: [], missingSpecs: [], missingSkills: [], missingCerts: [], checkItems: [], ineligibleReasons: [] }];
+  const config = { apiKey: "key", modelId: "gemini-4-hydrogen", fallbackModelId: null };
+  const withJev = await recommendJobsWithGemini(profile, candidates, config, fakeFetch, { apiKey: "jev", model: "jev-1.16.0" });
+  assert.equal(geminiCalls, 1);
+  assert.equal(withJev.status === "ok" ? withJev.recommendation.recommendations[0]?.headlineReason : "", "React 경험이 맞아요");
+  const noJev = await recommendJobsWithGemini(profile, candidates, config, fakeFetch, null);
+  assert.equal(noJev.status === "ok" ? noJev.quality?.reviewed : true, false);
 });

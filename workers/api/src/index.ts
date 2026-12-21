@@ -587,7 +587,7 @@ async function handleJobRecommend(
     );
   }
 
-  const outcome = await recommendJobsWithGemini(parsed.data.profile, ranked, config, fetchFn);
+  const outcome = await recommendJobsWithGemini(parsed.data.profile, ranked, config, fetchFn, readJevConfig(env));
   if (outcome.status === "failed") {
     return jsonResponse(
       {
@@ -611,6 +611,7 @@ async function handleJobRecommend(
     status: "ok",
     model: outcome.model,
     recommendation: outcome.recommendation,
+    ...(outcome.quality ? { quality: outcome.quality } : {}),
     demoCandidates: usingDemoCandidates,
     jobs: referencedJobs,
     dailyUsage: {
