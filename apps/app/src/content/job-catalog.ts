@@ -92,12 +92,30 @@ export const ROLE_SKILL_PRESETS: Readonly<Record<JobCategory, readonly string[]>
   product_pm: ["서비스 기획", "Figma", "SQL", "GA4", "Notion", "데이터 분석", "와이어프레임"],
   marketing: ["GA4", "콘텐츠 기획", "SNS 운영", "Excel", "퍼포먼스 마케팅", "카피라이팅"],
   design_ux: ["Figma", "UI/UX", "Illustrator", "Photoshop", "프로토타이핑", "리서치"],
-  business_finance: ["Excel", "회계원리", "재무분석", "SQLD", "컴활 1급", "세무 기초"],
+  business_finance: ["Excel", "회계원리", "재무제표 분석", "전산회계", "ERP", "세무 기초", "컴활 1급"],
   sales_bd: ["제안서 작성", "Excel", "CRM", "커뮤니케이션", "시장조사", "영문 이메일"],
   public_admin: ["컴활 1급", "한국사능력검정", "한글·문서작성", "Excel", "NCS 준비"],
   engineering: ["CAD", "MATLAB", "Python", "실험 분석", "Excel", "품질관리"],
   other: ["Excel", "문서작성", "데이터 분석", "협업 툴", "외국어 회화"],
 };
+
+/** 희망 직무를 아직 안 골랐을 때 전공 이름으로 짐작하는 직무(기술 태그 추천에만 쓴다) */
+const MAJOR_ROLE_HINTS: readonly (readonly [RegExp, readonly JobCategory[]])[] = [
+  [/회계|세무|경영|경제|금융|무역|부동산|재무/, ["business_finance", "sales_bd"]],
+  [/컴퓨터|소프트웨어|정보|AI|인공지능|데이터|산업시스템|보안/, ["it_dev", "data_ai"]],
+  [/디자인|미디어|영상|애니메이션|건축디자인|패션/, ["design_ux", "marketing"]],
+  [/광고|홍보|커뮤니케이션|언론|신문|관광|호텔|문예|콘텐츠/, ["marketing", "product_pm"]],
+  [/행정|법|경찰|사회복지|공공|교정|청소년|교육/, ["public_admin", "other"]],
+  [/공학|기계|전자|전기|화학|토목|환경|건축|신소재|에너지|바이오|식품/, ["engineering", "data_ai"]],
+];
+
+export function rolesFromMajor(major: string): readonly JobCategory[] {
+  const hit = MAJOR_ROLE_HINTS.find(([pattern]) => pattern.test(major));
+  return hit ? hit[1] : ["other"];
+}
+
+/** 직무와 상관없이 누구나 쓰는 역량 */
+export const COMMON_SKILLS: readonly string[] = ["Excel", "PPT·문서작성", "컴활 1급"];
 
 export const JOB_SOURCE_LABELS = {
   curated_db: "검수 공고",

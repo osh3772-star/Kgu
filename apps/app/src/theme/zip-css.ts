@@ -615,6 +615,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jnotice.z-demo{border-left-color:var(--orange);background:var(--cream);color:var(--deep)}
 .zip .z-jcard{background:#fff;border-radius:28px;padding:clamp(22px,2.8vw,38px)}
 .zip .z-jcard.z-jai{background:var(--cream);color:var(--deep)}
+.zip .z-jknown{background:var(--mist);border-radius:14px;padding:12px 16px;font-size:16px;font-weight:600;line-height:1.5}
 .zip .z-jcard-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:14px 24px}
 .zip .z-jcard h2{font-size:clamp(24px,2.6vw,34px);margin:0}
 .zip .z-jcard .z-sub{margin:6px 0 0;padding:0;max-width:none;text-align:left;text-wrap:pretty;font-size:17px;color:var(--soft);font-weight:550}

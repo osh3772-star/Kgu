@@ -26,7 +26,9 @@ import {
   JOB_REGION_LABELS,
   JOB_REGION_OPTIONS,
   JOB_SOURCE_LABELS,
+  COMMON_SKILLS,
   ROLE_SKILL_PRESETS,
+  rolesFromMajor,
   SAVED_JOB_STAGE_LABELS,
   SAVED_JOB_STAGE_OPTIONS,
 } from "@/content/job-catalog";
@@ -101,7 +103,8 @@ export function JobsView() {
   const [sources, setSources] = useState<JobSourcesMeta | null>(null);
   const [jobs, setJobs] = useState<readonly JobPosting[]>(DEMO_JOB_POSTINGS);
 
-  const [profileOpen, setProfileOpen] = useState(true);
+  // 이미 내 정보로 알고 있으면 조건 칸은 접고 요약만 보여 준다(다시 넣게 하지 않는다)
+  const [profileOpenChoice, setProfileOpenChoice] = useState<boolean | null>(null);
   const [initializedFold, setInitializedFold] = useState(false);
   const [skillInput, setSkillInput] = useState("");
   const [majorDraft, setMajorDraft] = useState("");
@@ -130,10 +133,7 @@ export function JobsView() {
     setInitializedFold(true);
     setMajorDraft(profile.major);
     setConsentChecked(career.aiConsent);
-    if (career.targetRoles.length > 0 && profile.major.trim() !== "") {
-      setProfileOpen(false);
-    }
-  }, [ready, initializedFold, profile.major, career.targetRoles.length, career.aiConsent]);
+  }, [ready, initializedFold, profile.major, career.aiConsent]);
 
   useEffect(() => {
     let cancelled = false;
@@ -221,11 +221,12 @@ export function JobsView() {
   }, [evaluatedAll, listTab, savedMap, searchText, typeFilter]);
 
   const recommendedSkills = useMemo(() => {
+    // 희망 직무가 없으면 전공으로 짐작한다(경영·회계면 회계·재무, 컴퓨터면 개발 …)
     const roles: readonly JobCategory[] =
-      career.targetRoles.length > 0 ? career.targetRoles : ["it_dev", "business_finance", "marketing"];
-    const pool = roles.flatMap((role) => ROLE_SKILL_PRESETS[role]);
+      career.targetRoles.length > 0 ? career.targetRoles : rolesFromMajor(profile.major);
+    const pool = [...roles.flatMap((role) => ROLE_SKILL_PRESETS[role]), ...COMMON_SKILLS];
     return [...new Set(pool)].slice(0, 12);
-  }, [career.targetRoles]);
+  }, [career.targetRoles, profile.major]);
 
   const handleAddSkill = (event: FormEvent) => {
     event.preventDefault();
@@ -375,6 +376,9 @@ export function JobsView() {
   }, [evaluatedAll, aiJobs, careerProfile, nowIso]);
 
   const openCount = evaluatedAll.filter((entry) => entry.phase !== "closed").length;
+  const knowsBasics = ready && profile.major.trim() !== "" && profile.year.trim() !== "";
+  const profileOpen = profileOpenChoice ?? !(knowsBasics && (career.targetRoles.length > 0 || specs.length > 0));
+  const setProfileOpen = (update: (prev: boolean) => boolean) => setProfileOpenChoice(update(profileOpen));
   const profileSummaryBits = [
     profile.major ? profile.major : null,
     profile.year ? `${profile.year}학년` : null,
@@ -446,8 +450,8 @@ export function JobsView() {
               </p>
             </div>
             <div className="z-jcard-actions">
-              <NavLink className="z-src" href="/info">
-                학적·자격증 자세히 수정
+              <NavLink className="z-src" href="/info?tab=grades&field=specs">
+                내 정보에서 고치기
               </NavLink>
               <button
                 type="button"
@@ -455,13 +459,19 @@ export function JobsView() {
                 aria-expanded={profileOpen}
                 onClick={() => setProfileOpen((prev) => !prev)}
               >
-                {profileOpen ? "접기" : "조건 수정"}
+                {profileOpen ? "접기" : "조건 바꾸기"}
               </button>
             </div>
           </div>
 
           {profileOpen ? (
             <div className="z-jform">
+              {knowsBasics ? (
+                <p className="z-jknown">
+                  전공·학년은 내 정보에서 가져왔어요: <b>{profile.major} · {profile.year}학년</b>. 여기서 바꾼 직무·스펙도
+                  내 정보에 같이 저장돼요.
+                </p>
+              ) : (
               <div className="z-jgrid2">
                 <div className="z-jfield">
                   <label className="z-jlabel">전공 (내 정보와 자동 연동)</label>
@@ -488,6 +498,7 @@ export function JobsView() {
                   </div>
                 </div>
               </div>
+              )}
 
               <div className="z-jfield">
                 <span className="z-jlabel">희망 직무 (최대 3개)</span>
