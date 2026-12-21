@@ -19,7 +19,7 @@ export type ScreenSpec = {
   readonly description: string;
 };
 
-export const SITE_NAME = "장학닷컴";
+export const SITE_NAME = "대학생zip";
 
 /** 주요 화면 순서(내비게이션 순서와 같다) */
 export const SCREEN_ORDER: readonly ScreenKey[] = [
@@ -39,18 +39,18 @@ export const SCREENS: Readonly<Record<ScreenKey, ScreenSpec>> = {
     navLabel: "내 정보",
     shape: "c",
     title: "내 정보",
-    lead: "학년·성적·소득분위를 넣으면 신청할 수 있는 장학금만 골라 드려요.",
-    description: "학년·성적·소득분위를 넣으면 신청할 수 있는 장학금만 골라 드려요.",
+    lead: "한 번만 넣어 두면 졸업학점·장학금·청년정책·인턴·취업·캘린더에 모두 반영돼요.",
+    description: "한 번 입력해 두면 졸업학점·장학금·청년정책·인턴·취업·캘린더에 모두 반영돼요.",
   },
   recommend: {
     key: "recommend",
     path: "/recommend",
     step: 2,
-    navLabel: "장학금 추천",
+    navLabel: "장학·지원금",
     shape: "t",
-    title: "장학금 추천",
-    lead: "조건을 못 채운 장학금은 빼고, 남은 장학금을 상·중·하로 나눴어요. 이유도 함께 보여 드려요.",
-    description: "내 조건에 맞는 교내·교외 장학금을 적합도 상·중·하와 이유로 보여 줘요.",
+    title: "장학·지원금",
+    lead: "내 조건에 맞는 교내·교외 장학금과 온통청년 청년정책·지원금을 한곳에서 챙겨요.",
+    description: "내 조건에 맞는 교내·교외 장학금과 온통청년 청년정책·지원금을 한눈에 보여 줘요.",
   },
   prepare: {
     key: "prepare",
@@ -69,8 +69,8 @@ export const SCREENS: Readonly<Record<ScreenKey, ScreenSpec>> = {
     navLabel: "서류함",
     shape: "s",
     title: "서류함",
-    lead: "자기소개서·성적증명서·자격증·어학 성적을 한 번 올려 두고 여러 장학금에 다시 써요.",
-    description: "장학금 서류를 카테고리별로 모아 두고 여러 장학금에 다시 써요.",
+    lead: "자기소개서·성적증명서·자격증·어학 성적을 한 번 올려 두고 장학금·취업에 다시 써요.",
+    description: "자격증·어학·성적 서류를 모아 두고 장학금·취업 지원에 다시 써요.",
   },
   calendar: {
     key: "calendar",
@@ -79,8 +79,8 @@ export const SCREENS: Readonly<Record<ScreenKey, ScreenSpec>> = {
     navLabel: "일정 캘린더",
     shape: "t",
     title: "일정 캘린더",
-    lead: "검수를 마친 교내·국가장학금·근로장려금 일정만 보여 드려요. 원문 링크로 바로 확인해요.",
-    description: "검수를 마친 교내·국가장학금·근로장려금 신청 일정과 원문 링크를 한눈에 봐요.",
+    lead: "검수를 마친 교내·국가장학금·청년정책·근로장려금·학사 일정을 한 달력에서 챙겨요.",
+    description: "검수를 마친 장학금·청년정책·근로장려금·학사 일정과 원문 링크를 한눈에 봐요.",
   },
   login: {
     key: "login",
@@ -95,8 +95,8 @@ export const SCREENS: Readonly<Record<ScreenKey, ScreenSpec>> = {
 };
 
 export const HOME_META = {
-  title: `${SITE_NAME} · 장학금 AI 매니저`,
-  description: "내 조건에 맞는 장학금을 찾고, 서류까지 한 번에 준비해요. 경기대학교 학생을 위한 장학금 매니저.",
+  title: `${SITE_NAME} · 경기대 대학생활 통합 매니저`,
+  description: "내 정보 한 번으로 졸업학점·필수과목·장학금·청년정책·인턴·취업·캘린더를 한 번에 챙겨요.",
 } as const;
 
 export const NOT_FOUND_META = {

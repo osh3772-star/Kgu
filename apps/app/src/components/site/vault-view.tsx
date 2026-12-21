@@ -467,7 +467,7 @@ export function VaultView() {
                   onClick={async () => {
                     const backup = await downloadBackup();
                     if (!backup) return;
-                    saveBlob(backup, `장학닷컴-백업-${todayKst()}.json`);
+                    saveBlob(backup, `대학생zip-백업-${todayKst()}.json`);
                     notify("백업 파일을 내려받았어요");
                   }}
                 >
@@ -485,7 +485,7 @@ export function VaultView() {
                     const picked = event.target.files?.[0];
                     event.target.value = "";
                     if (!picked) return;
-                    notify((await restoreBackup(picked)) ? "백업을 불러왔어요" : "장학닷컴 백업 파일이 아니에요");
+                    notify((await restoreBackup(picked)) ? "백업을 불러왔어요" : "대학생zip 백업 파일이 아니에요");
                   }}
                 />
               </div>

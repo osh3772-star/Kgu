@@ -1,2 +1,3 @@
-# 예전 프로필 화면 주소는 내 정보로 보낸다. (Cloudflare Pages _redirects 형식)
+# 예전 프로필·장학닷컴 홈 주소는 통합 화면으로 보낸다. (Cloudflare Pages _redirects 형식)
 /profile /info 301
+/scholarship /recommend 301

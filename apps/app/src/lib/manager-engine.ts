@@ -48,6 +48,8 @@ export type ManagerProfile = {
   hasLang: boolean;
   /** 입학년도(어학 지급 목록표가 학번마다 달라서 쓴다), 예: "2023" */
   admissionYear: string;
+  /** 출생연도(선택, 온통청년 청년정책 연령 조건 판정에만 쓴다), 예: "2004" */
+  birthYear: string;
   /** 보유 자격증 이름(미래잡끼 자격증 목록표 표기) */
   certs: string[];
   /** 공인 어학 성적. test는 어학 목록표 열 키(toeic 등) */
@@ -108,6 +110,7 @@ export const DEFAULT_PROFILE: ManagerProfile = {
   hasCert: false,
   hasLang: false,
   admissionYear: "",
+  birthYear: "",
   certs: [],
   langScores: [],
   langGroup: "",
@@ -1491,6 +1494,16 @@ function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
+/** 출생연도("2004")로부터 현재 한국 연도 기준 참고 나이를 계산한다. 없거나 범위 밖이면 null. */
+export function ageFromBirthYear(birthYear: string, nowMs: number = Date.now()): number | null {
+  const trimmed = birthYear.trim();
+  if (!/^\d{4}$/.test(trimmed)) return null;
+  const born = Number(trimmed);
+  const currentYear = new Date(nowMs + 9 * 3_600_000).getUTCFullYear();
+  const age = currentYear - born;
+  return age >= 14 && age <= 70 ? age : null;
+}
+
 export function parseProfile(raw: unknown): ManagerProfile {
   const record = isRecord(raw) ? raw : {};
   const base = DEFAULT_PROFILE;
@@ -1514,6 +1527,12 @@ export function parseProfile(raw: unknown): ManagerProfile {
     hasCert: bool(record["hasCert"]),
     hasLang: bool(record["hasLang"]),
     admissionYear: /^\d{4}$/.test(str(record["admissionYear"])) ? str(record["admissionYear"]) : "",
+    birthYear: (() => {
+      const y = str(record["birthYear"]).trim();
+      if (!/^\d{4}$/.test(y)) return "";
+      const n = Number(y);
+      return n >= 1960 && n <= 2015 ? y : "";
+    })(),
     certs: [...new Set(strings(record["certs"]).map((name) => name.trim().slice(0, 80)).filter(Boolean))].slice(
       0,
       CERTS_MAX,

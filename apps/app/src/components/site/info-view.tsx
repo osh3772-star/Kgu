@@ -5,8 +5,11 @@ import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type
 import { CertLangEditor } from "@/components/site/cert-lang-editor";
 import { DepartmentPicker } from "@/components/site/department-picker";
 import { Dropdown } from "@/components/site/dropdown";
-import { ExternalLink, Shape } from "@/components/site/nav-link";
+import { ExternalLink, NavLink, Shape } from "@/components/site/nav-link";
+import { JOB_CATEGORY_OPTIONS, JOB_REGION_OPTIONS } from "@/content/job-catalog";
 import type { ShapeKind } from "@/content/screens";
+import { CAREER_SPECS } from "@/content/zip";
+import { specsOf, toggleSpec } from "@/lib/campus";
 import {
   CAMPUSES,
   completeness,
@@ -22,6 +25,7 @@ import {
   type ManagerProfile,
   type Scholarship,
 } from "@/lib/manager-engine";
+import { EARNED_MAX, LOADS } from "@/lib/student-plan";
 import { useManager } from "@/state/manager-store";
 
 type TextKey = {
@@ -34,14 +38,22 @@ type BoolKey = {
 type TabKey = InfoSection | "received";
 
 const TABS: readonly { readonly key: TabKey; readonly label: string; readonly shape: ShapeKind }[] = [
-  { key: "academic", label: "학적", shape: "c" },
-  { key: "grades", label: "성적·활동", shape: "t" },
-  { key: "family", label: "가정·지역", shape: "s" },
+  { key: "academic", label: "학적·기본", shape: "c" },
+  { key: "grades", label: "학점·스펙·취업", shape: "t" },
+  { key: "family", label: "가정·지원금", shape: "s" },
   { key: "received", label: "받은 장학금", shape: "c" },
 ];
 
 /** 입학년도 선택지(최근 연도부터) */
 const ADMISSION_YEARS: readonly string[] = Array.from({ length: 19 }, (_, index) => String(2026 - index));
+/** 출생연도 선택지(온통청년 연령 판정용, 선택 항목) */
+const BIRTH_YEARS: readonly string[] = Array.from({ length: 24 }, (_, index) => String(2009 - index));
+
+function toggleTag<T extends string>(list: readonly T[], value: T, max: number): T[] {
+  if (list.includes(value)) return list.filter((item) => item !== value);
+  if (list.length >= max) return [...list];
+  return [...list, value];
+}
 
 const FLAG_KEYS: readonly FlagKey[] = ["basic", "nearPoor", "disabled", "veteran", "singleParent", "sibling"];
 
@@ -341,6 +353,13 @@ export function InfoView() {
       >
         {tab === "academic" ? (
           <>
+            <div className="info-uses" aria-label="이 정보가 쓰이는 곳">
+              <strong>자동 연동</strong>
+              <span className="u-chip">졸업학점·필수과목</span>
+              <span className="u-chip">장학금</span>
+              <span className="u-chip">온통청년 청년정책</span>
+              <span className="u-chip">인턴·취업</span>
+            </div>
             <div className="grid">
               <Field label="학교" important>
                 <input type="text" autoComplete="organization" {...text("school")} />
@@ -427,7 +446,7 @@ export function InfoView() {
                   ]}
                 />
               </Field>
-              <Field label="입학년도" hint="미래잡끼 어학 표가 학번마다 달라요">
+              <Field label="입학년도" hint="졸업학점·교양 기준과 미래잡끼 어학 표가 학번마다 달라요">
                 <Dropdown
                   value={profile.admissionYear}
                   onChange={(value) => {
@@ -438,6 +457,15 @@ export function InfoView() {
                   options={[
                     { value: "", label: "선택 안 함" },
                     ...ADMISSION_YEARS.map((year) => ({ value: year, label: `${year}년(${year.slice(2)}학번)` })),
+                  ]}
+                />
+              </Field>
+              <Field label="출생연도 (선택)" hint="온통청년 청년정책 연령 조건 판정에만 써요">
+                <Dropdown
+                  {...choose("birthYear")}
+                  options={[
+                    { value: "", label: "선택 안 함" },
+                    ...BIRTH_YEARS.map((year) => ({ value: year, label: `${year}년생` })),
                   ]}
                 />
               </Field>
@@ -496,7 +524,45 @@ export function InfoView() {
           </>
         ) : tab === "grades" ? (
           <>
+            <div className="info-uses" aria-label="이 정보가 쓰이는 곳">
+              <strong>자동 연동</strong>
+              <span className="u-chip">졸업학점·학기 계획</span>
+              <span className="u-chip">졸업인증제</span>
+              <span className="u-chip">성적·미래잡끼 장학금</span>
+              <span className="u-chip">인턴·취업 AI</span>
+            </div>
             <div className="grid">
+              <Field label="지금까지 들은 학점" hint="내 대학생활(/my) 남은 학점·학기 계획에 바로 반영돼요">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={EARNED_MAX}
+                  placeholder="예: 72"
+                  value={profile.plan.earned === null ? "" : String(profile.plan.earned)}
+                  onChange={(event) => {
+                    const digits = event.target.value.replace(/\D/g, "");
+                    if (!digits) {
+                      setProfile({ plan: { ...profile.plan, earned: null, guessed: false } });
+                      return;
+                    }
+                    const nextEarned = Math.min(EARNED_MAX, Math.max(0, Number(digits)));
+                    setProfile({
+                      plan: { ...profile.plan, answered: true, earned: nextEarned, guessed: false },
+                    });
+                  }}
+                />
+              </Field>
+              <Field label="한 학기 목표 학점" hint="남은 학기 계산 기준이에요">
+                <Dropdown
+                  value={String(profile.plan.load)}
+                  onChange={(value) => {
+                    const nextLoad = LOADS.find((v) => String(v) === value);
+                    if (nextLoad) setProfile({ plan: { ...profile.plan, load: nextLoad } });
+                  }}
+                  options={LOADS.map((load) => ({ value: String(load), label: `학기당 ${load}학점` }))}
+                />
+              </Field>
               <Field label="직전학기 평점" important={needsGrades}>
                 <input
                   type="number"
@@ -555,9 +621,102 @@ export function InfoView() {
                 />
               </Field>
             </div>
+            <div className="info-career-box">
+              <h3 className="group-title" style={{ marginTop: 0 }}>
+                <Shape kind="t" /> 스펙 · 인턴·취업 희망 조건 (선택)
+              </h3>
+              <p className="meta small">
+                여기에 골라 두면{" "}
+                <NavLink href="/jobs">인턴·취업 AI</NavLink>와{" "}
+                <NavLink href="/my#jobs">내 대학생활</NavLink> 추천 순위에 바로 반영돼요.
+              </p>
+              <div style={{ marginTop: 12 }}>
+                <span className="meta small">보유 스펙</span>
+                <div className="info-pills" role="group" aria-label="보유 스펙">
+                  {CAREER_SPECS.map((spec) => {
+                    const active = specsOf(profile).includes(spec.key);
+                    return (
+                      <button
+                        key={spec.key}
+                        type="button"
+                        className="pill"
+                        aria-pressed={active}
+                        onClick={() => setProfile(toggleSpec(profile, spec.key))}
+                      >
+                        {spec.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div style={{ marginTop: 12 }}>
+                <span className="meta small">희망 직무 (최대 3개)</span>
+                <div className="info-pills" role="group" aria-label="희망 직무">
+                  {JOB_CATEGORY_OPTIONS.map((opt) => {
+                    const active = profile.plan.career.targetRoles.includes(opt.key);
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        className="pill"
+                        aria-pressed={active}
+                        onClick={() =>
+                          setProfile({
+                            plan: {
+                              ...profile.plan,
+                              career: {
+                                ...profile.plan.career,
+                                targetRoles: toggleTag(profile.plan.career.targetRoles, opt.key, 3),
+                              },
+                            },
+                          })
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div style={{ marginTop: 12 }}>
+                <span className="meta small">희망 근무 지역 (최대 3개)</span>
+                <div className="info-pills" role="group" aria-label="희망 근무 지역">
+                  {JOB_REGION_OPTIONS.map((opt) => {
+                    const active = profile.plan.career.preferredRegions.includes(opt.key);
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        className="pill"
+                        aria-pressed={active}
+                        onClick={() =>
+                          setProfile({
+                            plan: {
+                              ...profile.plan,
+                              career: {
+                                ...profile.plan.career,
+                                preferredRegions: toggleTag(profile.plan.career.preferredRegions, opt.key, 3),
+                              },
+                            },
+                          })
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           </>
         ) : tab === "family" ? (
           <>
+            <div className="info-uses" aria-label="이 정보가 쓰이는 곳">
+              <strong>자동 연동</strong>
+              <span className="u-chip">국가·교외 장학금</span>
+              <span className="u-chip">온통청년(지역 맞춤)</span>
+              <span className="u-chip">근로장려금 일정</span>
+            </div>
             <div className="grid">
               <Field
                 label="소득분위(학자금지원구간)"
@@ -591,7 +750,7 @@ export function InfoView() {
                   ]}
                 />
               </Field>
-              <Field label="거주지" important>
+              <Field label="거주지" important hint="지자체 장학금과 온통청년 청년정책 맞춤 추천에 함께 쓰여요">
                 <Dropdown
                   {...choose("region")}
                   options={[{ value: "", label: "선택" }, ...REGIONS.map((region) => ({ value: region, label: region }))]}
@@ -634,13 +793,11 @@ export function InfoView() {
             {signedIn ? "내 계정에 저장돼요." : "로그인 전에는 이 브라우저에만 저장돼요."}
           </p>
           <div className="row">
-            {next ? (
-              <button type="button" className="btn" onClick={() => router.push("/recommend" as Href)}>
-                지금 정보로 추천 보기
-              </button>
-            ) : null}
+            <button type="button" className="btn" onClick={() => router.push("/my" as Href)}>
+              내 대학생활 보기
+            </button>
             <button type="button" className="btn primary" onClick={saveAndContinue}>
-              {next ? `저장하고 ${next.label}` : "저장하고 추천 보기"}
+              {next ? `저장하고 ${next.label}` : "저장하고 장학·지원금 보기"}
             </button>
           </div>
         </div>

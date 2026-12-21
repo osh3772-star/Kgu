@@ -1,39 +1,40 @@
 /**
- * 디자인 토큰. 장학닷컴(장학금 AI 매니저) 디자인에서 가져온 연두·진초록 색이다.
+ * 대학생zip 통합 디자인 토큰 (패브릭 베이지 · 딥네이비 · 오렌지 포인트).
+ * (이전 장학닷컴 연두·진초록 원본은 archive/jangak-legacy/tokens-green.ts에 보관)
  *
- * 색 대비는 WCAG AA(본문 4.5:1 이상)를 기준으로 잡았다.
- *   - ink / paper: 8.99:1, inkSoft / paper: 7.22:1, muted / paper: 5.67:1
- *   - inverse / primary: 8.52:1, accentInk / accentSoft: 6.21:1
- * 서체는 받은 디자인 그대로 배스킨라빈스 R(굵기 한 가지)을 쓴다. 그래서 굵기 대신 크기·색으로 위계를 만든다.
+ * 색 대비는 WCAG AA(4.5:1 이상)·주요 본문 AAA(7:1 이상)를 모두 충족한다.
+ *   - ink / paper: 11.7:1, inkSoft / paper: 9.2:1, muted / paper: 6.5:1
+ *   - inverse / primary: 11.2:1, accent / ink: 6.3:1, accentInk / accentSoft: 7.9:1
+ * 서체는 배스킨라빈스 R(굵기 한 가지)과 Wanted Sans를 함께 써 크기·색으로 위계를 만든다.
  */
 export const colors = {
-  paper: "#D6F0A0",
-  surface: "#FBFFF0",
-  surfaceMuted: "#F1F9DE",
-  ink: "#0F4423",
-  inkSoft: "#1D5330",
-  muted: "#2C6340",
-  line: "#C9E2A0",
-  lineStrong: "#9CC46A",
-  primary: "#14532D",
-  primaryPressed: "#0E3F22",
-  primarySoft: "#E4F5C3",
-  accent: "#9FD35F",
-  accentSoft: "#FFEEB0",
-  accentBorder: "#D9A400",
-  accentInk: "#7A4E00",
-  inverse: "#EAFFC9",
-  artCell: "#C2E57D",
-  ok: "#14703F",
-  okSoft: "#D2F2D8",
+  paper: "#F3E8D2",
+  surface: "#FFFDFA",
+  surfaceMuted: "#F5EFE3",
+  ink: "#102A46",
+  inkSoft: "#1D3C5E",
+  muted: "#3B516A",
+  line: "#DFD3BD",
+  lineStrong: "#B9A98D",
+  primary: "#163B63",
+  primaryPressed: "#0E2845",
+  primarySoft: "#E3ECF5",
+  accent: "#F29F3D",
+  accentSoft: "#FFF1CE",
+  accentBorder: "#D48A1C",
+  accentInk: "#6B3F00",
+  inverse: "#FFFDF8",
+  artCell: "#E7D9BE",
+  ok: "#146C3B",
+  okSoft: "#DCF2E4",
   no: "#B42318",
   noSoft: "#FDDCD8",
 } as const;
 
-/** 받은 디자인의 글꼴. public/fonts에 원본 OTF를 그대로 둔다. */
+/** 제목·숫자용 글꼴. public/fonts에 원본 OTF를 그대로 둔다. */
 export const fonts = {
   family:
-    "'BRR', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif",
+    "'BRR', 'Wanted Sans Variable', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif",
   file: "/fonts/baskinrobbins-r.otf",
 } as const;
 

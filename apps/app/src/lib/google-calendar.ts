@@ -111,7 +111,7 @@ export function toGoogleCalendarEventBody(
   if (!endExclusive) {
     return null;
   }
-  const summary = event.title.trim() || "장학닷컴 일정";
+  const summary = event.title.trim() || "대학생zip 일정";
   const endTimeNote =
     event.endTimeKst && /^\d{2}:\d{2}$/.test(event.endTimeKst.trim())
       ? `마감 시각: ${event.endTimeKst.trim()} (한국 시간)`

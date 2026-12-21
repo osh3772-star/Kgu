@@ -4,7 +4,17 @@ import { test } from "node:test";
 import { normalizeYouthPolicyRaw } from "@kgu/shared";
 
 import { youthPolicyToEntryDraft } from "../src/lib/calendar-mine.ts";
+import { ageFromBirthYear, parseProfile } from "../src/lib/manager-engine.ts";
 import { fetchYouthPolicies } from "../src/lib/youth-policies-client.ts";
+
+test("birthYear와 ageFromBirthYear는 유효한 출생연도만 나이로 환산한다", () => {
+  const now2026 = Date.parse("2026-12-21T02:00:00Z");
+  assert.equal(ageFromBirthYear("2004", now2026), 22);
+  assert.equal(ageFromBirthYear("", now2026), null);
+  assert.equal(ageFromBirthYear("1900", now2026), null);
+  assert.equal(parseProfile({ birthYear: "2004" }).birthYear, "2004");
+  assert.equal(parseProfile({ birthYear: "9999" }).birthYear, "");
+});
 
 test("youthPolicyToEntryDraft는 마감일·메모·고유 ref(yp:)를 정확히 만든다", () => {
   const policy = normalizeYouthPolicyRaw(

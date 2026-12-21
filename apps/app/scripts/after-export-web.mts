@@ -7,7 +7,6 @@ import {
   OFFICIAL_SOURCES_CHECKED_AT,
 } from "../src/content/official-sources.ts";
 import {
-  HOME_META,
   NOT_FOUND_META,
   pageTitle,
   SCREEN_ORDER,
@@ -33,19 +32,19 @@ const legalFiles = LEGAL_DOCS.map((doc) => `${doc.key}.html`);
 const ADMIN_META = {
   file: "admin.html",
   title: `관리자 검수 · ${SITE_NAME}`,
-  description: "장학닷컴 관리자 전용 화면이에요.",
+  description: "대학생zip 관리자 전용 화면이에요.",
 } as const;
-/** 대학생zip 화면과 장학닷컴 처음 화면: 장학닷컴 내비게이션이 없다 */
-const ZIP_FILES = ["index.html", "my.html", "jobs.html", "scholarship.html"] as const;
+/** 대학생zip 전용 레이아웃 화면: SiteNav 대신 대학생zip 전용 헤더를 쓴다 */
+const ZIP_FILES = ["index.html", "my.html", "jobs.html"] as const;
 const requiredFiles = [...ZIP_FILES, ...screenFiles, ...legalFiles, ADMIN_META.file, "+not-found.html"];
 const FONT_FILE = "fonts/baskinrobbins-r.otf";
-const LOGO_FILE = "brand/jangak-logo.png";
+const LOGO_FILE = "zip/logo.webp";
 
 type RouteMeta = {
   readonly file: string;
   readonly title: string;
   readonly description: string;
-  /** 휴대폰 주소창 색. 없으면 장학닷컴 색 그대로 */
+  /** 휴대폰 주소창 색. 없으면 대학생zip 패브릭 베이지 그대로 */
   readonly themeColor?: string;
 };
 
@@ -53,7 +52,6 @@ const routeMeta: readonly RouteMeta[] = [
   { file: "index.html", title: ZIP_META.title, description: ZIP_META.description, themeColor: ZIP_FABRIC },
   { file: "my.html", title: MY_META.title, description: MY_META.description, themeColor: ZIP_FABRIC },
   { file: "jobs.html", title: JOBS_META.title, description: JOBS_META.description, themeColor: ZIP_FABRIC },
-  { file: "scholarship.html", title: HOME_META.title, description: HOME_META.description },
   ...SCREEN_ORDER.map((key) => ({
     file: `${key}.html`,
     title: pageTitle(key),
@@ -170,7 +168,7 @@ function assertStaticMarkers() {
         throw new Error(`${file}에 ${marker} 표식이 없습니다.`);
       }
     }
-    if (file !== "index.html" && file !== "scholarship.html" && !html.includes('href="#main-content"')) {
+    if (file !== "index.html" && !html.includes('href="#main-content"')) {
       throw new Error(`${file}에 본문 건너뛰기 링크(href="#main-content")가 없습니다.`);
     }
     if (screenFiles.includes(file)) {
@@ -256,6 +254,9 @@ function assertStaticMarkers() {
   const redirects = readFileSync(redirectsFile, "utf8");
   if (!redirects.includes("/profile /info 301")) {
     throw new Error("_redirects에 예전 /profile → /info 리디렉트가 없습니다.");
+  }
+  if (!redirects.includes("/scholarship /recommend 301")) {
+    throw new Error("_redirects에 예전 /scholarship → /recommend 리디렉트가 없습니다.");
   }
   if (/^\/\s+\S+/m.test(redirects)) {
     throw new Error("_redirects가 처음 화면(/)을 다른 곳으로 보내고 있습니다.");

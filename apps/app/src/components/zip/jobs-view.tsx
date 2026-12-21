@@ -400,11 +400,13 @@ export function JobsView() {
           </NavLink>
           <nav className="z-hnav" aria-label="서비스 이동">
             <NavLink href="/my">내 대학생활</NavLink>
+            <NavLink href="/my#credits">학점·졸업</NavLink>
+            <NavLink href="/recommend">장학·지원금</NavLink>
             <NavLink href="/jobs" aria-current="page">
               인턴·취업
             </NavLink>
-            <NavLink href="/recommend">장학닷컴</NavLink>
-            <NavLink href="/calendar">일정 캘린더</NavLink>
+            <NavLink href="/calendar">캘린더</NavLink>
+            <NavLink href="/info">내 정보</NavLink>
           </nav>
           <NavLink className="z-login" href={signedIn ? "/login" : "/login?next=/jobs"}>
             {signedIn ? "내 계정" : "로그인"}
@@ -1012,9 +1014,10 @@ export function JobsView() {
           </p>
           <div>
             <NavLink href="/my">내 대학생활</NavLink>
-            <NavLink href="/recommend">장학닷컴</NavLink>
+            <NavLink href="/recommend">장학·지원금</NavLink>
             <NavLink href="/calendar">일정 캘린더</NavLink>
             <NavLink href="/vault">서류함</NavLink>
+            <NavLink href="/info">내 정보</NavLink>
             <NavLink href="/privacy">개인정보처리방침</NavLink>
             <NavLink href="/terms">이용약관</NavLink>
           </div>

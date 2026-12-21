@@ -44,7 +44,7 @@ function googleFor(entry: CalendarEntry): string | null {
 
 /** 내 일정·메모를 .ics 파일로 내려받게 한다(구글 캘린더 → 설정 → 가져오기). */
 function downloadMine(entries: readonly CalendarEntry[]): void {
-  const ics = buildIcs({ name: "장학닷컴 내 일정", events: entries.map(entryToExport), nowMs: Date.now() });
+  const ics = buildIcs({ name: "대학생zip 내 일정", events: entries.map(entryToExport), nowMs: Date.now() });
   const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;

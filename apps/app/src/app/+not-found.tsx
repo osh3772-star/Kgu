@@ -19,7 +19,7 @@ export default function NotFoundScreen() {
       </a>
       <main id="main-content" className="home" tabIndex={-1}>
         <div className="home-in">
-          <img className="home-logo" src="/brand/jangak-logo.png" alt={SITE_NAME} width={800} height={229} />
+          <img className="home-logo" src="/zip/logo.webp" alt={SITE_NAME} width={372} height={107} />
           <h1 id={titleId} tabIndex={-1}>
             페이지를 찾을 수 없어요
           </h1>

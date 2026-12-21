@@ -11,7 +11,7 @@ import { ExternalLink } from "@/components/site/nav-link";
 import { useYouthPolicies } from "@/hooks/use-youth-policies";
 import { youthPolicyToEntryDraft } from "@/lib/calendar-mine";
 import { kstDate } from "@/lib/live-data";
-import type { ManagerProfile } from "@/lib/manager-engine";
+import { ageFromBirthYear, type ManagerProfile } from "@/lib/manager-engine";
 
 type YouthPoliciesSectionProps = {
   readonly profile: ManagerProfile;
@@ -68,6 +68,7 @@ export function YouthPoliciesSection({
   const [detail, setDetail] = useState<YouthPolicy | null>(null);
 
   const today = useMemo(() => kstDate(new Date()), []);
+  const studentAge = useMemo(() => ageFromBirthYear(profile.birthYear), [profile.birthYear]);
   const studentRegionKeys = useMemo(
     () => extractStudentRegionKeys(profile.region, profile.campus),
     [profile.region, profile.campus],
@@ -79,13 +80,14 @@ export function YouthPoliciesSection({
       rankYouthPolicies(items, {
         region: profile.region,
         campus: profile.campus,
+        age: studentAge,
         category,
         query,
         onlyMyRegion,
         onlyUrgent,
         today,
       }),
-    [items, profile.region, profile.campus, category, query, onlyMyRegion, onlyUrgent, today],
+    [items, profile.region, profile.campus, studentAge, category, query, onlyMyRegion, onlyUrgent, today],
   );
 
   if (state.status === "off") return null;
@@ -112,9 +114,22 @@ export function YouthPoliciesSection({
         ) : null}
       </div>
 
-      {studentRegionKeys.length > 0 ? (
+      {studentRegionKeys.length > 0 || studentAge !== null ? (
         <p className="yp-hint">
-          내 지역 기준(<strong>{studentRegionKeys.join(" · ")}</strong>)과 전국 정책을 먼저 보여 주고 있어요.
+          {studentRegionKeys.length > 0 ? (
+            <>
+              내 지역 기준(<strong>{studentRegionKeys.join(" · ")}</strong>)과 전국 정책
+            </>
+          ) : (
+            "전국 정책"
+          )}
+          {studentAge !== null ? (
+            <>
+              {" "}
+              · <strong>만 {studentAge}세</strong> 기준
+            </>
+          ) : null}
+          으로 먼저 보여 주고 있어요.
         </p>
       ) : null}
 

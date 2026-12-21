@@ -15,11 +15,11 @@ const CSP =
   "default-src 'self'; script-src 'self' 'sha256-67fhrP0+BkBqmgGGXTtgiVO/9EQs3QruYNU/7fnRkI8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
 const head = `<!DOCTYPE html><html lang="ko"><head>
-<title>장학닷컴</title>
+<title>대학생zip</title>
 <meta name="referrer" content="no-referrer"/>
-<meta name="theme-color" content="#D6F0A0"/>
+<meta name="theme-color" content="#F3E8D2"/>
 <meta name="description" content="기본 설명"/>
-<meta property="og:title" content="장학닷컴"/>
+<meta property="og:title" content="대학생zip"/>
 <meta property="og:description" content="기본 설명"/>
 <link rel="manifest" href="/manifest.webmanifest"/>
 <link rel="preload" href="/fonts/baskinrobbins-r.otf" as="font"/>
@@ -54,7 +54,6 @@ function pages(overrides: Partial<Record<string, string | null>> = {}): Record<s
     "index.html": homeHtml,
     "my.html": zipHtml,
     "jobs.html": jobsHtml,
-    "scholarship.html": homeHtml,
     "+not-found.html": notFoundHtml,
     "_sitemap.html": homeHtml,
   };
@@ -89,7 +88,7 @@ function makeDist(files: Record<string, string>): string {
     join(dist, "manifest.webmanifest"),
     JSON.stringify({ id: "/", start_url: "/", icons: [{ src: "/icon-192.png" }, { src: "/icon-512.png" }] }),
   );
-  writeFileSync(join(dist, "_redirects"), "/profile /info 301\n");
+  writeFileSync(join(dist, "_redirects"), "/profile /info 301\n/scholarship /recommend 301\n");
   writeFileSync(join(dist, "icon-192.png"), "png");
   writeFileSync(join(dist, "icon-512.png"), "png");
   writeFileSync(join(dist, "favicon.ico"), "ico");
@@ -125,21 +124,20 @@ test("정적 HTML을 확인하고 화면별 메타와 404.html을 만든다", (t
   assert.match(home, /<title>대학생zip · [^<]+<\/title>/);
   assert.match(readFileSync(join(dist, "my.html"), "utf8"), /<title>내 대학생활 · 대학생zip<\/title>/);
   assert.match(readFileSync(join(dist, "jobs.html"), "utf8"), /<title>인턴·취업 AI 추천 · 대학생zip<\/title>/);
-  assert.match(readFileSync(join(dist, "scholarship.html"), "utf8"), /<title>장학닷컴 · 장학금 AI 매니저<\/title>/);
 
   const info = readFileSync(join(dist, "info.html"), "utf8");
-  assert.match(info, /<title>내 정보 · 장학닷컴<\/title>/);
-  assert.match(info, /<meta property="og:title" content="내 정보 · 장학닷컴"\/>/);
-  assert.match(info, /<meta name="theme-color" content="#D6F0A0"\/>/);
+  assert.match(info, /<title>내 정보 · 대학생zip<\/title>/);
+  assert.match(info, /<meta property="og:title" content="내 정보 · 대학생zip"\/>/);
+  assert.match(info, /<meta name="theme-color" content="#F3E8D2"\/>/);
 
   const login = readFileSync(join(dist, "login.html"), "utf8");
   assert.match(login, /<meta name="description" content="구글·카카오 계정으로 시작해요\. 학교 포털 계정은 받지 않아요\."\/>/);
 
   const calendar = readFileSync(join(dist, "calendar.html"), "utf8");
-  assert.match(calendar, /<title>일정 캘린더 · 장학닷컴<\/title>/);
+  assert.match(calendar, /<title>일정 캘린더 · 대학생zip<\/title>/);
 
   const notFound = readFileSync(join(dist, "404.html"), "utf8");
-  assert.match(notFound, /<title>페이지를 찾을 수 없어요 · 장학닷컴<\/title>/);
+  assert.match(notFound, /<title>페이지를 찾을 수 없어요 · 대학생zip<\/title>/);
   assert.equal(notFound, readFileSync(join(dist, "+not-found.html"), "utf8"));
 });
 
@@ -300,7 +298,7 @@ test("_redirects가 틀리면 실패한다", (t) => {
     rmSync(rootRedirect, { recursive: true, force: true });
   });
   writeFileSync(join(empty, "dist-web", "_redirects"), "# 빈 파일\n");
-  writeFileSync(join(rootRedirect, "dist-web", "_redirects"), "/ /login 302\n/profile /info 301\n");
+  writeFileSync(join(rootRedirect, "dist-web", "_redirects"), "/ /login 302\n/profile /info 301\n/scholarship /recommend 301\n");
 
   const first = runScript(empty);
   assert.equal(first.status, 1);

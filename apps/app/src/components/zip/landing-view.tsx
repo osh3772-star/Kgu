@@ -83,12 +83,7 @@ export function LandingView() {
   const change = (patch: Partial<DemoStudent>): void => setStudent((prev) => ({ ...prev, ...patch }));
 
   const answered = ready && state.profile.plan.answered;
-  const hasScholarshipInfo =
-    ready &&
-    (state.profile.major.trim() !== "" ||
-      state.profile.year.trim() !== "" ||
-      state.profile.bracket.trim() !== "");
-  const moneyHref = hasScholarshipInfo ? "/recommend" : "/scholarship";
+  const moneyHref = "/recommend";
   const today = now === null ? null : todayKst(now);
   const dates = buildDates(schedules, null);
   const example = demoProfile(student);
@@ -281,8 +276,7 @@ export function LandingView() {
             </div>
             {groups ? <FitBoard groups={groups} /> : <div className="z-fits" />}
             <NavLink className="z-src z-jang" href={moneyHref}>
-              <img src="/brand/jangak-logo.png" width={800} height={229} alt="장학닷컴" />
-              {hasScholarshipInfo ? "내 추천 보기" : "열기"}
+              장학·지원금 자세히 보기
             </NavLink>
           </div>
         </section>
@@ -387,7 +381,7 @@ export function LandingView() {
               {LOGO}
               <nav aria-label="다른 화면">
                 <NavLink href="/jobs">인턴·취업 AI</NavLink>
-                <NavLink href="/scholarship">장학닷컴</NavLink>
+                <NavLink href="/recommend">장학·지원금</NavLink>
                 <NavLink href="/vault">서류함</NavLink>
                 <NavLink href="/calendar">일정 캘린더</NavLink>
                 <NavLink href="/login">로그인</NavLink>

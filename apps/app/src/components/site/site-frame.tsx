@@ -8,8 +8,7 @@ import { useAdminAccess } from "@/hooks/use-admin-access";
 import { isAdminAccess } from "@/lib/admin-access";
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
-import { missingFields } from "@/lib/manager-engine";
-import { animateScreenText, finishMorphIntoPage, morphToHome } from "@/lib/page-motion";
+import { animateScreenText, finishMorphIntoPage } from "@/lib/page-motion";
 import { useManager } from "@/state/manager-store";
 
 type Deco = { readonly cls: string; readonly style: CSSProperties };
@@ -111,7 +110,7 @@ export function SiteNav({ active }: { readonly active: ScreenKey | null }) {
 }
 
 /**
- * 장학닷컴 화면 공통 틀: 건너뛰기 링크 · 머리말(로고·내비게이션) · 단일 h1 · 본문 · 꼬리말.
+ * 대학생zip 공통 틀: 건너뛰기 링크 · 머리말(로고·허브 이동·주요 화면) · 단일 h1 · 본문 · 꼬리말.
  */
 export function SiteFrame({
   screen,
@@ -128,7 +127,7 @@ export function SiteFrame({
   useScreenTitle(spec.title);
   useFocusTitleOnNavigate(titleId);
   const mainRef = useRef<HTMLElement>(null);
-  const { ready, state, saveError, retrySave, pendingMerge, resolveMerge, isDemoPreset, clearDemoStudent } = useManager();
+  const { saveError, retrySave, pendingMerge, resolveMerge, isDemoPreset, clearDemoStudent } = useManager();
   const [retrying, setRetrying] = useState(false);
   const [merging, setMerging] = useState(false);
   const [clearingDemo, setClearingDemo] = useState(false);
@@ -167,23 +166,15 @@ export function SiteFrame({
       </a>
       <header className="site-header wrap">
         <div className="top">
-          <NavLink
-            href="/scholarship"
-            className="logo-link"
-            aria-label={`${SITE_NAME} 처음 화면`}
-            onClick={(event) => {
-              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              const toVault = screen === "vault";
-              const filled = ready && missingFields(state.profile).length === 0;
-              morphToHome(mainRef.current, toVault ? "vault" : "start", toVault ? "서류함" : filled ? "이어서 하기" : "시작하기");
-            }}
-          >
-            <img className="logo" src="/brand/jangak-logo.png" alt={SITE_NAME} width={119} height={34} />
+          <NavLink href="/" className="logo-link" aria-label={`${SITE_NAME} 처음 화면`}>
+            <img className="logo" src="/zip/logo.webp" alt={SITE_NAME} width={118} height={34} />
           </NavLink>
-          <nav className="hub-links" aria-label="통합 허브 이동">
-            <NavLink href="/">← 대학생zip</NavLink>
-            <NavLink href="/my">내 대학생활</NavLink>
-            <NavLink href="/jobs">인턴·취업 AI</NavLink>
+          <nav className="hub-links" aria-label="대학생zip 허브 이동">
+            <NavLink href="/my" className="hub-primary">
+              내 대학생활
+            </NavLink>
+            <NavLink href="/my#credits">학점·졸업</NavLink>
+            <NavLink href="/jobs">인턴·취업</NavLink>
           </nav>
         </div>
         <SiteNav active={screen} />
@@ -305,13 +296,15 @@ export function DocFrame({
       </a>
       <header className="site-header wrap">
         <div className="top">
-          <NavLink href="/scholarship" className="logo-link" aria-label={`${SITE_NAME} 처음 화면`}>
-            <img className="logo" src="/brand/jangak-logo.png" alt={SITE_NAME} width={119} height={34} />
+          <NavLink href="/" className="logo-link" aria-label={`${SITE_NAME} 처음 화면`}>
+            <img className="logo" src="/zip/logo.webp" alt={SITE_NAME} width={118} height={34} />
           </NavLink>
-          <nav className="hub-links" aria-label="통합 허브 이동">
-            <NavLink href="/">← 대학생zip</NavLink>
-            <NavLink href="/my">내 대학생활</NavLink>
-            <NavLink href="/jobs">인턴·취업 AI</NavLink>
+          <nav className="hub-links" aria-label="대학생zip 허브 이동">
+            <NavLink href="/my" className="hub-primary">
+              내 대학생활
+            </NavLink>
+            <NavLink href="/my#credits">학점·졸업</NavLink>
+            <NavLink href="/jobs">인턴·취업</NavLink>
           </nav>
         </div>
         <SiteNav active={null} />

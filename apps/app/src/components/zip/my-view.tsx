@@ -6,7 +6,13 @@ import {
   KGU_GRAD_CERT_AREAS,
   resolveCreditRule,
 } from "@kgu/scholarship-data/graduation";
-import { computeSkillImpact, rankJobPostings, type EvaluatedJob, type JobPosting } from "@kgu/shared";
+import {
+  computeSkillImpact,
+  rankJobPostings,
+  rankYouthPolicies,
+  type EvaluatedJob,
+  type JobPosting,
+} from "@kgu/shared";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
@@ -24,6 +30,7 @@ import {
 } from "@/content/zip";
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
+import { useYouthPolicies } from "@/hooks/use-youth-policies";
 import {
   buildDates,
   buildTodos,
@@ -52,6 +59,7 @@ import {
   findMiraeJobkkiBenefitForItem,
 } from "@/lib/jobs-client";
 import {
+  ageFromBirthYear,
   analyze,
   effectiveBracket,
   withoutReceived,
@@ -304,9 +312,10 @@ export function MyView() {
           </NavLink>
           <p className="z-whoami">
             <span>{profile.major}</span> <span>{profile.year}학년</span>
-            <NavLink href="/info">내 정보 고치기</NavLink>
-            <NavLink href="/jobs">인턴·취업 AI</NavLink>
-            <NavLink href="/recommend">장학닷컴</NavLink>
+            <NavLink href="/info">내 정보</NavLink>
+            <NavLink href="/recommend">장학·지원금</NavLink>
+            <NavLink href="/jobs">인턴·취업</NavLink>
+            <NavLink href="/calendar">캘린더</NavLink>
           </p>
           <NavLink className="z-login" href={signedIn ? "/login" : "/login?next=/my"}>
             {signedIn ? "내 계정" : "로그인"}
@@ -1053,13 +1062,25 @@ function MoneyPane({
   readonly groups: FitGroups | null;
   readonly setProfile: (patch: Partial<ManagerProfile>) => void;
 }) {
-  if (!groups) return <h2>장학금</h2>;
+  const youthState = useYouthPolicies();
+  const today = useMemo(() => todayKst(Date.now()), []);
+  const youthTop = useMemo(() => {
+    if (youthState.status !== "ready") return [];
+    return rankYouthPolicies(youthState.data.items, {
+      region: profile.region,
+      campus: profile.campus,
+      age: ageFromBirthYear(profile.birthYear),
+      today,
+    }).slice(0, 4);
+  }, [youthState, profile.region, profile.campus, profile.birthYear, today]);
+
+  if (!groups) return <h2>장학·지원금</h2>;
   const bracket = effectiveBracket(profile);
   const quick = quickNeeds(groups);
   return (
     <>
       <h2>신청해 볼 장학금이 {fitCount(groups)}개예요</h2>
-      <p className="z-sub">조건에 안 맞는 장학금은 뺐어요. 최종 자격과 금액은 공고에서 확인해요.</p>
+      <p className="z-sub">조건에 안 맞는 장학금은 뺐어요. 아래에서 온통청년 청년정책·지원금도 함께 볼 수 있어요.</p>
       <div className="z-quick">
         <h3>
           {quick.count > 0
@@ -1107,9 +1128,38 @@ function MoneyPane({
         </div>
       </div>
       <FitBoard groups={groups} />
+      {youthTop.length > 0 ? (
+        <section className="z-grad-card" aria-label="온통청년 맞춤 청년정책">
+          <div className="z-grad-head">
+            <h3>온통청년 · 내 지역·전국 맞춤 정책</h3>
+            <span className="z-grad-basis">상위 {youthTop.length}건</span>
+          </div>
+          <ul className="z-mini">
+            {youthTop.map(({ policy, daysLeft }) => (
+              <li key={policy.plcyNo}>
+                <div>
+                  <strong>{policy.title}</strong>
+                  <em>
+                    {policy.lclsfNm || "청년정책"} ·{" "}
+                    {policy.isNationwide ? "전국" : policy.regions.slice(0, 2).join("·")}
+                    {daysLeft !== null ? (daysLeft === 0 ? " · 오늘 마감" : ` · 마감 D-${daysLeft}`) : ""}
+                  </em>
+                </div>
+                <ExternalLink
+                  className="z-src"
+                  href={policy.sourceUrl}
+                  label={`${policy.title} 원문 보기 (새 탭)`}
+                >
+                  원문 보기
+                </ExternalLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <div className="z-links">
         <NavLink className="z-src" href="/recommend">
-          장학닷컴에서 자세히 보기
+          장학·지원금 전체 보기
         </NavLink>
         <NavLink className="z-src" href="/info">
           내 정보 더 채우기

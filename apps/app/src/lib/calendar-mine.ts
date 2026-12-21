@@ -101,7 +101,7 @@ export function scheduleToExport(event: CalendarEvent): ExportEvent | null {
     title: event.start ? event.title : `[마감] ${event.title}`,
     start: first,
     end: event.end,
-    description: `${event.label} · 장학닷컴에서 검수한 일정이에요. 신청 전에 원문을 확인하세요.`,
+    description: `${event.label} · 대학생zip에서 검수한 일정이에요. 신청 전에 원문을 확인하세요.`,
     url: event.href,
   };
 }

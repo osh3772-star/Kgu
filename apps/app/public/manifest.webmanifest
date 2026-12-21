@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "장학닷컴 · 장학금 AI 매니저",
-  "short_name": "장학닷컴",
-  "description": "내 조건에 맞는 장학금을 찾고, 서류까지 한 번에 준비해요. 경기대학교 학생을 위한 장학금 매니저",
+  "name": "대학생zip · 경기대 대학생활 통합 매니저",
+  "short_name": "대학생zip",
+  "description": "내 정보 한 번으로 졸업학점·필수과목·장학금·청년정책·인턴·취업·캘린더를 한 번에 챙겨요.",
   "lang": "ko",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#D6F0A0",
-  "theme_color": "#D6F0A0",
+  "background_color": "#F3E8D2",
+  "theme_color": "#F3E8D2",
   "icons": [
     {
       "src": "/icon-192.png",

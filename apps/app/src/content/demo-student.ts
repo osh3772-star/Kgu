@@ -40,6 +40,7 @@ export function createDemoStudentProfile(): ManagerProfile {
     hasCert: true,
     hasLang: true,
     admissionYear,
+    birthYear: "2004",
     certs: ["정보처리기사"],
     langScores: [{ test: "toeic", score: "820" }],
     kguPoints: "240",

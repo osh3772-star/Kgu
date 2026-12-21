@@ -15,7 +15,6 @@ const ALLOWED_RETURN_PATHS: ReadonlySet<string> = new Set([
   "/prepare",
   "/vault",
   "/calendar",
-  "/scholarship",
 ]);
 
 const SAFE_HASH_PATTERN = /^#[a-z0-9_-]{1,32}$/i;

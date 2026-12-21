@@ -14,8 +14,8 @@
       "name": "KGU 캘린더",
       "shortName": "KGU 캘린더",
       "lang": "ko",
-      "themeColor": "#D6F0A0",
-      "backgroundColor": "#D6F0A0"
+      "themeColor": "#F3E8D2",
+      "backgroundColor": "#F3E8D2"
     },
     "plugins": ["expo-router"],
     "experiments": {
