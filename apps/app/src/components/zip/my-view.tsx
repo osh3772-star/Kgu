@@ -13,6 +13,7 @@ import {
   type EvaluatedJob,
   type JobPosting,
 } from "@kgu/shared";
+import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
@@ -25,6 +26,7 @@ import {
   MY_META,
   SPECS,
   TOPICS,
+  START_CTA,
   ZIP_NAME,
   type TopicKey,
 } from "@/content/zip";
@@ -34,17 +36,25 @@ import { useYouthPolicies } from "@/hooks/use-youth-policies";
 import {
   buildDates,
   buildTodos,
+  CORE_LABEL,
+  CORE_TARGET,
+  coreProgress,
   earnedCredits,
   fitCount,
   fitGroups,
   graduationCredits,
   isGuessed,
   leftCredits,
+  hasCareerInfo,
+  infoHref,
+  knowsEarned,
   leftText,
-  myResults,
+  myResultStates,
   nextDate,
+  objectParticle,
   quickNeeds,
   remainingRequiredCourses,
+  scholarshipGaps,
   specLabel,
   specsOf,
   splitTerms,
@@ -102,13 +112,15 @@ export function MyView() {
     pendingMerge,
     resolveMerge,
     isDemoPreset,
-    loadDemoStudent,
     clearDemoStudent,
   } = useManager();
   const { schedules } = useAppStore();
   const { profile, prepared } = state;
   const { plan } = profile;
   const now = useNow();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ welcome?: string }>();
+  const [welcome, setWelcome] = useState(false);
   const [tab, setTab] = useState<Tab>("todo");
   const [undo, setUndo] = useState<Todo | null>(null);
   const [wiping, setWiping] = useState(false);
@@ -148,6 +160,18 @@ export function MyView() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+
+  // 답하지 않았으면 빈 안내 대신 시작 질문으로 보낸다(이미 아는 질문은 거기서 건너뛴다)
+  useEffect(() => {
+    if (ready && !plan.answered) router.replace("/start" as Href);
+  }, [ready, plan.answered, router]);
+
+  // 시작 질문을 막 마치고 왔으면 한 번만 "이만큼 세팅됐어요"를 보여 준다
+  useEffect(() => {
+    if (params.welcome !== "1") return;
+    setWelcome(true);
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.hash);
+  }, [params.welcome]);
 
   useEffect(() => {
     if (!undo) return undefined;
@@ -209,31 +233,17 @@ export function MyView() {
             <img src="/zip/logo.webp" width={372} height={107} alt={ZIP_NAME} />
           </NavLink>
           <h1 id="screen-title-my" tabIndex={-1}>
-            {ready ? "질문 다섯 개에 먼저 답해 주세요" : "내 대학생활"}
+            {ready ? "내 정보를 넣는 화면으로 가요" : "내 대학생활"}
           </h1>
-          {ready ? (
-            <>
-              <p>답하면 지금 할 일과 남은 학점, 장학금을 여기에 모아 보여 줘요.</p>
-              <p style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
-                <a className="z-btn z-o" href="/#ask">
-                  내 정보 넣기
-                </a>
-                <button
-                  type="button"
-                  className="z-btn"
-                  disabled={demoBusy}
-                  onClick={() => {
-                    setDemoBusy(true);
-                    void loadDemoStudent().finally(() => setDemoBusy(false));
-                  }}
-                >
-                  {demoBusy ? "불러오는 중…" : "데모 학생으로 10초 체험하기"}
-                </button>
-              </p>
-            </>
-          ) : (
-            <p>불러오고 있어요.</p>
-          )}
+          <p>
+            {ready ? (
+              <NavLink className="z-btn z-n" href="/start">
+                {START_CTA}
+              </NavLink>
+            ) : (
+              "불러오고 있어요."
+            )}
+          </p>
         </main>
       </div>
     );
@@ -241,7 +251,8 @@ export function MyView() {
 
   const first = todos.now[0];
   const after = todos.soon[0];
-  const results = myResults(
+  const progress = coreProgress(profile);
+  const results = myResultStates(
     profile,
     groups,
     dates,
@@ -321,6 +332,27 @@ export function MyView() {
             {signedIn ? "내 계정" : "로그인"}
           </NavLink>
         </div>
+        {progress.missing.length > 0 || welcome ? (
+          <div className={`z-fill${welcome ? " z-hello" : ""}`} role="status">
+            <p>
+              <b>
+                {welcome
+                  ? progress.missing.length > 0
+                    ? "답한 만큼 세팅했어요"
+                    : "다 세팅했어요"
+                  : `내 정보 ${progress.done}/${progress.done + progress.missing.length}`}
+              </b>
+              {progress.missing.length > 0
+                ? ` ${progress.missing.map((step) => CORE_LABEL[step]).join(", ")}${objectParticle(CORE_LABEL[progress.missing[progress.missing.length - 1] ?? "major"])} 넣으면 비어 있는 칸이 채워져요`
+                : " 아래 할 일부터 챙겨요"}
+            </p>
+            {progress.missing[0] ? (
+              <NavLink className="z-btn z-n" href={infoHref(CORE_TARGET[progress.missing[0]])}>
+                마저 넣기
+              </NavLink>
+            ) : null}
+          </div>
+        ) : null}
         {isDemoPreset ? (
           <div
             role="status"
@@ -388,11 +420,13 @@ export function MyView() {
           </div>
           <Sticker topic={first?.topic ?? "calendar"} className="z-nowimg" />
         </section>
-        <GradZipper
-          earned={earnedCredits(profile)}
-          total={graduationCredits(profile.major, profile.admissionYear)}
-          guessed={isGuessed(profile)}
-        />
+        {knowsEarned(profile) ? (
+          <GradZipper
+            earned={earnedCredits(profile)}
+            total={graduationCredits(profile.major, profile.admissionYear)}
+            guessed={isGuessed(profile)}
+          />
+        ) : null}
       </header>
 
       {pendingMerge ? (
@@ -422,13 +456,18 @@ export function MyView() {
       <div className="z-work" ref={workRef}>
         <nav className="z-rail" aria-label="내 대학생활">
           {TABS.map(({ key, name, topic }) => (
-            <a key={key} href={`#${key}`} aria-current={tab === key ? "page" : undefined}>
+            <a
+              key={key}
+              href={`#${key}`}
+              aria-current={tab === key ? "page" : undefined}
+              className={topic && results[topic].state !== "ok" ? `z-${results[topic].state}` : undefined}
+            >
               {topic ? <Sticker topic={topic} /> : <img src="/zip/idcard.webp" width={564} height={454} alt="" />}
               <span>
                 <em>{name}</em>
                 <strong>
                   {topic
-                    ? results[topic].value
+                    ? results[topic].value || "정보 필요"
                     : todos.now.length > 0
                       ? `지금 ${todos.now.length}개`
                       : todos.done.length > 0
@@ -642,6 +681,7 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
   const ge = generalEducationFor(profile.major, profile.admissionYear);
   const rule = resolved?.rule ?? null;
   const [typing, setTyping] = useState<string | null>(null);
+  const known = knowsEarned(profile);
   const put = (value: number): void => setPlan({ earned: Math.min(EARNED_MAX, Math.max(0, value)), guessed: false });
 
   const doneSet = new Set(plan.gradChecksDone);
@@ -655,9 +695,14 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
 
   return (
     <>
-      <h2>{left > 0 ? `졸업까지 ${leftText(profile)} 남았어요` : "졸업 학점을 다 채웠어요"}</h2>
+      <h2>
+        {!known
+          ? "들은 학점을 넣으면 남은 학점이 나와요"
+          : left > 0
+            ? `졸업까지 ${leftText(profile)} 남았어요`
+            : "졸업 학점을 다 채웠어요"}
+      </h2>
       <p className="z-sub">
-        {isGuessed(profile) ? "학년으로 어림한 값이에요. 들은 학점을 맞게 고쳐 주세요. " : ""}
         {spec ? `${spec.majorName}` : profile.major || "기본"} 기준 졸업 학점은 <strong>{total}학점</strong>이에요
         {resolved?.matchedYear ? ` (${resolved.matchedYear}학번 기준)` : resolved?.variesByYear ? " (입학년도를 고르면 정확해져요)" : ""}.
         참고용이며 최종 졸업사정은 경기대학교(KUTIS) 기준이에요.{" "}
@@ -673,7 +718,7 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
         <div>
           <h3>지금까지 들은 학점</h3>
           <div className="z-count">
-            <button type="button" aria-label="3학점 빼기" onClick={() => put(earned - 3)}>
+            <button type="button" aria-label="3학점 빼기" onClick={() => put((known ? earned : 0) - 3)}>
               −
             </button>
             <label>
@@ -682,7 +727,8 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
                 type="text"
                 inputMode="numeric"
                 maxLength={3}
-                value={typing ?? String(earned)}
+                placeholder="?"
+                value={typing ?? (known ? String(earned) : "")}
                 onFocus={(event) => event.target.select()}
                 onChange={(event) => {
                   const digits = event.target.value.replace(/\D/g, "");
@@ -693,7 +739,7 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
               />{" "}
               학점
             </label>
-            <button type="button" aria-label="3학점 더하기" onClick={() => put(earned + 3)}>
+            <button type="button" aria-label="3학점 더하기" onClick={() => put((known ? earned : 0) + 3)}>
               +
             </button>
           </div>
@@ -726,7 +772,7 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
         </div>
       </div>
 
-      {left > 0 ? (
+      {known && left > 0 ? (
         <>
           <h3>{Math.ceil(left / plan.load)}학기면 다 채워요</h3>
           <TermList terms={splitTerms(left, plan.load, reqCourses)} rowsFrom={6} />
@@ -917,15 +963,17 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
   return (
     <>
       <h2>
-        {reqCourses.length > 0
-          ? `남은 필수과목이 ${reqCourses.length}개예요`
+        {reqCourses.length > 0 && plan.takenCourses.length === 0 && plan.required.length === 0
+          ? `전공 필수과목은 ${reqCourses.length}개예요`
+          : reqCourses.length > 0
+            ? `남은 필수과목이 ${reqCourses.length}개예요`
           : officialList.length > 0
             ? "공식 필수과목을 다 챙겼어요"
             : "남은 필수과목을 적어 주세요"}
       </h2>
       <p className="z-sub">
         {spec
-          ? `${spec.majorName} · ${spec.curriculumBasis} 기준이에요. 이미 들은 과목을 누르면 남은 학기 계획에서 빠져요.`
+          ? `${spec.majorName} · ${spec.curriculumBasis} 기준이에요. ${plan.takenCourses.length === 0 ? "이미 들은 과목을 눌러 주세요. 그래야 남은 과목이 나와요." : "이미 들은 과목을 누르면 남은 학기 계획에서 빠져요."}`
           : "공식 학과 목록에서 전공을 고르면 필수과목을 자동으로 보여 줘요. 지금은 직접 적어 둘 수 있어요."}{" "}
         {spec ? (
           <ExternalLink href={spec.sourceUrl} label={`${spec.majorName} 교과과정 원문 보기 (새 탭)`}>
@@ -1077,10 +1125,15 @@ function MoneyPane({
   if (!groups) return <h2>장학·지원금</h2>;
   const bracket = effectiveBracket(profile);
   const quick = quickNeeds(groups);
+  const gaps = scholarshipGaps(profile);
   return (
     <>
-      <h2>신청해 볼 장학금이 {fitCount(groups)}개예요</h2>
-      <p className="z-sub">조건에 안 맞는 장학금은 뺐어요. 아래에서 온통청년 청년정책·지원금도 함께 볼 수 있어요.</p>
+      <h2>{gaps.length > 0 ? `장학금 후보가 ${fitCount(groups)}개예요` : `신청해 볼 장학금이 ${fitCount(groups)}개예요`}</h2>
+      <p className="z-sub">
+        {gaps.length > 0
+          ? `${gaps.join("·")}을 넣으면 나에게 맞는 것만 남겨요. 바로 아래에서 넣을 수 있어요.`
+          : "조건에 안 맞는 장학금은 뺐어요. 아래에서 온통청년 청년정책·지원금도 함께 볼 수 있어요."}
+      </p>
       <div className="z-quick">
         <h3>
           {quick.count > 0
@@ -1187,7 +1240,9 @@ function JobsPane({
   return (
     <>
       <h2>
-        {demoMode
+        {!hasCareerInfo(profile)
+          ? "스펙이나 희망 직무를 고르면 맞는 공고를 찾아요"
+          : demoMode
           ? `추천 후보 ${rankedJobs.length}곳을 미리 보고 있어요`
           : `내 조건에 맞는 공고가 ${rankedJobs.length}곳 있어요`}
       </h2>

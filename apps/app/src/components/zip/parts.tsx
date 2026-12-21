@@ -59,25 +59,6 @@ export function PullerArt() {
   );
 }
 
-/** 화면을 덮은 천. 경로는 lib/zip-stage.ts가 채운다. */
-export function FabricArt() {
-  return (
-    <svg className="z-zip" aria-hidden="true">
-      <path className="z-shade" fill="none" strokeOpacity=".34" strokeWidth="46" />
-      <path className="z-up" />
-      <path className="z-dn" />
-      <g fill="none">
-        <path className="z-tu" strokeWidth="30" />
-        <path className="z-td" strokeWidth="30" />
-        <path className="z-su" strokeWidth="2" strokeDasharray="11 8" />
-        <path className="z-sd" strokeWidth="2" strokeDasharray="11 8" />
-        <path className="z-eu" strokeWidth="17" strokeDasharray="8 8" />
-        <path className="z-ed" strokeWidth="17" strokeDasharray="8 8" strokeDashoffset="8" />
-      </g>
-    </svg>
-  );
-}
-
 function useWidth(): readonly [React.RefObject<HTMLDivElement | null>, number] {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1440);

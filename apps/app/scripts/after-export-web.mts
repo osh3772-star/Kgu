@@ -14,7 +14,7 @@ import {
   SITE_NAME,
 } from "../src/content/screens.ts";
 import { PRIVACY, TERMS } from "../src/content/legal.ts";
-import { JOBS_META, MY_META, ZIP_FABRIC, ZIP_META } from "../src/content/zip.ts";
+import { JOBS_META, MY_META, START_META, ZIP_FABRIC, ZIP_META } from "../src/content/zip.ts";
 
 /**
  * 정적 웹 내보내기 뒤처리.
@@ -35,7 +35,7 @@ const ADMIN_META = {
   description: "대학생zip 관리자 전용 화면이에요.",
 } as const;
 /** 대학생zip 전용 레이아웃 화면: SiteNav 대신 대학생zip 전용 헤더를 쓴다 */
-const ZIP_FILES = ["index.html", "my.html", "jobs.html"] as const;
+const ZIP_FILES = ["index.html", "start.html", "my.html", "jobs.html"] as const;
 const requiredFiles = [...ZIP_FILES, ...screenFiles, ...legalFiles, ADMIN_META.file, "+not-found.html"];
 const FONT_FILE = "fonts/baskinrobbins-r.otf";
 const LOGO_FILE = "zip/logo.webp";
@@ -50,6 +50,7 @@ type RouteMeta = {
 
 const routeMeta: readonly RouteMeta[] = [
   { file: "index.html", title: ZIP_META.title, description: ZIP_META.description, themeColor: ZIP_FABRIC },
+  { file: "start.html", title: START_META.title, description: START_META.description, themeColor: ZIP_FABRIC },
   { file: "my.html", title: MY_META.title, description: MY_META.description, themeColor: ZIP_FABRIC },
   { file: "jobs.html", title: JOBS_META.title, description: JOBS_META.description, themeColor: ZIP_FABRIC },
   ...SCREEN_ORDER.map((key) => ({

@@ -13,13 +13,29 @@ export const ZIP_NAME = "대학생zip";
 export const ZIP_META = {
   title: `${ZIP_NAME} · 정보 한 번 넣으면 대학생활이 세팅돼요`,
   description:
-    "질문 다섯 개에 답하면 남은 학점, 필수과목, 장학금, 인턴·취업, 마감일을 챙겨 주는 경기대학교 학생의 대학생활 매니저.",
+    "질문 세 개에 답하면 남은 학점, 필수과목, 장학금, 인턴·취업, 마감일을 챙겨 주는 경기대학교 학생의 대학생활 매니저.",
 } as const;
 
 export const MY_META = {
   title: `내 대학생활 · ${ZIP_NAME}`,
   description: "지금 할 일과 남은 학점, 필수과목, 장학금, 인턴·취업, 마감일을 한 화면에서 챙겨요.",
 } as const;
+
+export const START_META = {
+  title: `내 정보 넣기 · ${ZIP_NAME}`,
+  description: "질문 세 개에 답하면 남은 학점, 장학금, 인턴·취업, 마감일을 내 정보로 정리해 줘요. 로그인 없이 써도 돼요.",
+} as const;
+
+/**
+ * 첫 화면 예시를 화면이 뜨기 전(정적 HTML)에 계산할 기준 시각. 뜨고 나면 실제 지금 시각으로 바뀐다.
+ * 그래서 처음 받은 HTML에도 장학금·마감 숫자가 비지 않는다.
+ */
+export const DEMO_CLOCK = Date.parse("2026-12-21T09:00:00+09:00");
+
+/** 처음 온 사람에게 보여 주는 단추. 첫 화면·하단 고정·마지막이 모두 같은 말을 한다 */
+export const START_CTA = "내 정보 넣고 결과 보기";
+/** 이미 답한 사람에게 보여 주는 단추 */
+export const MY_CTA = "내 대학생활 보기";
 
 export const JOBS_META = {
   title: `인턴·취업 AI 추천 · ${ZIP_NAME}`,

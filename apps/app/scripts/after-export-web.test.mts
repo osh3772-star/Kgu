@@ -52,6 +52,7 @@ const officialLinks = Array.from(
 function pages(overrides: Partial<Record<string, string | null>> = {}): Record<string, string> {
   const base: Record<string, string> = {
     "index.html": homeHtml,
+    "start.html": zipHtml,
     "my.html": zipHtml,
     "jobs.html": jobsHtml,
     "+not-found.html": notFoundHtml,
@@ -122,6 +123,7 @@ test("정적 HTML을 확인하고 화면별 메타와 404.html을 만든다", (t
 
   const home = readFileSync(join(dist, "index.html"), "utf8");
   assert.match(home, /<title>대학생zip · [^<]+<\/title>/);
+  assert.match(readFileSync(join(dist, "start.html"), "utf8"), /<title>내 정보 넣기 · 대학생zip<\/title>/);
   assert.match(readFileSync(join(dist, "my.html"), "utf8"), /<title>내 대학생활 · 대학생zip<\/title>/);
   assert.match(readFileSync(join(dist, "jobs.html"), "utf8"), /<title>인턴·취업 AI 추천 · 대학생zip<\/title>/);
 

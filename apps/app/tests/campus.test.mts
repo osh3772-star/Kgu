@@ -13,7 +13,8 @@ import {
   demoResults,
   fitCount,
   fitGroups,
-  finaleLines,
+  coreProgress,
+  myResultStates,
   graduationCredits,
   grantResult,
   incomeBand,
@@ -31,7 +32,6 @@ import {
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
 import { analyze, DEFAULT_PROFILE, DEFAULT_STATE, parseProfile, type ManagerProfile } from "../src/lib/manager-engine.ts";
 import { DEFAULT_PLAN, mergePlans, parsePlan } from "../src/lib/student-plan.ts";
-import { mouthShape, pullOpens } from "../src/lib/zipper.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00+09:00");
 
@@ -195,10 +195,6 @@ test("스펙은 장학닷컴 정보와 같이 켜지고 꺼진다", () => {
 });
 
 test("마지막 제목은 답에 맞게 나온다", () => {
-  assert.deepEqual(finaleLines(student()), ["졸업까지 58학점,", "장학금은 연 440만원이에요"]);
-  assert.deepEqual(finaleLines(student({ bracket: "0" })), ["졸업까지 58학점,", "장학금은 등록금 전액이에요"]);
-  assert.deepEqual(finaleLines(student({ bracket: "" })), ["졸업까지 58학점,", "4학기면 채워요"]);
-  assert.deepEqual(finaleLines(student({ bracket: "" }, { earned: 130 })), ["졸업 학점을", "다 채웠어요"]);
   assert.equal(leftText(student({}, { guessed: true })), "약 58학점");
 });
 
@@ -250,14 +246,6 @@ test("로그인할 때 이 브라우저의 계획을 계정과 합친다", () =>
   assert.deepEqual(merged.done, ["nat"]);
 });
 
-test("지퍼를 손으로 닫아 두어도 끝까지 스크롤하면 손잡이가 화면 밖에 있다", () => {
-  for (const width of [821, 1440, 1920]) {
-    for (const slider of [0.08, 0.1, 0.95]) {
-      assert.ok(mouthShape(width, 900, slider, 1).puller > width * 1.5);
-    }
-  }
-});
-
 test("글과 자료가 서로 맞는다", () => {
   assert.equal(shortTitle("국가장학금 1차 신청 (2027년 1학기)"), "국가장학금 1차 신청");
   assert.equal(objectParticle("자격증"), "을");
@@ -267,14 +255,6 @@ test("글과 자료가 서로 맞는다", () => {
     assert.ok(date.from <= date.to, date.id);
     assert.match(date.sourceUrl, /^https:\/\//);
   }
-});
-
-test("지퍼는 충분히 당기거나 빠르게 튕겼을 때만 열린다", () => {
-  assert.equal(pullOpens(95, 0.1, 1440), true);
-  assert.equal(pullOpens(25, 0.9, 1440), true);
-  assert.equal(pullOpens(25, 0.1, 1440), false);
-  assert.equal(pullOpens(-120, -1, 1440), false);
-  assert.equal(pullOpens(60, 0.1, 1440), false);
 });
 
 test("마감 시각이 지난 고정 일정은 당일 저녁에 할 일과 다음 마감에서 제외된다", () => {
@@ -302,4 +282,36 @@ test("마감 시각이 지난 고정 일정은 당일 저녁에 할 일과 다�
   ];
   assert.equal(nextDate(dates, "2027-01-14", beforeClose)?.id, "consent-2027-1");
   assert.equal(nextDate(dates, "2027-01-14", afterClose), null);
+});
+
+test("모르는 결과는 숫자 대신 무엇을 넣으면 나오는지 말한다", () => {
+  const groups = fitGroups(analyze(SCHOLARSHIP_CATALOG, student(), NOW), student(), NOW);
+  // 학점을 모른다고 넘긴 학생: 학년으로 어림한 남은 학점을 결과로 쓰지 않는다
+  const skipped = student({ bracket: "", gpa: "" }, { earned: null, guessed: false, specs: [] });
+  const rough = myResultStates(skipped, groups, [], "2026-12-20");
+  assert.equal(rough.credits.state, "need");
+  assert.equal(rough.credits.value, "");
+  assert.match(rough.credits.fix?.href ?? "", /field=earned/);
+  // 지원구간·평점을 모르면 장학금은 "후보"로만
+  assert.equal(rough.coins.state, "part");
+  assert.match(rough.coins.value, /^후보 \d+개$/);
+  assert.match(rough.coins.detail, /소득분위·평점/);
+  // 들은 과목을 체크하지 않았으면 "남은 n과목"이라 하지 않는다
+  assert.notEqual(rough.books.state, "ok");
+  assert.doesNotMatch(rough.books.detail, /부터 들어요/);
+  assert.equal(rough.career.state, "need");
+  assert.equal(rough.calendar.state, "ok");
+  assert.deepEqual(coreProgress(skipped).missing, ["earned", "bracket", "career"]);
+
+  // 다 넣은 학생은 숫자를 그대로 보여 준다
+  const full = student({ gpa: "3.8", credits: "18", hasCert: true }, { earned: 72, takenCourses: ["경영학원론"] });
+  const known = myResultStates(full, fitGroups(analyze(SCHOLARSHIP_CATALOG, full, NOW), full, NOW), [], "2026-12-20");
+  assert.equal(known.credits.state, "ok");
+  assert.equal(known.credits.value, "58학점");
+  assert.equal(known.coins.state, "ok");
+  assert.equal(known.books.state, "ok");
+  assert.equal(known.career.state, "ok");
+  assert.equal(coreProgress(full).done, 5);
+  // 학년으로 어림했다고 표시된 값도 모르는 것으로 본다
+  assert.equal(myResultStates(student({}, { earned: 61, guessed: true }), null, [], null).credits.state, "need");
 });

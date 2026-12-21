@@ -66,15 +66,18 @@ function Field({
   important,
   children,
   hint,
+  name,
 }: {
   readonly label: string;
+  /** /info?field=… 로 들어왔을 때 찾아갈 이름 */
+  readonly name?: string;
   /** 추천 정확도에 중요한 항목(비워 둬도 저장된다) */
   readonly important?: boolean;
   readonly children: ReactNode;
   readonly hint?: ReactNode;
 }) {
   return (
-    <label className="field">
+    <label className="field" data-field={name}>
       <span>
         {label}
         {important ? (
@@ -136,8 +139,8 @@ function ReceivedList({ catalog }: { readonly catalog: readonly Scholarship[] })
 
 export function InfoView() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ tab?: string }>();
-  const { state, catalog, setProfile, signedIn, notify, isDemoPreset, hasUserData, loadDemoStudent, clearDemoStudent } = useManager();
+  const params = useLocalSearchParams<{ tab?: string; field?: string }>();
+  const { ready, state, catalog, setProfile, signedIn, notify, isDemoPreset, hasUserData, loadDemoStudent, clearDemoStudent } = useManager();
   const profile = state.profile;
   const percent = completeness(profile);
   const [tab, setTab] = useState<TabKey>("academic");
@@ -150,6 +153,19 @@ export function InfoView() {
   useEffect(() => {
     if (isTabKey(requested)) setTab(requested);
   }, [requested]);
+
+  // 내 대학생활의 빈 칸에서 왔으면(/info?tab=…&field=…) 그 칸으로 바로 가서 커서를 둔다
+  const wanted = params.field;
+  useEffect(() => {
+    if (!wanted || !ready) return undefined;
+    const timer = setTimeout(() => {
+      const box = document.querySelector<HTMLElement>(`[data-field="${CSS.escape(wanted)}"]`);
+      if (!box) return;
+      box.scrollIntoView({ block: "center", behavior: "instant" });
+      box.querySelector<HTMLElement>("input, select, button, [tabindex]")?.focus({ preventScroll: true });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [wanted, tab, ready]);
 
   const text = (key: TextKey) => ({
     value: profile[key],
@@ -364,7 +380,7 @@ export function InfoView() {
               <Field label="학교" important>
                 <input type="text" autoComplete="organization" {...text("school")} />
               </Field>
-              <Field label="학과·전공" important hint="목록에서 고르면 단과대학·계열이 자동으로 채워져요">
+              <Field name="major" label="학과·전공" important hint="목록에서 고르면 단과대학·계열이 자동으로 채워져요">
                 <DepartmentPicker
                   value={profile.major}
                   onChange={applyMajorChange}
@@ -437,7 +453,7 @@ export function InfoView() {
                   />
                 </Field>
               ) : null}
-              <Field label="현재 학년" important>
+              <Field name="year" label="현재 학년" important>
                 <Dropdown
                   {...choose("year")}
                   options={[
@@ -532,7 +548,7 @@ export function InfoView() {
               <span className="u-chip">인턴·취업 AI</span>
             </div>
             <div className="grid">
-              <Field label="지금까지 들은 학점" hint="내 대학생활(/my) 남은 학점·학기 계획에 바로 반영돼요">
+              <Field name="earned" label="지금까지 들은 학점" hint="내 대학생활(/my) 남은 학점·학기 계획에 바로 반영돼요">
                 <input
                   type="number"
                   inputMode="numeric"
@@ -563,7 +579,7 @@ export function InfoView() {
                   options={LOADS.map((load) => ({ value: String(load), label: `학기당 ${load}학점` }))}
                 />
               </Field>
-              <Field label="직전학기 평점" important={needsGrades}>
+              <Field name="gpa" label="직전학기 평점" important={needsGrades}>
                 <input
                   type="number"
                   inputMode="decimal"
@@ -577,7 +593,7 @@ export function InfoView() {
               <Field label="만점 기준">
                 <Dropdown {...choose("gpaMax")} options={GPA_SCALES.map((scale) => ({ value: scale, label: `${scale} 만점` }))} />
               </Field>
-              <Field label="직전학기 이수학점" important={needsGrades}>
+              <Field name="credits" label="직전학기 이수학점" important={needsGrades}>
                 <input type="number" inputMode="numeric" min={0} max={30} placeholder="예: 18" {...text("credits")} />
               </Field>
               <Field label="누적 봉사활동 시간">
@@ -630,7 +646,7 @@ export function InfoView() {
                 <NavLink href="/jobs">인턴·취업 AI</NavLink>와{" "}
                 <NavLink href="/my#jobs">내 대학생활</NavLink> 추천 순위에 바로 반영돼요.
               </p>
-              <div style={{ marginTop: 12 }}>
+              <div style={{ marginTop: 12 }} data-field="specs">
                 <span className="meta small">보유 스펙</span>
                 <div className="info-pills" role="group" aria-label="보유 스펙">
                   {CAREER_SPECS.map((spec) => {
@@ -719,6 +735,7 @@ export function InfoView() {
             </div>
             <div className="grid">
               <Field
+                name="bracket"
                 label="소득분위(학자금지원구간)"
                 hint={
                   <>
@@ -750,7 +767,7 @@ export function InfoView() {
                   ]}
                 />
               </Field>
-              <Field label="거주지" important hint="지자체 장학금과 온통청년 청년정책 맞춤 추천에 함께 쓰여요">
+              <Field name="region" label="거주지" important hint="지자체 장학금과 온통청년 청년정책 맞춤 추천에 함께 쓰여요">
                 <Dropdown
                   {...choose("region")}
                   options={[{ value: "", label: "선택" }, ...REGIONS.map((region) => ({ value: region, label: region }))]}

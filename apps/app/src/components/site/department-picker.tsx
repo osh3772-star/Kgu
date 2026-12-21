@@ -55,7 +55,8 @@ export function DepartmentPicker({
     const below = (view ? view.offsetTop + view.height : window.innerHeight) - rect.bottom - 10;
     const above = rect.top - (view?.offsetTop ?? 0) - 10;
     const wanted = Math.min(panel.scrollHeight, PANEL_MAX);
-    const up = wanted > below && above > below;
+    // 아래로 서너 줄이 들어가면 아래로 연다(위로 뒤집으면 휴대폰에서 주소창 밑에 가려지기 쉽다)
+    const up = wanted > below && below < 150 && above > below;
     const maxHeight = Math.max(120, Math.min(PANEL_MAX, up ? above : below));
     const height = Math.min(wanted, maxHeight);
     const width = Math.max(rect.width, panel.offsetWidth);
@@ -112,11 +113,13 @@ export function DepartmentPicker({
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", placePanel);
     window.visualViewport?.addEventListener("resize", placePanel);
+    window.visualViewport?.addEventListener("scroll", placePanel);
     return () => {
       document.removeEventListener("mousedown", outside, true);
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", placePanel);
       window.visualViewport?.removeEventListener("resize", placePanel);
+      window.visualViewport?.removeEventListener("scroll", placePanel);
     };
   }, [open, close, placePanel]);
 

@@ -745,17 +745,138 @@ export function myResults(
   };
 }
 
-/** 질문을 마친 뒤의 제목 두 줄. 지원구간을 모르거나 대상이 아니면 장학금 대신 학기 수를 말한다 */
-export function finaleLines(profile: ManagerProfile): readonly [string, string] {
-  const left = leftCredits(profile);
-  const band = incomeBand(effectiveBracket(profile));
-  const won =
-    band === null || (band.amount === null && band.from !== 0)
-      ? null
-      : band.amount === null
-        ? "장학금은 등록금 전액이에요"
-        : `장학금은 연 ${band.amount}만원이에요`;
-  if (won) return [left > 0 ? `졸업까지 ${leftText(profile)},` : "졸업 학점은 다 채웠고,", won];
-  if (left <= 0) return ["졸업 학점을", "다 채웠어요"];
-  return [`졸업까지 ${leftText(profile)},`, `${Math.ceil(left / profile.plan.load)}학기면 채워요`];
+// ── 아는 것과 모르는 것 ─────────────────────────────────────────────────────
+
+/** 내 대학생활이 꼭 알고 싶은 다섯 가지. 앞의 셋은 /start에서, 나머지는 내 정보(/info)에서 받는다 */
+export type CoreStep = "major" | "year" | "earned" | "bracket" | "career";
+export const CORE_STEPS: readonly CoreStep[] = ["major", "year", "earned", "bracket", "career"];
+
+/** 모자란 정보를 채우러 갈 곳. /info?tab=…&field=… 로 그 칸에 바로 간다 */
+export type InfoTarget = { readonly tab: "academic" | "grades" | "family"; readonly field: string };
+
+export const CORE_TARGET: Readonly<Record<CoreStep, InfoTarget>> = {
+  major: { tab: "academic", field: "major" },
+  year: { tab: "academic", field: "year" },
+  earned: { tab: "grades", field: "earned" },
+  bracket: { tab: "family", field: "bracket" },
+  career: { tab: "grades", field: "specs" },
+};
+
+export const CORE_LABEL: Readonly<Record<CoreStep, string>> = {
+  major: "학과",
+  year: "학년",
+  earned: "들은 학점",
+  bracket: "소득분위",
+  career: "스펙·희망 직무",
+};
+
+export function infoHref(target: InfoTarget): string {
+  return `/info?tab=${target.tab}&field=${target.field}`;
+}
+
+/** 들은 학점을 학생이 직접 넣었다(학년으로 어림한 값은 아니다) */
+export function knowsEarned(profile: ManagerProfile): boolean {
+  return profile.plan.earned !== null && !profile.plan.guessed;
+}
+
+export function hasCareerInfo(profile: ManagerProfile): boolean {
+  return specsOf(profile).length > 0 || profile.plan.career.targetRoles.length > 0;
+}
+
+export function knowsCore(profile: ManagerProfile, step: CoreStep): boolean {
+  switch (step) {
+    case "major":
+      return profile.major.trim() !== "";
+    case "year":
+      return /^[1-6]$/.test(profile.year);
+    case "earned":
+      return knowsEarned(profile);
+    case "bracket":
+      return effectiveBracket(profile) !== null;
+    case "career":
+      return hasCareerInfo(profile);
+  }
+}
+
+/** 다섯 가지 중 채운 것과 빈 것 */
+export function coreProgress(profile: ManagerProfile): { readonly done: number; readonly missing: readonly CoreStep[] } {
+  const missing = CORE_STEPS.filter((step) => !knowsCore(profile, step));
+  return { done: CORE_STEPS.length - missing.length, missing };
+}
+
+/**
+ * 결과 칸의 상태.
+ * - ok: 학생이 넣은 값으로 계산했다. 숫자를 크게 보여 준다.
+ * - part: 일부만 안다. 숫자는 "후보"처럼 뜻을 붙여서만 보여 준다.
+ * - need: 모른다. 숫자 대신 무엇을 넣으면 나오는지 말한다.
+ */
+export type ResultState = "ok" | "part" | "need";
+
+export type MyResult = Result & {
+  readonly state: ResultState;
+  /** part·need일 때 채우러 갈 곳과 단추 글자 */
+  readonly fix?: { readonly label: string; readonly href: string };
+};
+
+/** 장학금 판정에 아직 모자란 것(지원구간, 평점·이수학점) */
+export function scholarshipGaps(profile: ManagerProfile): readonly string[] {
+  const gaps: string[] = [];
+  if (effectiveBracket(profile) === null) gaps.push("소득분위");
+  if (!profile.firstSem && (profile.gpa.trim() === "" || profile.credits.trim() === "")) gaps.push("평점");
+  return gaps;
+}
+
+/** 내 대학생활의 다섯 결과. 모르는 것은 아는 척하지 않는다(AGENTS.md 4-5) */
+export function myResultStates(
+  profile: ManagerProfile,
+  groups: FitGroups | null,
+  dates: readonly CampusDate[],
+  today: string | null,
+  jobSummary?: JobSummary,
+  nowMs?: number,
+): Record<TopicKey, MyResult> {
+  const base = myResults(profile, groups, dates, today, jobSummary, nowMs);
+  const official = officialRequiredCoursesFor(profile.major);
+
+  const credits: MyResult = !knowsCore(profile, "major")
+    ? { value: "", detail: "학과를 넣으면 졸업 학점이 나와요", state: "need", fix: { label: "학과 넣기", href: infoHref(CORE_TARGET.major) } }
+    : knowsEarned(profile)
+      ? { ...base.credits, state: "ok" }
+      : { value: "", detail: "들은 학점을 넣으면 나와요", state: "need", fix: { label: "들은 학점 넣기", href: infoHref(CORE_TARGET.earned) } };
+
+  let books: MyResult;
+  if (profile.plan.takenCourses.length > 0 || profile.plan.required.length > 0 || (official !== null && official.length === 0)) {
+    books = { ...base.books, state: "ok" };
+  } else if (official !== null) {
+    books = {
+      value: `필수 ${official.length}과목`,
+      detail: "들은 과목을 체크하면 남은 과목이 나와요",
+      state: "part",
+      fix: { label: "들은 과목 체크", href: "/my#plan" },
+    };
+  } else {
+    books = { value: "", detail: "남은 필수과목을 적어 두면 수강신청 때 알려 줘요", state: "need", fix: { label: "과목 적기", href: "/my#plan" } };
+  }
+
+  const gaps = scholarshipGaps(profile);
+  const coins: MyResult =
+    groups === null
+      ? { ...base.coins, state: "ok" }
+      : gaps.length === 0
+        ? { ...base.coins, state: "ok" }
+        : {
+            value: `후보 ${fitCount(groups)}개`,
+            detail: `${gaps.join("·")}${objectParticle(gaps[gaps.length - 1] ?? "")} 넣으면 맞는 것만 골라요`,
+            state: "part",
+            fix: {
+              label: `${gaps[0]} 넣기`,
+              href: infoHref(gaps[0] === "소득분위" ? CORE_TARGET.bracket : { tab: "grades", field: "gpa" }),
+            },
+          };
+
+  const career: MyResult = hasCareerInfo(profile)
+    ? { ...base.career, state: "ok" }
+    : { value: "", detail: "스펙이나 희망 직무를 고르면 맞는 공고를 찾아요", state: "need", fix: { label: "스펙 고르기", href: infoHref(CORE_TARGET.career) } };
+
+  return { credits, books, coins, career, calendar: { ...base.calendar, state: "ok" } };
 }

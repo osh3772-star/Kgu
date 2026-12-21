@@ -37,51 +37,8 @@ export function zipInside(upper: string, lower: string): string {
   return `${upper}L${lower.slice(1).split("L").reverse().join("L")}Z`;
 }
 
-export type MouthShape = {
-  /** 부드럽게 바꾼 열린 정도 */
-  readonly ease: number;
-  readonly y: number;
-  readonly up: number;
-  readonly down: number;
-  /** 손잡이 x */
-  readonly puller: number;
-  readonly start: number;
-  readonly power: number;
-};
-
+/** 이 너비 이하면 휴대폰 화면으로 본다(CSS의 max-width:820px와 같다) */
 export const SMALL_WIDTH = 820;
-
-/**
- * 화면을 덮은 천의 지퍼. slider는 손잡이 자리(화면 비율), progress는 스크롤로 열린 정도(0~1).
- * 손으로 닫아 둔 상태(slider가 작음)여도 progress가 1이면 손잡이는 반드시 화면 밖에 있다.
- */
-export function mouthShape(width: number, height: number, slider: number, progress: number): MouthShape {
-  const y = height * 0.725;
-  const ease = progress * progress * (3 - 2 * progress);
-  const up = height * 0.185;
-  const down = height * 0.17;
-  return {
-    ease,
-    y,
-    up: up + (y + 110 - up) * ease,
-    down: down + (height - y + 110 - down) * ease,
-    puller: slider * width + (width * 1.7 - slider * width) * ease,
-    start: -width * 0.22 - ease * width * 0.6,
-    power: 0.62 - 0.5 * ease,
-  };
-}
-
-/** 손을 뗐을 때 지퍼를 마저 열지. dx는 오른쪽으로 당긴 거리(px), speed는 손을 떼는 순간의 빠르기(px/ms) */
-export function pullOpens(dx: number, speed: number, width: number): boolean {
-  return dx > clamp(width * 0.1, 40, 90) || (dx > 14 && speed > 0.45);
-}
-
-/** x 자리가 벌어진 비율(0~1) */
-export function mouthGap(shape: MouthShape, x: number): number {
-  if (x >= shape.puller) return 0;
-  const t = clamp((x - shape.start) / (shape.puller - shape.start), 0, 1);
-  return Math.sin(Math.PI * t) ** shape.power;
-}
 
 /** 채운 학점만큼 잠긴 지퍼: 손잡이 뒤로 벌어진 깊이(px) */
 export function openAfter(x: number, puller: number, span: number, depth: number, power: number): number {
