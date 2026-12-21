@@ -785,10 +785,6 @@ export function JobsView() {
                     : ` · 오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회 사용`
                   : ""}
               </p>
-              <p className="z-jscore-note">
-                점수 안내: <strong>AI 추천 점수</strong>는 경험 메모·공고 내용까지 함께 본 점수이고,{" "}
-                <strong>조건 적합도</strong>는 전공·학년·자격증 같은 기본 조건만으로 계산한 점수라 서로 다를 수 있어요.
-              </p>
               {aiDailyExhausted && !aiError ? (
                 <p className="z-jerr" role="status">
                   오늘 AI 맞춤 분석 횟수({aiDailyUsage?.limit ?? 10}회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요. 아래 조건별 추천 공고는 제한 없이 볼 수 있어요.
@@ -804,10 +800,10 @@ export function JobsView() {
                       <div className="z-jai-top">
                         <div className="z-jai-scores">
                           <span className={`z-jgrade ${rec.matchGrade === "강력 추천" ? "z-best" : rec.matchGrade === "도전" ? "z-try" : ""}`}>
-                            AI {rec.matchGrade} · {rec.matchScore}점
+                            AI {rec.matchGrade}
                           </span>
                           <span className="z-jcond-chip">
-                            조건 적합도 {matchedEntry.score}점
+                            조건 일치 {matchedEntry.score}%
                           </span>
                         </div>
                         <span className="z-jdday">{ddayText(matchedEntry)}</span>
@@ -1022,8 +1018,11 @@ export function JobsView() {
                       ) : null}
                     </div>
                     <div className="z-jitem-side">
-                      <strong className="z-jscore">
-                        {entry.phase === "closed" ? "종료" : `${entry.score}점`}
+                      <strong
+                        className="z-jscore"
+                        aria-label={entry.phase === "closed" ? "종료" : `조건 일치 ${entry.score}%`}
+                      >
+                        {entry.phase === "closed" ? "종료" : `${entry.score}%`}
                       </strong>
                       <div className="z-jacts">
                         <button
@@ -1129,23 +1128,16 @@ export function JobsView() {
                       </dd>
                     </div>
                     <div>
-                      <dt>조건 적합도</dt>
-                      <dd>{selectedJob.score}점</dd>
+                      <dt>조건 일치</dt>
+                      <dd>{selectedJob.score}%</dd>
                     </div>
                     {selectedAiRec ? (
                       <div>
-                        <dt>AI 추천 점수</dt>
-                        <dd>
-                          {selectedAiRec.matchScore}점 ({selectedAiRec.matchGrade})
-                        </dd>
+                        <dt>AI 추천 등급</dt>
+                        <dd>{selectedAiRec.matchGrade}</dd>
                       </div>
                     ) : null}
                   </dl>
-                  {selectedAiRec ? (
-                    <p className="z-jscore-note z-jscore-modal">
-                      AI 추천 점수는 경험 메모·공고 내용까지 함께 본 점수이고, 조건 적합도는 기본 조건만으로 계산한 점수라 서로 다를 수 있어요.
-                    </p>
-                  ) : null}
                 </>
               );
             })()}
