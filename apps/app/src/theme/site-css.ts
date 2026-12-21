@@ -84,11 +84,11 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 .site-header { position: relative; z-index: 5; padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .hub-links { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.hub-links a { display: inline-flex; align-items: center; min-height: 38px; padding: 5px 14px; border-radius: 999px; background: rgba(16, 42, 70, .08); color: var(--brand) !important; text-decoration: none; font-size: 15px; white-space: nowrap; }
+.hub-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 5px 14px; border-radius: 999px; background: rgba(16, 42, 70, .08); color: var(--brand) !important; text-decoration: none; font-size: 15px; white-space: nowrap; }
 .hub-links a:hover { background: rgba(16, 42, 70, .16); }
 .hub-links a.hub-primary { background: var(--accent); color: var(--ink) !important; }
 .hub-links a.hub-primary:hover { filter: brightness(0.96); }
-.logo-link { display: inline-flex; border-radius: 10px; align-items: center; }
+.logo-link { display: inline-flex; border-radius: 10px; align-items: center; min-height: 44px; }
 .logo { height: 34px; width: auto; display: block; }
 .tabs { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: 14px; color: var(--brand) !important; text-decoration: none; font-size: 16px; white-space: nowrap; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -271,7 +271,7 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
   .urgent-list li { flex-direction: column; align-items: flex-start; gap: 8px; }
   .urgent-list .t { flex: none; width: 100%; }
 }
-.pill { min-height: 40px; padding: 6px 15px; border-radius: 99px; border: 2px solid var(--brand); background: var(--card); color: var(--brand); font-size: 15px; cursor: pointer; }
+.pill { min-height: 44px; padding: 6px 15px; border-radius: 99px; border: 2px solid var(--brand); background: var(--card); color: var(--brand); font-size: 15px; cursor: pointer; }
 .pill[aria-pressed="true"] { background: var(--brand); color: var(--on-brand); }
 .sch { background: var(--card); border: 2px solid var(--brand); border-radius: 20px; padding: 18px 20px; margin-bottom: 12px; }
 .sch.preparable { border-color: var(--line-strong); border-style: dashed; }
@@ -413,13 +413,14 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 
 .site-footer { padding-top: 8px; padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; color: var(--muted); font-size: 14px; }
 .site-footer .legal-links a { color: var(--muted); }
+.site-footer .copy { color: var(--muted); font-size: 13px; }
 @media (max-width: 640px) {
   .modal .preview iframe { height: 60dvh; }
   .modal-actions { gap: 8px; }
   .modal-actions .grow { display: none; }
   .modal-actions .btn { flex: 1 1 auto; }
   .site-footer { flex-direction: column; align-items: flex-start; gap: 2px; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
-  .site-footer .legal-links a { display: inline-flex; align-items: center; min-height: 40px; }
+  .site-footer .legal-links a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 .legal { max-width: 760px; }
 .legal section + section { margin-top: 18px; }
@@ -454,6 +455,7 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
 .mcal-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mcal-head h2 { font-size: 21px; min-width: 9ch; text-align: center; }
 .mcal-head .grow { flex: 1; }
+.mcal-head > .btn { min-width: 44px; }
 .mcal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; color: var(--muted); font-size: 14px; }
 .mcal-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .mcal-grid { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 4px; margin-top: 10px; }

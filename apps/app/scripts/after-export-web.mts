@@ -14,7 +14,7 @@ import {
   SITE_NAME,
 } from "../src/content/screens.ts";
 import { PRIVACY, TERMS } from "../src/content/legal.ts";
-import { JOBS_META, MY_META, START_META, ZIP_FABRIC, ZIP_META } from "../src/content/zip.ts";
+import { JOBS_META, MY_META, SITE_ORIGIN, START_META, ZIP_FABRIC, ZIP_META } from "../src/content/zip.ts";
 
 /**
  * 정적 웹 내보내기 뒤처리.
@@ -111,6 +111,12 @@ function applyRouteMeta(file: string, meta: RouteMeta): void {
     /<meta property="og:description" content="[^"]*"\/>/,
     `<meta property="og:description" content="${description}"/>`,
     `${file} og:description`,
+  );
+  // 검색 대표 주소: 화면마다 제 주소로. 404 화면에는 두지 않는다
+  const route = file === "index.html" ? "/" : `/${file.replace(/\.html$/, "")}`;
+  html = html.replace(
+    /<link rel="canonical" href="[^"]*"\/>/,
+    file === "+not-found.html" ? "" : `<link rel="canonical" href="${SITE_ORIGIN}${route}"/>`,
   );
   if (meta.themeColor) {
     html = replaceMeta(
@@ -305,8 +311,12 @@ function assertStaticMarkers() {
 
   const calendar = readFileSync(join(outDir, "calendar.html"), "utf8");
   const expectedLinks = OFFICIAL_SOURCES.length;
-  const externalBlank = (calendar.match(/target="_blank"/g) ?? []).length;
-  const externalRel = (calendar.match(/rel="noopener noreferrer"/g) ?? []).length;
+  // 달력의 "구글 캘린더에서 구독" 링크는 공식 출처가 아니라서 세지 않는다
+  const officialAnchors = (calendar.match(/<a [^>]*target="_blank"[^>]*>/g) ?? []).filter(
+    (anchor) => !anchor.includes("calendar.google.com"),
+  );
+  const externalBlank = officialAnchors.length;
+  const externalRel = officialAnchors.filter((anchor) => anchor.includes('rel="noopener noreferrer"')).length;
   if (externalBlank !== expectedLinks || externalRel !== expectedLinks) {
     throw new Error(
       `calendar.html 공식 링크가 ${expectedLinks}개가 아닙니다 (target=${externalBlank}, rel=${externalRel}).`,

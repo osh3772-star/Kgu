@@ -873,7 +873,6 @@ export function JobsView() {
                 type="button"
                 role="tab"
                 aria-selected={listTab === "matched"}
-                aria-pressed={listTab === "matched"}
                 onClick={() => setListTab("matched")}
               >
                 맞춤 추천순
@@ -882,7 +881,6 @@ export function JobsView() {
                 type="button"
                 role="tab"
                 aria-selected={listTab === "deadline"}
-                aria-pressed={listTab === "deadline"}
                 onClick={() => setListTab("deadline")}
               >
                 마감 임박순
@@ -891,7 +889,6 @@ export function JobsView() {
                 type="button"
                 role="tab"
                 aria-selected={listTab === "saved"}
-                aria-pressed={listTab === "saved"}
                 onClick={() => setListTab("saved")}
               >
                 내 관심 공고 {savedJobs.length}

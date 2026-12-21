@@ -632,7 +632,7 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-jlabel{font-size:16px;font-weight:800;color:var(--ink)}
 .zip .z-jform .dd{margin-top:0}
 .zip .z-jform .dd input{background:var(--mist);min-height:54px;font-size:17px;border-radius:14px;padding:0 16px}
-.zip .z-jform .z-chips button{background:var(--mist);min-height:42px;padding:0 14px;font-size:15px;border-radius:12px}
+.zip .z-jform .z-chips button{background:var(--mist);min-height:44px;padding:0 14px;font-size:15px;border-radius:12px}
 .zip .z-jform .z-chips button[aria-pressed=true]{background:var(--navy);color:#fff}
 .zip .z-jadd{margin-top:4px;max-width:480px}
 .zip .z-jadd input{min-height:48px;font-size:16px;border-radius:12px;padding:0 14px}
@@ -706,7 +706,7 @@ html body .zip,html body .zip *{font-family:"Wanted Sans Variable",Pretendard,"N
 .zip .z-jsec{display:grid;gap:8px}
 .zip .z-jsec h3{font-size:17px;font-weight:800}
 .zip .z-jsec ul{padding-left:20px;font-size:16px;display:grid;gap:4px}
-.zip .z-jsec .z-chips button{background:var(--mist);min-height:42px;padding:0 14px;font-size:15px}
+.zip .z-jsec .z-chips button{background:var(--mist);min-height:44px;padding:0 14px;font-size:15px}
 .zip .z-jsec .z-chips button[aria-pressed=true]{background:var(--navy);color:#fff}
 .zip .z-jvault{list-style:none;padding:0 !important;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .zip .z-jvault li{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-radius:12px;background:var(--mist);font-size:15px;font-weight:650}
@@ -813,7 +813,7 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-receipt button img{width:100%;height:auto;max-height:62px;object-fit:contain;filter:drop-shadow(0 2px 0 rgba(16,42,70,.18))}
 .zip .z-receipt button>span{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 14px;align-items:baseline}
 .zip .z-receipt button em{font-size:17px;font-weight:700} .zip .z-receipt button strong{font-size:clamp(26px,2.6vw,34px);line-height:1.2;text-align:right;white-space:nowrap}
-.zip .z-receipt button i{grid-column:1/-1;text-align:right;font-size:15px;font-weight:550;color:var(--soft)}
+.zip .z-receipt button>span i{grid-column:1/-1;text-align:right;font-size:15px;font-weight:550;color:var(--soft)}
 .zip .z-caret{width:12px;height:12px;border:solid var(--deep);border-width:0 3px 3px 0;transform:rotate(45deg) translate(-3px,-3px);justify-self:center;transition:transform .2s}
 .zip .z-shown .z-caret{transform:rotate(-135deg) translate(-3px,-3px)}
 .zip .z-row-more{padding:4px clamp(16px,2.4vw,28px) 24px}
@@ -840,13 +840,13 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-on{max-width:760px;margin:auto;padding:30px var(--pad) 40px}
 .zip .z-on-prog{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .zip .z-on-prog li{text-align:center;padding:8px 2px 6px;border-radius:14px;border-bottom:4px solid transparent}
-.zip .z-on-prog img{width:100%;max-width:64px;height:46px;object-fit:contain;margin:0 auto;filter:brightness(0);opacity:.2;transition:filter .3s,opacity .3s}
+.zip .z-on-prog img{width:100%;max-width:64px;height:46px;object-fit:contain;margin:0 auto;filter:grayscale(1) contrast(.8);opacity:.42;transition:filter .3s,opacity .3s}
 .zip .z-on-prog .z-lit img{filter:drop-shadow(0 2px 0 rgba(16,42,70,.2));opacity:1}
 .zip .z-on-prog span{display:block;font-size:13px;font-weight:700;margin-top:4px;white-space:nowrap;letter-spacing:-.03em}
 .zip .z-on-prog .z-cur{background:rgba(255,255,255,.35);border-bottom-color:var(--deep)}
 .zip .z-on-prog .z-skip-step span{opacity:.6}
 .zip .z-on-q{margin-top:clamp(20px,4svh,40px)}
-.zip .z-on-count{font-size:15px;font-weight:750}
+.zip .z-on-count{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .zip .z-on-q h1{font-size:clamp(32px,4.2vw,52px);line-height:1.18;margin-top:4px;outline:0}
 .zip .z-on-q .z-hint{margin-top:8px}
 .zip .z-on-body{margin-top:6px} .zip .z-on-body input{scroll-margin-top:10px}
@@ -901,7 +901,7 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-demo h2{font-size:min(8vw,40px)}
 .zip .z-receipt{border-radius:22px}
 .zip .z-receipt button{grid-template-columns:44px minmax(0,1fr) 20px;gap:12px;min-height:80px;padding:10px 14px}
-.zip .z-receipt button em{font-size:16px} .zip .z-receipt button strong{font-size:26px} .zip .z-receipt button i{font-size:14px}
+.zip .z-receipt button em{font-size:16px} .zip .z-receipt button strong{font-size:26px} .zip .z-receipt button>span i{font-size:14px}
 .zip .z-row-more{padding:2px 14px 20px}
 .zip .z-dlist li{grid-template-columns:54px minmax(0,1fr) auto}
 .zip .z-end{padding-bottom:110px}
@@ -922,4 +922,13 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-head:after{content:"";display:block;height:14px;margin-bottom:-7px;background:repeating-linear-gradient(90deg,var(--teeth) 0 7px,transparent 7px 14px) 0 0/100% 7px no-repeat,repeating-linear-gradient(90deg,transparent 0 7px,var(--teeth) 7px 14px) 0 100%/100% 7px no-repeat}
 }
 @media (prefers-reduced-motion:reduce){.zip .z-fall{display:none}}
+.zip .z-seg button[role=tab][aria-selected=true]{background:var(--navy);color:#fff}
+.zip .z-copy{font-size:14px;opacity:.75;width:100%}
+/* 넓은 화면: 예시 칸을 두 칸으로(왼쪽 제목, 오른쪽 카드) */
+@media (min-width:1081px){
+.zip .z-demo-in{max-width:1300px;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);grid-template-areas:"head card" "note card";column-gap:clamp(40px,5vw,88px);align-items:start}
+.zip .z-demo h2{grid-area:head;position:sticky;top:40px}
+.zip .z-demo .z-note{grid-area:note}
+.zip .z-receipt{grid-area:card;margin-top:0}
+}
 `;

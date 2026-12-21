@@ -269,6 +269,7 @@ export function SiteFooter() {
         <span aria-hidden="true"> · </span>
         <NavLink href="/terms">이용약관</NavLink>
       </span>
+      <small className="copy">© 2026 대학생zip</small>
     </footer>
   );
 }

@@ -255,6 +255,7 @@ export function LandingView() {
           <NavLink href="/privacy">개인정보처리방침</NavLink>
           <NavLink href="/terms">이용약관</NavLink>
         </nav>
+        <small className="z-copy">© 2026 대학생zip</small>
       </footer>
       <div className="z-dock">{cta}</div>
     </div>

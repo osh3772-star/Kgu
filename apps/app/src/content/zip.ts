@@ -10,6 +10,9 @@ export const ZIP_FABRIC = "#F3E8D2";
 
 export const ZIP_NAME = "대학생zip";
 
+/** 대표 주소. 공유 미리보기(og:image)와 검색 대표 주소(canonical)에 쓴다 */
+export const SITE_ORIGIN = "https://kgu-calendar.pages.dev";
+
 export const ZIP_META = {
   title: `${ZIP_NAME} · 정보 한 번 넣으면 대학생활이 세팅돼요`,
   description:

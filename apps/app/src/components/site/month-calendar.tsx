@@ -22,6 +22,7 @@ import {
   type DayMark,
 } from "@/lib/month-grid";
 import { useManager } from "@/state/manager-store";
+import { DEMO_CLOCK } from "@/content/zip";
 
 const MARK_LABEL: Readonly<Record<DayMark, string>> = { end: "마감", start: "시작", during: "신청 기간" };
 const MARK_TAG: Readonly<Record<DayMark, string>> = { end: "tag no", start: "tag ok", during: "tag gray" };
@@ -219,17 +220,22 @@ function CalendarSync({ entries }: { readonly entries: readonly CalendarEntry[] 
  * 월 달력. 날짜를 누르면 그날 시작·마감하는 일정과 신청 기간 중인 일정을 아래에 보여 준다.
  * 오늘 날짜는 브라우저에서 정한다(정적 HTML에는 달력 칸을 그리지 않아 빌드 날짜와 섞이지 않는다).
  */
+/** 화면이 뜨기 전에 쓸 날(빌드와 첫 그림이 같아야 한다) */
+const FIRST_DAY = todayKst(DEMO_CLOCK);
+
 export function MonthCalendar({ events }: { readonly events: readonly CalendarEvent[] }) {
   const { state } = useManager();
   const entries = state.entries;
   const [draft, setDraft] = useState<EntryDraft | null>(null);
   const [picking, setPicking] = useState(false);
-  const [today, setToday] = useState<string | null>(null);
-  const [view, setView] = useState<{ readonly year: number; readonly month: number } | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  // 정적 HTML에도 달력을 그려 두려고 정해 둔 기준일로 시작하고, 화면이 뜨면 오늘로 바꾼다(그래야 뜰 때 화면이 밀리지 않는다)
+  const [today, setToday] = useState<string | null>(FIRST_DAY);
+  const [view, setView] = useState<{ readonly year: number; readonly month: number } | null>(monthOf(FIRST_DAY));
+  const [selected, setSelected] = useState<string | null>(FIRST_DAY);
 
   useEffect(() => {
     const now = todayKst(Date.now());
+    if (now === FIRST_DAY) return;
     setToday(now);
     setView(monthOf(now));
     setSelected(now);

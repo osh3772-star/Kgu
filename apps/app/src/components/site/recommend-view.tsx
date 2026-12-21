@@ -696,10 +696,8 @@ export function RecommendView() {
   const [reportTarget, setReportTarget] = useState<ReportDialogTarget | null>(null);
   const [explainPublic, setExplainPublic] = useState<PublicScholarship | null>(null);
 
-  if (!ready) {
-    return <p className="meta">저장된 정보를 불러오는 중이에요…</p>;
-  }
-
+  // 저장된 정보를 불러오기 전에도 처음 온 사람의 화면을 그대로 그린다(정적 HTML과 첫 그림이 같아 화면이 밀리지 않는다).
+  // 불러오기 전에는 누르지 못하게만 막는다.
   const missing = missingFields(state.profile);
   const nowMs = Date.now();
   const evaluations = analyze(withoutReceived(catalog, state.received, nowMs), state.profile, nowMs);
@@ -742,7 +740,7 @@ export function RecommendView() {
   };
 
   return (
-    <>
+    <div style={{ display: "contents" }} inert={!ready} aria-busy={!ready}>
       {missing.length > 0 ? (
         <div className="warnbar" role="note">
           아직 비어 있는 항목: {missing.join(", ")}. 지금 정보로 먼저 보여 드리고, 채우면 더 정확해져요.{" "}
@@ -1047,6 +1045,6 @@ export function RecommendView() {
       />
       <CustomScholarshipDialog open={adding} onClose={() => setAdding(false)} />
       <EntryDialog draft={entryDraft} onClose={() => setEntryDraft(null)} />
-    </>
+    </div>
   );
 }
