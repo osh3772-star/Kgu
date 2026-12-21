@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { normalizeYouthPolicyRaw } from "@kgu/shared";
+
+import { youthPolicyToEntryDraft } from "../src/lib/calendar-mine.ts";
+import { fetchYouthPolicies } from "../src/lib/youth-policies-client.ts";
+
+test("youthPolicyToEntryDraft는 마감일·메모·고유 ref(yp:)를 정확히 만든다", () => {
+  const policy = normalizeYouthPolicyRaw(
+    {
+      plcyNo: "R202612210001",
+      plcyNm: "경기 청년 월세 지원",
+      lclsfNm: "주거",
+      mclsfNm: "주거비 지원",
+      plcySprtCn: "월 20만원 지원",
+      sbmsnDcmntCn: "임대차계약서",
+      sprtTrgtMinAge: "19",
+      sprtTrgtMaxAge: "34",
+      zipCd: "41117",
+      aplyYmd: "20261215 ~ 20270110",
+      aplyUrlAddr: "https://example.go.kr/apply/1",
+    },
+    "2026-12-21T00:00:00Z",
+  );
+  assert.ok(policy);
+
+  const draft = youthPolicyToEntryDraft(policy, "2026-12-21");
+  assert.equal(draft.ref, "yp:R202612210001");
+  assert.equal(draft.date, "2027-01-10");
+  assert.equal(draft.title, "경기 청년 월세 지원 마감");
+  assert.equal(draft.url, "https://example.go.kr/apply/1");
+  assert.ok(draft.memo.includes("주거"));
+  assert.ok(draft.memo.includes("월 20만원 지원"));
+  assert.ok(draft.memo.includes("임대차계약서"));
+});
+
+test("fetchYouthPolicies는 정상 응답을 검증하고 잘못된 응답이나 오류에는 null을 돌려준다", async () => {
+  const okFetch = (async () =>
+    new Response(
+      JSON.stringify({
+        items: [
+          {
+            plcyNo: "R1",
+            title: "테스트 정책",
+            lclsfNm: "교육",
+            mclsfNm: "장학",
+            keywords: ["장학"],
+            summary: "설명",
+            support: "100만원",
+            minAge: 19,
+            maxAge: 34,
+            ageLimited: true,
+            schoolCd: null,
+            majorCd: null,
+            jobCd: null,
+            earnCndSeCd: null,
+            earnMinAmt: null,
+            earnMaxAmt: null,
+            extraQual: "",
+            regions: ["전국"],
+            zipCodes: [],
+            isNationwide: true,
+            applyPeriodRaw: "20261215 ~ 20270110",
+            startDate: "2026-12-15",
+            endDate: "2027-01-10",
+            dateSource: "apply",
+            applyMethod: "온라인",
+            documents: "",
+            sourceUrl: "https://www.youthcenter.go.kr/youthPolicy/ythPlcyTotalSearch/ythPlcyDetail/R1",
+            refUrl: null,
+            syncedAt: "2026-12-21T00:00:00Z",
+          },
+        ],
+        count: 1,
+        syncedAt: "2026-12-21T00:00:00Z",
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    )) as unknown as typeof fetch;
+
+  const ok = await fetchYouthPolicies("https://api.example.test", okFetch);
+  assert.ok(ok);
+  assert.equal(ok.count, 1);
+  assert.equal(ok.items[0]?.plcyNo, "R1");
+
+  const badFetch = (async () => new Response("err", { status: 500 })) as unknown as typeof fetch;
+  assert.equal(await fetchYouthPolicies("https://api.example.test", badFetch), null);
+  assert.equal(await fetchYouthPolicies("", okFetch), null);
+});

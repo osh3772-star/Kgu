@@ -5,6 +5,7 @@
  * - publicMatchesFor: "재단마다 달라요" 같은 일반 유형 장학금에 맞는, 지금 모집 중인 실제 공고(금액·기간 있음)
  */
 import type { ExportEvent } from "@kgu/shared/ics";
+import type { YouthPolicy } from "@kgu/shared";
 
 import type { PublicScholarship } from "./live-data.ts";
 import type { CalendarEntry, ManagerState } from "./manager-engine.ts";
@@ -192,5 +193,47 @@ export function publicToEntryDraft(item: PublicScholarship): {
       .join("\n"),
     url: item.link,
     ref: `pub:${hash.toString(36)}`,
+  };
+}
+
+/** 온통청년 청년정책을 내 캘린더에 넣을 때 기본값(마감일 또는 오늘) */
+export function youthPolicyToEntryDraft(
+  policy: YouthPolicy,
+  today: string,
+): {
+  readonly title: string;
+  readonly date: string;
+  readonly memo: string;
+  readonly url: string;
+  readonly ref: string;
+} {
+  const date = policy.endDate ?? policy.startDate ?? today;
+  const periodLine =
+    policy.startDate && policy.endDate
+      ? `기간: ${policy.startDate} ~ ${policy.endDate}`
+      : policy.endDate
+        ? `마감: ${policy.endDate}`
+        : policy.applyPeriodRaw
+          ? `신청기간: ${policy.applyPeriodRaw}`
+          : "";
+  const ageLine =
+    policy.minAge !== null || policy.maxAge !== null
+      ? `연령: 만 ${policy.minAge ?? ""}~${policy.maxAge ?? ""}세`
+      : "";
+  return {
+    title: policy.endDate ? `${policy.title} 마감` : policy.title,
+    date,
+    memo: [
+      policy.lclsfNm ? `분야: ${policy.lclsfNm}${policy.mclsfNm ? ` · ${policy.mclsfNm}` : ""}` : "",
+      policy.regions.length > 0 ? `지역: ${policy.regions.slice(0, 4).join(", ")}` : "",
+      periodLine,
+      ageLine,
+      policy.support ? `지원 내용: ${policy.support.slice(0, 220)}` : "",
+      policy.documents ? `제출 서류: ${policy.documents.slice(0, 160)}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    url: policy.sourceUrl,
+    ref: `yp:${policy.plcyNo}`,
   };
 }

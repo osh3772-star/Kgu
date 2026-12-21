@@ -9,10 +9,16 @@ import { MiraeType1Panel } from "@/components/site/mirae-type1-panel";
 import { MiraeType2Panel } from "@/components/site/mirae-type2-panel";
 import { ExternalLink, NavLink, Shape } from "@/components/site/nav-link";
 import { ReportDialog, type ReportDialogTarget } from "@/components/site/report-dialog";
+import { YouthPoliciesSection } from "@/components/site/youth-policies-section";
 import { usePublicScholarships } from "@/hooks/use-public-scholarships";
 import { useViewportWidth } from "@/hooks/use-viewport-width";
 import { easyExplanationFor } from "@/content/easy-explanations";
-import { hasPublicMatching, publicMatchesFor, publicToEntryDraft } from "@/lib/calendar-mine";
+import {
+  hasPublicMatching,
+  publicMatchesFor,
+  publicToEntryDraft,
+  youthPolicyToEntryDraft,
+} from "@/lib/calendar-mine";
 import {
   buildExplainRequestFromEvaluation,
   buildExplainRequestFromPublic,
@@ -947,6 +953,18 @@ export function RecommendView() {
           />
         ))
       )}
+
+      <div style={{ marginTop: 28 }}>
+        <YouthPoliciesSection
+          profile={state.profile}
+          existingRefs={existingRefs}
+          onAddToCalendar={(policy, today) => {
+            const draft = youthPolicyToEntryDraft(policy, today);
+            const existing = findEntryByRef(state.entries, draft.ref);
+            setEntryDraft(existing ? entryToDraft(existing) : draft);
+          }}
+        />
+      </div>
 
       <section aria-label="한국장학재단 공고" style={{ marginTop: 28 }}>
         <PublicScholarshipsCard

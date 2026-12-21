@@ -426,6 +426,8 @@ const expectedTables = [
   "scholarship_rules",
   "sources",
   "vault_files",
+  // 20261224000000_youth_policies.sql: 온통청년 청년정책API 공개 캐시(service_role 쓰기 전용)
+  "youth_policies",
 ];
 const serverOnlyTables = new Set(["ai_daily_usage", "schedule_reports"]);
 check(
@@ -1781,6 +1783,73 @@ await as("service_role", null, async () => {
   );
   check("DB에 저장된 bob 카운트는 그대로 1이다", row0(bobRow.rows).count === 1);
 });
+
+// ── 12. youth_policies (온통청년 청년정책API 캐시) ────────────────────────────
+console.log("\n[12] youth_policies (온통청년 청년정책API)");
+await as("service_role", null, async () => {
+  await runQuery(
+    `insert into public.youth_policies
+       (plcy_no, title, lclsf_nm, mclsf_nm, keywords, summary, support,
+        min_age, max_age, age_limited, regions, zip_codes, is_nationwide,
+        start_date, end_date, date_source, source_url)
+     values
+       ('R202612210001', '경기 청년 월세 지원', '주거', '주거비 지원',
+        '["월세","주거비"]'::jsonb, '월세 지원 사업', '월 20만원',
+        19, 34, true, '["경기","수원"]'::jsonb, '["41117"]'::jsonb, false,
+        '2026-12-15', '2027-01-15', 'apply',
+        'https://www.youthcenter.go.kr/youthPolicy/ythPlcyTotalSearch/ythPlcyDetail/R202612210001')`,
+  );
+  await expectDenied("source_url이 http(s)가 아니면 거부", () =>
+    runQuery(
+      `insert into public.youth_policies (plcy_no, title, source_url)
+       values ('R_BAD_URL', '잘못된 URL', 'javascript:alert(1)')`,
+    ),
+  );
+  await expectDenied("end_date < start_date이면 거부", () =>
+    runQuery(
+      `insert into public.youth_policies (plcy_no, title, start_date, end_date, source_url)
+       values ('R_BAD_DATE', '역전 날짜', '2027-02-01', '2027-01-01', 'https://example.test/p')`,
+    ),
+  );
+  await expectDenied("max_age < min_age이면 거부", () =>
+    runQuery(
+      `insert into public.youth_policies (plcy_no, title, min_age, max_age, source_url)
+       values ('R_BAD_AGE', '역전 나이', 34, 19, 'https://example.test/p')`,
+    ),
+  );
+});
+
+await as("anon", null, async () => {
+  const rows = await runQuery<{ plcy_no: string }>(
+    "select plcy_no from public.youth_policies where plcy_no = 'R202612210001'",
+  );
+  check("anon은 youth_policies를 읽을 수 있다", rows.rows.length === 1);
+});
+await expectDenied("anon은 youth_policies를 쓸 수 없다", () =>
+  as("anon", null, () =>
+    runQuery(
+      `insert into public.youth_policies (plcy_no, title, source_url)
+       values ('R_ANON', '차단', 'https://example.test/p')`,
+    ),
+  ),
+);
+
+await as("authenticated", USERS.alice, async () => {
+  const rows = await runQuery<{ plcy_no: string }>(
+    "select plcy_no from public.youth_policies where plcy_no = 'R202612210001'",
+  );
+  check("authenticated는 youth_policies를 읽을 수 있다", rows.rows.length === 1);
+});
+await expectDenied("authenticated는 youth_policies를 수정할 수 없다", () =>
+  as("authenticated", USERS.alice, () =>
+    runQuery("update public.youth_policies set title = '변조' where plcy_no = 'R202612210001'"),
+  ),
+);
+await expectDenied("authenticated는 youth_policies를 지울 수 없다", () =>
+  as("authenticated", USERS.alice, () =>
+    runQuery("delete from public.youth_policies where plcy_no = 'R202612210001'"),
+  ),
+);
 
 await db.close();
 

@@ -607,6 +607,27 @@ html body, html body * { font-family: var(--font) !important; font-synthesis: no
   .admin-span-2 { grid-column: auto; }
 }
 
+/* 온통청년 청년정책·지원금 섹션 */
+.yp-section { display: flex; flex-direction: column; gap: 12px; }
+.yp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.yp-head h2 { margin: 0 0 4px; font-size: 20px; }
+.yp-hint { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--brand-soft); color: var(--brand); font-size: 14px; }
+.yp-controls { display: flex; flex-direction: column; gap: 10px; }
+.yp-pills, .yp-subfilters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.yp-search { flex: 1 1 200px; min-height: 44px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font-size: 15px; }
+.yp-grid { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.yp-card { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 2px solid var(--line); border-radius: 16px; background: var(--card2); }
+.yp-card h3 { margin: 2px 0 0; font-size: 17px; line-height: 1.35; color: var(--ink); }
+.yp-desc { margin: 2px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.yp-detail { display: flex; flex-direction: column; gap: 10px; }
+.yp-detail-block { padding: 12px 14px; border-radius: 12px; background: var(--card2); border: 2px solid var(--line); }
+.yp-detail-block h3 { margin: 0 0 4px; font-size: 15px; color: var(--brand); }
+.yp-detail-block p { margin: 0; font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .yp-grid { grid-template-columns: minmax(0, 1fr); }
+  .yp-search { flex: 1 1 100%; }
+}
+
 /* 움직임: 바뀐 내용만 짧게 */
 @media (prefers-reduced-motion: no-preference) {
   .enter { animation: enter .42s cubic-bezier(.22, .8, .22, 1) both; }

@@ -62,6 +62,13 @@ import { fetchSaraminJobs } from "./job-saramin.ts";
 import { createJobStore, resetDemoJobStoreForTests, type JobStore } from "./job-store.ts";
 import { fetchKosaf } from "./kosaf.ts";
 import {
+  listYouthPolicies,
+  resetDemoYouthPoliciesForTests,
+  syncYouthPolicies,
+  YOUTH_POLICIES_CACHE_KEY,
+  YOUTH_POLICIES_CACHE_TTL_SEC,
+} from "./youth-policy.ts";
+import {
   createScheduleStore,
   extractHashOf,
   REJECT_REASON_MAX,
@@ -76,6 +83,7 @@ export {
   resetCachesForTests,
   resetDemoJobStoreForTests,
   resetDemoStoreForTests,
+  resetDemoYouthPoliciesForTests,
   resetRateLimitsForTests,
 };
 
@@ -105,6 +113,8 @@ export interface Env {
   JEV_MODEL_ID?: string;
   /** 선택: 사람인 Open API 키. 없으면 사람인 연동을 건너뛴다. */
   SARAMIN_API_KEY?: string;
+  /** 온통청년 청년정책API 키(wrangler secret). 없으면 청년정책 동기화를 건너뛴다. */
+  YOUTH_POLICY_API_KEY?: string;
 }
 
 const SCHEDULES_CACHE_KEY = "https://cache.jangak.internal/api/schedules/verified";
@@ -1957,6 +1967,114 @@ export default {
       return jsonResponse({ schedule: item }, 200, cors);
     }
 
+    if (pathname === "/api/youth-policies") {
+      if (request.method !== "GET") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "GET",
+        });
+      }
+      const blocked = enforcePublicLimit(request, "youth-policies", cors);
+      if (blocked) return blocked;
+
+      const reqUrl = new URL(request.url);
+      const rawCategory = reqUrl.searchParams.get("category")?.trim() ?? "";
+      const category = rawCategory && rawCategory !== "전체" ? rawCategory.slice(0, 40) : undefined;
+      const rawLimit = Number(reqUrl.searchParams.get("limit") ?? "");
+      const limit =
+        Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 300 ? rawLimit : 150;
+      const cacheKey = category || limit !== 150
+        ? `${YOUTH_POLICIES_CACHE_KEY}?c=${encodeURIComponent(category ?? "")}&l=${limit}`
+        : YOUTH_POLICIES_CACHE_KEY;
+
+      const cached = await readEdgeCache(cacheKey);
+      if (cached) {
+        return new Response(cached.body, {
+          status: 200,
+          headers: {
+            ...JSON_HEADERS,
+            ...cors,
+            "cache-control": `public, max-age=${YOUTH_POLICIES_CACHE_TTL_SEC}, stale-while-revalidate=600`,
+            "x-cache": "HIT",
+          },
+        });
+      }
+
+      const outcome = await listYouthPolicies(env, { category, limit }, fetch, Date.now());
+      if (outcome.status === "not_configured") {
+        return jsonResponse(
+          { error: "not_configured", message: "청년정책 저장소가 설정되지 않았어요." },
+          503,
+          cors,
+        );
+      }
+      if (outcome.status === "failed") {
+        return jsonResponse(
+          { error: "upstream_failed", message: "청년정책 목록을 불러오지 못했어요." },
+          502,
+          cors,
+        );
+      }
+
+      const bodyText = JSON.stringify(outcome.data);
+      if (outcome.data.count > 0) {
+        await writeEdgeCache(cacheKey, bodyText, YOUTH_POLICIES_CACHE_TTL_SEC);
+      }
+      return new Response(bodyText, {
+        status: 200,
+        headers: {
+          ...JSON_HEADERS,
+          ...cors,
+          "cache-control": `public, max-age=${YOUTH_POLICIES_CACHE_TTL_SEC}, stale-while-revalidate=600`,
+          "x-cache": "MISS",
+        },
+      });
+    }
+
+    if (pathname === "/api/admin/youth-policies/sync") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, {
+          ...cors,
+          allow: "POST",
+        });
+      }
+      const admin = await requireAdmin(request, env, cors);
+      if (!admin.ok) return admin.response;
+      const limit = checkRateLimit(`youth-sync:${admin.userId ?? "token"}`, 10, 60_000);
+      if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec, cors);
+
+      const rawBody = await readJsonBody(request);
+      const body =
+        typeof rawBody === "object" && rawBody !== null && !Array.isArray(rawBody)
+          ? (rawBody as Record<string, unknown>)
+          : {};
+      const startPage =
+        typeof body["startPage"] === "number" && Number.isInteger(body["startPage"])
+          ? Math.max(1, Math.min(200, body["startPage"]))
+          : 1;
+      const maxPages =
+        typeof body["maxPages"] === "number" && Number.isInteger(body["maxPages"])
+          ? Math.max(1, Math.min(35, body["maxPages"]))
+          : 22;
+
+      const result = await syncYouthPolicies(env, fetch, { startPage, maxPages });
+      if (result.status === "not_configured") {
+        return jsonResponse(
+          { error: "not_configured", message: "YOUTH_POLICY_API_KEY 또는 Supabase 설정이 없어요." },
+          503,
+          cors,
+        );
+      }
+      if (result.status === "failed") {
+        return jsonResponse(
+          { error: "sync_failed", message: "온통청년 API 동기화에 실패했어요.", result },
+          502,
+          cors,
+        );
+      }
+      return jsonResponse(result, 200, cors);
+    }
+
     if (pathname === "/api/me") {
       if (request.method !== "DELETE") {
         return jsonResponse({ error: "method_not_allowed" }, 405, {
@@ -1998,6 +2116,17 @@ export default {
     env: Env,
     _ctx: ExecutionContext,
   ): Promise<void> {
-    await runScheduledCrawl(env, fetch, Date.now());
+    const nowMs = Date.now();
+    await runScheduledCrawl(env, fetch, nowMs);
+    if (env.YOUTH_POLICY_API_KEY?.trim()) {
+      try {
+        // 무료 플랜 서브요청 한도를 지키기 위해 UTC 일자 홀짝으로 1~22 / 23~44페이지를 순환 동기화한다.
+        const utcDay = new Date(nowMs).getUTCDate();
+        const startPage = utcDay % 2 === 0 ? 1 : 23;
+        await syncYouthPolicies(env, fetch, { startPage, maxPages: 22, nowMs });
+      } catch {
+        // 청년정책 동기화 실패가 기존 크론 전체를 실패시키지 않도록 격리한다.
+      }
+    }
   },
 } satisfies ExportedHandler<Env>;

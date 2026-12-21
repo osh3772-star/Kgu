@@ -1,0 +1,795 @@
+import { z } from "zod";
+
+/**
+ * 온통청년 청년정책API(국무조정실·한국고용정보원) 공유 스키마, 파서, 맞춤 매칭 엔진.
+ *
+ * 출처: GET https://www.youthcenter.go.kr/go/ythip/getPlcy
+ * 원칙(AGENTS.md 4장):
+ * - 외부 응답은 Zod로 검증하고, 공지에 없는 날짜·연령은 추측하지 않고 null로 둔다.
+ * - 학생에게 보이는 모든 행은 http(s) 원문 URL(sourceUrl)을 반드시 가진다.
+ * - 날짜는 한국 시간(YYYY-MM-DD) 기준으로 해석·비교한다.
+ */
+
+export const YOUTH_POLICY_API_BASE = "https://www.youthcenter.go.kr/go/ythip/getPlcy";
+export const YOUTH_POLICY_DETAIL_BASE =
+  "https://www.youthcenter.go.kr/youthPolicy/ythPlcyTotalSearch/ythPlcyDetail/";
+
+export const YOUTH_POLICY_CATEGORIES = [
+  "교육",
+  "주거",
+  "금융·복지",
+  "일자리",
+  "참여",
+] as const;
+
+export type YouthPolicyCategory = (typeof YOUTH_POLICY_CATEGORIES)[number];
+
+export type YouthPolicyDateSource = "apply" | "business" | "none";
+
+const SIDO_BY_PREFIX: Readonly<Record<string, string>> = {
+  "11": "서울",
+  "26": "부산",
+  "27": "대구",
+  "28": "인천",
+  "29": "광주",
+  "30": "대전",
+  "31": "울산",
+  "36": "세종",
+  "41": "경기",
+  "42": "강원",
+  "51": "강원",
+  "43": "충북",
+  "44": "충남",
+  "45": "전북",
+  "52": "전북",
+  "46": "전남",
+  "47": "경북",
+  "48": "경남",
+  "50": "제주",
+};
+
+const SIGUNGU_HIGHLIGHTS: Readonly<Record<string, string>> = {
+  "4111": "수원",
+  "41111": "수원",
+  "41113": "수원",
+  "41115": "수원",
+  "41117": "수원",
+  "11410": "서대문구",
+};
+
+const REGION_SYNONYMS: Readonly<Record<string, string>> = {
+  서울특별시: "서울",
+  서울시: "서울",
+  서울: "서울",
+  경기도: "경기",
+  경기: "경기",
+  수원시: "수원",
+  수원: "수원",
+  인천광역시: "인천",
+  인천시: "인천",
+  인천: "인천",
+  부산광역시: "부산",
+  부산시: "부산",
+  부산: "부산",
+  대구광역시: "대구",
+  대구시: "대구",
+  대구: "대구",
+  광주광역시: "광주",
+  광주시: "광주",
+  광주: "광주",
+  대전광역시: "대전",
+  대전시: "대전",
+  대전: "대전",
+  울산광역시: "울산",
+  울산시: "울산",
+  울산: "울산",
+  세종특별자치시: "세종",
+  세종시: "세종",
+  세종: "세종",
+  강원특별자치도: "강원",
+  강원도: "강원",
+  강원: "강원",
+  충청북도: "충북",
+  충북: "충북",
+  충청남도: "충남",
+  충남: "충남",
+  전북특별자치도: "전북",
+  전라북도: "전북",
+  전북: "전북",
+  전라남도: "전남",
+  전남: "전남",
+  경상북도: "경북",
+  경북: "경북",
+  경상남도: "경남",
+  경남: "경남",
+  제주특별자치도: "제주",
+  제주도: "제주",
+  제주: "제주",
+  서대문구: "서대문구",
+};
+
+function asTrimmed(value: unknown, maxLen: number): string {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value).slice(0, maxLen);
+  }
+  if (typeof value !== "string") return "";
+  return value.replace(/\r\n/g, "\n").trim().slice(0, maxLen);
+}
+
+function asNullableText(value: unknown, maxLen: number): string | null {
+  const s = asTrimmed(value, maxLen);
+  return s.length > 0 ? s : null;
+}
+
+function safeHttpUrl(value: unknown): string | null {
+  const raw = asTrimmed(value, 500);
+  if (!raw) return null;
+  if (!/^https?:\/\/\S+$/i.test(raw)) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+/** YYYYMMDD / YYYY-MM-DD / YYYY.MM.DD 문자열을 달력상 유효한 YYYY-MM-DD로 정규화한다. */
+export function parseYmdDate(raw: unknown): string | null {
+  const text = asTrimmed(raw, 40);
+  if (!text) return null;
+  const match = text.match(/(\d{4})[.-]?(\d{2})[.-]?(\d{2})/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() + 1 !== month ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export type ParsedYouthPeriod = {
+  readonly startDate: string | null;
+  readonly endDate: string | null;
+  readonly dateSource: YouthPolicyDateSource;
+};
+
+/**
+ * 온통청년 신청기간(`aplyYmd`: "YYYYMMDD ~ YYYYMMDD")을 파싱한다.
+ * 여러 구간이 줄바꿈/쉼표로 들어오면 가장 늦은 유효 마감 구간을 선택하고,
+ * 비어 있으면 `bizPrdBgngYmd`·`bizPrdEndYmd`로 대체한다.
+ */
+export function parseYouthApplyPeriod(
+  aplyYmd: unknown,
+  bizStart: unknown,
+  bizEnd: unknown,
+): ParsedYouthPeriod {
+  const raw = asTrimmed(aplyYmd, 300);
+  if (raw) {
+    const segments = raw
+      .split(/[\n,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const pairs: Array<{ start: string | null; end: string | null }> = [];
+    for (const seg of segments) {
+      if (seg.includes("~")) {
+        const [left, right] = seg.split("~", 2);
+        const start = parseYmdDate(left);
+        const end = parseYmdDate(right);
+        if (start && end && end >= start) {
+          pairs.push({ start, end });
+        } else if (start && !end) {
+          pairs.push({ start, end: null });
+        } else if (!start && end) {
+          pairs.push({ start: null, end });
+        }
+      } else {
+        const single = parseYmdDate(seg);
+        if (single) pairs.push({ start: single, end: single });
+      }
+    }
+    if (pairs.length > 0) {
+      pairs.sort((a, b) => (b.end ?? b.start ?? "").localeCompare(a.end ?? a.start ?? ""));
+      const best = pairs[0];
+      if (best) {
+        return { startDate: best.start, endDate: best.end, dateSource: "apply" };
+      }
+    }
+  }
+
+  const bStart = parseYmdDate(bizStart);
+  const bEnd = parseYmdDate(bizEnd);
+  if (bStart || bEnd) {
+    if (bStart && bEnd && bEnd < bStart) {
+      return { startDate: bStart, endDate: null, dateSource: "business" };
+    }
+    return { startDate: bStart, endDate: bEnd, dateSource: "business" };
+  }
+
+  return { startDate: null, endDate: null, dateSource: "none" };
+}
+
+function parseAgeInt(raw: unknown): number | null {
+  const text = asTrimmed(raw, 10);
+  if (!text || !/^\d+$/.test(text)) return null;
+  const n = Number(text);
+  if (!Number.isInteger(n) || n <= 0 || n > 99) return null;
+  return n;
+}
+
+export type ParsedYouthAge = {
+  readonly minAge: number | null;
+  readonly maxAge: number | null;
+  readonly ageLimited: boolean;
+};
+
+/**
+ * `sprtTrgtAgeLmtYn`이 "N"이어도 최소/최대 나이가 함께 적힌 행이 있어
+ * 연령 제한 여부와 min/max 숫자를 함께 검증한다.
+ */
+export function parseYouthAgeRange(
+  minRaw: unknown,
+  maxRaw: unknown,
+  lmtYnRaw: unknown,
+): ParsedYouthAge {
+  let minAge = parseAgeInt(minRaw);
+  let maxAge = parseAgeInt(maxRaw);
+  if (minAge !== null && maxAge !== null && maxAge < minAge) {
+    [minAge, maxAge] = [maxAge, minAge];
+  }
+  const lmtYn = asTrimmed(lmtYnRaw, 8).toUpperCase();
+  const ageLimited = lmtYn === "Y" || minAge !== null || maxAge !== null;
+  return { minAge, maxAge, ageLimited };
+}
+
+function parseNonNegInt(raw: unknown): number | null {
+  const text = asTrimmed(raw, 20).replaceAll(",", "");
+  if (!text || !/^\d+$/.test(text)) return null;
+  const n = Number(text);
+  if (!Number.isSafeInteger(n) || n <= 0) return null;
+  return n;
+}
+
+export type ParsedYouthRegions = {
+  readonly regions: readonly string[];
+  readonly zipCodes: readonly string[];
+  readonly isNationwide: boolean;
+};
+
+/**
+ * 쉼표 구분 법정동 코드(`zipCd`)를 시도·주요 시군구 라벨로 정규화한다.
+ * 비어 있거나 14개 이상 시도가 포함되면 전국("전국")으로 간주해 행 비대화를 막는다.
+ */
+export function mapZipCodesToRegions(zipCdRaw: unknown): ParsedYouthRegions {
+  const raw = asTrimmed(zipCdRaw, 4000);
+  if (!raw) {
+    return { regions: ["전국"], zipCodes: [], isNationwide: true };
+  }
+  const codes = [
+    ...new Set(
+      raw
+        .split(/[,\s]+/)
+        .map((c) => c.trim())
+        .filter((c) => /^\d{2,10}$/.test(c)),
+    ),
+  ];
+  if (codes.length === 0) {
+    return { regions: ["전국"], zipCodes: [], isNationwide: true };
+  }
+
+  const sidos = new Set<string>();
+  const highlights = new Set<string>();
+  for (const code of codes) {
+    const sido = SIDO_BY_PREFIX[code.slice(0, 2)];
+    if (sido) sidos.add(sido);
+    const sig5 = SIGUNGU_HIGHLIGHTS[code.slice(0, 5)];
+    const sig4 = SIGUNGU_HIGHLIGHTS[code.slice(0, 4)];
+    if (sig5) highlights.add(sig5);
+    else if (sig4) highlights.add(sig4);
+  }
+
+  if (sidos.size === 0 || sidos.size >= 14) {
+    return { regions: ["전국"], zipCodes: [], isNationwide: true };
+  }
+
+  const regions = [...sidos, ...highlights];
+  return {
+    regions,
+    zipCodes: codes.slice(0, 40),
+    isNationwide: false,
+  };
+}
+
+/** 온통청년 단건 원시 응답 검증용 느슨한 스키마(알 수 없는 여분 필드는 무시). */
+export const youthPolicyRawItemSchema = z
+  .object({
+    plcyNo: z.union([z.string(), z.number()]),
+    plcyNm: z.string(),
+    lclsfNm: z.string().nullable().optional(),
+    mclsfNm: z.string().nullable().optional(),
+    plcyKywdNm: z.string().nullable().optional(),
+    plcyExplnCn: z.string().nullable().optional(),
+    plcySprtCn: z.string().nullable().optional(),
+    sprtTrgtMinAge: z.union([z.string(), z.number()]).nullable().optional(),
+    sprtTrgtMaxAge: z.union([z.string(), z.number()]).nullable().optional(),
+    sprtTrgtAgeLmtYn: z.string().nullable().optional(),
+    schoolCd: z.string().nullable().optional(),
+    plcyMajorCd: z.string().nullable().optional(),
+    jobCd: z.string().nullable().optional(),
+    earnCndSeCd: z.string().nullable().optional(),
+    earnMinAmt: z.union([z.string(), z.number()]).nullable().optional(),
+    earnMaxAmt: z.union([z.string(), z.number()]).nullable().optional(),
+    addAplyQlfcCndCn: z.string().nullable().optional(),
+    zipCd: z.string().nullable().optional(),
+    aplyYmd: z.string().nullable().optional(),
+    bizPrdBgngYmd: z.string().nullable().optional(),
+    bizPrdEndYmd: z.string().nullable().optional(),
+    plcyAplyMthdCn: z.string().nullable().optional(),
+    aplyUrlAddr: z.string().nullable().optional(),
+    refUrlAddr1: z.string().nullable().optional(),
+    sbmsnDcmntCn: z.string().nullable().optional(),
+  })
+  .passthrough();
+
+export type YouthPolicyRawItem = z.infer<typeof youthPolicyRawItemSchema>;
+
+const countCoerce = z.preprocess((value) => {
+  if (typeof value === "number" && Number.isFinite(value)) return Math.trunc(value);
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) return Number(value.trim());
+  return undefined;
+}, z.number().int().min(0));
+
+/** 온통청년 API 응답 최상위 검증 스키마(`pagging` 철자 그대로 수용). */
+export const youthPolicyApiResponseSchema = z
+  .object({
+    result: z
+      .object({
+        pagging: z
+          .object({
+            totCount: countCoerce,
+          })
+          .passthrough(),
+        youthPolicyList: z.array(z.unknown()).default([]),
+      })
+      .passthrough(),
+  })
+  .passthrough();
+
+const dateStrSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const youthPolicySchema = z.object({
+  plcyNo: z.string().min(1).max(60),
+  title: z.string().min(1).max(300),
+  lclsfNm: z.string().max(60),
+  mclsfNm: z.string().max(60),
+  keywords: z.array(z.string().max(40)).max(20),
+  summary: z.string().max(1500),
+  support: z.string().max(1500),
+  minAge: z.number().int().min(1).max(99).nullable(),
+  maxAge: z.number().int().min(1).max(99).nullable(),
+  ageLimited: z.boolean(),
+  schoolCd: z.string().max(120).nullable(),
+  majorCd: z.string().max(120).nullable(),
+  jobCd: z.string().max(120).nullable(),
+  earnCndSeCd: z.string().max(120).nullable(),
+  earnMinAmt: z.number().int().min(0).nullable(),
+  earnMaxAmt: z.number().int().min(0).nullable(),
+  extraQual: z.string().max(1000),
+  regions: z.array(z.string().max(40)).max(25),
+  zipCodes: z.array(z.string().max(12)).max(40),
+  isNationwide: z.boolean(),
+  applyPeriodRaw: z.string().max(300),
+  startDate: dateStrSchema.nullable(),
+  endDate: dateStrSchema.nullable(),
+  dateSource: z.enum(["apply", "business", "none"]),
+  applyMethod: z.string().max(1000),
+  documents: z.string().max(1000),
+  sourceUrl: z.string().regex(/^https?:\/\/\S+$/i).max(500),
+  refUrl: z.string().regex(/^https?:\/\/\S+$/i).max(500).nullable(),
+  syncedAt: z.string().max(40).nullable(),
+});
+
+export type YouthPolicy = z.infer<typeof youthPolicySchema>;
+
+export const youthPolicyRowSchema = z.object({
+  plcy_no: z.string().min(1).max(60),
+  title: z.string().min(1).max(300),
+  lclsf_nm: z.string().default(""),
+  mclsf_nm: z.string().default(""),
+  keywords: z.array(z.string()).default([]),
+  summary: z.string().default(""),
+  support: z.string().default(""),
+  min_age: z.number().int().nullable(),
+  max_age: z.number().int().nullable(),
+  age_limited: z.boolean().default(false),
+  school_cd: z.string().nullable(),
+  major_cd: z.string().nullable(),
+  job_cd: z.string().nullable(),
+  earn_cnd_se_cd: z.string().nullable(),
+  earn_min_amt: z.number().int().nullable(),
+  earn_max_amt: z.number().int().nullable(),
+  extra_qual: z.string().default(""),
+  regions: z.array(z.string()).default([]),
+  zip_codes: z.array(z.string()).default([]),
+  is_nationwide: z.boolean().default(false),
+  apply_period_raw: z.string().default(""),
+  start_date: dateStrSchema.nullable(),
+  end_date: dateStrSchema.nullable(),
+  date_source: z.enum(["apply", "business", "none"]).default("none"),
+  apply_method: z.string().default(""),
+  documents: z.string().default(""),
+  source_url: z.string().regex(/^https?:\/\/\S+$/i),
+  ref_url: z.string().regex(/^https?:\/\/\S+$/i).nullable(),
+  synced_at: z.string().nullable().optional(),
+});
+
+export type YouthPolicyRow = z.infer<typeof youthPolicyRowSchema>;
+
+export const youthPolicyRowsSchema = z.array(youthPolicyRowSchema);
+
+export const youthPolicyListResponseSchema = z.object({
+  items: z.array(youthPolicySchema),
+  count: z.number().int().min(0),
+  syncedAt: z.string().nullable(),
+  stale: z.boolean().optional(),
+});
+
+export type YouthPolicyListResponse = z.infer<typeof youthPolicyListResponseSchema>;
+
+function normalizeCategoryLabel(raw: unknown): string {
+  const parts = [
+    ...new Set(
+      asTrimmed(raw, 120)
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ];
+  return parts.join(", ").slice(0, 60);
+}
+
+const CATEGORY_MATCHERS: Readonly<Record<string, RegExp>> = {
+  교육: /교육|직업훈련/,
+  주거: /주거/,
+  "금융·복지": /금융|복지|문화/,
+  복지문화: /금융|복지|문화/,
+  일자리: /일자리/,
+  참여: /참여|기반|권리/,
+  참여권리: /참여|기반|권리/,
+};
+
+/** 온통청년 원시 항목 1건을 정규화된 YouthPolicy로 변환한다. 필수값(ID·제목)이 없으면 null. */
+export function normalizeYouthPolicyRaw(raw: unknown, syncedAtIso: string | null = null): YouthPolicy | null {
+  const parsed = youthPolicyRawItemSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const item = parsed.data;
+  const plcyNo = asTrimmed(item.plcyNo, 60);
+  const title = asTrimmed(item.plcyNm, 300);
+  if (!plcyNo || !title) return null;
+
+  const keywords = [
+    ...new Set(
+      asTrimmed(item.plcyKywdNm, 400)
+        .split(/[,\s#/]+/)
+        .map((k) => k.trim().slice(0, 40))
+        .filter((k) => k.length >= 2),
+    ),
+  ].slice(0, 20);
+
+  const period = parseYouthApplyPeriod(item.aplyYmd, item.bizPrdBgngYmd, item.bizPrdEndYmd);
+  const age = parseYouthAgeRange(item.sprtTrgtMinAge, item.sprtTrgtMaxAge, item.sprtTrgtAgeLmtYn);
+  const regionInfo = mapZipCodesToRegions(item.zipCd);
+
+  const applyUrl = safeHttpUrl(item.aplyUrlAddr);
+  const refUrl = safeHttpUrl(item.refUrlAddr1);
+  const fallbackUrl = `${YOUTH_POLICY_DETAIL_BASE}${encodeURIComponent(plcyNo)}`;
+  const sourceUrl = applyUrl ?? refUrl ?? fallbackUrl;
+
+  let earnMinAmt = parseNonNegInt(item.earnMinAmt);
+  let earnMaxAmt = parseNonNegInt(item.earnMaxAmt);
+  if (earnMinAmt !== null && earnMaxAmt !== null && earnMaxAmt < earnMinAmt) {
+    [earnMinAmt, earnMaxAmt] = [earnMaxAmt, earnMinAmt];
+  }
+
+  const candidate: YouthPolicy = {
+    plcyNo,
+    title,
+    lclsfNm: normalizeCategoryLabel(item.lclsfNm),
+    mclsfNm: normalizeCategoryLabel(item.mclsfNm),
+    keywords,
+    summary: asTrimmed(item.plcyExplnCn, 1500),
+    support: asTrimmed(item.plcySprtCn, 1500),
+    minAge: age.minAge,
+    maxAge: age.maxAge,
+    ageLimited: age.ageLimited,
+    schoolCd: asNullableText(item.schoolCd, 120),
+    majorCd: asNullableText(item.plcyMajorCd, 120),
+    jobCd: asNullableText(item.jobCd, 120),
+    earnCndSeCd: asNullableText(item.earnCndSeCd, 120),
+    earnMinAmt,
+    earnMaxAmt,
+    extraQual: asTrimmed(item.addAplyQlfcCndCn, 1000),
+    regions: [...regionInfo.regions],
+    zipCodes: [...regionInfo.zipCodes],
+    isNationwide: regionInfo.isNationwide,
+    applyPeriodRaw: asTrimmed(item.aplyYmd, 300),
+    startDate: period.startDate,
+    endDate: period.endDate,
+    dateSource: period.dateSource,
+    applyMethod: asTrimmed(item.plcyAplyMthdCn, 1000),
+    documents: asTrimmed(item.sbmsnDcmntCn, 1000),
+    sourceUrl,
+    refUrl: refUrl && refUrl !== sourceUrl ? refUrl : null,
+    syncedAt: syncedAtIso,
+  };
+
+  const checked = youthPolicySchema.safeParse(candidate);
+  return checked.success ? checked.data : null;
+}
+
+export function youthPolicyRowToModel(row: YouthPolicyRow): YouthPolicy {
+  return {
+    plcyNo: row.plcy_no,
+    title: row.title,
+    lclsfNm: row.lclsf_nm,
+    mclsfNm: row.mclsf_nm,
+    keywords: row.keywords,
+    summary: row.summary,
+    support: row.support,
+    minAge: row.min_age,
+    maxAge: row.max_age,
+    ageLimited: row.age_limited,
+    schoolCd: row.school_cd,
+    majorCd: row.major_cd,
+    jobCd: row.job_cd,
+    earnCndSeCd: row.earn_cnd_se_cd,
+    earnMinAmt: row.earn_min_amt,
+    earnMaxAmt: row.earn_max_amt,
+    extraQual: row.extra_qual,
+    regions: row.regions,
+    zipCodes: row.zip_codes,
+    isNationwide: row.is_nationwide,
+    applyPeriodRaw: row.apply_period_raw,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    dateSource: row.date_source,
+    applyMethod: row.apply_method,
+    documents: row.documents,
+    sourceUrl: row.source_url,
+    refUrl: row.ref_url,
+    syncedAt: row.synced_at ?? null,
+  };
+}
+
+export function youthPolicyToDbRow(policy: YouthPolicy, syncedAtIso: string): YouthPolicyRow {
+  return {
+    plcy_no: policy.plcyNo,
+    title: policy.title,
+    lclsf_nm: policy.lclsfNm,
+    mclsf_nm: policy.mclsfNm,
+    keywords: [...policy.keywords],
+    summary: policy.summary,
+    support: policy.support,
+    min_age: policy.minAge,
+    max_age: policy.maxAge,
+    age_limited: policy.ageLimited,
+    school_cd: policy.schoolCd,
+    major_cd: policy.majorCd,
+    job_cd: policy.jobCd,
+    earn_cnd_se_cd: policy.earnCndSeCd,
+    earn_min_amt: policy.earnMinAmt,
+    earn_max_amt: policy.earnMaxAmt,
+    extra_qual: policy.extraQual,
+    regions: [...policy.regions],
+    zip_codes: [...policy.zipCodes],
+    is_nationwide: policy.isNationwide,
+    apply_period_raw: policy.applyPeriodRaw,
+    start_date: policy.startDate,
+    end_date: policy.endDate,
+    date_source: policy.dateSource,
+    apply_method: policy.applyMethod,
+    documents: policy.documents,
+    source_url: policy.sourceUrl,
+    ref_url: policy.refUrl,
+    synced_at: syncedAtIso,
+  };
+}
+
+// ── 맞춤 추천·정렬 엔진 ─────────────────────────────────────────────────────
+
+export type YouthPolicyFilter = {
+  /** 학생 거주지 문자열(예: "경기 수원시", "서울 마포구") */
+  readonly region?: string;
+  /** 경기대 캠퍼스("수원" | "서울" | "") */
+  readonly campus?: string;
+  /** 선택: 학생 만 나이(없으면 연령 필터 생략) */
+  readonly age?: number | null;
+  /** 대분류 필터("전체" 또는 "교육" 등) */
+  readonly category?: string;
+  /** 검색어 */
+  readonly query?: string;
+  /** 내 지역 + 전국 정책만 보기 */
+  readonly onlyMyRegion?: boolean;
+  /** 14일 이내 마감 임박만 보기 */
+  readonly onlyUrgent?: boolean;
+  /** 한국 시간 오늘 날짜(YYYY-MM-DD) */
+  readonly today: string;
+};
+
+export type RankedYouthPolicy = {
+  readonly policy: YouthPolicy;
+  readonly score: number;
+  readonly daysLeft: number | null;
+  readonly regionMatched: boolean;
+  readonly matchTags: readonly string[];
+};
+
+function daysBetweenYmd(from: string, to: string): number {
+  return Math.round(
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000,
+  );
+}
+
+/** 학생 거주지·캠퍼스에서 비교용 지역 키 집합을 뽑는다. */
+export function extractStudentRegionKeys(region?: string, campus?: string): string[] {
+  const keys = new Set<string>();
+  const raw = (region ?? "").trim();
+  if (raw) {
+    for (const part of raw.split(/[\s,·/]+/)) {
+      const token = part.trim();
+      if (!token) continue;
+      const mapped = REGION_SYNONYMS[token];
+      if (mapped) {
+        keys.add(mapped);
+        if (mapped === "수원") keys.add("경기");
+        if (mapped === "서대문구") keys.add("서울");
+      } else {
+        const stripped = token.replace(/(특별자치시|특별자치도|광역시|특별시|시|군|구|도)$/, "");
+        if (REGION_SYNONYMS[stripped]) {
+          keys.add(REGION_SYNONYMS[stripped]);
+        } else if (stripped.length >= 2) {
+          keys.add(stripped);
+        }
+      }
+    }
+  }
+  if (keys.size === 0) {
+    if (campus === "서울") {
+      keys.add("서울");
+    } else if (campus === "수원") {
+      keys.add("경기");
+      keys.add("수원");
+    }
+  }
+  return [...keys];
+}
+
+const COLLEGE_BOOST_PATTERN = /교육|주거|금융|복지|문화/;
+const COLLEGE_KEYWORDS = /대학생|장학|학자금|월세|기숙사|등록금|취업|인턴|청년수당|교통비|자격증|어학/;
+
+/** 온통청년 정책을 학생 지역·연령·관심 분야·마감 임박 순으로 걸러 정렬한다. */
+export function rankYouthPolicies(
+  items: readonly YouthPolicy[],
+  filter: YouthPolicyFilter,
+): RankedYouthPolicy[] {
+  const studentKeys = extractStudentRegionKeys(filter.region, filter.campus);
+  const category = (filter.category ?? "").trim();
+  const q = (filter.query ?? "").trim().toLowerCase();
+  const age = typeof filter.age === "number" && Number.isFinite(filter.age) ? filter.age : null;
+
+  const out: RankedYouthPolicy[] = [];
+  for (const policy of items) {
+    // 마감된 정책 제외
+    if (policy.endDate !== null && policy.endDate < filter.today) continue;
+
+    // 나이 조건 검증(ageLimited 여부와 상관없이 min/max가 있으면 검증)
+    if (age !== null) {
+      if (policy.minAge !== null && age < policy.minAge) continue;
+      if (policy.maxAge !== null && age > policy.maxAge) continue;
+    }
+
+    // 대분류 필터(실 온통청년 API의 '금융･복지･문화', '교육･직업훈련', '참여･기반' 모두 매칭)
+    if (category && category !== "전체") {
+      const matcher = CATEGORY_MATCHERS[category];
+      if (matcher ? !matcher.test(policy.lclsfNm) : !policy.lclsfNm.includes(category)) {
+        continue;
+      }
+    }
+
+    // 검색어 필터
+    if (q) {
+      const hay = [
+        policy.title,
+        policy.lclsfNm,
+        policy.mclsfNm,
+        policy.summary,
+        policy.support,
+        policy.keywords.join(" "),
+        policy.regions.join(" "),
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!hay.includes(q)) continue;
+    }
+
+    const daysLeft = policy.endDate ? daysBetweenYmd(filter.today, policy.endDate) : null;
+    if (filter.onlyUrgent && (daysLeft === null || daysLeft > 14)) {
+      continue;
+    }
+
+    const regionDirectHit =
+      !policy.isNationwide &&
+      studentKeys.length > 0 &&
+      studentKeys.some(
+        (key) => policy.regions.includes(key) || policy.title.includes(key),
+      );
+    const regionMatched = policy.isNationwide || regionDirectHit;
+
+    if (filter.onlyMyRegion && studentKeys.length > 0 && !regionMatched) {
+      continue;
+    }
+
+    let score = 0;
+    const matchTags: string[] = [];
+
+    if (regionDirectHit) {
+      score += 45;
+      matchTags.push("내 지역");
+    } else if (policy.isNationwide) {
+      score += 30;
+      matchTags.push("전국");
+    }
+
+    if (daysLeft !== null && daysLeft <= 7) {
+      score += 35;
+      matchTags.push(daysLeft === 0 ? "오늘 마감" : `D-${daysLeft}`);
+    } else if (daysLeft !== null && daysLeft <= 14) {
+      score += 22;
+      matchTags.push(`D-${daysLeft}`);
+    } else if (daysLeft !== null && daysLeft <= 30) {
+      score += 12;
+    }
+
+    if (COLLEGE_BOOST_PATTERN.test(policy.lclsfNm)) {
+      score += 15;
+    } else if (/일자리/.test(policy.lclsfNm)) {
+      score += 10;
+    }
+
+    if (COLLEGE_KEYWORDS.test(`${policy.title} ${policy.support} ${policy.keywords.join(" ")}`)) {
+      score += 14;
+      matchTags.push("대학생 추천");
+    }
+
+    if (policy.dateSource === "apply") {
+      score += 6;
+    }
+
+    out.push({
+      policy,
+      score,
+      daysLeft,
+      regionMatched,
+      matchTags: matchTags.slice(0, 3),
+    });
+  }
+
+  out.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    const aEnd = a.policy.endDate ?? "9999-12-31";
+    const bEnd = b.policy.endDate ?? "9999-12-31";
+    if (aEnd !== bEnd) return aEnd.localeCompare(bEnd);
+    return a.policy.title.localeCompare(b.policy.title);
+  });
+
+  return out;
+}
