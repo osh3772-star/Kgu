@@ -984,4 +984,8 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip.z-land .z-tier{padding:20px 18px 22px}
 .zip.z-land .z-find .z-fits{gap:16px}
 }
+/* 학기 상자 속 과목 이름이 길면 칸 밖으로 튀어나오지 않고 줄을 바꾼다. 상자는 글이 들어갈 만큼 늘어난다 */
+.zip .z-pile span{white-space:normal;word-break:keep-all;overflow-wrap:anywhere;height:auto;min-height:max(42px,calc(var(--c)*17px));padding-bottom:8px}
+.zip .z-credits .z-pile span{min-height:max(42px,calc(var(--c)*8px))}
+.zip.z-land .z-credits .z-pile span{min-height:max(42px,calc(var(--c)*6px))}
 `;

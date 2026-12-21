@@ -185,7 +185,7 @@ export async function requestAiJobRecommendations(
     return {
       ok: false,
       reason: "not_configured",
-      message: "AI 서버 주소가 설정되지 않아 지금은 규칙 추천만 보여 드려요.",
+      message: "지금은 AI 추천을 쓸 수 없어서, 내 조건에 맞는 공고만 골라 보여 드려요.",
     };
   }
   const token = userJwt.trim();

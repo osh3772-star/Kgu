@@ -717,7 +717,7 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
             {resolved?.matchedYear
               ? ` (${resolved.matchedYear}학번 기준)`
               : resolved?.fallbackToLatest && profile.admissionYear
-                ? ` (${profile.admissionYear}학번 규칙 미확인 · 최신 기준 참고)`
+                ? ` (${profile.admissionYear}학번 기준 확인 전 · 최신 기준 참고)`
                 : resolved?.variesByYear
                   ? " (입학년도를 고르면 정확해져요)"
                   : ""}
@@ -725,7 +725,7 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
           </>
         ) : (
           <>
-            {spec ? spec.majorName : profile.major || "기본"}의 공개 졸업학점 규칙이 아직 없어{" "}
+            {spec ? spec.majorName : profile.major || "기본"}의 공개 졸업학점 기준이 아직 없어{" "}
             <strong>약 {total}학점(확인 필요)</strong>으로 어림했어요.
           </>
         )}{" "}

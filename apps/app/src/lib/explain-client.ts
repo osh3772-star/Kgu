@@ -154,7 +154,7 @@ export async function requestAiExplanation(
     return {
       ok: false,
       reason: "not_configured",
-      message: "AI 서버 주소가 설정되지 않아 설명을 불러올 수 없어요.",
+      message: "지금은 AI 설명을 쓸 수 없어요. 잠시 뒤 다시 눌러 주세요.",
     };
   }
   const token = userJwt.trim();

@@ -578,7 +578,7 @@ function CustomScholarshipDialog({ open, onClose }: { readonly open: boolean; re
     <Dialog open={open} title="장학금 직접 추가" onClose={onClose}>
       <form onSubmit={submit}>
         <p className="meta" style={{ marginBottom: 14 }}>
-          학과·동문회·지역 장학금처럼 목록에 없는 공고를 넣어 두면 같은 규칙으로 판단하고 준비함에 담을 수 있어요.
+          학과·동문회·지역 장학금처럼 목록에 없는 공고를 넣어 두면 같은 기준으로 판단하고 준비함에 담을 수 있어요.
         </p>
         <div className="grid">
           <label className="field">
@@ -813,7 +813,7 @@ export function RecommendView() {
           한눈에 보기 · 추천 {report.picks.length}건 · 부족 서류 {report.missingDocs.length}건
         </summary>
         <p className="card-sub" style={{ marginTop: 8 }}>
-          입력한 조건과 서류함을 규칙으로 맞춰 본 결과예요. 최종 자격은 공고에서 확인하세요.
+          입력한 조건과 서류함을 하나씩 맞춰 본 결과예요. 최종 자격은 공고에서 확인하세요.
         </p>
         <div className="report-grid">
           <div>
