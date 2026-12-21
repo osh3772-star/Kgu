@@ -299,7 +299,7 @@ export async function requestAiJobRecommendations(
     }
     const success: Extract<AiJobRecommendResult, { readonly ok: true }> = {
       ok: true,
-      model: typeof recRecord.model === "string" ? recRecord.model : "gemini-4-hydrogen",
+      model: typeof recRecord.model === "string" ? recRecord.model : "solar-mini-4-5",
       recommendation: parsedRec.data,
       demoCandidates: recRecord.demoCandidates === true,
       cached: recRecord.cached === true,

@@ -192,7 +192,9 @@ export async function recommendJobsWithGemini(
         AI_JOB_RECOMMEND_JSON_SCHEMA,
         0.2,
         fetchFn,
-        { thinkingLevel: "LOW", timeoutMs: 18_000 },
+        config.reasoningEffort
+          ? { reasoningEffort: config.reasoningEffort }
+          : { thinkingLevel: "LOW", timeoutMs: 18_000 },
       );
       const parsed = aiJobRecommendationSchema.safeParse(clampRecommendationPayload(json));
       if (!parsed.success) {
@@ -285,6 +287,7 @@ export async function extractJobPostingWithGemini(
         AI_JOB_EXTRACT_JSON_SCHEMA,
         0,
         fetchFn,
+        config.reasoningEffort ? { reasoningEffort: config.reasoningEffort } : undefined,
       );
       const parsed = aiJobExtractDraftSchema.safeParse(json);
       if (!parsed.success) {

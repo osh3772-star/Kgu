@@ -704,7 +704,7 @@ export function JobsView() {
                 onChange={(event) => setConsentChecked(event.target.checked)}
               />
               <span>
-                비식별 커리어 조건(전공·계열·학년·학적·평점·자격증·어학 성적·스펙·희망 직무·채용 유형·근무 지역·근무 가능 시기·보유 기술·경험 메모)만 외부 AI(Gemini)로 보내는 데 동의해요. 메모 속 이메일·전화번호 패턴은 자동 가림 처리하며, 이름·학번·연락처·소득분위는 보내지 않아요.
+                비식별 커리어 조건(전공·계열·학년·학적·평점·자격증·어학 성적·스펙·희망 직무·채용 유형·근무 지역·근무 가능 시기·보유 기술·경험 메모)만 외부 AI(Upstage Solar)로 보내는 데 동의해요. 메모 속 이메일·전화번호 패턴은 자동 가림 처리하며, 이름·학번·연락처·소득분위는 보내지 않아요.
               </span>
             </label>
           ) : null}
@@ -739,7 +739,7 @@ export function JobsView() {
             <div className="z-jai-body" aria-live="polite">
               <p className="z-jai-summary">{aiRec.overallSummary}</p>
               <p className="z-jhint">
-                모델: {aiModel ?? "gemini-4-hydrogen"}
+                모델: {aiModel ?? "solar-mini-4-5"}
                 {aiCached ? " · 캐시 결과" : ""}
                 {aiDemo ? " · 예시 공고 후보 기반 분석" : ""}
               </p>

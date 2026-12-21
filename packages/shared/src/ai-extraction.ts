@@ -278,6 +278,37 @@ export function readGeminiAnswerText(
   return text.length > 0 ? text : null;
 }
 
+/** Upstage Solar(OpenAI 호환) Chat Completions 응답에서 우리가 읽는 부분만 검사한다. */
+export const upstageChatCompletionResponseSchema = z.object({
+  choices: z
+    .array(
+      z.object({
+        message: z
+          .object({
+            content: z.string().nullable().optional(),
+            reasoning: z.string().nullable().optional(),
+          })
+          .optional(),
+        finish_reason: z.string().nullable().optional(),
+      }),
+    )
+    .optional(),
+});
+
+export type UpstageChatCompletionResponse = z.infer<
+  typeof upstageChatCompletionResponseSchema
+>;
+
+/** Upstage Solar 응답에서 최종 답(content) 텍스트를 꺼낸다. 없으면 null. */
+export function readUpstageAnswerText(
+  response: UpstageChatCompletionResponse,
+): string | null {
+  const raw = response.choices?.[0]?.message?.content;
+  if (typeof raw !== "string") return null;
+  const text = raw.trim();
+  return text.length > 0 ? text : null;
+}
+
 /** 공백·줄바꿈 차이를 무시하고 원문에 그 문장이 그대로 있는지 본다. */
 export function quoteAppearsInSource(quote: string, sourceText: string): boolean {
   const squash = (value: string) => value.replace(/\s+/g, "");

@@ -96,6 +96,8 @@ export interface Env {
   AI_MODEL_ID?: string;
   /** 기본 모델이 계속 실패할 때 넘길 상위 모델. "none"이면 넘기지 않는다. */
   AI_FALLBACK_MODEL_ID?: string;
+  /** 선택: 추론 강도(none|minimal|low|medium|high|xhigh|max). */
+  AI_REASONING_EFFORT?: string;
   /** 선택: AI 일일 예산 상한(비우면 설명 20회·채용 추천 10회·전체 300회). */
   AI_DAILY_USER_LIMIT_EXPLAIN?: string;
   AI_DAILY_USER_LIMIT_JOBS?: string;

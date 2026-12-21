@@ -744,6 +744,102 @@ test("recommendJobsWithGemini는 TimeoutError가 나면 같은 모델 재시도�
   assert.deepEqual(calledModels, ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
 });
 
+test("recommendJobsWithGemini는 Upstage solar-mini-4-5와 reasoning_effort=max로 strict JSON Schema를 호출한다", async () => {
+  let capturedUrl = "";
+  let capturedAuth = "";
+  let capturedBody: Record<string, unknown> = {};
+  const fakeFetch: typeof fetch = async (input, init) => {
+    capturedUrl = String(input);
+    const headers = new Headers(init?.headers);
+    capturedAuth = headers.get("authorization") ?? "";
+    capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return Response.json({
+      choices: [
+        {
+          message: {
+            reasoning: "지원자의 전공과 공고를 비교해 분석한다.",
+            content: JSON.stringify({
+              overallSummary: "미니솔라 추론 모드로 분석한 맞춤 전략이에요.",
+              recommendations: [
+                {
+                  jobId: DEMO_CANDIDATE.id,
+                  matchScore: 90,
+                  matchGrade: "강력 추천",
+                  headlineReason: "전공과 인턴 조건이 가장 잘 맞아요.",
+                  strengths: ["컴퓨터공학 전공 일치"],
+                  gaps: ["포트폴리오 정리 필요"],
+                  prepTips: ["프로젝트 핵심 기여도를 수치로 정리해 보세요."],
+                },
+              ],
+              skillRoadmap: [],
+              caution: "최종 자격은 원문 공고를 확인하세요.",
+            }),
+          },
+          finish_reason: "stop",
+        },
+      ],
+    });
+  };
+
+  const outcome = await recommendJobsWithGemini(
+    {
+      major: "컴퓨터공학전공",
+      major2: "",
+      field: "공학",
+      year: 3,
+      status: "재학",
+      gpa: 3.9,
+      gpaMax: "4.5",
+      certs: [],
+      langScores: [],
+      specs: [],
+      targetRoles: [],
+      employmentTypes: [],
+      preferredRegions: [],
+      skills: [],
+      availability: null,
+      bio: "",
+    },
+    [
+      {
+        job: DEMO_CANDIDATE,
+        score: 85,
+        eligible: true,
+        phase: "open",
+        daysLeft: 5,
+        matched: [],
+        missingSpecs: [],
+        missingSkills: [],
+        missingCerts: [],
+        checkItems: [],
+        ineligibleReasons: [],
+      },
+    ],
+    {
+      apiKey: "up_test_secret_key",
+      modelId: "solar-mini-4-5",
+      fallbackModelId: null,
+      reasoningEffort: "max",
+    },
+    fakeFetch,
+  );
+
+  assert.equal(outcome.status, "ok");
+  assert.equal(outcome.model, "solar-mini-4-5");
+  assert.equal(capturedUrl, "https://api.upstage.ai/v1/chat/completions");
+  assert.equal(capturedAuth, "Bearer up_test_secret_key");
+  assert.equal(capturedBody["model"], "solar-mini-4-5");
+  assert.equal(capturedBody["reasoning_effort"], "max");
+  const rf = capturedBody["response_format"] as {
+    type: string;
+    json_schema: { strict: boolean; schema: { additionalProperties: boolean; required: string[] } };
+  };
+  assert.equal(rf.type, "json_schema");
+  assert.equal(rf.json_schema.strict, true);
+  assert.equal(rf.json_schema.schema.additionalProperties, false);
+  assert.ok(rf.json_schema.schema.required.includes("recommendations"));
+});
+
 test("DELETE /api/admin/jobs/:id는 staff를 403으로 막고 owner만 허용한다", async () => {
   const OWNER_UUID = "11111111-1111-4111-8111-111111111111";
   const STAFF_UUID = "44444444-4444-4444-8444-444444444444";
