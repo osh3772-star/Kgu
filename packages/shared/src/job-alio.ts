@@ -96,8 +96,14 @@ function mapCategories(ncs: string | undefined, title: string): JobCategory[] {
   if (/디자인|UX|UI|영상|시각/i.test(text)) out.push("design_ux");
   if (/경영|회계|세무|재무|금융|감사/.test(text)) out.push("business_finance");
   if (/영업|고객|상담|제휴/.test(text)) out.push("sales_bd");
-  if (/행정|사무|법무|인사|총무|보건|복지|공공/.test(text)) out.push("public_admin");
-  if (/기계|전기|전자|토목|건축|화학|환경|안전|연구|엔지니어/.test(text)) out.push("engineering");
+  if (/행정|사무|법무|법률|인사|총무|공공|경찰|소방|교도|국방|재난/.test(text)) out.push("public_admin");
+  if (/기계|전기|전자|토목|건축|건설|화학|바이오|재료|환경|에너지|안전|엔지니어|식품가공/.test(text)) out.push("engineering");
+  if (/교육|연구|자연과학|사회과학/.test(text)) out.push("education_research");
+  if (/보건|의료|간호|약무|병원/.test(text)) out.push("health_medical");
+  if (/사회복지|복지|상담|종교/.test(text)) out.push("social_welfare");
+  if (/문화|예술|방송|공연|출판/.test(text)) out.push("media_arts");
+  if (/숙박|여행|관광|오락|스포츠|음식|조리|외식/.test(text)) out.push("hospitality_tourism");
+  if (/운전|운송|물류|항공|해운|철도/.test(text)) out.push("logistics");
   return out.length > 0 ? [...new Set(out)] : ["public_admin"];
 }
 

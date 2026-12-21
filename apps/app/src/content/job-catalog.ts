@@ -15,17 +15,27 @@ import { JEV_MAJOR_ROLES } from "./major-roles.jev.ts";
  * - 실제 공고처럼 속이지 않으며 모든 항목에 실제 공식 안내 URL을 연결한다.
  */
 
-export const JOB_CATEGORY_OPTIONS: readonly { readonly key: JobCategory; readonly label: string }[] = [
-  { key: "it_dev", label: "IT·개발" },
-  { key: "data_ai", label: "데이터·AI" },
-  { key: "product_pm", label: "기획·PM" },
-  { key: "marketing", label: "마케팅·홍보" },
-  { key: "design_ux", label: "디자인·UX" },
-  { key: "business_finance", label: "경영·회계·재무" },
-  { key: "sales_bd", label: "영업·제휴" },
-  { key: "public_admin", label: "공공·행정" },
-  { key: "engineering", label: "연구·엔지니어링" },
-  { key: "other", label: "기타" },
+/**
+ * 희망 직무 칸. NCS 대분류(ncs.go.kr, 24개)를 대학생 취업에 맞게 묶었다. ncs는 대응하는 대분류 번호.
+ * 11 경비·청소, 18 섬유·의복, 22 인쇄·목재·가구·공예, 24 농림어업은 따로 두지 않고 "기타"로 받는다.
+ */
+export const JOB_CATEGORY_OPTIONS: readonly { readonly key: JobCategory; readonly label: string; readonly ncs: readonly string[] }[] = [
+  { key: "it_dev", label: "IT·개발", ncs: ["20 정보통신"] },
+  { key: "data_ai", label: "데이터·AI", ncs: ["20 정보통신"] },
+  { key: "product_pm", label: "기획·사업관리", ncs: ["01 사업관리", "02 경영·회계·사무"] },
+  { key: "marketing", label: "마케팅·홍보", ncs: ["02 경영·회계·사무", "10 영업판매"] },
+  { key: "design_ux", label: "디자인·UX", ncs: ["08 문화·예술·디자인·방송"] },
+  { key: "business_finance", label: "경영·회계·금융", ncs: ["02 경영·회계·사무", "03 금융·보험"] },
+  { key: "sales_bd", label: "영업·판매", ncs: ["10 영업판매"] },
+  { key: "public_admin", label: "공공·행정·법률", ncs: ["05 법률·재난·경찰·소방·교도·국방", "02 경영·회계·사무"] },
+  { key: "engineering", label: "공학·엔지니어링", ncs: ["14 건설", "15 기계", "16 재료", "17 화학·바이오", "19 전기·전자", "21 식품가공", "23 환경·에너지·안전"] },
+  { key: "education_research", label: "교육·연구", ncs: ["04 교육·자연·사회과학"] },
+  { key: "health_medical", label: "보건·의료", ncs: ["06 보건·의료"] },
+  { key: "social_welfare", label: "사회복지·상담", ncs: ["07 사회복지·종교"] },
+  { key: "media_arts", label: "문화·예술·방송", ncs: ["08 문화·예술·디자인·방송"] },
+  { key: "hospitality_tourism", label: "관광·숙박·외식·스포츠", ncs: ["12 이용·숙박·여행·오락·스포츠", "13 음식서비스"] },
+  { key: "logistics", label: "운송·물류", ncs: ["09 운전·운송"] },
+  { key: "other", label: "기타", ncs: [] },
 ];
 
 export const JOB_CATEGORY_LABELS: Readonly<Record<JobCategory, string>> = Object.fromEntries(
@@ -97,6 +107,12 @@ export const ROLE_SKILL_PRESETS: Readonly<Record<JobCategory, readonly string[]>
   sales_bd: ["제안서 작성", "Excel", "CRM", "커뮤니케이션", "시장조사", "영문 이메일"],
   public_admin: ["컴활 1급", "한국사능력검정", "한글·문서작성", "Excel", "NCS 준비"],
   engineering: ["CAD", "MATLAB", "Python", "실험 분석", "Excel", "품질관리"],
+  education_research: ["교육 프로그램 기획", "연구 보조", "논문·자료 조사", "SPSS", "발표"],
+  health_medical: ["보건교육", "의료 행정", "응급처치", "건강 상담", "엑셀 자료 정리"],
+  social_welfare: ["사회복지사", "상담 기록", "프로그램 기획", "청소년지도사", "자원봉사 운영"],
+  media_arts: ["영상 편집", "프리미어", "공연·행사 기획", "콘텐츠 제작", "카피라이팅"],
+  hospitality_tourism: ["고객 응대", "외국어 회화", "관광통역", "예약·호텔 시스템", "생활스포츠지도사"],
+  logistics: ["물류관리사", "Excel", "재고·출고 관리", "무역 서류", "운전면허"],
   other: ["Excel", "문서작성", "데이터 분석", "협업 툴", "외국어 회화"],
 };
 
@@ -113,20 +129,22 @@ const MAJOR_ROLE_HINTS: readonly (readonly [RegExp, readonly JobCategory[]])[] =
   [/지식재산/, ["public_admin", "business_finance", "product_pm"]],
   [/컴퓨터|인공지능|AI|SW|소프트웨어/, ["it_dev", "data_ai", "product_pm"]],
   [/정보통신|전자|반도체|로봇/, ["engineering", "it_dev", "data_ai"]],
-  [/관광|호텔|외식|조리/, ["sales_bd", "marketing", "product_pm"]],
+  [/관광|호텔|외식|조리/, ["hospitality_tourism", "sales_bd", "marketing"]],
   [/미술|디자인|조형|애니메이션|한국화|서양화|서예|Fine Arts/, ["design_ux", "marketing", "product_pm"]],
-  [/미디어|영상|문예창작|연기|실용음악/, ["marketing", "product_pm", "design_ux"]],
+  [/미디어|영상|문예창작|연기|실용음악/, ["media_arts", "marketing", "product_pm"]],
   [/경영|경제|무역/, ["business_finance", "sales_bd", "marketing"]],
   [/국제학|어문|독어|프랑스|일어|중어|러시아|영어영문/, ["sales_bd", "marketing", "public_admin"]],
-  [/국어국문|인문학부/, ["marketing", "public_admin", "product_pm"]],
-  [/사학|문헌정보/, ["public_admin", "marketing", "other"]],
+  [/국어국문|인문학부/, ["media_arts", "education_research", "marketing"]],
+  [/사학|문헌정보/, ["education_research", "public_admin", "media_arts"]],
   [/사회과학부/, ["public_admin", "business_finance", "sales_bd"]],
-  [/법학|행정|정치외교|경찰|범죄|교정|경호|공공/, ["public_admin", "other", "business_finance"]],
-  [/사회복지|청소년|휴먼서비스|유아교육/, ["public_admin", "other", "marketing"]],
-  [/체육|스포츠|레저/, ["marketing", "sales_bd", "public_admin"]],
-  [/건축|도시|교통|에너지|기계|신소재|화학공학|스마트시티|창의공학/, ["engineering", "product_pm", "data_ai"]],
-  [/수학/, ["data_ai", "business_finance", "it_dev"]],
-  [/화학|생명|식품|바이오|융합과학/, ["engineering", "data_ai", "other"]],
+  [/법학|행정|정치외교|경찰|범죄|교정|경호|공공/, ["public_admin", "social_welfare", "business_finance"]],
+  [/유아교육/, ["education_research", "social_welfare", "public_admin"]],
+  [/사회복지|청소년|휴먼서비스/, ["social_welfare", "public_admin", "education_research"]],
+  [/체육|스포츠|레저/, ["hospitality_tourism", "education_research", "marketing"]],
+  [/도시·교통/, ["engineering", "logistics", "public_admin"]],
+  [/건축|도시|에너지|기계|신소재|화학공학|스마트시티|창의공학/, ["engineering", "product_pm", "data_ai"]],
+  [/수학/, ["data_ai", "education_research", "business_finance"]],
+  [/화학|생명|식품|바이오|융합과학/, ["engineering", "education_research", "health_medical"]],
 ];
 
 /** Jev 판단을 믿는 기준: 1순위 확률이 이보다 낮으면(예: 체육 계열) 이름 규칙을 쓴다 */

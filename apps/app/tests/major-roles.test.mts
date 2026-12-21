@@ -36,7 +36,7 @@ test("희망 직무 칸은 앞 칸과 뒤 칸을 합치면 빠짐없이 한 번�
     const { near, rest } = roleOptionsFor(major);
     const keys = [...near, ...rest].map((option) => option.key);
     assert.equal(new Set(keys).size, keys.length);
-    assert.equal(keys.length, 10);
+    assert.equal(keys.length, 16);
   }
   assert.equal(roleOptionsFor("자유전공학부").near.length, 0);
 });

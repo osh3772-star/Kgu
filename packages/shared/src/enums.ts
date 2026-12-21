@@ -78,7 +78,11 @@ export const JOB_SOURCES = ["curated_db", "job_alio", "saramin", "demo"] as cons
 export const jobSourceSchema = z.enum(JOB_SOURCES);
 export type JobSource = z.infer<typeof jobSourceSchema>;
 
-/** 희망/채용 직무군 10종. */
+/**
+ * 희망/채용 직무군. NCS(국가직무능력표준) 대분류 24개를 대학생 취업에 맞게 묶었다.
+ * 출처: https://www.ncs.go.kr/unity/th03/ncsSearchMain.do (분야별검색 > 대분류). 대응표는 apps/app/src/content/job-catalog.ts.
+ * 열쇠는 저장된 값과 맞아야 하므로 바꾸지 말고 뒤에 더한다.
+ */
 export const JOB_CATEGORIES = [
   "it_dev",
   "data_ai",
@@ -89,6 +93,12 @@ export const JOB_CATEGORIES = [
   "sales_bd",
   "public_admin",
   "engineering",
+  "education_research",
+  "health_medical",
+  "social_welfare",
+  "media_arts",
+  "hospitality_tourism",
+  "logistics",
   "other",
 ] as const;
 export const jobCategorySchema = z.enum(JOB_CATEGORIES);

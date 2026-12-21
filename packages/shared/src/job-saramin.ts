@@ -57,7 +57,15 @@ function mapSaraminCategories(raw: string | undefined, title: string): JobCatego
   if (/마케팅|홍보|광고/.test(text)) out.push("marketing");
   if (/\b(?:UX|UI)\b|디자인/.test(text)) out.push("design_ux");
   if (/경영|회계|재무|세무/.test(text)) out.push("business_finance");
-  if (/영업|제휴/.test(text)) out.push("sales_bd");
+  if (/영업|제휴|판매/.test(text)) out.push("sales_bd");
+  if (/공무원|공공|행정|법무/.test(text)) out.push("public_admin");
+  if (/기계|전기|전자|건설|건축|화학|생산|품질|설계/.test(text)) out.push("engineering");
+  if (/교육|강사|연구원/.test(text)) out.push("education_research");
+  if (/의료|간호|병원|보건/.test(text)) out.push("health_medical");
+  if (/사회복지|상담/.test(text)) out.push("social_welfare");
+  if (/방송|공연|예술|출판|영상/.test(text)) out.push("media_arts");
+  if (/호텔|여행|관광|외식|조리|스포츠/.test(text)) out.push("hospitality_tourism");
+  if (/물류|운송|유통/.test(text)) out.push("logistics");
   return out.length > 0 ? out : ["other"];
 }
 
