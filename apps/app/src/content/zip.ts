@@ -26,7 +26,7 @@ export const MY_META = {
 
 export const START_META = {
   title: `내 정보 넣기 · ${ZIP_NAME}`,
-  description: "질문 세 개에 답하면 남은 학점, 장학금, 인턴·취업, 마감일을 내 정보로 정리해 줘요. 로그인 없이 써도 돼요.",
+  description: "질문 세 개에 답하면 남은 학점, 장학금, 인턴·취업, 마감일을 내 정보로 정리해 줘요. 로그인하면 폰·PC 어디서든 이어 봐요.",
 } as const;
 
 /**

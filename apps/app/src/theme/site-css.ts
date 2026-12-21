@@ -249,6 +249,9 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
   .ai-box .btn { width: 100%; }
 }
 .save-err-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--no-bg); border: 2px solid var(--no); color: var(--no); font-size: 15px; margin-bottom: 16px; }
+.info-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 16px; padding: 14px 16px; border-radius: 14px; background: var(--card2); border: 2px solid var(--line); }
+.info-more p { flex: 1 1 320px; margin: 0; font-size: 15px; line-height: 1.6; }
+.info-more b { color: var(--brand); }
 .demo-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--warn-bg); border: 2px solid var(--warn-line); color: var(--warn); font-size: 14px; margin-bottom: 16px; }
 .next-cycle-note { margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: var(--brand-soft); color: var(--brand); font-size: 13px; line-height: 1.5; }
 .next-cycle-box { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--brand-soft); border: 1px solid var(--line-strong); display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink); }

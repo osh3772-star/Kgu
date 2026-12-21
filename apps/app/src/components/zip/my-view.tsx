@@ -325,6 +325,7 @@ export function MyView() {
           </NavLink>
           <p className="z-whoami">
             {profile.major ? <span>{profile.major}</span> : null} {profile.year ? <span>{profile.year}학년</span> : null}
+            <NavLink href="/info">내 정보 고치기</NavLink>
           </p>
           <TopMenu />
         </div>

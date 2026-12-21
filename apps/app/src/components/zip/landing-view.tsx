@@ -142,7 +142,10 @@ export function LandingView() {
             </div>
             <div className="z-cta" data-cta>
               {cta}
-              <p>{answered ? "저번에 넣은 정보로 보여 줘요." : "질문 3개 · 로그인 없이"}</p>
+              <p>
+                {answered ? "저번에 넣은 정보로 보여 줘요." : "질문 3개면 바로 결과가 나와요."}{" "}
+                <NavLink href="/login">로그인</NavLink>하면 폰·PC 어디서든 이어 봐요.
+              </p>
             </div>
           </div>
           <div className="z-bag" aria-hidden="true">
@@ -359,7 +362,9 @@ export function LandingView() {
             <ul className="z-safe">
               <li>주민등록번호, 계좌번호, 실제 소득 금액도 묻지 않아요.</li>
               <li>모르는 질문은 건너뛰어도 돼요. 아는 만큼만 채워져요.</li>
-              <li>로그인 전에는 이 브라우저에만 저장돼요. 로그인하면 다른 기기에서도 이어서 봐요.</li>
+              <li>
+                <NavLink href="/login">로그인</NavLink>하면 폰·PC 어디서든 이어 보고, 인턴·취업 AI 분석도 열려요.
+              </li>
             </ul>
           </div>
         </section>
@@ -379,7 +384,7 @@ export function LandingView() {
               <b>3</b> 들은 학점 (몰라도 돼요)
             </li>
           </ol>
-          <p>질문 세 개면 위 예시가 내 결과로 바뀌어요.</p>
+          <p>질문 세 개면 위 예시가 내 결과로 바뀌어요. 다 넣을수록 장학금 상·중·하와 추천이 더 정확해져요.</p>
           <div className="z-cta" data-cta>
             {cta}
           </div>

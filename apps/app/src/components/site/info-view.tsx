@@ -273,6 +273,20 @@ export function InfoView() {
       <h2 id="info-form-title" className="sr-only">
         학생 정보 입력
       </h2>
+      <div className="info-more">
+        <p>
+          <b>넣을수록 내 대학생활이 꽉 차요.</b> 장학금 상·중·하가 정확해지고, 졸업까지 남은 학점과 인턴·취업 추천이
+          내 정보로 바뀌어요.{" "}
+          {signedIn ? null : (
+            <>
+              <NavLink href="/login?next=/info">로그인</NavLink>하면 폰·PC 어디서든 이어서 넣을 수 있어요.
+            </>
+          )}
+        </p>
+        <NavLink className="btn sm" href="/my">
+          내 대학생활 보기
+        </NavLink>
+      </div>
       <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
         <span className="meta">
           입력 {percent}% · 탭마다 따로 저장돼요. <span aria-hidden="true">*</span> 표시는 채우면 추천이 더 정확해져요

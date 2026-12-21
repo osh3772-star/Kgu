@@ -8,11 +8,10 @@ import { useManager } from "@/state/manager-store";
 
 /** 오른쪽 위 메뉴. 모든 화면이 같은 항목·같은 순서·같은 모양을 쓴다. */
 export const TOP_MENU: readonly { readonly href: string; readonly label: string; readonly also?: readonly string[] }[] = [
-  { href: "/my", label: "내 대학생활" },
+  { href: "/my", label: "내 대학생활", also: ["/info"] },
   { href: "/recommend", label: "장학·지원금", also: ["/prepare", "/vault"] },
   { href: "/jobs", label: "인턴·취업" },
   { href: "/calendar", label: "캘린더" },
-  { href: "/info", label: "내 정보" },
 ];
 
 function AdminItem() {
@@ -61,9 +60,10 @@ export function TopMenu({ withAdmin = false }: { readonly withAdmin?: boolean })
   const loginHref = onLogin || pathname === "/" ? "/login" : `/login?next=${pathname}`;
   // 로그인하면 "내 계정"을 따로 두지 않는다. 내 대학생활 하나로 들어가고, 계정 관리는 그 화면 아래에 있다.
   const currentOf = (item: (typeof TOP_MENU)[number]) => {
+    // 내 정보(/info)는 내 대학생활 안의 "정보 넣기"라 내 대학생활 밑줄만 같이 켠다.
     // 장학·지원금은 아래 줄(찾기·준비함·서류함)이 "page"를 갖고, 위 메뉴는 묶음 표시만 한다.
-    if (item.also && (pathname === item.href || item.also.includes(pathname))) return "true" as const;
-    if (pathname === item.href) return "page" as const;
+    if (pathname === item.href && item.href !== "/recommend") return "page" as const;
+    if (pathname === item.href || item.also?.includes(pathname)) return "true" as const;
     if (signedIn && onLogin && item.href === "/my") return "true" as const;
     return undefined;
   };

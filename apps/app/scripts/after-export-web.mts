@@ -186,13 +186,15 @@ function assertStaticMarkers() {
         }
       }
       // 오른쪽 위 메뉴(TopMenu)는 모든 화면이 같은 항목을 쓴다. 로그인 링크는 돌아올 화면(next)이 붙을 수 있다.
-      for (const link of ['href="/my"', 'href="/recommend"', 'href="/jobs"', 'href="/calendar"', 'href="/info"', 'href="/login']) {
+      for (const link of ['href="/my"', 'href="/recommend"', 'href="/jobs"', 'href="/calendar"', 'href="/login']) {
         if (!html.includes(link)) {
           throw new Error(`${file} 메뉴에 ${link} 링크가 없습니다.`);
         }
       }
+      // 지금 화면은 aria-current="page" 하나. 메뉴에 없는 화면(내 정보)은 속한 묶음이 "true"로 표시된다.
       const currentCount = (html.match(/aria-current="page"/g) ?? []).length;
-      if (currentCount !== 1) {
+      const groupCount = (html.match(/aria-current="true"/g) ?? []).length;
+      if (currentCount > 1 || (currentCount === 0 && groupCount === 0)) {
         throw new Error(`${file}에 aria-current="page"가 ${currentCount}개입니다(1개여야 합니다).`);
       }
     }

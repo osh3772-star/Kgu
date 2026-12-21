@@ -395,7 +395,10 @@ export function StartView() {
             ) : null}
           </form>
         )}
-        <p className="z-on-safe">로그인 없이 써도 돼요. 학교 포털 비밀번호, 주민등록번호, 계좌번호는 묻지 않아요.</p>
+        <p className="z-on-safe">
+          학교 포털 비밀번호, 주민등록번호, 계좌번호는 묻지 않아요.{" "}
+          <NavLink href="/login?next=/start">로그인</NavLink>하면 넣은 정보가 폰·PC 어디서든 이어져요.
+        </p>
       </main>
     </div>
   );
