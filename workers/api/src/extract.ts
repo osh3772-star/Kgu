@@ -372,6 +372,7 @@ export async function extractWithGeminiOrFallback(
     apiKey?: string;
     modelId?: string;
     fallbackModelId?: string;
+    reasoningEffort?: string;
     fetchImpl?: typeof fetch;
   },
 ): Promise<ExtractResult> {
@@ -380,6 +381,7 @@ export async function extractWithGeminiOrFallback(
     AI_API_KEY: options.apiKey,
     AI_MODEL_ID: options.modelId,
     AI_FALLBACK_MODEL_ID: options.fallbackModelId,
+    AI_REASONING_EFFORT: options.reasoningEffort,
   });
   if (!config) {
     return { engine: "demo-fallback", draft: fallback, model: null, attempts: [] };

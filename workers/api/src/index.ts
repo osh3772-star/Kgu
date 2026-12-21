@@ -876,6 +876,7 @@ export default {
         apiKey: env.AI_API_KEY,
         modelId: env.AI_MODEL_ID,
         fallbackModelId: env.AI_FALLBACK_MODEL_ID,
+        reasoningEffort: env.AI_REASONING_EFFORT,
       });
 
       const jev = await checkDraftWithJev(
@@ -1706,6 +1707,7 @@ export default {
             apiKey: env.AI_API_KEY,
             modelId: env.AI_MODEL_ID,
             fallbackModelId: env.AI_FALLBACK_MODEL_ID,
+            reasoningEffort: env.AI_REASONING_EFFORT,
           },
         );
         const jev = await checkDraftWithJev(
