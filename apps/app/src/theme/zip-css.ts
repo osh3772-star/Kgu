@@ -779,8 +779,8 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 /* 열린 가방: 칸 너비(cqw)에 맞춰 그림이 같이 커진다 */
 .zip .z-bag{display:block;position:relative;container-type:inline-size;aspect-ratio:10/7;background:var(--lining);border-radius:0 0 46px 46px;overflow:hidden}
 .zip .z-bag>img{position:absolute;height:auto;filter:drop-shadow(0 3px 0 rgba(16,42,70,.2))}
-.zip .z-in-credits{width:24%;left:5%;top:27%;transform:rotate(-7deg)} .zip .z-in-career{width:25%;left:38%;top:18%;transform:rotate(3deg)} .zip .z-in-calendar{width:22%;left:75%;top:60%;transform:rotate(8deg)}
-.zip .z-in-books{width:31%;left:13%;top:60%;transform:rotate(-3deg)} .zip .z-in-coins{width:28%;left:46%;top:58%;transform:rotate(4deg)}
+.zip .z-in-credits{width:24%;left:5%;top:27%;transform:rotate(-7deg)} .zip .z-in-career{width:25%;left:38%;top:18%;transform:rotate(3deg)} .zip .z-in-calendar{width:21%;left:75%;top:50%;transform:rotate(8deg)}
+.zip .z-in-books{width:29%;left:12%;top:52%;transform:rotate(-3deg)} .zip .z-in-coins{width:26%;left:46%;top:51%;transform:rotate(4deg)}
 .zip .z-mouth{position:absolute;inset:0}
 .zip .z-lip{position:absolute;left:0;top:0;width:100%;max-width:none;height:auto;overflow:visible}
 .zip .z-lip .z-seam{stroke:var(--seam)}
@@ -788,7 +788,8 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-hang svg{width:100%;height:auto;overflow:visible}
 .zip .z-hang .z-tab{transform-origin:48px 42px;animation:z-swing 1.5s ease-out .45s both}
 .zip .z-fall{animation:z-unzip .95s cubic-bezier(.6,0,.3,1) .45s both}
-@keyframes z-unzip{to{transform:translateY(100%);visibility:hidden}}
+/* 아래 입술은 다 사라지지 않고 가방 밑에 지퍼가 조금 남는다 */
+@keyframes z-unzip{to{transform:translateY(23%)}}
 @keyframes z-swing{0%{transform:none}25%{transform:rotate(24deg)}50%{transform:rotate(-14deg)}72%{transform:rotate(7deg)}88%{transform:rotate(-3deg)}to{transform:none}}
 /* 예시 카드 한 장: 가방 안(주황)에 든 것 */
 .zip .z-demo{background:var(--lining);padding:clamp(48px,7vw,104px) var(--pad)}
@@ -920,7 +921,7 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-grad{display:none} .zip .z-head{background:var(--fabric);margin-bottom:22px}
 .zip .z-head:after{content:"";display:block;height:14px;margin-bottom:-7px;background:repeating-linear-gradient(90deg,var(--teeth) 0 7px,transparent 7px 14px) 0 0/100% 7px no-repeat,repeating-linear-gradient(90deg,transparent 0 7px,var(--teeth) 7px 14px) 0 100%/100% 7px no-repeat}
 }
-@media (prefers-reduced-motion:reduce){.zip .z-fall{display:none}}
+@media (prefers-reduced-motion:reduce){.zip .z-fall{animation:none;transform:translateY(23%)}}
 .zip .z-seg button[role=tab][aria-selected=true]{background:var(--navy);color:#fff}
 .zip .z-copy{font-size:14px;opacity:.75;width:100%}
 /* 넓은 화면: 예시 칸을 두 칸으로(왼쪽 제목, 오른쪽 카드) */
