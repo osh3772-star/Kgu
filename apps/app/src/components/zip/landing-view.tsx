@@ -84,6 +84,50 @@ export function LandingView() {
     return () => watch.disconnect();
   }, []);
 
+  // 다음 칸으로: 칸이 화면에 들어올 때 살짝 떠오르고, "다음" 단추는 다음 칸 맨 위로 부드럽게 데려간다.
+  // 스크롤은 손으로만 움직이고 저절로 끌어당기지 않는다. 움직임 줄이기를 켜면 둘 다 없이 바로 보인다.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-next]") : null;
+      const target = link ? document.querySelector(link.getAttribute("href") ?? "") : null;
+      if (!link || !target) return;
+      event.preventDefault();
+      target.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+    };
+    root.addEventListener("click", onClick);
+    if (still) return () => root.removeEventListener("click", onClick);
+    const parts = [...root.querySelectorAll<HTMLElement>("main > section:not(.z-hero)")];
+    const show = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add("z-seen");
+          show.unobserve(entry.target);
+        }
+      },
+      { rootMargin: "0px 0px -12% 0px" },
+    );
+    for (const part of parts) {
+      if (part.getBoundingClientRect().top < window.innerHeight) part.classList.add("z-seen");
+      else show.observe(part);
+    }
+    root.classList.add("z-rise");
+    return () => {
+      root.removeEventListener("click", onClick);
+      show.disconnect();
+    };
+  }, []);
+
+  const nextLink = (href: string, label: string) => (
+    <a className="z-next" href={href} data-next>
+      다음: {label}
+      <i aria-hidden="true" />
+    </a>
+  );
+
   const change = (patch: Partial<DemoStudent>): void => setStudent((prev) => ({ ...prev, ...patch }));
   const answered = ready && state.profile.plan.answered;
   const cta = (
@@ -142,6 +186,10 @@ export function LandingView() {
             </div>
             <div className="z-cta" data-cta>
               {cta}
+              <a className="z-next z-peek-next" href="#example" data-next>
+                뭘 해 주는지 보기
+                <i aria-hidden="true" />
+              </a>
               <p>
                 {answered ? "저번에 넣은 정보로 보여 줘요." : "질문 3개면 바로 결과가 나와요."}{" "}
                 <NavLink href="/login">로그인</NavLink>하면 폰·PC 어디서든 이어 봐요.
@@ -193,7 +241,7 @@ export function LandingView() {
             <ul className="z-receipt">
               {TOPICS.map((topic) => (
                 <li key={topic.key}>
-                  <a href={`#${topic.anchor}`}>
+                  <a href={`#${topic.anchor}`} data-next>
                     <Sticker topic={topic.key} />
                     <span>
                       <em>{DOES[topic.key]}</em>
@@ -248,13 +296,16 @@ export function LandingView() {
             </div>
             <TermList terms={terms} />
           </div>
+          {nextLink("#money", "장학금 상·중·하")}
         </section>
 
         <section className="z-find" id="money" aria-labelledby="zip-money">
           <div className="z-in">
             <div>
               <Sticker topic="coins" className="z-stick" />
-              <h2 id="zip-money">{DOES.coins}</h2>
+              <h2 id="zip-money">
+                받을 수 있는 장학금을 <span className="z-nw">상·중·하로</span> 알려 줘요
+              </h2>
               <p className="z-why">
                 조건이 다 맞으면 <b>상</b>, 하나만 더 확인하면 <b>중</b>, 더 필요하면 <b>하</b>예요. 지갑이 활짝
                 열릴수록 잘 맞는 장학금이에요.
@@ -285,6 +336,7 @@ export function LandingView() {
             </div>
             <FitBoard groups={groups} />
           </div>
+          {nextLink("#jobs", "인턴·취업")}
         </section>
 
         <section className="z-jobs" id="jobs" aria-labelledby="zip-jobs">
@@ -330,6 +382,7 @@ export function LandingView() {
               <p className="z-ex">예시 공고예요. 실제 맞춤 추천은 인턴·취업 AI에서 받아 보세요.</p>
             </div>
           </div>
+          {nextLink("#days", "마감일")}
         </section>
 
         <section className="z-days" id="days" aria-labelledby="zip-days">
@@ -354,6 +407,7 @@ export function LandingView() {
               )}
             />
           </div>
+          {nextLink("#go", "이제 내 차례")}
         </section>
 
         <section className="z-no" aria-labelledby="zip-safe">
@@ -369,7 +423,7 @@ export function LandingView() {
           </div>
         </section>
 
-        <section className="z-end" aria-labelledby="zip-end">
+        <section className="z-end" id="go" aria-labelledby="zip-end">
           <h2 id="zip-end">
             <span>예시는 끝,</span> <span>이제 내 차례예요</span>
           </h2>

@@ -936,4 +936,47 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-hero .z-bag{border-radius:46px;box-shadow:0 0 0 2px var(--line),0 18px 40px rgba(16,42,70,.12)}
 .zip .z-hero .z-bag .z-cloth{fill:var(--tape)}
 }
+/* 첫 화면 칸 간격: 설명 한 칸이 한 화면 안에 들어오게 위아래 여백과 그림을 줄인다 */
+.zip.z-land .z-demo{padding-top:clamp(40px,5vw,72px);padding-bottom:clamp(40px,5vw,72px)}
+.zip.z-land :is(.z-credits,.z-find,.z-jobs,.z-days){padding-top:clamp(44px,5.4vw,84px);padding-bottom:clamp(28px,3.4vw,52px)}
+.zip.z-land .z-no{padding-top:clamp(48px,6vw,96px);padding-bottom:clamp(48px,6vw,96px)}
+.zip.z-land .z-no h2{font-size:clamp(32px,4.4vw,64px)}
+.zip.z-land .z-end{padding-top:clamp(48px,6vw,96px)}
+.zip.z-land .z-stick{width:clamp(84px,7.4vw,112px);margin-bottom:12px}
+.zip.z-land .z-credits h2{font-size:clamp(36px,4.8vw,68px)}
+.zip.z-land .z-plan{margin-top:22px}
+.zip.z-land .z-terms{margin-top:22px}
+.zip.z-land .z-credits .z-pile span{height:calc(var(--c)*6px)}
+.zip.z-land .z-find .z-q,.zip.z-land .z-jl .z-q{margin:18px 0 10px}
+.zip.z-land .z-tip{margin-top:18px;min-height:0}
+.zip.z-land .z-days ul{min-height:0;margin:18px 0 8px}
+.zip.z-land .z-tier{padding:24px 28px 26px}
+/* 장학금 판은 첫 화면에선 몇 개만, 나머지는 "더 보기" */
+.zip.z-land .z-later{display:none !important}
+.zip.z-land .z-more{display:block;width:100%;min-height:48px;margin-top:14px;border:0;border-radius:14px;background:rgba(255,255,255,.5);font-weight:750;font-size:17px}
+.zip .z-nw{white-space:nowrap}
+@media (min-width:1081px){
+.zip.z-land .z-find h2{font-size:clamp(32px,2.9vw,44px)}
+.zip.z-land .z-find .z-in{grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:start}
+.zip.z-land .z-fits{min-height:0}
+}
+/* 다음 칸으로 가는 단추 */
+.zip .z-next{display:flex;align-items:center;justify-content:center;gap:10px;width:max-content;max-width:100%;min-height:48px;margin:clamp(22px,3vw,40px) auto 0;padding:0 22px;border-radius:999px;border:2px solid currentColor;font-weight:750;font-size:17px;text-decoration:none;color:inherit;opacity:.85}
+.zip .z-next:hover{opacity:1;background:rgba(255,255,255,.35)}
+.zip .z-next i{width:10px;height:10px;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:translateY(-3px) rotate(45deg)}
+.zip .z-cta .z-peek-next{margin:0;border-width:0;padding:0 6px;min-height:44px;font-size:16px;text-decoration:underline;text-underline-offset:5px}
+.zip .z-cta .z-peek-next i{width:8px;height:8px}
+/* 칸이 화면에 들어올 때 살짝 떠오른다(손으로 내릴 때만, 스크롤을 붙잡지 않는다) */
+.zip.z-rise main>section:not(.z-hero)>*{transition:opacity .6s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
+.zip.z-rise main>section:not(.z-hero):not(.z-seen)>*{opacity:0;transform:translateY(36px)}
+@media (max-width:820px){
+.zip.z-land :is(.z-credits,.z-find,.z-jobs,.z-days){padding-top:44px;padding-bottom:28px}
+.zip.z-land .z-no{padding-top:48px;padding-bottom:48px}
+.zip.z-land .z-stick{width:84px}
+.zip.z-land .z-credits h2{font-size:min(9.4vw,40px)}
+.zip.z-land .z-cta .z-peek-next{margin:2px auto 0}
+.zip.z-land .z-days .z-desk{display:none}
+.zip.z-land .z-tier{padding:20px 18px 22px}
+.zip.z-land .z-find .z-fits{gap:16px}
+}
 `;
