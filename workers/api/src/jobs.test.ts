@@ -574,6 +574,176 @@ test("recommendJobsWithGemini는 thinkingLevel LOW를 보내고 긴 문자열·�
   assert.ok(outcome.recommendation.caution.length > 0);
 });
 
+test("기본 모델이 503 혼잡 오류를 돌려주면 같은 모델 재시도를 건너뛰고 대체 모델(fallback)로 즉시 전환한다", async () => {
+  const calledModels: string[] = [];
+  const fakeFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    const match = url.match(/\/models\/([^:]+):generateContent/);
+    const model = match?.[1] ?? "";
+    calledModels.push(model);
+    if (model === "gemini-4-hydrogen" || model === "gemini-3.8-flash") {
+      return Response.json(
+        { error: { message: "This model is currently experiencing high demand." } },
+        { status: 503 },
+      );
+    }
+    return Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  overallSummary: "대체 모델로 빠르게 분석했어요.",
+                  recommendations: [
+                    {
+                      jobId: "demo-cand-1",
+                      matchGrade: "추천",
+                      matchScore: 82,
+                      headlineReason: "전공과 경험이 잘 맞아요.",
+                      strengths: ["React"],
+                      gaps: [],
+                      prepTips: ["포트폴리오 정리"],
+                    },
+                  ],
+                  skillRoadmap: [],
+                  caution: "원문을 확인해 주세요.",
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+  };
+
+  const outcome = await recommendJobsWithGemini(
+    {
+      major: "컴퓨터공학",
+      major2: "",
+      field: "이공·자연",
+      year: 3,
+      status: "재학",
+      gpa: 3.5,
+      gpaMax: "4.5",
+      certs: [],
+      langScores: [],
+      specs: [],
+      targetRoles: [],
+      employmentTypes: [],
+      preferredRegions: [],
+      skills: [],
+      availability: null,
+      bio: "",
+    },
+    [
+      {
+        job: DEMO_CANDIDATE,
+        score: 80,
+        eligible: true,
+        phase: "open",
+        daysLeft: 5,
+        matched: [],
+        missingSpecs: [],
+        missingSkills: [],
+        missingCerts: [],
+        checkItems: [],
+        ineligibleReasons: [],
+      },
+    ],
+    { apiKey: "key", modelId: "gemini-4-hydrogen", fallbackModelId: "gemini-3.8-flash,gemini-3.6-flash" },
+    fakeFetch,
+  );
+  assert.equal(outcome.status, "ok");
+  assert.equal(outcome.model, "gemini-3.6-flash");
+  assert.deepEqual(calledModels, ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"]);
+});
+
+test("recommendJobsWithGemini는 TimeoutError가 나면 같은 모델 재시도를 건너뛰고 대체 모델로 넘어간다", async () => {
+  const calledModels: string[] = [];
+  const fakeFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    const match = /\/models\/([^:]+):generateContent/.exec(url);
+    const model = match?.[1] ?? "unknown";
+    calledModels.push(model);
+    if (model === "gemini-3.5-flash-lite") {
+      const err = new Error("The operation was aborted due to timeout");
+      err.name = "TimeoutError";
+      throw err;
+    }
+    return Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  overallSummary: "대체 모델 응답이에요.",
+                  recommendations: [
+                    {
+                      jobId: DEMO_CANDIDATE.id,
+                      matchScore: 84,
+                      matchGrade: "추천",
+                      headlineReason: "전공과 직무가 잘 맞아요.",
+                      strengths: ["전공 일치"],
+                      gaps: [],
+                      prepTips: ["지원 전 원문을 확인하세요."],
+                    },
+                  ],
+                  skillRoadmap: [],
+                  caution: "최종 자격은 원문 공고를 확인하세요.",
+                }),
+              },
+            ],
+          },
+          finishReason: "STOP",
+        },
+      ],
+    });
+  };
+
+  const outcome = await recommendJobsWithGemini(
+    {
+      major: "컴퓨터공학전공",
+      major2: "",
+      field: "공학",
+      year: 3,
+      status: "재학",
+      gpa: 3.7,
+      gpaMax: "4.5",
+      certs: [],
+      langScores: [],
+      specs: [],
+      targetRoles: [],
+      employmentTypes: [],
+      preferredRegions: [],
+      skills: [],
+      availability: null,
+      bio: "",
+    },
+    [
+      {
+        job: DEMO_CANDIDATE,
+        score: 80,
+        eligible: true,
+        phase: "open",
+        daysLeft: 5,
+        matched: [],
+        missingSpecs: [],
+        missingSkills: [],
+        missingCerts: [],
+        checkItems: [],
+        ineligibleReasons: [],
+      },
+    ],
+    { apiKey: "key", modelId: "gemini-3.5-flash-lite", fallbackModelId: "gemini-3.1-flash-lite" },
+    fakeFetch,
+  );
+  assert.equal(outcome.status, "ok");
+  assert.equal(outcome.model, "gemini-3.1-flash-lite");
+  assert.deepEqual(calledModels, ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
+});
+
 test("DELETE /api/admin/jobs/:id는 staff를 403으로 막고 owner만 허용한다", async () => {
   const OWNER_UUID = "11111111-1111-4111-8111-111111111111";
   const STAFF_UUID = "44444444-4444-4444-8444-444444444444";

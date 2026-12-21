@@ -11,7 +11,8 @@
   // 비밀이 아닌 설정. 여기 적어 두어야 배포할 때 빠지지 않는다.
   "vars": {
     "SUPABASE_URL": "https://uhzohngjekjalqamzodv.supabase.co",
-    "AI_MODEL_ID": "gemini-4-hydrogen",
+    "AI_MODEL_ID": "gemini-3.5-flash-lite",
+    "AI_FALLBACK_MODEL_ID": "gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash,gemini-4-hydrogen",
     "ALLOWED_ORIGIN": "https://team03-app.team03click.workers.dev,https://kgu-calendar.pages.dev",
     // 사이트 문의 알림을 받을 운영자 메일(보내는 키 RESEND_API_KEY는 wrangler secret으로만)
     "CONTACT_TO": "team03click@gmail.com"

@@ -45,6 +45,23 @@ export type GeminiConfig = {
   fallbackModelId: string | null;
 };
 
+/** 기본 모델 + 쉼표 구분 대체 모델 목록으로 시도 순서를 만든다. */
+export function buildGeminiModelPlan(config: GeminiConfig): string[] {
+  const plan: string[] = Array.from({ length: PRIMARY_MODEL_ATTEMPTS }, () => config.modelId);
+  const fallbacks = (config.fallbackModelId ?? "")
+    .split(",")
+    .map((m) => m.trim())
+    .filter((m) => m.length > 0 && m !== config.modelId);
+  const seen = new Set<string>([config.modelId]);
+  for (const fb of fallbacks) {
+    if (!seen.has(fb)) {
+      seen.add(fb);
+      plan.push(fb);
+    }
+  }
+  return plan;
+}
+
 /** 키가 없으면 null을 돌려준다. 이때 호출하는 쪽은 AI 단계를 건너뛴다. */
 export function readGeminiConfig(env: {
   AI_API_KEY?: string;
@@ -101,11 +118,14 @@ export class AttemptError extends Error {
   readonly code: string;
   /** true면 더 시도해도 소용없다(키 문제 등). */
   readonly fatal: boolean;
+  /** true면 같은 모델 재시도를 건너뛰고 대체 모델(fallback)로 바로 넘어간다(503 혼잡·429 등). */
+  readonly skipSameModel: boolean;
 
-  constructor(code: string, message: string, fatal = false) {
+  constructor(code: string, message: string, fatal = false, skipSameModel = false) {
     super(message);
     this.code = code;
     this.fatal = fatal;
+    this.skipSameModel = skipSameModel;
   }
 }
 
@@ -196,7 +216,8 @@ export async function requestGeminiJson(
     );
   } catch (error) {
     const name = error instanceof Error ? error.name : "Error";
-    throw new AttemptError("network", `호출 실패(${name})`);
+    const isTimeout = name === "TimeoutError" || name === "AbortError";
+    throw new AttemptError("network", `호출 실패(${name})`, false, isTimeout);
   }
 
   if (response.status === 401 || response.status === 403) {
@@ -216,7 +237,12 @@ export async function requestGeminiJson(
     } catch {
       detail = "";
     }
-    throw new AttemptError("http", `HTTP ${response.status}${detail}`);
+    throw new AttemptError(
+      "http",
+      `HTTP ${response.status}${detail}`,
+      false,
+      response.status === 503 || response.status === 429,
+    );
   }
 
   let payload: unknown;
@@ -283,15 +309,14 @@ export async function extractNoticeWithGemini(
   config: GeminiConfig,
   fetchFn: typeof fetch = fetch,
 ): Promise<GeminiExtraction> {
-  const plan: string[] = Array.from({ length: PRIMARY_MODEL_ATTEMPTS }, () => config.modelId);
-  if (config.fallbackModelId) {
-    plan.push(config.fallbackModelId);
-  }
+  const plan = buildGeminiModelPlan(config);
 
   const attempts: AttemptLog[] = [];
+  const skippedModels = new Set<string>();
   let feedback: string | null = null;
 
   for (const model of plan) {
+    if (skippedModels.has(model)) continue;
     try {
       const draft = await callOnce(input, model, config.apiKey, feedback, fetchFn);
       attempts.push({ model, ok: true });
@@ -306,6 +331,9 @@ export async function extractNoticeWithGemini(
       feedback = attemptError.code === "schema" ? attemptError.message : null;
       if (attemptError.fatal) {
         break;
+      }
+      if (attemptError.skipSameModel) {
+        skippedModels.add(model);
       }
     }
   }
@@ -383,14 +411,13 @@ export async function explainScholarshipWithGemini(
   config: GeminiConfig,
   fetchFn: typeof fetch = fetch,
 ): Promise<GeminiExplanation> {
-  const plan: string[] = Array.from({ length: PRIMARY_MODEL_ATTEMPTS }, () => config.modelId);
-  if (config.fallbackModelId) {
-    plan.push(config.fallbackModelId);
-  }
+  const plan = buildGeminiModelPlan(config);
   const attempts: AttemptLog[] = [];
+  const skippedModels = new Set<string>();
   let feedback: string | null = null;
 
   for (const model of plan) {
+    if (skippedModels.has(model)) continue;
     try {
       const json = await requestGeminiJson(
         model,
@@ -413,6 +440,9 @@ export async function explainScholarshipWithGemini(
       feedback = attemptError.code === "schema" ? attemptError.message : null;
       if (attemptError.fatal) {
         break;
+      }
+      if (attemptError.skipSameModel) {
+        skippedModels.add(model);
       }
     }
   }
