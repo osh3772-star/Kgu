@@ -218,3 +218,10 @@ test("deleteGoogleCalendarEvent와 syncGoogleCalendarEntries는 삭제·업서�
   assert.deepEqual(syncRes.syncedIds, { "e-new": "g-new", "e-upd": "g-upd" });
   assert.deepEqual(syncRes.removedIds, ["e-del"]);
 });
+
+test("개인정보처리방침에 데이터 보호 조치와 구글 사용자 데이터 영어 요약이 있다(구글 OAuth 심사 지적 대응)", () => {
+  const joined = PRIVACY.sections.map((section) => `${section.heading} ${section.body}`).join("\n");
+  for (const phrase of ["개인정보 보호 조치", "HTTPS", "암호화", "RLS", "Limited Use", "encrypted in transit", "at rest"]) {
+    assert.ok(joined.includes(phrase), `방침에 '${phrase}'가 없어요`);
+  }
+});
