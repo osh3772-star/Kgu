@@ -42,6 +42,7 @@ import {
   fetchLiveJobs,
   findMiraeJobkkiBenefitForItem,
   requestAiJobRecommendations,
+  type AiDailyUsage,
 } from "@/lib/jobs-client";
 import {
   CAREER_BIO_MAX,
@@ -122,6 +123,8 @@ export function JobsView() {
   const [aiDemo, setAiDemo] = useState(false);
   const [aiRec, setAiRec] = useState<AiJobRecommendation | null>(null);
   const [aiJobs, setAiJobs] = useState<readonly JobPosting[]>([]);
+  const [aiDailyUsage, setAiDailyUsage] = useState<AiDailyUsage | null>(null);
+  const [aiDailyExhausted, setAiDailyExhausted] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
 
   const modalCloseRef = useRef<HTMLButtonElement>(null);
@@ -335,6 +338,9 @@ export function JobsView() {
     });
     setAiLoading(false);
     if (!outcome.ok) {
+      if (outcome.reason === "daily_limit") {
+        setAiDailyExhausted(true);
+      }
       setAiError(outcome.message);
       return;
     }
@@ -345,6 +351,10 @@ export function JobsView() {
     setAiCached(outcome.cached);
     setAiDemo(outcome.demoCandidates);
     setAiJobs(outcome.jobs ?? []);
+    if (outcome.dailyUsage) {
+      setAiDailyUsage(outcome.dailyUsage);
+      setAiDailyExhausted(outcome.dailyUsage.used >= outcome.dailyUsage.limit);
+    }
     setAiRec(outcome.recommendation);
   };
 
@@ -769,7 +779,21 @@ export function JobsView() {
                 모델: {aiModel ?? "solar-mini-4-5"}
                 {aiCached ? " · 캐시 결과" : ""}
                 {aiDemo ? " · 예시 공고 후보 기반 분석" : ""}
+                {aiDailyUsage
+                  ? aiDailyUsage.used >= aiDailyUsage.limit
+                    ? ` · 오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회(모두 사용)`
+                    : ` · 오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회 사용`
+                  : ""}
               </p>
+              <p className="z-jscore-note">
+                점수 안내: <strong>AI 추천 점수</strong>는 경험 메모·공고 내용까지 함께 본 점수이고,{" "}
+                <strong>조건 적합도</strong>는 전공·학년·자격증 같은 기본 조건만으로 계산한 점수라 서로 다를 수 있어요.
+              </p>
+              {aiDailyExhausted && !aiError ? (
+                <p className="z-jerr" role="status">
+                  오늘 AI 맞춤 분석 횟수({aiDailyUsage?.limit ?? 10}회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요. 아래 조건별 추천 공고는 제한 없이 볼 수 있어요.
+                </p>
+              ) : null}
 
               <ol className="z-jai-list">
                 {aiRec.recommendations.map((rec) => {
@@ -778,9 +802,14 @@ export function JobsView() {
                   return (
                     <li key={rec.jobId} className="z-jai-item">
                       <div className="z-jai-top">
-                        <span className={`z-jgrade ${rec.matchGrade === "강력 추천" ? "z-best" : rec.matchGrade === "도전" ? "z-try" : ""}`}>
-                          {rec.matchGrade} · {rec.matchScore}점
-                        </span>
+                        <div className="z-jai-scores">
+                          <span className={`z-jgrade ${rec.matchGrade === "강력 추천" ? "z-best" : rec.matchGrade === "도전" ? "z-try" : ""}`}>
+                            AI {rec.matchGrade} · {rec.matchScore}점
+                          </span>
+                          <span className="z-jcond-chip">
+                            조건 적합도 {matchedEntry.score}점
+                          </span>
+                        </div>
                         <span className="z-jdday">{ddayText(matchedEntry)}</span>
                       </div>
                       <h3>{matchedEntry.job.title}</h3>
@@ -1074,31 +1103,52 @@ export function JobsView() {
             </div>
 
             <p className="z-jmodal-sum">{selectedJob.job.summary}</p>
-            <dl className="z-jdl">
-              <div>
-                <dt>급여·보상</dt>
-                <dd>{selectedJob.job.compensation ?? "공고 원문 확인"}</dd>
-              </div>
-              <div>
-                <dt>마감일</dt>
-                <dd>
-                  {deadlineDateOnly(selectedJob.job.endsAt) ??
-                    (selectedJob.job.deadlineType === "until_filled" ? "채용 시 마감" : "상시 채용")}
-                </dd>
-              </div>
-              <div>
-                <dt>지역</dt>
-                <dd>
-                  {selectedJob.job.regions.length > 0
-                    ? selectedJob.job.regions.map((r) => JOB_REGION_LABELS[r]).join(", ")
-                    : "원문 확인"}
-                </dd>
-              </div>
-              <div>
-                <dt>조건 적합도</dt>
-                <dd>{selectedJob.score}점</dd>
-              </div>
-            </dl>
+            {(() => {
+              const selectedAiRec =
+                aiRec?.recommendations.find((item) => item.jobId === selectedJob.job.id) ?? null;
+              return (
+                <>
+                  <dl className="z-jdl">
+                    <div>
+                      <dt>급여·보상</dt>
+                      <dd>{selectedJob.job.compensation ?? "공고 원문 확인"}</dd>
+                    </div>
+                    <div>
+                      <dt>마감일</dt>
+                      <dd>
+                        {deadlineDateOnly(selectedJob.job.endsAt) ??
+                          (selectedJob.job.deadlineType === "until_filled" ? "채용 시 마감" : "상시 채용")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>지역</dt>
+                      <dd>
+                        {selectedJob.job.regions.length > 0
+                          ? selectedJob.job.regions.map((r) => JOB_REGION_LABELS[r]).join(", ")
+                          : "원문 확인"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>조건 적합도</dt>
+                      <dd>{selectedJob.score}점</dd>
+                    </div>
+                    {selectedAiRec ? (
+                      <div>
+                        <dt>AI 추천 점수</dt>
+                        <dd>
+                          {selectedAiRec.matchScore}점 ({selectedAiRec.matchGrade})
+                        </dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                  {selectedAiRec ? (
+                    <p className="z-jscore-note z-jscore-modal">
+                      AI 추천 점수는 경험 메모·공고 내용까지 함께 본 점수이고, 조건 적합도는 기본 조건만으로 계산한 점수라 서로 다를 수 있어요.
+                    </p>
+                  ) : null}
+                </>
+              );
+            })()}
 
             {selectedJob.job.requirements.length > 0 ? (
               <div className="z-jsec">

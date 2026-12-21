@@ -20,7 +20,12 @@ export type AiBudgetEnv = {
 };
 
 export type AiBudgetResult =
-  | { readonly ok: true; readonly userCount: number; readonly globalCount: number }
+  | {
+      readonly ok: true;
+      readonly userCount: number;
+      readonly userLimit: number;
+      readonly globalCount: number;
+    }
   | {
       readonly ok: false;
       readonly status: 429 | 503;
@@ -73,12 +78,20 @@ export function secondsUntilKstMidnight(nowMs: number = Date.now()): number {
   return Math.max(60, Math.ceil((DAY_MS - elapsedInDay) / 1000));
 }
 
-function userLimitFailure(userLimit: number, nowMs: number): AiBudgetResult {
+function userLimitFailure(
+  feature: AiBudgetFeature,
+  userLimit: number,
+  nowMs: number,
+): AiBudgetResult {
+  const message =
+    feature === "jobs_recommend"
+      ? `오늘 AI 맞춤 분석 횟수(${userLimit}회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요. 아래 조건별 추천 공고는 제한 없이 볼 수 있어요.`
+      : `오늘 장학금 AI 설명 횟수(${userLimit}회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요.`;
   return {
     ok: false,
     status: 429,
     error: "daily_user_limit",
-    message: `오늘 AI 사용 횟수(${userLimit}회)를 모두 썼어요. 한국 시간 자정이 지나면 다시 쓸 수 있어요.`,
+    message,
     retryAfterSec: secondsUntilKstMidnight(nowMs),
   };
 }
@@ -107,7 +120,7 @@ function consumeInMemory(
   const currentUser = memoryDailyCounts.get(userKey) ?? 0;
 
   if (currentUser >= userLimit) {
-    return userLimitFailure(userLimit, nowMs);
+    return userLimitFailure(feature, userLimit, nowMs);
   }
   if (currentGlobal >= globalLimit) {
     return globalLimitFailure(nowMs);
@@ -117,7 +130,7 @@ function consumeInMemory(
   const nextUser = currentUser + 1;
   memoryDailyCounts.set(globalKey, nextGlobal);
   memoryDailyCounts.set(userKey, nextUser);
-  return { ok: true, userCount: nextUser, globalCount: nextGlobal };
+  return { ok: true, userCount: nextUser, userLimit, globalCount: nextGlobal };
 }
 
 function unavailableFailure(): AiBudgetResult {
@@ -207,10 +220,15 @@ export async function consumeAiDailyBudget(
   }
 
   if (parsed.allowed) {
-    return { ok: true, userCount: parsed.userCount, globalCount: parsed.globalCount };
+    return {
+      ok: true,
+      userCount: parsed.userCount,
+      userLimit,
+      globalCount: parsed.globalCount,
+    };
   }
   if (parsed.reason === "user_limit_exceeded") {
-    return userLimitFailure(userLimit, nowMs);
+    return userLimitFailure(input.feature, userLimit, nowMs);
   }
   if (parsed.reason === "global_limit_exceeded") {
     return globalLimitFailure(nowMs);

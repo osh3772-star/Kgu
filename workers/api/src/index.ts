@@ -521,7 +521,10 @@ async function handleJobRecommend(
     return fail(404, "no_candidates", "추천할 수 있는 진행 중 공고가 아직 없어요.");
   }
 
+  const config = readGeminiConfig(env);
   const cacheFingerprint = JSON.stringify({
+    model: config?.modelId ?? env.AI_MODEL_ID ?? "",
+    reasoningEffort: config?.reasoningEffort ?? "",
     profile: parsed.data.profile,
     filters: filters ?? null,
     candidates: ranked.map((entry) => ({
@@ -564,7 +567,6 @@ async function handleJobRecommend(
     }
   }
 
-  const config = readGeminiConfig(env);
   if (!config) {
     return fail(503, "ai_not_configured", "AI 추천을 아직 쓸 수 없어요(관리자 설정 전).");
   }
@@ -611,6 +613,10 @@ async function handleJobRecommend(
     recommendation: outcome.recommendation,
     demoCandidates: usingDemoCandidates,
     jobs: referencedJobs,
+    dailyUsage: {
+      used: budget.userCount,
+      limit: budget.userLimit,
+    },
   };
   if (!usingDemoCandidates) {
     await writeEdgeCache(
@@ -672,7 +678,13 @@ async function handleExplain(
     return fail(400, "invalid_request", "장학금 정보 형식이 올바르지 않아요.");
   }
 
-  const cacheKey = `https://cache.jangak.internal/explain/${await sha256Hex(JSON.stringify(parsed.data))}`;
+  const config = readGeminiConfig(env);
+  const explainFingerprint = JSON.stringify({
+    model: config?.modelId ?? env.AI_MODEL_ID ?? "",
+    reasoningEffort: config?.reasoningEffort ?? "",
+    data: parsed.data,
+  });
+  const cacheKey = `https://cache.jangak.internal/explain/${await sha256Hex(explainFingerprint)}`;
   const cached = await readEdgeCache(cacheKey);
   if (cached) {
     try {
@@ -698,7 +710,6 @@ async function handleExplain(
     }
   }
 
-  const config = readGeminiConfig(env);
   if (!config) {
     return fail(503, "ai_not_configured", "AI 설명을 아직 쓸 수 없어요(관리자 설정 전).");
   }

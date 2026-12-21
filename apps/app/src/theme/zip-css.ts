@@ -647,10 +647,15 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jai-summary{font-size:20px;font-weight:750;line-height:1.45}
 .zip .z-jai-list{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 .zip .z-jai-item{background:#fff;border-radius:20px;padding:20px;display:grid;gap:8px;align-content:start}
-.zip .z-jai-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.zip .z-jai-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.zip .z-jai-scores{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .zip .z-jgrade{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:14px;font-weight:800;background:var(--sage-soft);color:var(--deep)}
 .zip .z-jgrade.z-best{background:var(--navy);color:#fff}
 .zip .z-jgrade.z-try{background:var(--mist);color:var(--ink)}
+.zip .z-jcond-chip{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:13px;font-weight:750;background:var(--mist);color:var(--soft)}
+.zip .z-jscore-note{font-size:14px;color:#4D4638;line-height:1.5;background:rgba(255,255,255,.72);border-radius:12px;padding:10px 14px}
+.zip .z-jscore-note strong{color:var(--deep);font-weight:800}
+.zip .z-jscore-note.z-jscore-modal{background:var(--mist);color:var(--soft);margin-top:-6px}
 .zip .z-jai-item h3{font-size:20px;font-weight:800;line-height:1.3}
 .zip .z-jai-why{font-size:16px;font-weight:650;color:var(--ink)}
 .zip .z-jai-line{font-size:15px;color:var(--soft);line-height:1.4}

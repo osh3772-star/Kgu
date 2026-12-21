@@ -6,6 +6,7 @@ import { buildTodos, myResults } from "../src/lib/campus.ts";
 import {
   buildCareerProfilePayload,
   findMiraeJobkkiBenefitForItem,
+  requestAiJobRecommendations,
   sanitizeCareerBio,
 } from "../src/lib/jobs-client.ts";
 import { DEFAULT_PROFILE, type ManagerProfile } from "../src/lib/manager-engine.ts";
@@ -209,5 +210,30 @@ test("aiConsent 병합은 최신 타임스탬프의 철회를 보존하고, 예�
     if (job.endsAt) {
       assert.ok(Date.parse(job.endsAt) > futureMs, `${job.id} should be in the future`);
     }
+  }
+});
+
+test("requestAiJobRecommendations는 일일 10회 한도 초과(daily_user_limit) 시 전용 안내와 daily_limit reason을 반환한다", async () => {
+  const profile = buildCareerProfilePayload({
+    ...DEFAULT_PROFILE,
+    major: "회계세무학전공",
+    year: "3",
+    status: "재학",
+  });
+  const fakeFetch: typeof fetch = async () =>
+    Response.json(
+      {
+        status: "error",
+        error: "daily_user_limit",
+        message: "오늘 AI 맞춤 분석 횟수(10회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요.",
+      },
+      { status: 429 },
+    );
+  const res = await requestAiJobRecommendations("https://api.example.com", "jwt-token", { profile }, fakeFetch);
+  assert.equal(res.ok, false);
+  if (!res.ok) {
+    assert.equal(res.reason, "daily_limit");
+    assert.match(res.message, /10회/);
+    assert.match(res.message, /모두 썼어요/);
   }
 });

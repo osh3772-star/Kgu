@@ -157,6 +157,11 @@ export async function fetchLiveJobs(
   }
 }
 
+export type AiDailyUsage = {
+  readonly used: number;
+  readonly limit: number;
+};
+
 export type AiJobRecommendResult =
   | {
       readonly ok: true;
@@ -165,10 +170,16 @@ export type AiJobRecommendResult =
       readonly demoCandidates: boolean;
       readonly cached: boolean;
       readonly jobs?: readonly JobPosting[];
+      readonly dailyUsage?: AiDailyUsage;
     }
   | {
       readonly ok: false;
-      readonly reason: "unauthorized" | "rate_limited" | "not_configured" | "unavailable";
+      readonly reason:
+        | "unauthorized"
+        | "rate_limited"
+        | "daily_limit"
+        | "not_configured"
+        | "unavailable";
       readonly message: string;
     };
 
@@ -218,6 +229,13 @@ export async function requestAiJobRecommendations(
       typeof (raw as { message?: unknown }).message === "string"
         ? (raw as { message: string }).message.trim()
         : "";
+    const serverError =
+      typeof raw === "object" &&
+      raw !== null &&
+      "error" in raw &&
+      typeof (raw as { error?: unknown }).error === "string"
+        ? (raw as { error: string }).error.trim()
+        : "";
     const serverReason =
       typeof raw === "object" &&
       raw !== null &&
@@ -234,6 +252,24 @@ export async function requestAiJobRecommendations(
         };
       }
       if (response.status === 429) {
+        if (serverError === "daily_user_limit") {
+          return {
+            ok: false,
+            reason: "daily_limit",
+            message:
+              serverMsg ||
+              "오늘 AI 맞춤 분석 횟수(10회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요. 아래 조건별 추천 공고는 제한 없이 볼 수 있어요.",
+          };
+        }
+        if (serverError === "daily_global_limit") {
+          return {
+            ok: false,
+            reason: "daily_limit",
+            message:
+              serverMsg ||
+              "오늘 전체 AI 분석 한도에 도달했어요. 밤 12시(자정)가 지나면 다시 이용할 수 있어요.",
+          };
+        }
         return {
           ok: false,
           reason: "rate_limited",
@@ -281,6 +317,7 @@ export async function requestAiJobRecommendations(
       demoCandidates?: unknown;
       cached?: unknown;
       jobs?: unknown;
+      dailyUsage?: unknown;
     };
     const parsedRec = aiJobRecommendationSchema.safeParse(recRecord.recommendation);
     if (!parsedRec.success) {
@@ -297,6 +334,19 @@ export async function requestAiJobRecommendations(
         if (parsedJob.success) returnedJobs.push(parsedJob.data);
       }
     }
+    let dailyUsage: AiDailyUsage | undefined;
+    if (typeof recRecord.dailyUsage === "object" && recRecord.dailyUsage !== null) {
+      const u = recRecord.dailyUsage as { used?: unknown; limit?: unknown };
+      if (
+        typeof u.used === "number" &&
+        Number.isFinite(u.used) &&
+        typeof u.limit === "number" &&
+        Number.isFinite(u.limit) &&
+        u.limit > 0
+      ) {
+        dailyUsage = { used: u.used, limit: u.limit };
+      }
+    }
     const success: Extract<AiJobRecommendResult, { readonly ok: true }> = {
       ok: true,
       model: typeof recRecord.model === "string" ? recRecord.model : "solar-mini-4-5",
@@ -304,6 +354,7 @@ export async function requestAiJobRecommendations(
       demoCandidates: recRecord.demoCandidates === true,
       cached: recRecord.cached === true,
       ...(returnedJobs.length > 0 ? { jobs: returnedJobs } : {}),
+      ...(dailyUsage ? { dailyUsage } : {}),
     };
     sessionJobRecCache.set(cacheKey, success);
     return success;
