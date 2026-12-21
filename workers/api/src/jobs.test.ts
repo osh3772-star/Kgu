@@ -4,6 +4,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import type { AiJobRecommendation, CareerProfile, EvaluatedJob, JobPosting } from "@kgu/shared";
 
 import worker, {
+  resetAiBudgetForTests,
   resetCachesForTests,
   resetDemoJobStoreForTests,
   resetRateLimitsForTests,
@@ -53,6 +54,7 @@ const DEMO_CANDIDATE: JobPosting = {
 const realFetch = globalThis.fetch;
 
 beforeEach(() => {
+  resetAiBudgetForTests();
   resetCachesForTests();
   resetDemoJobStoreForTests();
   resetRateLimitsForTests();
@@ -253,17 +255,137 @@ test("recommendJobsWithGemini는 후보에 없는 환각 jobId를 제거한다",
   assert.equal(outcome.recommendation.recommendations[0]?.jobId, "demo-cand-1");
 });
 
-test("POST /api/jobs/recommend는 비로그인 요청을 401로 차단한다", async () => {
-  const res = await worker.fetch(
+test("POST /api/jobs/recommend는 잘못된 토큰을 401로 막고, 비로그인은 1회 체험 후 429(guest_trial_limit)로 안내한다", async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) {
+      return new Response("unauthorized", { status: 401 });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  }) as typeof fetch;
+
+  const authEnv: Env = { ...envBase, SUPABASE_SERVICE_ROLE_KEY: "test-service-key" };
+  const badTokenRes = await worker.fetch(
     new Request("https://api.test/api/jobs/recommend", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer invalid-token",
+      },
       body: JSON.stringify({ profile: {} }),
+    }),
+    authEnv,
+    ctx,
+  );
+  assert.equal(badTokenRes.status, 401);
+
+  // 관리자 권한으로 실제 진행 중 공고 1건을 넣어 비로그인 체험 대상 풀을 만든다.
+  const seedRes = await worker.fetch(
+    new Request("https://api.test/api/admin/jobs", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer test-admin-secret-token-1234",
+      },
+      body: JSON.stringify({
+        company: "체험테스트공단",
+        title: "청년 체험형 인턴",
+        employmentType: "intern_exp",
+        jobCategories: ["business_finance"],
+        regions: ["seoul"],
+        summary: "공공기관 사무 체험형 인턴이에요.",
+        sourceUrl: "https://job.alio.go.kr/recruitview.do?idx=999001",
+        publishImmediately: true,
+      }),
     }),
     envBase,
     ctx,
   );
-  assert.equal(res.status, 401);
+  assert.equal(seedRes.status, 201);
+  const seeded = (await seedRes.json()) as { job: { id: string } };
+
+  globalThis.fetch = (async () =>
+    Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  overallSummary: "비로그인 1회 체험 분석 결과예요.",
+                  recommendations: [
+                    {
+                      jobId: seeded.job.id,
+                      matchGrade: "추천",
+                      matchScore: 80,
+                      headlineReason: "전공과 인턴 조건이 맞아요.",
+                      strengths: ["전공 연관"],
+                      gaps: [],
+                      prepTips: ["지원 전 원문을 확인하세요."],
+                    },
+                  ],
+                  skillRoadmap: [],
+                  caution: "최종 자격은 원문 공고를 확인하세요.",
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    })) as typeof fetch;
+
+  const guestProfile = {
+    major: "경영학전공",
+    major2: "",
+    field: "",
+    year: 3,
+    status: "재학",
+    gpa: 3.7,
+    gpaMax: "4.5",
+    certs: [],
+    langScores: [],
+    specs: [],
+    targetRoles: [],
+    employmentTypes: [],
+    preferredRegions: [],
+    skills: [],
+    availability: null,
+    bio: "",
+  };
+
+  // 1회차 비로그인 체험: 200 OK + guestTrial: true + 1/1
+  const firstGuest = await worker.fetch(
+    new Request("https://api.test/api/jobs/recommend", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.55" },
+      body: JSON.stringify({ profile: guestProfile }),
+    }),
+    envBase,
+    ctx,
+  );
+  assert.equal(firstGuest.status, 200);
+  const firstBody = (await firstGuest.json()) as {
+    guestTrial?: boolean;
+    dailyUsage?: { used: number; limit: number };
+  };
+  assert.equal(firstBody.guestTrial, true);
+  assert.deepEqual(firstBody.dailyUsage, { used: 1, limit: 1 });
+
+  // 2회차 비로그인 요청(같은 IP): 429 guest_trial_limit + 로그인 시 하루 20회 안내
+  const secondGuest = await worker.fetch(
+    new Request("https://api.test/api/jobs/recommend", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.55" },
+      body: JSON.stringify({ profile: guestProfile }),
+    }),
+    envBase,
+    ctx,
+  );
+  assert.equal(secondGuest.status, 429);
+  const secondBody = (await secondGuest.json()) as { error: string; message: string };
+  assert.equal(secondBody.error, "guest_trial_limit");
+  assert.match(secondBody.message, /로그인/);
+  assert.match(secondBody.message, /20회/);
 });
 
 test("예시 후보 추천은 공용 캐시를 쓰지 않아 주입 문구로 오염되지 않는다", async () => {

@@ -169,6 +169,7 @@ export type AiJobRecommendResult =
       readonly recommendation: AiJobRecommendation;
       readonly demoCandidates: boolean;
       readonly cached: boolean;
+      readonly guestTrial?: boolean;
       readonly jobs?: readonly JobPosting[];
       readonly dailyUsage?: AiDailyUsage;
     }
@@ -178,6 +179,7 @@ export type AiJobRecommendResult =
         | "unauthorized"
         | "rate_limited"
         | "daily_limit"
+        | "guest_trial_limit"
         | "not_configured"
         | "unavailable";
       readonly message: string;
@@ -187,7 +189,7 @@ const sessionJobRecCache = new Map<string, Extract<AiJobRecommendResult, { reado
 
 export async function requestAiJobRecommendations(
   apiBase: string | undefined,
-  userJwt: string,
+  userJwt: string | null,
   payload: AiJobRecommendRequest,
   fetchImpl: typeof fetch = fetch,
 ): Promise<AiJobRecommendResult> {
@@ -199,26 +201,22 @@ export async function requestAiJobRecommendations(
       message: "지금은 AI 추천을 쓸 수 없어서, 내 조건에 맞는 공고만 골라 보여 드려요.",
     };
   }
-  const token = userJwt.trim();
-  if (!token) {
-    return {
-      ok: false,
-      reason: "unauthorized",
-      message: "로그인하면 AI 맞춤 공고 추천과 스펙 로드맵을 받을 수 있어요.",
-    };
-  }
-  const cacheKey = JSON.stringify(payload);
+  const token = userJwt?.trim() ?? "";
+  const cacheKey = `${token ? "user" : "guest"}:${JSON.stringify(payload)}`;
   const hit = sessionJobRecCache.get(cacheKey);
   if (hit) return { ...hit, cached: true };
 
   try {
+    const headers: Record<string, string> = {
+      accept: "application/json",
+      "content-type": "application/json",
+    };
+    if (token) {
+      headers["authorization"] = `Bearer ${token}`;
+    }
     const response = await fetchImpl(`${base}/api/jobs/recommend`, {
       method: "POST",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        authorization: `Bearer ${token}`,
-      },
+      headers,
       body: JSON.stringify(payload),
     });
     const raw: unknown = await response.json().catch(() => null);
@@ -252,13 +250,22 @@ export async function requestAiJobRecommendations(
         };
       }
       if (response.status === 429) {
+        if (serverError === "guest_trial_limit") {
+          return {
+            ok: false,
+            reason: "guest_trial_limit",
+            message:
+              serverMsg ||
+              "비로그인 AI 맞춤 분석 체험(1회)을 모두 썼어요. 로그인하면 하루 20회까지 계속 이용할 수 있어요.",
+          };
+        }
         if (serverError === "daily_user_limit") {
           return {
             ok: false,
             reason: "daily_limit",
             message:
               serverMsg ||
-              "오늘 AI 맞춤 분석 횟수(10회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요. 아래 조건별 추천 공고는 제한 없이 볼 수 있어요.",
+              "오늘 AI 맞춤 분석 횟수(20회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요. 아래 조건별 추천 공고는 제한 없이 볼 수 있어요.",
           };
         }
         if (serverError === "daily_global_limit") {
@@ -316,6 +323,7 @@ export async function requestAiJobRecommendations(
       recommendation?: unknown;
       demoCandidates?: unknown;
       cached?: unknown;
+      guestTrial?: unknown;
       jobs?: unknown;
       dailyUsage?: unknown;
     };
@@ -353,6 +361,7 @@ export async function requestAiJobRecommendations(
       recommendation: parsedRec.data,
       demoCandidates: recRecord.demoCandidates === true,
       cached: recRecord.cached === true,
+      ...(recRecord.guestTrial === true ? { guestTrial: true } : {}),
       ...(returnedJobs.length > 0 ? { jobs: returnedJobs } : {}),
       ...(dailyUsage ? { dailyUsage } : {}),
     };

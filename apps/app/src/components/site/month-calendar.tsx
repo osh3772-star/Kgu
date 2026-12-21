@@ -49,7 +49,7 @@ function downloadMine(entries: readonly CalendarEntry[]): void {
   const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = "jangak-my-calendar.ics";
+  link.download = "daehaksaeng-zip-calendar.ics";
   document.body.append(link);
   link.click();
   link.remove();

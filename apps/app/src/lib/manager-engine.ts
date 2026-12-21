@@ -500,11 +500,51 @@ export function evaluateScholarship(
     const normDept = (value: string) => value.toLowerCase().replace(/[\s·ㆍ・()]/g, "");
     const deptStem = (value: string): string => {
       let s = normDept(value);
-      s = s.replace(/(학전공|학부|학과|전공)$/, "");
+      s = s.replace(/(학전공|학부|학과|전공|계열)$/, "");
       if (s.length >= 3 && s.endsWith("학")) {
         s = s.slice(0, -1);
       }
       return s;
+    };
+    /** 한 글자 어간(법·화·사 등)은 '학'을 붙인 2글자 원형(법학·화학·사학)으로 보존해 생화학·역사학과 구분한다. */
+    const deptCanonical = (value: string): string => {
+      const stem = deptStem(value);
+      if (stem.length === 1) {
+        return `${stem}학`;
+      }
+      return stem;
+    };
+    const DEPT_SHORT_ALIASES: Readonly<Record<string, readonly string[]>> = {
+      국어국문: ["국문"],
+      영어영문: ["영문"],
+      일어일문: ["일문"],
+      중어중문: ["중문"],
+      독어독문: ["독문"],
+      불어불문: ["불문"],
+      응용통계: ["통계"],
+      산업디자인: ["디자인"],
+      시각정보디자인: ["디자인", "시각디자인"],
+      회계세무: ["회계", "세무"],
+    };
+    const expandDeptCanonical = (value: string): string[] => {
+      const base = deptCanonical(value);
+      if (!base) return [];
+      const out = [base];
+      for (const alias of DEPT_SHORT_ALIASES[base] ?? []) {
+        out.push(alias);
+      }
+      return out;
+    };
+    /** "경영·회계·세무 계열" 같은 묶음 표기를 개별 학과·전공 토큰으로 나눈다. */
+    const splitMajorRuleTokens = (raw: string): string[] => {
+      const trimmed = raw.trim();
+      if (!trimmed) return [];
+      const strippedTail = trimmed.replace(/\s*(계열|학과군|전공군|관련\s*학과|관련\s*전공)$/, "").trim();
+      const parts = strippedTail
+        .split(/[·ㆍ・,/]|\s+및\s+/)
+        .map((part) => part.trim())
+        .filter(Boolean);
+      return [...new Set([trimmed, ...parts])];
     };
     const normCollege = (value: string): string => {
       let s = normDept(value);
@@ -593,7 +633,8 @@ export function evaluateScholarship(
       add("need", `대상 학과(${rules.majors.join("·")}) — 학과·전공을 입력해 주세요`);
     } else {
       const collegeNormSet = new Set(collegeCandidates.map(normCollege));
-      const matchedCollege = rules.majors.find((item) => {
+      const expandedRuleTokens = rules.majors.flatMap((item) => splitMajorRuleTokens(item));
+      const matchedCollege = expandedRuleTokens.find((item) => {
         const needle = normCollege(item);
         return needle.length > 0 && collegeNormSet.has(needle);
       });
@@ -601,17 +642,16 @@ export function evaluateScholarship(
         matchedCollege ??
         majorCandidates.find((candidate) => {
           const actual = normDept(candidate);
-          const actualStem = deptStem(candidate);
-          return rules.majors!.some((item) => {
+          const actualCanonicals = new Set(expandDeptCanonical(candidate));
+          return expandedRuleTokens.some((item) => {
             const needle = normDept(item);
             if (!needle || !actual) return false;
             if (actual === needle) return true;
-            const needleStem = deptStem(item);
-            // 학과·학부·전공 접미사만 뗀 어간이 정확히 같을 때 일치 처리(역방향 부분 일치 오탐 차단).
-            if (actualStem.length >= 2 && needleStem.length >= 2 && actualStem === needleStem) {
-              return true;
-            }
-            return false;
+            const needleCanonicals = expandDeptCanonical(item);
+            // 학과·학부·전공·계열 접미사를 뗀 원형(한 글자 어간은 '학' 보존)과 경기대 약칭이 정확히 같을 때 일치 처리.
+            return needleCanonicals.some(
+              (nc) => nc.length >= 2 && actualCanonicals.has(nc),
+            );
           });
         });
       if (matchedMajor) {

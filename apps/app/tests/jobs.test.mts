@@ -213,27 +213,59 @@ test("aiConsent 병합은 최신 타임스탬프의 철회를 보존하고, 예�
   }
 });
 
-test("requestAiJobRecommendations는 일일 10회 한도 초과(daily_user_limit) 시 전용 안내와 daily_limit reason을 반환한다", async () => {
+test("requestAiJobRecommendations는 일일 20회 한도와 비로그인 1회 체험 한도를 정확히 구분한다", async () => {
   const profile = buildCareerProfilePayload({
     ...DEFAULT_PROFILE,
     major: "회계세무학전공",
     year: "3",
     status: "재학",
   });
-  const fakeFetch: typeof fetch = async () =>
+  const memberLimitFetch: typeof fetch = async () =>
     Response.json(
       {
         status: "error",
         error: "daily_user_limit",
-        message: "오늘 AI 맞춤 분석 횟수(10회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요.",
+        message: "오늘 AI 맞춤 분석 횟수(20회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요.",
       },
       { status: 429 },
     );
-  const res = await requestAiJobRecommendations("https://api.example.com", "jwt-token", { profile }, fakeFetch);
-  assert.equal(res.ok, false);
-  if (!res.ok) {
-    assert.equal(res.reason, "daily_limit");
-    assert.match(res.message, /10회/);
-    assert.match(res.message, /모두 썼어요/);
+  const memberRes = await requestAiJobRecommendations(
+    "https://api.example.com",
+    "jwt-token",
+    { profile },
+    memberLimitFetch,
+  );
+  assert.equal(memberRes.ok, false);
+  if (!memberRes.ok) {
+    assert.equal(memberRes.reason, "daily_limit");
+    assert.match(memberRes.message, /20회/);
+    assert.match(memberRes.message, /모두 썼어요/);
+  }
+
+  let sawAuthHeader = true;
+  const guestLimitFetch: typeof fetch = async (_input, init) => {
+    const headers = new Headers(init?.headers);
+    sawAuthHeader = headers.has("authorization");
+    return Response.json(
+      {
+        status: "error",
+        error: "guest_trial_limit",
+        message: "비로그인 AI 맞춤 분석 체험(1회)을 모두 썼어요. 로그인하면 하루 20회까지 계속 이용할 수 있어요.",
+      },
+      { status: 429 },
+    );
+  };
+  const guestRes = await requestAiJobRecommendations(
+    "https://api.example.com",
+    null,
+    { profile },
+    guestLimitFetch,
+  );
+  assert.equal(sawAuthHeader, false);
+  assert.equal(guestRes.ok, false);
+  if (!guestRes.ok) {
+    assert.equal(guestRes.reason, "guest_trial_limit");
+    assert.match(guestRes.message, /1회/);
+    assert.match(guestRes.message, /20회/);
   }
 });

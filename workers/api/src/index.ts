@@ -24,7 +24,11 @@ import {
 
 import { deleteUserAccount } from "./account-delete.ts";
 import { createInquiry } from "./contact.ts";
-import { consumeAiDailyBudget, resetAiBudgetForTests } from "./ai-budget.ts";
+import {
+  consumeAiDailyBudget,
+  DEFAULT_GUEST_TRIAL_LIMIT_JOBS,
+  resetAiBudgetForTests,
+} from "./ai-budget.ts";
 import {
   addStaffAdminByEmail,
   createCrawlSource,
@@ -450,7 +454,7 @@ async function loadPublicJobPool(
   };
 }
 
-/** 로그인한 학생에게 비식별 커리어 프로필 기반 AI 인턴·취업 맞춤 추천을 돌려준다(6시간 캐시). */
+/** 인턴·취업 AI 맞춤 추천(로그인 하루 20회, 비로그인 1회 체험). */
 async function handleJobRecommend(
   request: Request,
   env: Env,
@@ -460,14 +464,37 @@ async function handleJobRecommend(
   const fail = (status: number, error: string, message: string) =>
     jsonResponse({ status: "error", error, message }, status, cors);
 
-  const auth = await verifySupabaseUser(request, env, fetchFn);
-  if (!auth.ok) {
-    return fail(auth.status, auth.error, auth.message);
+  const authHeader = request.headers.get("authorization")?.trim() ?? "";
+  let actorId: string;
+  let isGuest = false;
+
+  if (authHeader.length > 0) {
+    const auth = await verifySupabaseUser(request, env, fetchFn);
+    if (!auth.ok) {
+      return fail(auth.status, auth.error, auth.message);
+    }
+    actorId = auth.userId;
+  } else {
+    const origin = request.headers.get("origin");
+    if (origin && !isAllowedOrigin(request, env)) {
+      return fail(403, "forbidden_origin", "허용되지 않은 사이트에서의 요청이에요.");
+    }
+    isGuest = true;
+    const ip = readClientIp(request);
+    actorId = `guest:${(await sha256Hex(ip)).slice(0, 24)}`;
   }
 
-  const perMin = checkRateLimit(`jobrec:min:${auth.userId}`, 5, 60_000);
+  const perMin = checkRateLimit(
+    isGuest ? `jobrec:guest:min:${actorId}` : `jobrec:min:${actorId}`,
+    isGuest ? 2 : 5,
+    60_000,
+  );
   if (!perMin.ok) return rateLimitedResponse(perMin.retryAfterSec, cors);
-  const perHour = checkRateLimit(`jobrec:hr:${auth.userId}`, 25, 3_600_000);
+  const perHour = checkRateLimit(
+    isGuest ? `jobrec:guest:hr:${actorId}` : `jobrec:hr:${actorId}`,
+    isGuest ? 5 : 25,
+    3_600_000,
+  );
   if (!perHour.ok) return rateLimitedResponse(perHour.retryAfterSec, cors);
 
   const declared = Number(request.headers.get("content-length") ?? "0");
@@ -492,8 +519,9 @@ async function handleJobRecommend(
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
   const pool = await loadPublicJobPool(env, fetchFn, nowMs);
+  // 비로그인 체험에서는 프롬프트 주입을 막기 위해 외부 전달 후보(candidates)를 받지 않는다.
   const usingDemoCandidates =
-    pool.jobs.length === 0 && (parsed.data.candidates?.length ?? 0) > 0;
+    !isGuest && pool.jobs.length === 0 && (parsed.data.candidates?.length ?? 0) > 0;
   let candidatePool: readonly JobPosting[] = usingDemoCandidates
     ? (parsed.data.candidates ?? [])
     : pool.jobs;
@@ -539,6 +567,37 @@ async function handleJobRecommend(
     })),
   });
   const cacheKey = `https://cache.jangak.internal/jobs-recommend/${await sha256Hex(cacheFingerprint)}`;
+
+  // 비로그인 체험은 캐시 적중 여부와 무관하게 하루 1회만 허용한다.
+  let guestBudget: Extract<Awaited<ReturnType<typeof consumeAiDailyBudget>>, { readonly ok: true }> | null = null;
+  if (isGuest) {
+    if (!config) {
+      return fail(503, "ai_not_configured", "AI 추천을 아직 쓸 수 없어요(관리자 설정 전).");
+    }
+    const trialBudget = await consumeAiDailyBudget(
+      env,
+      {
+        userId: actorId,
+        feature: "jobs_recommend",
+        nowMs,
+        userLimitOverride: DEFAULT_GUEST_TRIAL_LIMIT_JOBS,
+        isGuest: true,
+      },
+      fetchFn,
+    );
+    if (!trialBudget.ok) {
+      return jsonResponse(
+        { status: "error", error: trialBudget.error, message: trialBudget.message },
+        trialBudget.status,
+        {
+          ...cors,
+          ...(trialBudget.retryAfterSec ? { "retry-after": String(trialBudget.retryAfterSec) } : {}),
+        },
+      );
+    }
+    guestBudget = trialBudget;
+  }
+
   if (!usingDemoCandidates) {
     const cached = await readEdgeCache(cacheKey, nowMs);
     if (cached) {
@@ -556,6 +615,12 @@ async function handleJobRecommend(
             recommendation: hit.recommendation,
             demoCandidates: hit.demoCandidates === true,
             ...(Array.isArray(hit.jobs) ? { jobs: hit.jobs } : {}),
+            ...(guestBudget
+              ? {
+                  guestTrial: true,
+                  dailyUsage: { used: guestBudget.userCount, limit: guestBudget.userLimit },
+                }
+              : {}),
             cached: true,
           },
           200,
@@ -571,20 +636,24 @@ async function handleJobRecommend(
     return fail(503, "ai_not_configured", "AI 추천을 아직 쓸 수 없어요(관리자 설정 전).");
   }
 
-  const budget = await consumeAiDailyBudget(
-    env,
-    { userId: auth.userId, feature: "jobs_recommend", nowMs },
-    fetchFn,
-  );
-  if (!budget.ok) {
-    return jsonResponse(
-      { status: "error", error: budget.error, message: budget.message },
-      budget.status,
-      {
-        ...cors,
-        ...(budget.retryAfterSec ? { "retry-after": String(budget.retryAfterSec) } : {}),
-      },
+  let budget = guestBudget;
+  if (!budget) {
+    const memberBudget = await consumeAiDailyBudget(
+      env,
+      { userId: actorId, feature: "jobs_recommend", nowMs },
+      fetchFn,
     );
+    if (!memberBudget.ok) {
+      return jsonResponse(
+        { status: "error", error: memberBudget.error, message: memberBudget.message },
+        memberBudget.status,
+        {
+          ...cors,
+          ...(memberBudget.retryAfterSec ? { "retry-after": String(memberBudget.retryAfterSec) } : {}),
+        },
+      );
+    }
+    budget = memberBudget;
   }
 
   const outcome = await recommendJobsWithGemini(parsed.data.profile, ranked, config, fetchFn, readJevConfig(env));
@@ -595,7 +664,6 @@ async function handleJobRecommend(
         error: "ai_failed",
         message: "AI 맞춤 분석을 만들지 못했어요. 아래 조건별 추천 공고를 먼저 확인해 주세요.",
         reason: outcome.reason,
-        attempts: outcome.attempts,
       },
       502,
       cors,
@@ -614,6 +682,7 @@ async function handleJobRecommend(
     ...(outcome.quality ? { quality: outcome.quality } : {}),
     demoCandidates: usingDemoCandidates,
     jobs: referencedJobs,
+    ...(isGuest ? { guestTrial: true } : {}),
     dailyUsage: {
       used: budget.userCount,
       limit: budget.userLimit,
@@ -742,7 +811,6 @@ async function handleExplain(
         error: "ai_failed",
         message: "AI 설명을 만들지 못했어요. 잠시 뒤 다시 해 주세요.",
         reason: result.reason,
-        attempts: result.attempts,
       },
       502,
       cors,

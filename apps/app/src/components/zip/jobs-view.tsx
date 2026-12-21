@@ -91,6 +91,30 @@ function deadlineDateOnly(iso: string | null): string | null {
  * - 세팅 전에도 무장벽으로 진입해 30초 입력 → 1차 규칙 추천(비로그인 즉시) → 2차 Gemini AI 추천(로그인).
  * - 이름·학번·연락처·캠퍼스·소득정보는 외부 AI로 절대 전송하지 않는다.
  */
+const GUEST_TRIAL_STORAGE_KEY = "kgu_jobs_guest_trial_date_v1";
+
+function kstTodayKey(): string {
+  return new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
+function readGuestTrialUsedToday(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(GUEST_TRIAL_STORAGE_KEY) === kstTodayKey();
+  } catch {
+    return false;
+  }
+}
+
+function markGuestTrialUsedToday(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(GUEST_TRIAL_STORAGE_KEY, kstTodayKey());
+  } catch {
+    // 저장 불가 환경은 서버 일일 한도로 방어한다.
+  }
+}
+
 export function JobsView() {
   const manager = useManager();
   const { ready, signedIn, state, files, setProfile, addEntry, notify } = manager;
@@ -125,6 +149,7 @@ export function JobsView() {
   const [aiJobs, setAiJobs] = useState<readonly JobPosting[]>([]);
   const [aiDailyUsage, setAiDailyUsage] = useState<AiDailyUsage | null>(null);
   const [aiDailyExhausted, setAiDailyExhausted] = useState(false);
+  const [guestTrialUsed, setGuestTrialUsed] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
 
   const modalCloseRef = useRef<HTMLButtonElement>(null);
@@ -137,6 +162,7 @@ export function JobsView() {
     setInitializedFold(true);
     setMajorDraft(profile.major);
     setConsentChecked(career.aiConsent);
+    setGuestTrialUsed(readGuestTrialUsedToday());
   }, [ready, initializedFold, profile.major, career.aiConsent]);
 
   useEffect(() => {
@@ -310,15 +336,17 @@ export function JobsView() {
     const session = client
       ? ((await client.auth.getSession().catch(() => null))?.data.session ?? null)
       : null;
-    const token = session?.access_token?.trim() ?? "";
-    if (!token) {
-      setAiError("로그인하면 AI 맞춤 공고 추천과 스펙 로드맵을 받을 수 있어요.");
+    const token = session?.access_token?.trim() || null;
+    if (!token && guestTrialUsed) {
+      setAiError(
+        "비로그인 AI 맞춤 분석 체험(1회)을 모두 썼어요. 로그인하면 하루 20회까지 계속 이용할 수 있어요.",
+      );
       return;
     }
     setAiLoading(true);
     setAiError(null);
     const candidatePayload =
-      feedMode === "demo"
+      token && feedMode === "demo"
         ? evaluatedAll
             .filter((entry) => entry.phase !== "closed")
             .slice(0, 20)
@@ -338,7 +366,10 @@ export function JobsView() {
     });
     setAiLoading(false);
     if (!outcome.ok) {
-      if (outcome.reason === "daily_limit") {
+      if (outcome.reason === "guest_trial_limit") {
+        markGuestTrialUsedToday();
+        setGuestTrialUsed(true);
+      } else if (outcome.reason === "daily_limit") {
         setAiDailyExhausted(true);
       }
       setAiError(outcome.message);
@@ -346,6 +377,10 @@ export function JobsView() {
     }
     if (!career.aiConsent) {
       setCareer({ aiConsent: true, aiConsentUpdatedAt: new Date().toISOString() });
+    }
+    if (!token || outcome.guestTrial) {
+      markGuestTrialUsedToday();
+      setGuestTrialUsed(true);
     }
     setAiModel(outcome.model);
     setAiCached(outcome.cached);
@@ -726,14 +761,23 @@ export function JobsView() {
               >
                 {aiLoading ? "분석하는 중…" : aiRec ? "다시 AI 분석하기" : "AI 맞춤 공고 추천 받기"}
               </button>
-            ) : (
+            ) : guestTrialUsed ? (
               <NavLink className="z-btn z-o" href="/login?next=/jobs">
-                로그인하고 AI 추천 받기
+                로그인하고 하루 20회 추천 받기
               </NavLink>
+            ) : (
+              <button
+                type="button"
+                className="z-btn z-o"
+                disabled={aiLoading || openCount === 0}
+                onClick={() => void handleRunAi()}
+              >
+                {aiLoading ? "분석하는 중…" : "로그인 없이 1회 AI 체험하기"}
+              </button>
             )}
           </div>
 
-          {signedIn && !career.aiConsent && !aiRec ? (
+          {!career.aiConsent && !aiRec && (signedIn || !guestTrialUsed) ? (
             <label className="z-jconsent">
               <input
                 type="checkbox"
@@ -741,12 +785,12 @@ export function JobsView() {
                 onChange={(event) => setConsentChecked(event.target.checked)}
               />
               <span>
-                비식별 커리어 조건(전공·계열·학년·학적·평점·자격증·어학 성적·스펙·희망 직무·채용 유형·근무 지역·근무 가능 시기·보유 기술·경험 메모)만 외부 AI(Upstage Solar)로 보내는 데 동의해요. 메모 속 이메일·전화번호 패턴은 자동 가림 처리하며, 이름·학번·연락처·소득분위는 보내지 않아요.
+                비식별 커리어 조건(전공·계열·학년·학적·평점·자격증·어학 성적·스펙·희망 직무·채용 유형·근무 지역·근무 가능 시기·보유 기술·경험 메모)만 외부 AI(Upstage Solar·TypeSafe Jev)로 보내는 데 동의해요. 메모 속 이메일·전화번호 패턴은 자동 가림 처리하며, 이름·학번·연락처·소득분위는 보내지 않아요.
               </span>
             </label>
           ) : null}
 
-          {signedIn && career.aiConsent ? (
+          {career.aiConsent && (signedIn || !guestTrialUsed || aiRec) ? (
             <p className="z-jhint">
               외부 AI 전송에 동의한 상태예요.{" "}
               <button
@@ -762,7 +806,9 @@ export function JobsView() {
 
           {!signedIn ? (
             <p className="z-jhint">
-              조건별 맞춤 공고는 로그인 없이 바로 볼 수 있어요. 로그인하면 AI 상세 분석과 스펙 로드맵이 열려요.
+              {guestTrialUsed
+                ? "비로그인 1회 체험을 마쳤어요. 로그인하면 하루 20회까지 AI 맞춤 분석을 계속 쓸 수 있어요."
+                : "로그인 없이도 AI 맞춤 분석을 1회 체험해 볼 수 있어요. 로그인하면 하루 20회까지 이용할 수 있어요."}
             </p>
           ) : null}
 
@@ -780,14 +826,16 @@ export function JobsView() {
                 {aiCached ? " · 캐시 결과" : ""}
                 {aiDemo ? " · 예시 공고 후보 기반 분석" : ""}
                 {aiDailyUsage
-                  ? aiDailyUsage.used >= aiDailyUsage.limit
-                    ? ` · 오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회(모두 사용)`
-                    : ` · 오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회 사용`
+                  ? !signedIn
+                    ? " · 비로그인 1회 체험 완료"
+                    : aiDailyUsage.used >= aiDailyUsage.limit
+                      ? ` · 오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회(모두 사용)`
+                      : ` · 오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회 사용`
                   : ""}
               </p>
-              {aiDailyExhausted && !aiError ? (
+              {signedIn && aiDailyExhausted && !aiError ? (
                 <p className="z-jerr" role="status">
-                  오늘 AI 맞춤 분석 횟수({aiDailyUsage?.limit ?? 10}회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요. 아래 조건별 추천 공고는 제한 없이 볼 수 있어요.
+                  오늘 AI 맞춤 분석 횟수({aiDailyUsage?.limit ?? 20}회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요. 아래 조건별 추천 공고는 제한 없이 볼 수 있어요.
                 </p>
               ) : null}
 

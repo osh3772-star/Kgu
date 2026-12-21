@@ -707,3 +707,31 @@ test("createDemoStudentProfile은 PII와 AI 동의를 비운 채 parseManagerSta
   assert.ok(summary.중 >= 1, `중 등급 장학금이 1건 이상이어야 함: ${JSON.stringify(summary)}`);
   assert.ok(summary.하 >= 1, `하 등급 장학금이 1건 이상이어야 함: ${JSON.stringify(summary)}`);
 });
+
+test("짧은 학과명(법학·화학·사학), 약칭(국문·통계·디자인), 묶음 표기(경영·회계·세무 계열)를 정확히 판정한다", () => {
+  const mk = (majors: string[]): Scholarship => ({
+    ...byId("cmerit"),
+    id: "custom_major_test",
+    rules: { majors },
+  });
+  const checkMajor = (studentMajor: string, ruleMajors: string[]): boolean =>
+    evaluateScholarship(mk(ruleMajors), { ...student(), major: studentMajor }).eligible;
+
+  // 한 글자 어간 + '학' 원형 매칭
+  assert.equal(checkMajor("법학과", ["법학부"]), true);
+  assert.equal(checkMajor("법학과", ["법학"]), true);
+  assert.equal(checkMajor("화학과", ["화학"]), true);
+  assert.equal(checkMajor("사학과", ["사학"]), true);
+
+  // 오탐은 계속 차단
+  assert.equal(checkMajor("화학과", ["생화학과"]), false);
+  assert.equal(checkMajor("사학과", ["역사학과"]), false);
+  assert.equal(checkMajor("경영학부", ["관광경영학과"]), false);
+  assert.equal(checkMajor("행정학과", ["경찰행정학과"]), false);
+
+  // 경기대 약칭 및 묶음 표기
+  assert.equal(checkMajor("국어국문학과", ["국문학과"]), true);
+  assert.equal(checkMajor("응용통계학과", ["통계학과"]), true);
+  assert.equal(checkMajor("산업디자인학과", ["디자인학과"]), true);
+  assert.equal(checkMajor("회계세무학전공", ["경영·회계·세무 계열"]), true);
+});

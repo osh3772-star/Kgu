@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "KGU 캘린더",
-    "slug": "kgu-calendar",
+    "name": "대학생zip",
+    "slug": "daehaksaeng-zip",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -11,8 +11,8 @@
       "bundler": "metro",
       "output": "static",
       "favicon": "./assets/images/favicon.png",
-      "name": "KGU 캘린더",
-      "shortName": "KGU 캘린더",
+      "name": "대학생zip",
+      "shortName": "대학생zip",
       "lang": "ko",
       "themeColor": "#F3E8D2",
       "backgroundColor": "#F3E8D2"

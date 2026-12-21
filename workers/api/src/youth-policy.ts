@@ -332,7 +332,15 @@ export async function syncYouthPolicies(
     }
     if (nextPage === null) {
       await deleteExpiredFromSupabase(rest.baseUrl, rest.serviceKey, today, fetchFn);
-      if (startPage === 1 && failedPages.length === 0) {
+      // 원본 API가 일시적으로 빈 페이지나 극소수만 돌려줄 때 대량 삭제를 막기 위한 안전장치
+      const minSafeCount = totalCount > 0 ? Math.min(20, Math.ceil(totalCount * 0.5)) : 20;
+      const enoughFetched = totalCount === 0 ? activeList.length >= 20 : fetched >= totalCount * 0.5;
+      if (
+        startPage === 1 &&
+        failedPages.length === 0 &&
+        enoughFetched &&
+        activeList.length >= minSafeCount
+      ) {
         await deleteStaleFromSupabase(rest.baseUrl, rest.serviceKey, syncedAt, fetchFn);
       }
     }

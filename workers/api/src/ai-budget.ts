@@ -29,13 +29,18 @@ export type AiBudgetResult =
   | {
       readonly ok: false;
       readonly status: 429 | 503;
-      readonly error: "daily_user_limit" | "daily_global_limit" | "budget_check_unavailable";
+      readonly error:
+        | "daily_user_limit"
+        | "guest_trial_limit"
+        | "daily_global_limit"
+        | "budget_check_unavailable";
       readonly message: string;
       readonly retryAfterSec?: number;
     };
 
 export const DEFAULT_USER_LIMIT_EXPLAIN = 20;
-export const DEFAULT_USER_LIMIT_JOBS = 10;
+export const DEFAULT_USER_LIMIT_JOBS = 20;
+export const DEFAULT_GUEST_TRIAL_LIMIT_JOBS = 1;
 export const DEFAULT_GLOBAL_LIMIT = 300;
 
 const KST_OFFSET_MS = 9 * 3_600_000;
@@ -82,7 +87,18 @@ function userLimitFailure(
   feature: AiBudgetFeature,
   userLimit: number,
   nowMs: number,
+  isGuest = false,
+  memberDailyLimit = DEFAULT_USER_LIMIT_JOBS,
 ): AiBudgetResult {
+  if (isGuest) {
+    return {
+      ok: false,
+      status: 429,
+      error: "guest_trial_limit",
+      message: `비로그인 AI 맞춤 분석 체험(${userLimit}회)을 모두 썼어요. 로그인하면 하루 ${memberDailyLimit}회까지 계속 이용할 수 있어요.`,
+      retryAfterSec: secondsUntilKstMidnight(nowMs),
+    };
+  }
   const message =
     feature === "jobs_recommend"
       ? `오늘 AI 맞춤 분석 횟수(${userLimit}회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요. 아래 조건별 추천 공고는 제한 없이 볼 수 있어요.`
@@ -113,6 +129,8 @@ function consumeInMemory(
   userLimit: number,
   globalLimit: number,
   nowMs: number,
+  isGuest: boolean,
+  memberDailyLimit: number,
 ): AiBudgetResult {
   const globalKey = `${usageDate}|global|all`;
   const userKey = `${usageDate}|user:${feature}|${userId}`;
@@ -120,7 +138,7 @@ function consumeInMemory(
   const currentUser = memoryDailyCounts.get(userKey) ?? 0;
 
   if (currentUser >= userLimit) {
-    return userLimitFailure(feature, userLimit, nowMs);
+    return userLimitFailure(feature, userLimit, nowMs, isGuest, memberDailyLimit);
   }
   if (currentGlobal >= globalLimit) {
     return globalLimitFailure(nowMs);
@@ -175,17 +193,35 @@ export async function consumeAiDailyBudget(
     readonly userId: string;
     readonly feature: AiBudgetFeature;
     readonly nowMs?: number;
+    readonly userLimitOverride?: number;
+    readonly isGuest?: boolean;
   },
   fetchFn: typeof fetch = fetch,
 ): Promise<AiBudgetResult> {
   const nowMs = input.nowMs ?? Date.now();
   const usageDate = kstDateStr(nowMs);
-  const { userLimit, globalLimit } = readAiBudgetLimits(env, input.feature);
+  const { userLimit: memberDailyLimit, globalLimit } = readAiBudgetLimits(env, input.feature);
+  const isGuest = input.isGuest === true;
+  const userLimit =
+    typeof input.userLimitOverride === "number" &&
+    Number.isSafeInteger(input.userLimitOverride) &&
+    input.userLimitOverride >= 1
+      ? input.userLimitOverride
+      : memberDailyLimit;
   const base = env.SUPABASE_URL?.trim().replace(/\/+$/, "") ?? "";
   const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
 
   if (env.ALLOW_DEMO_STORE === "true" || !base || !serviceKey) {
-    return consumeInMemory(usageDate, input.userId, input.feature, userLimit, globalLimit, nowMs);
+    return consumeInMemory(
+      usageDate,
+      input.userId,
+      input.feature,
+      userLimit,
+      globalLimit,
+      nowMs,
+      isGuest,
+      memberDailyLimit,
+    );
   }
 
   let response: Response;
@@ -228,7 +264,7 @@ export async function consumeAiDailyBudget(
     };
   }
   if (parsed.reason === "user_limit_exceeded") {
-    return userLimitFailure(input.feature, userLimit, nowMs);
+    return userLimitFailure(input.feature, userLimit, nowMs, isGuest, memberDailyLimit);
   }
   if (parsed.reason === "global_limit_exceeded") {
     return globalLimitFailure(nowMs);

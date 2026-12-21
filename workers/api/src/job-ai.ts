@@ -252,8 +252,8 @@ async function generateRecommendation(
   return { status: "failed", reason: last?.error ?? "AI 추천 실패", attempts };
 }
 
-/** 다시 쓰기는 처음 생성이 이 시간 안에 끝났을 때만 한다(학생이 너무 오래 기다리지 않게) */
-const REWRITE_WITHIN_MS = 20_000;
+/** 다시 쓰기는 처음 생성이 이 시간 안에 끝났을 때만 한다(추론 max 응답 시간을 고려해 45초) */
+const REWRITE_WITHIN_MS = 45_000;
 
 /**
  * 인턴·취업 AI 추천(하네스 포함).
