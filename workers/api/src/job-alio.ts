@@ -1,5 +1,7 @@
 import { jobAlioUrl, parseJobAlioResponse, type JobPosting } from "@kgu/shared";
 
+import { classifyJobsWithJev, type JevConfig } from "./jev.ts";
+
 import { readEdgeCache, writeEdgeCache } from "./guard.ts";
 import { todayKst } from "./kosaf.ts";
 
@@ -43,6 +45,7 @@ export async function fetchJobAlio(
   serviceKey: string | undefined,
   fetchFn: typeof fetch = fetch,
   nowMs: number = Date.now(),
+  jev: JevConfig | null = null,
 ): Promise<JobAlioOutcome> {
   const key = serviceKey?.trim();
   if (!key) return { status: "not_configured" };
@@ -59,8 +62,10 @@ export async function fetchJobAlio(
     });
     if (!response.ok) return fallbackOrUnavailable(nowMs);
     const json: unknown = await response.json().catch(() => null);
-    const items = parseJobAlioResponse(json, todayKst(nowMs));
-    if (!items) return fallbackOrUnavailable(nowMs);
+    const parsedItems = parseJobAlioResponse(json, todayKst(nowMs));
+    if (!parsedItems) return fallbackOrUnavailable(nowMs);
+    // 새로 받은 공고만 Jev가 직무를 고른다(캐시에 같이 넣으니 화면을 열 때마다 묻지 않는다)
+    const items = await classifyJobsWithJev(parsedItems, jev, fetchFn);
     const serialized = JSON.stringify(items);
     await Promise.all([
       writeEdgeCache(JOB_ALIO_CACHE_KEY, serialized, JOB_ALIO_CACHE_TTL_SEC, "application/json; charset=utf-8", nowMs),

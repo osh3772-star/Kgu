@@ -1,5 +1,7 @@
 import { parseSaraminResponse, type JobPosting } from "@kgu/shared";
 
+import { classifyJobsWithJev, type JevConfig } from "./jev.ts";
+
 import { readEdgeCache, writeEdgeCache } from "./guard.ts";
 
 /**
@@ -21,6 +23,7 @@ export async function fetchSaraminJobs(
   apiKey: string | undefined,
   fetchFn: typeof fetch = fetch,
   nowMs: number = Date.now(),
+  jev: JevConfig | null = null,
 ): Promise<SaraminOutcome> {
   const key = apiKey?.trim();
   if (!key) return { status: "not_configured" };
@@ -42,8 +45,9 @@ export async function fetchSaraminJobs(
       signal: AbortSignal.timeout(SARAMIN_TIMEOUT_MS),
     });
     if (!response.ok) return { status: "unavailable" };
-    const items = parseSaraminResponse(await response.json().catch(() => null));
-    if (!items) return { status: "unavailable" };
+    const parsedItems = parseSaraminResponse(await response.json().catch(() => null));
+    if (!parsedItems) return { status: "unavailable" };
+    const items = await classifyJobsWithJev(parsedItems, jev, fetchFn);
     await writeEdgeCache(
       SARAMIN_CACHE_KEY,
       JSON.stringify(items),

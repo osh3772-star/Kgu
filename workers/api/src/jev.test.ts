@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { JEV_API_URL } from "@kgu/shared";
 
-import { checkDraftWithJev, checkStudentExplainWithJev, readJevConfig } from "./jev.ts";
+import { checkDraftWithJev, checkStudentExplainWithJev, classifyJobsWithJev, readJevConfig } from "./jev.ts";
 import worker, { resetCachesForTests, resetRateLimitsForTests, type Env } from "./index.ts";
 import { rowToSchedule } from "./store.ts";
 
@@ -295,4 +295,30 @@ test("POST /api/explain은 Gemini와 Jev를 병렬 호출하고 24시간 캐시�
     resetCachesForTests();
     resetRateLimitsForTests();
   }
+});
+
+test("공고 직무: Jev 확률로 1~2개 고르고, 실패하면 원래 값을 둔다", async () => {
+  const jobs = [
+    { title: "회계팀 신입", company: "A공사", jobCategories: ["public_admin"] as const },
+    { title: "간호직", company: "B병원", jobCategories: ["public_admin"] as const },
+  ];
+  const fake = (async () =>
+    new Response(
+      JSON.stringify({
+        model: "jev-1.16.0",
+        answers: {
+          job_0: { type: "choice", choice: "business_finance", confidence: 0.9, probabilities: { business_finance: 0.7, public_admin: 0.28 } },
+          job_1: { type: "noul", noul: 0.5 },
+        },
+      }),
+      { status: 200 },
+    )) as unknown as typeof fetch;
+  const out = await classifyJobsWithJev(jobs, { apiKey: "test", model: "jev-1.16.0" }, fake);
+  assert.deepEqual(out[0]?.jobCategories, ["business_finance", "public_admin"]);
+  assert.deepEqual(out[1]?.jobCategories, ["public_admin"]);
+  const off = await classifyJobsWithJev(jobs, null, fake);
+  assert.deepEqual(off[0]?.jobCategories, ["public_admin"]);
+  const broken = (async () => new Response("nope", { status: 500 })) as unknown as typeof fetch;
+  const kept = await classifyJobsWithJev(jobs, { apiKey: "test", model: "jev-1.16.0" }, broken);
+  assert.deepEqual(kept[0]?.jobCategories, ["public_admin"]);
 });

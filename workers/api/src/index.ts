@@ -412,8 +412,8 @@ async function loadPublicJobPool(
   const jobStore = createJobStore(env, fetchFn);
   const [dbRes, alioRes, saraminRes] = await Promise.allSettled([
     jobStore ? jobStore.list("verified") : Promise.resolve<JobPosting[]>([]),
-    fetchJobAlio(env.DATA_GO_KR_KEY, fetchFn, nowMs),
-    fetchSaraminJobs(env.SARAMIN_API_KEY, fetchFn, nowMs),
+    fetchJobAlio(env.DATA_GO_KR_KEY, fetchFn, nowMs, readJevConfig(env)),
+    fetchSaraminJobs(env.SARAMIN_API_KEY, fetchFn, nowMs, readJevConfig(env)),
   ]);
 
   const dbJobs = dbRes.status === "fulfilled" ? dbRes.value : [];

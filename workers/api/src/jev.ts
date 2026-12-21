@@ -3,11 +3,16 @@ import {
   buildStudentJevRequest,
   DEFAULT_JEV_MODEL,
   JEV_API_URL,
+  JEV_STATE_MAX_CHARS,
+  JOB_CATEGORY_BATCH,
+  buildJobCategoryQuestions,
+  readJobCategoryAnswers,
   summarizeJev,
   summarizeStudentJev,
   type AiCheck,
   type ExplainRequest,
   type JevDraftInput,
+  type JobCategory,
   type StudentJevCheck,
 } from "@kgu/shared";
 
@@ -112,4 +117,47 @@ export async function checkStudentExplainWithJev(
       reason: error instanceof Error && error.name === "AbortError" ? "timeout" : "network",
     };
   }
+}
+
+/**
+ * 공공기관·사람인 공고의 직무를 Jev choice로 고른다(공고를 새로 받아 캐시에 넣기 전에 한 번).
+ * 실패한 공고는 원래 낱말 대응 결과를 그대로 둔다. 키가 없으면 아무것도 하지 않는다.
+ */
+export async function classifyJobsWithJev<T extends { readonly title: string; readonly company: string; readonly jobCategories: readonly JobCategory[] }>(
+  jobs: readonly T[],
+  config: JevConfig | null,
+  fetchFn: typeof fetch = fetch,
+  hints: (job: T) => string = () => "",
+): Promise<T[]> {
+  if (!config || jobs.length === 0) return [...jobs];
+  const out = [...jobs];
+  const batches: number[][] = [];
+  for (let start = 0; start < jobs.length; start += JOB_CATEGORY_BATCH) {
+    batches.push(Array.from({ length: Math.min(JOB_CATEGORY_BATCH, jobs.length - start) }, (_, i) => start + i));
+  }
+  await Promise.all(
+    batches.map(async (indexes) => {
+      const state = indexes
+        .map((i, n) => {
+          const job = jobs[i];
+          return job ? `[${n}] ${job.company} | ${job.title}${hints(job) ? ` | ${hints(job)}` : ""}` : "";
+        })
+        .join("\n")
+        .slice(0, JEV_STATE_MAX_CHARS);
+      const questions = buildJobCategoryQuestions(indexes.length);
+      try {
+        const response = await post(JSON.stringify({ model: config.model, state, questions }), config.apiKey, fetchFn);
+        if (!response.ok) return;
+        const picks = readJobCategoryAnswers(await response.json(), indexes.length);
+        indexes.forEach((i, n) => {
+          const job = out[i];
+          const picked = picks[n];
+          if (job && picked) out[i] = { ...job, jobCategories: picked };
+        });
+      } catch {
+        // 실패하면 낱말 대응 결과를 그대로 쓴다
+      }
+    }),
+  );
+  return out;
 }

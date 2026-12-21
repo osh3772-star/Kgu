@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { AI_CHECK_LOW, percent, type AiCheck, type AiCheckFact } from "./ai-check.ts";
 import type { ExplainRequest } from "./ai-explain.ts";
+import type { JobCategory } from "./enums.ts";
 
 /**
  * TypeSafe Jev(판정형 AI, System One) 요청을 만들고 응답을 검사하는 순수 함수.
@@ -333,4 +334,69 @@ export function summarizeStudentJev(raw: unknown, nowIso: string): StudentJevChe
 export function parseStudentJevCheck(raw: unknown): StudentJevCheck | null {
   const parsed = studentJevCheckSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
+}
+
+/** 공고 직무 판단에 쓰는 직무 설명. 열쇠는 @kgu/shared JOB_CATEGORIES와 같다(NCS 대분류 기준 16개). */
+export const JOB_CATEGORY_CRITERIA: Readonly<Record<JobCategory, string>> = {
+  it_dev: "IT·개발: 소프트웨어·웹·앱·전산·보안 개발",
+  data_ai: "데이터·AI: 데이터 분석, 통계, 인공지능",
+  product_pm: "기획·사업관리: 서비스·사업 기획, 프로젝트·사업 관리",
+  marketing: "마케팅·홍보: 광고, 홍보, 브랜드, 콘텐츠·SNS",
+  design_ux: "디자인·UX: 시각·제품·공간 디자인, UI/UX",
+  business_finance: "경영·회계·금융: 회계, 세무, 재무, 금융·보험, 인사·총무 등 경영 지원",
+  sales_bd: "영업·판매: 영업, 판매, 고객 응대, 제휴",
+  public_admin: "공공·행정·법률: 행정 사무, 법무, 경찰·소방·국방, 공공 업무",
+  engineering: "공학·엔지니어링: 건설·기계·재료·화학·전기전자·에너지·안전·생산·품질",
+  education_research: "교육·연구: 교육·강의, 연구·연구 보조",
+  health_medical: "보건·의료: 병원·보건, 간호, 의료 행정",
+  social_welfare: "사회복지·상담: 복지, 상담, 아동·청소년 지원",
+  media_arts: "문화·예술·방송: 방송·영상, 공연·문화예술, 출판",
+  hospitality_tourism: "관광·숙박·외식·스포츠: 호텔·여행·외식 서비스, 스포츠·레저",
+  logistics: "운송·물류: 물류, 유통, 운송·운전",
+  other: "기타: 위 분야에 맞지 않음",
+};
+
+/** 한 번에 묻는 공고 수. 질문마다 같은 공고 목록(state)을 보고 자기 번호 공고만 판단한다. */
+export const JOB_CATEGORY_BATCH = 20;
+/** 2순위도 붙이는 확률(1순위와 함께 2개까지) */
+const JOB_SECOND_MIN = 0.25;
+
+const jobChoiceSchema = z
+  .object({ type: z.literal("choice"), probabilities: z.record(z.string(), z.number().finite()) })
+  .loose();
+
+export function pickJobCategories(probabilities: Record<string, number>): JobCategory[] | null {
+  const ranked = (Object.keys(JOB_CATEGORY_CRITERIA) as JobCategory[])
+    .map((key) => [key, probabilities[key] ?? 0] as const)
+    .sort((a, b) => b[1] - a[1]);
+  const first = ranked[0];
+  if (!first || first[1] <= 0) return null;
+  const picked: JobCategory[] = [first[0]];
+  const second = ranked[1];
+  if (second && second[1] >= JOB_SECOND_MIN && second[0] !== "other") picked.push(second[0]);
+  return picked;
+}
+
+/** 공고 N개를 묻는 choice 질문 묶음(job_0 … job_{N-1}) */
+export function buildJobCategoryQuestions(count: number): Record<string, { type: "choice"; instructions: string; criteria: Readonly<Record<JobCategory, string>> }> {
+  return Object.fromEntries(
+    Array.from({ length: count }, (_, n) => [
+      `job_${n}`,
+      {
+        type: "choice" as const,
+        instructions: `목록에서 [${n}]번 채용 공고 하나만 보고, 그 공고가 뽑는 직무 분야를 고른다.`,
+        criteria: JOB_CATEGORY_CRITERIA,
+      },
+    ]),
+  );
+}
+
+/** Jev 응답에서 공고마다 고른 직무(1~2개). 형식이 틀린 공고는 null */
+export function readJobCategoryAnswers(raw: unknown, count: number): (JobCategory[] | null)[] {
+  const parsed = jevResponseSchema.safeParse(raw);
+  return Array.from({ length: count }, (_, n) => {
+    if (!parsed.success) return null;
+    const answer = jobChoiceSchema.safeParse(parsed.data.answers[`job_${n}`]);
+    return answer.success ? pickJobCategories(answer.data.probabilities) : null;
+  });
 }
