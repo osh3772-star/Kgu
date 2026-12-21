@@ -60,7 +60,15 @@ export const PRIVACY: LegalDoc = {
       body: "법에 따라 요청받은 경우가 아니면 다른 사람이나 회사에 판매·제공하지 않아요. 다만 서비스 운영과 사용자가 직접 요청한 기능을 위해 아래 수탁사에 필요한 범위만 처리위탁·전송해요: (주)업스테이지(Upstage · 대한민국 · 사용자가 직접 요청·동의한 경우 Solar API로 공고·비식별 조건 설명 및 인턴·취업 맞춤 추천), TypeSafe(미국 국외 · 장학금 AI 설명 요청 및 인턴·취업 AI 추천 품질 검사 시 Jev API로 공고·조건 일치 재확인), Supabase Inc.(미국 등 국외 · 회원 인증·DB·비공개 서류함 저장), Cloudflare, Inc.(미국·글로벌 엣지 국외 · 웹 호스팅·API 운영), Resend, Inc.(미국 국외 · 문의 접수 시 운영자 알림 메일 발송). 각 수탁사는 해당 업무 목적 달성 또는 계약 종료 시까지 보관해요.",
     },
     {
-      heading: "10. 문의처",
+      heading: "10. 개인정보 보호 조치",
+      body: "민감한 정보(소득분위·취약계층 여부·이름·학번·연락처·서류함 파일·구글 계정 데이터)를 지키려고 이렇게 해요. ① 전송 암호화: 사이트·API·데이터베이스와 주고받는 모든 통신은 HTTPS(TLS)로 암호화해요. ② 저장 암호화: 데이터베이스와 파일 저장소(Supabase)는 저장된 데이터를 암호화해 보관해요. ③ 접근 제어: 모든 데이터베이스 표에 행 단위 보안(RLS)을 켜서 로그인한 본인 데이터만 읽고 고칠 수 있고, 서류함 파일은 비공개 저장소에 두어 본인만 열 수 있어요. 운영자 기능은 등록된 관리자 계정만 쓸 수 있어요. ④ 비밀 키 관리: 서버 키와 외부 API 키는 서버 비밀값으로만 두고 웹 화면 코드에는 넣지 않아요. ⑤ 최소 수집·최소 전송: 필요한 정보만 받고, 이름·학번·연락처·서류함 파일은 외부 AI로 보내지 않으며 로그에도 남기지 않아요. ⑥ 구글 데이터: 구글 캘린더 액세스 토큰은 브라우저 메모리에만 잠시 두고 서버·데이터베이스·로그에 저장하지 않으며, 사람이 열람하거나 다른 곳에 주지 않아요. ⑦ 삭제: 회원 탈퇴나 삭제 요청 시 바로 지워요.",
+    },
+    {
+      heading: "11. Google user data (English summary)",
+      body: "대학생zip (Daehaksaeng zip, Kyonggi University student manager) requests the Google Calendar scope https://www.googleapis.com/auth/calendar.events only when a user clicks 'Connect Google Calendar', and uses it only to create the scholarship deadlines and memos the user selects in the user's primary calendar. We do not read other calendar data, and we do not sell, share, or transfer Google user data, use it for advertising, or use it to train AI/ML models. Our use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. Data protection: all traffic is encrypted in transit with HTTPS/TLS; the database and file storage (Supabase) encrypt data at rest; row-level security limits every record to its owner, and admin functions are restricted to registered admin accounts; server keys are kept only as server-side secrets. The Google OAuth access token is held only in browser memory for the session and is never stored on our servers, in our database, or in logs, and no person reads it. Users can revoke access at any time at myaccount.google.com/permissions and can delete their account and stored data from the login page.",
+    },
+    {
+      heading: "12. 문의처",
       body: `개인정보 문의: ${LEGAL_CONTACT}`,
     },
   ],
