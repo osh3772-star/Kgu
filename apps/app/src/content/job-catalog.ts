@@ -7,6 +7,7 @@ import type {
 } from "@kgu/shared";
 
 import type { SavedJobStage } from "../lib/student-plan.ts";
+import { JEV_MAJOR_ROLES } from "./major-roles.jev.ts";
 
 /**
  * 인턴·취업(/jobs) 화면용 라벨, 직무별 추천 기술 태그, 명시적 체험 공고 목록.
@@ -128,11 +129,20 @@ const MAJOR_ROLE_HINTS: readonly (readonly [RegExp, readonly JobCategory[]])[] =
   [/화학|생명|식품|바이오|융합과학/, ["engineering", "data_ai", "other"]],
 ];
 
-/** 학과와 가까운 직무. 모르는 학과(자유전공 등)는 빈 목록 */
+/** Jev 판단을 믿는 기준: 1순위 확률이 이보다 낮으면(예: 체육 계열) 이름 규칙을 쓴다 */
+export const JEV_TRUST = 0.3;
+
+/**
+ * 학과와 가까운 직무(최대 3개). 경기대 학과는 Jev가 미리 고른 순서(major-roles.jev.ts)를 먼저 쓰고,
+ * Jev가 자신 없거나 목록에 없는 이름이면 이름 규칙으로 채운다. 모르는 학과(자유전공 등)는 빈 목록.
+ */
 export function rolesFromMajor(major: string): readonly JobCategory[] {
   const name = major.trim();
   if (!name) return [];
-  return MAJOR_ROLE_HINTS.find(([pattern]) => pattern.test(name))?.[1] ?? [];
+  const rule = MAJOR_ROLE_HINTS.find(([pattern]) => pattern.test(name))?.[1] ?? [];
+  const jev = JEV_MAJOR_ROLES[name];
+  if (!jev || jev.top < JEV_TRUST) return rule;
+  return [...new Set([...jev.roles, ...rule])].slice(0, 3);
 }
 
 /** 희망 직무 칸: 학과와 가까운 직무를 앞에, 나머지를 뒤에 */
