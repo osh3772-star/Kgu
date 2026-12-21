@@ -926,9 +926,14 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-copy{font-size:14px;opacity:.75;width:100%}
 /* 넓은 화면: 예시 칸을 두 칸으로(왼쪽 제목, 오른쪽 카드) */
 @media (min-width:1081px){
-.zip .z-demo-in{max-width:1300px;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);grid-template-areas:"head card" "note card";column-gap:clamp(40px,5vw,88px);align-items:start}
-.zip .z-demo h2{grid-area:head;position:sticky;top:40px}
+.zip .z-demo-in{max-width:1300px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"head card" "note card";column-gap:clamp(40px,5vw,88px);align-items:start}
+.zip .z-demo h2{grid-area:head;font-size:clamp(30px,2.9vw,44px)}
 .zip .z-demo .z-note{grid-area:note}
 .zip .z-receipt{grid-area:card;margin-top:0}
+}
+/* 넓은 화면의 가방: 바탕과 같은 색이라 위쪽이 잘린 상자처럼 보이지 않게, 윗천을 밝게 하고 네 모서리를 둥글린 하나의 물건으로 */
+@media (min-width:821px){
+.zip .z-hero .z-bag{border-radius:46px;box-shadow:0 0 0 2px var(--line),0 18px 40px rgba(16,42,70,.12)}
+.zip .z-hero .z-bag .z-cloth{fill:var(--tape)}
 }
 `;

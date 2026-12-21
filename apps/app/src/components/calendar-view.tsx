@@ -397,7 +397,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
   };
 
   return (
-    <View style={[styles.container, compact && styles.containerCompact]}>
+    <View style={styles.container}>
       {approvedBanner ? (
         <View style={styles.bannerCard}>
           <Text style={[styles.bannerText, compact && styles.bannerTextCompact]}>
@@ -423,8 +423,8 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
       {mode === "student" ? (
         <View style={styles.sectionStack}>
           {/* 프로필 요약 바 */}
-          <View style={[styles.profileBar, compact && styles.profileBarCompact]}>
-            <View style={[styles.profileBarCopy, compact && styles.profileBarCopyCompact]}>
+          <View style={styles.profileBar}>
+            <View style={styles.profileBarCopy}>
               <Text style={styles.profileBarLabel}>맞춤 정렬 기준</Text>
               <Text style={styles.profileBarValue}>
                 {profileSummaryParts.length > 0
@@ -435,7 +435,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
             <Pressable
               role="button"
               onPress={() => router.push("/info" as Href)}
-              style={[styles.profileEditButton, compact && styles.profileEditButtonCompact]}
+              style={styles.profileEditButton}
             >
               <Text style={styles.profileEditText}>내 조건 바꾸기</Text>
             </Pressable>
@@ -451,7 +451,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                   role="button"
                   aria-pressed={active}
                   onPress={() => setFilter(f.key)}
-                  style={[styles.filterChip, compact && styles.filterChipCompact, active && styles.filterChipActive]}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
                 >
                   <Text
                     style={[
@@ -1026,8 +1026,8 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
 
 const styles = StyleSheet.create({
   container: {
-    marginTop: spacing.xxl,
-    gap: spacing.xl,
+    marginTop: spacing.lg,
+    gap: spacing.lg,
   },
   containerCompact: {
     marginTop: spacing.md,
@@ -1077,6 +1077,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: spacing.md,
@@ -1089,6 +1090,8 @@ const styles = StyleSheet.create({
     gap: 2,
     minWidth: 0,
     flexShrink: 1,
+    flexGrow: 1,
+    flexBasis: 220,
   },
   profileBarCopyCompact: {
     width: "100%",
@@ -1129,7 +1132,7 @@ const styles = StyleSheet.create({
   },
   filterChip: {
     minHeight: touchTarget,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
     backgroundColor: colors.surface,
     borderWidth: 1,
