@@ -249,6 +249,7 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
   .ai-box .btn { width: 100%; }
 }
 .save-err-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--no-bg); border: 2px solid var(--no); color: var(--no); font-size: 15px; margin-bottom: 16px; }
+.role-near { display: block; margin: 8px 0 4px; }
 .info-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 16px; padding: 14px 16px; border-radius: 14px; background: var(--card2); border: 2px solid var(--line); }
 .info-more p { flex: 1 1 320px; margin: 0; font-size: 15px; line-height: 1.6; }
 .info-more b { color: var(--brand); }

@@ -99,19 +99,52 @@ export const ROLE_SKILL_PRESETS: Readonly<Record<JobCategory, readonly string[]>
   other: ["Excel", "문서작성", "데이터 분석", "협업 툴", "외국어 회화"],
 };
 
-/** 희망 직무를 아직 안 골랐을 때 전공 이름으로 짐작하는 직무(기술 태그 추천에만 쓴다) */
+/**
+ * 학과와 가까운 직무(가까운 순서). 경기대 학과 목록(kgu-departments.ts) 전부를 덮는다.
+ * 위에서부터 먼저 맞는 줄을 쓴다(예: "관광개발경영"은 "경영"보다 "관광" 줄이 먼저).
+ * 희망 직무 칸의 순서와 기술 태그 추천에만 쓰고, 학생 대신 고르지는 않는다.
+ */
 const MAJOR_ROLE_HINTS: readonly (readonly [RegExp, readonly JobCategory[]])[] = [
-  [/회계|세무|경영|경제|금융|무역|부동산|재무/, ["business_finance", "sales_bd"]],
-  [/컴퓨터|소프트웨어|정보|AI|인공지능|데이터|산업시스템|보안/, ["it_dev", "data_ai"]],
-  [/디자인|미디어|영상|애니메이션|건축디자인|패션/, ["design_ux", "marketing"]],
-  [/광고|홍보|커뮤니케이션|언론|신문|관광|호텔|문예|콘텐츠/, ["marketing", "product_pm"]],
-  [/행정|법|경찰|사회복지|공공|교정|청소년|교육/, ["public_admin", "other"]],
-  [/공학|기계|전자|전기|화학|토목|환경|건축|신소재|에너지|바이오|식품/, ["engineering", "data_ai"]],
+  [/소프트웨어경영/, ["it_dev", "product_pm", "business_finance"]],
+  [/회계|세무/, ["business_finance", "public_admin", "sales_bd"]],
+  [/산업경영공학/, ["engineering", "data_ai", "product_pm"]],
+  [/통계/, ["data_ai", "business_finance", "it_dev"]],
+  [/지식재산/, ["public_admin", "business_finance", "product_pm"]],
+  [/컴퓨터|인공지능|AI|SW|소프트웨어/, ["it_dev", "data_ai", "product_pm"]],
+  [/정보통신|전자|반도체|로봇/, ["engineering", "it_dev", "data_ai"]],
+  [/관광|호텔|외식|조리/, ["sales_bd", "marketing", "product_pm"]],
+  [/미술|디자인|조형|애니메이션|한국화|서양화|서예|Fine Arts/, ["design_ux", "marketing", "product_pm"]],
+  [/미디어|영상|문예창작|연기|실용음악/, ["marketing", "product_pm", "design_ux"]],
+  [/경영|경제|무역/, ["business_finance", "sales_bd", "marketing"]],
+  [/국제학|어문|독어|프랑스|일어|중어|러시아|영어영문/, ["sales_bd", "marketing", "public_admin"]],
+  [/국어국문|인문학부/, ["marketing", "public_admin", "product_pm"]],
+  [/사학|문헌정보/, ["public_admin", "marketing", "other"]],
+  [/사회과학부/, ["public_admin", "business_finance", "sales_bd"]],
+  [/법학|행정|정치외교|경찰|범죄|교정|경호|공공/, ["public_admin", "other", "business_finance"]],
+  [/사회복지|청소년|휴먼서비스|유아교육/, ["public_admin", "other", "marketing"]],
+  [/체육|스포츠|레저/, ["marketing", "sales_bd", "public_admin"]],
+  [/건축|도시|교통|에너지|기계|신소재|화학공학|스마트시티|창의공학/, ["engineering", "product_pm", "data_ai"]],
+  [/수학/, ["data_ai", "business_finance", "it_dev"]],
+  [/화학|생명|식품|바이오|융합과학/, ["engineering", "data_ai", "other"]],
 ];
 
+/** 학과와 가까운 직무. 모르는 학과(자유전공 등)는 빈 목록 */
 export function rolesFromMajor(major: string): readonly JobCategory[] {
-  const hit = MAJOR_ROLE_HINTS.find(([pattern]) => pattern.test(major));
-  return hit ? hit[1] : ["other"];
+  const name = major.trim();
+  if (!name) return [];
+  return MAJOR_ROLE_HINTS.find(([pattern]) => pattern.test(name))?.[1] ?? [];
+}
+
+/** 희망 직무 칸: 학과와 가까운 직무를 앞에, 나머지를 뒤에 */
+export function roleOptionsFor(major: string): {
+  readonly near: typeof JOB_CATEGORY_OPTIONS;
+  readonly rest: typeof JOB_CATEGORY_OPTIONS;
+} {
+  const near: readonly JobCategory[] = rolesFromMajor(major).filter((key) => key !== "other");
+  return {
+    near: near.flatMap((key) => JOB_CATEGORY_OPTIONS.filter((option) => option.key === key)),
+    rest: JOB_CATEGORY_OPTIONS.filter((option) => !near.includes(option.key)),
+  };
 }
 
 /** 직무와 상관없이 누구나 쓰는 역량 */

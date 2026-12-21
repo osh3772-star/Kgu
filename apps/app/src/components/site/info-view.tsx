@@ -6,7 +6,7 @@ import { CertLangEditor } from "@/components/site/cert-lang-editor";
 import { DepartmentPicker } from "@/components/site/department-picker";
 import { Dropdown } from "@/components/site/dropdown";
 import { ExternalLink, NavLink, Shape } from "@/components/site/nav-link";
-import { JOB_CATEGORY_OPTIONS, JOB_REGION_OPTIONS } from "@/content/job-catalog";
+import { JOB_CATEGORY_OPTIONS, JOB_REGION_OPTIONS, roleOptionsFor } from "@/content/job-catalog";
 import type { ShapeKind } from "@/content/screens";
 import { CAREER_SPECS } from "@/content/zip";
 import { specsOf, toggleSpec } from "@/lib/campus";
@@ -669,8 +669,9 @@ export function InfoView() {
               </div>
               <div style={{ marginTop: 12 }}>
                 <span className="meta small">희망 직무 (최대 3개)</span>
-                <div className="info-pills" role="group" aria-label="희망 직무">
-                  {JOB_CATEGORY_OPTIONS.map((opt) => {
+                {(() => {
+                  const { near, rest } = roleOptionsFor(profile.major);
+                  const pill = (opt: (typeof JOB_CATEGORY_OPTIONS)[number]) => {
                     const active = profile.plan.career.targetRoles.includes(opt.key);
                     return (
                       <button
@@ -693,8 +694,24 @@ export function InfoView() {
                         {opt.label}
                       </button>
                     );
-                  })}
-                </div>
+                  };
+                  return near.length > 0 ? (
+                    <>
+                      <span className="meta small role-near">전공과 가까운 직무</span>
+                      <div className="info-pills" role="group" aria-label="전공과 가까운 희망 직무">
+                        {near.map(pill)}
+                      </div>
+                      <span className="meta small role-near">다른 직무</span>
+                      <div className="info-pills" role="group" aria-label="다른 희망 직무">
+                        {rest.map(pill)}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="info-pills" role="group" aria-label="희망 직무">
+                      {rest.map(pill)}
+                    </div>
+                  );
+                })()}
               </div>
               <div style={{ marginTop: 12 }}>
                 <span className="meta small">희망 근무 지역 (최대 3개)</span>

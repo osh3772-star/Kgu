@@ -28,6 +28,7 @@ import {
   JOB_SOURCE_LABELS,
   COMMON_SKILLS,
   ROLE_SKILL_PRESETS,
+  roleOptionsFor,
   rolesFromMajor,
   SAVED_JOB_STAGE_LABELS,
   SAVED_JOB_STAGE_OPTIONS,
@@ -223,7 +224,11 @@ export function JobsView() {
   const recommendedSkills = useMemo(() => {
     // 희망 직무가 없으면 전공으로 짐작한다(경영·회계면 회계·재무, 컴퓨터면 개발 …)
     const roles: readonly JobCategory[] =
-      career.targetRoles.length > 0 ? career.targetRoles : rolesFromMajor(profile.major);
+      career.targetRoles.length > 0
+        ? career.targetRoles
+        : rolesFromMajor(profile.major).length > 0
+          ? rolesFromMajor(profile.major)
+          : ["other"];
     const pool = [...roles.flatMap((role) => ROLE_SKILL_PRESETS[role]), ...COMMON_SKILLS];
     return [...new Set(pool)].slice(0, 12);
   }, [career.targetRoles, profile.major]);
@@ -502,8 +507,9 @@ export function JobsView() {
 
               <div className="z-jfield">
                 <span className="z-jlabel">희망 직무 (최대 3개)</span>
-                <div className="z-chips">
-                  {JOB_CATEGORY_OPTIONS.map((opt) => (
+                {(() => {
+                  const { near, rest } = roleOptionsFor(profile.major);
+                  const chip = (opt: (typeof JOB_CATEGORY_OPTIONS)[number]) => (
                     <button
                       key={opt.key}
                       type="button"
@@ -514,8 +520,18 @@ export function JobsView() {
                     >
                       {opt.label}
                     </button>
-                  ))}
-                </div>
+                  );
+                  return near.length > 0 ? (
+                    <>
+                      <span className="z-jnear">전공과 가까운 직무</span>
+                      <div className="z-chips">{near.map(chip)}</div>
+                      <span className="z-jnear">다른 직무</span>
+                      <div className="z-chips">{rest.map(chip)}</div>
+                    </>
+                  ) : (
+                    <div className="z-chips">{rest.map(chip)}</div>
+                  );
+                })()}
               </div>
 
               <div className="z-jgrid2">
