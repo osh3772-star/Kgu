@@ -6,6 +6,7 @@ import {
   deleteGoogleCalendarEvent,
   findGoogleEventByJangakUid,
   GOOGLE_CALENDAR_EVENTS_ENDPOINT,
+  googleSaveOutcome,
   GOOGLE_CALENDAR_EVENTS_SCOPE,
   insertGoogleCalendarEvent,
   insertGoogleCalendarEvents,
@@ -224,4 +225,51 @@ test("개인정보처리방침에 데이터 보호 조치와 구글 사용자 �
   for (const phrase of ["개인정보 보호 조치", "HTTPS", "암호화", "RLS", "Limited Use", "encrypted in transit", "at rest"]) {
     assert.ok(joined.includes(phrase), `방침에 '${phrase}'가 없어요`);
   }
+});
+
+test("목록 버튼 바로 저장: 새로 넣거나 고치면 저장됨으로 알리고 구글 일정 id를 돌려준다", () => {
+  const created = googleSaveOutcome({ status: "created", id: "g-1", htmlLink: null }, "국가장학금 1차 마감");
+  assert.equal(created.saved, true);
+  assert.equal(created.googleEventId, "g-1");
+  assert.equal(created.clearToken, false);
+  assert.equal(created.fallbackToLink, false);
+  assert.match(created.message, /바로 넣었어요/);
+
+  const updated = googleSaveOutcome({ status: "updated", id: "g-1", htmlLink: null }, "국가장학금 1차 마감");
+  assert.equal(updated.saved, true);
+  assert.match(updated.message, /고쳤어요/);
+});
+
+test("목록 버튼 바로 저장: 권한이 만료되면 연결을 풀고 새 탭 링크로 돌아간다", () => {
+  const outcome = googleSaveOutcome({ status: "auth_required", message: "만료" }, "메모");
+  assert.equal(outcome.saved, false);
+  assert.equal(outcome.clearToken, true);
+  assert.equal(outcome.fallbackToLink, true);
+});
+
+test("목록 버튼 바로 저장: 다른 오류면 연결은 두고 새 탭 링크를 보여 준다", () => {
+  const outcome = googleSaveOutcome({ status: "error", message: "구글 캘린더 서버에 연결하지 못했어요." }, " ");
+  assert.equal(outcome.saved, false);
+  assert.equal(outcome.clearToken, false);
+  assert.equal(outcome.fallbackToLink, true);
+  assert.match(outcome.message, /새 탭에서 넣기/);
+});
+
+test("목록 버튼 바로 저장: 같은 일정을 다시 누르면 jangakUid로 찾아 고치고 새로 만들지 않는다", async () => {
+  const calls: { method: string; url: string }[] = [];
+  const fetchImpl = (async (url: string, init?: RequestInit) => {
+    calls.push({ method: init?.method ?? "GET", url });
+    if ((init?.method ?? "GET") === "GET") {
+      return new Response(JSON.stringify({ items: [{ id: "g-9", status: "confirmed" }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ id: "g-9", htmlLink: null }), { status: 200 });
+  }) as typeof fetch;
+  const result = await upsertGoogleCalendarEvent("token", sampleEvent, null, fetchImpl);
+  const outcome = googleSaveOutcome(result, sampleEvent.title);
+  assert.equal(outcome.saved, true);
+  assert.equal(outcome.googleEventId, "g-9");
+  assert.deepEqual(
+    calls.map((call) => call.method),
+    ["GET", "PATCH"],
+  );
 });

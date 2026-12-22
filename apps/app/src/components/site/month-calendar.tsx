@@ -1,10 +1,10 @@
-import { buildIcs, googleCalendarLink, googleSubscribeLink } from "@kgu/shared/ics";
+import { buildIcs, googleCalendarLink, googleSubscribeLink, type ExportEvent } from "@kgu/shared/ics";
 import { useEffect, useState } from "react";
 
 import { EntryDialog, entryToDraft, ScholarshipPicker, type EntryDraft } from "@/components/site/entry-dialog";
 import { ExternalLink } from "@/components/site/nav-link";
 import { entriesInMonth, entriesOn, entryTitle, entryToExport, scheduleToExport } from "@/lib/calendar-mine";
-import { syncGoogleCalendarEntries } from "@/lib/google-calendar";
+import { googleSaveOutcome, syncGoogleCalendarEntries, upsertGoogleCalendarEvent } from "@/lib/google-calendar";
 import { connectGoogleCalendar } from "@/lib/kakao-auth";
 import { activeEntries, findEntryByRef, type CalendarEntry } from "@/lib/manager-engine";
 import { useAppStore } from "@/state/app-store";
@@ -36,11 +36,6 @@ function dayLabel(date: string, events: readonly DayEvent[], mine: number): stri
     .map((item) => `${MARK_LABEL[item.mark]} ${item.n}개`);
   if (mine > 0) counts.push(`내 일정·메모 ${mine}개`);
   return `${formatDayTitle(date)}${counts.length > 0 ? `, ${counts.join(", ")}` : ", 일정 없음"}`;
-}
-
-function googleFor(entry: CalendarEntry): string | null {
-  const event = entryToExport(entry);
-  return googleCalendarLink(event);
 }
 
 /** 내 일정·메모를 .ics 파일로 내려받게 한다(구글 캘린더 → 설정 → 가져오기). */
@@ -193,6 +188,10 @@ function CalendarSync({ entries }: { readonly entries: readonly CalendarEntry[] 
               {" "}
               · 권한 연결 없이도 날짜를 눌러 나온 목록의 "구글 캘린더" 버튼이나 .ics 파일 가져오기로 옮길 수 있어요.
             </span>
+            <span className="meta small">
+              {" "}
+              · 삼성·애플 캘린더: 받은 .ics 파일을 열고 앱에서 &quot;추가&quot;를 1번 더 눌러야 해요(웹에서 바로 저장할 수 없어요).
+            </span>
           </span>
           <button
             type="button"
@@ -224,7 +223,7 @@ function CalendarSync({ entries }: { readonly entries: readonly CalendarEntry[] 
 const FIRST_DAY = todayKst(DEMO_CLOCK);
 
 export function MonthCalendar({ events }: { readonly events: readonly CalendarEvent[] }) {
-  const { state } = useManager();
+  const { state, markEntrySynced } = useManager();
   const entries = state.entries;
   const [draft, setDraft] = useState<EntryDraft | null>(null);
   const [picking, setPicking] = useState(false);
@@ -399,7 +398,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
         {dayEntries.length > 0 ? (
           <ul className="mcal-mine" aria-label="내 일정·메모">
             {dayEntries.map((entry) => {
-              const google = googleFor(entry);
+              const exported = entryToExport(entry);
               const linkedSid = entry.ref?.startsWith("sch:") ? entry.ref.slice(4) : null;
               const isSubmitted =
                 linkedSid !== null &&
@@ -426,11 +425,12 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                   <button type="button" className="btn sm" onClick={() => setDraft(entryToDraft(entry))}>
                     고치기
                   </button>
-                  {google ? (
-                    <ExternalLink href={google} className="btn sm" label={`${entryTitle(entry)} 구글 캘린더에 넣기 (새 탭)`}>
-                      구글 캘린더
-                    </ExternalLink>
-                  ) : null}
+                  <GoogleSaveButton
+                    event={exported}
+                    name={entryTitle(entry)}
+                    existingEventId={entry.googleEventId ?? null}
+                    onSaved={(googleEventId) => markEntrySynced(entry.id, googleEventId, "synced")}
+                  />
                   {entry.url ? (
                     <ExternalLink href={entry.url} className="btn sm" label={`${entryTitle(entry)} 원문 보기 (새 탭)`}>
                       원문 보기
@@ -514,11 +514,61 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
 
 function GoogleLink({ event }: { readonly event: CalendarEvent }) {
   const exported = scheduleToExport(event);
-  const href = exported ? googleCalendarLink(exported) : null;
-  if (!href) return null;
+  if (!exported) return null;
+  return <GoogleSaveButton event={exported} name={event.title} existingEventId={null} />;
+}
+
+/**
+ * 목록 줄의 "구글 캘린더" 버튼.
+ * 구글 캘린더 권한이 연결돼 있으면 새 탭 없이 바로 저장한다(jangakUid로 찾아 있으면 고치므로 여러 번 눌러도 중복이 생기지 않는다).
+ * 연결이 없거나 저장에 실패하면 예전처럼 구글 캘린더 "일정 만들기" 새 탭 링크를 쓴다.
+ */
+function GoogleSaveButton({
+  event,
+  name,
+  existingEventId,
+  onSaved,
+}: {
+  readonly event: ExportEvent;
+  readonly name: string;
+  readonly existingEventId: string | null;
+  readonly onSaved?: (googleEventId: string) => void;
+}) {
+  const { googleCalendarToken, clearGoogleCalendarToken } = useAppStore();
+  const { notify } = useManager();
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const href = googleCalendarLink(event);
+
+  if (!googleCalendarToken || failed) {
+    if (!href) return null;
+    return (
+      <ExternalLink href={href} className="btn sm" label={`${name} 구글 캘린더에 넣기 (새 탭)`}>
+        {failed ? "새 탭에서 넣기" : "구글 캘린더"}
+      </ExternalLink>
+    );
+  }
+
+  const save = async () => {
+    setSaving(true);
+    const result = await upsertGoogleCalendarEvent(googleCalendarToken, event, existingEventId);
+    const outcome = googleSaveOutcome(result, name);
+    setSaving(false);
+    if (outcome.saved && outcome.googleEventId) onSaved?.(outcome.googleEventId);
+    if (outcome.clearToken) clearGoogleCalendarToken();
+    if (outcome.fallbackToLink && !outcome.clearToken) setFailed(true);
+    notify(outcome.message);
+  };
+
   return (
-    <ExternalLink href={href} className="btn sm" label={`${event.title} 구글 캘린더에 넣기 (새 탭)`}>
-      구글 캘린더
-    </ExternalLink>
+    <button
+      type="button"
+      className="btn sm"
+      disabled={saving}
+      aria-label={`${name} 구글 캘린더에 바로 저장`}
+      onClick={() => void save()}
+    >
+      {saving ? "넣는 중…" : "구글 캘린더"}
+    </button>
   );
 }

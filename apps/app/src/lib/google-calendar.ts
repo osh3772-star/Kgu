@@ -508,3 +508,48 @@ export async function syncGoogleCalendarEntries(
 
   return { created, updated, deleted, failed, authRequired: false, syncedIds, removedIds, failedIds };
 }
+
+/** 목록의 "구글 캘린더" 버튼으로 바로 저장한 결과를 화면에 어떻게 알릴지 정한다. */
+export type GoogleSaveOutcome = {
+  /** 구글에 저장됐는지 */
+  readonly saved: boolean;
+  /** 저장된 구글 일정 id(내 일정이면 동기화 표시에 쓴다) */
+  readonly googleEventId: string | null;
+  /** 토큰이 만료·거부되어 연결을 풀어야 하는지 */
+  readonly clearToken: boolean;
+  /** 저장에 실패해 새 탭 링크로 대신 넣게 해야 하는지 */
+  readonly fallbackToLink: boolean;
+  readonly message: string;
+};
+
+export function googleSaveOutcome(result: GoogleCalendarUpsertResult, title: string): GoogleSaveOutcome {
+  const name = title.trim() || "일정";
+  if (result.status === "created" || result.status === "updated") {
+    return {
+      saved: true,
+      googleEventId: result.id,
+      clearToken: false,
+      fallbackToLink: false,
+      message:
+        result.status === "updated"
+          ? `구글 캘린더에 이미 있던 "${name}"을(를) 최신 내용으로 고쳤어요`
+          : `"${name}"을(를) 구글 캘린더에 바로 넣었어요`,
+    };
+  }
+  if (result.status === "auth_required") {
+    return {
+      saved: false,
+      googleEventId: null,
+      clearToken: true,
+      fallbackToLink: true,
+      message: "구글 캘린더 권한이 만료됐어요. 다시 연결하거나 버튼을 한 번 더 눌러 새 탭에서 넣어 주세요",
+    };
+  }
+  return {
+    saved: false,
+    googleEventId: null,
+    clearToken: false,
+    fallbackToLink: true,
+    message: `${result.message} 옆의 "새 탭에서 넣기"로 넣을 수 있어요`,
+  };
+}
