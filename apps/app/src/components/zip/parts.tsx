@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { ExternalLink } from "@/components/site/nav-link";
-import { topicOf, ZIP_FABRIC, type TopicKey } from "@/content/zip";
+import { topicOf, TOPICS, ZIP_FABRIC, type TopicKey } from "@/content/zip";
 import { monthDay, type CampusDate, type Result, type Term } from "@/lib/campus";
 import { buildMonth, shiftMonth, WEEKDAYS } from "@/lib/month-grid";
-import { openAfter, SMALL_WIDTH, zipInside, zipRails } from "@/lib/zipper";
+import { BAG_MOVE, BAG_WAIT, openAfter, SMALL_WIDTH, zipInside, zipRails } from "@/lib/zipper";
 import { colors } from "@/theme/tokens";
 import { ZIP_CSS } from "@/theme/zip-css";
 
@@ -91,40 +91,105 @@ function SmallPuller({ x, y, scale }: { readonly x: number; readonly y: number; 
 const sidePad = (width: number): number =>
   width <= SMALL_WIDTH ? 20 : Math.max(width * 0.044, (width - 1300) / 2);
 
-/** 가방 입구의 윗줄. 오른쪽 끝에서 닫힌 지퍼로 이어진다 */
-const LIP = "M-14 92C44 44 108 24 164 24C232 24 288 44 320 70L374 70";
-const LIP_LOW = "M-14 50C44 98 108 122 164 122C232 122 288 100 320 72L374 72";
+/**
+ * 가방 지퍼의 윗줄과 아랫줄. 320에서 닫힌 지퍼와 만난다.
+ * 오른쪽 끝에서 왼쪽으로 그려야 손잡이가 지나갈 때 닫힌 이빨이 그대로 벌어진 입으로 이어진다.
+ * 오른쪽으로 길게 뺀 것은 입이 작게 줄었을 때도 닫힌 지퍼가 가방 끝까지 닿게 하려는 것이다.
+ */
+const LIP = "M4300 70L320 70C288 44 232 24 164 24C108 24 44 44 -14 92";
+const LIP_LOW = "M4300 72L320 72C288 100 232 122 164 122C108 122 44 98 -14 50";
 
 /**
- * 휴대폰용 가방 입구. 멈춰 있는 그림이라 스크롤할 때 다시 그리지 않는다.
- * falling: 처음 한 번 아래쪽 천이 흘러내리며 가방이 열린다(CSS).
+ * 첫 화면 가방. 다 열린 모습이 기본이고, 처음 한 번만 닫힌 채로 시작해 지퍼를 당겨 연다(움직임은 CSS).
+ * 가방이 화면 아래에 있으면 내려왔을 때 연다. 움직임 줄이기를 켜면 열린 그림만 보인다.
  */
-export function BagMouth({ falling = false }: { readonly falling?: boolean }) {
+export function HeroBag() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bag = ref.current;
+    const moves = bag?.getAnimations?.({ subtree: true }) ?? [];
+    const opening = moves.some((move) => Number(move.currentTime) >= BAG_WAIT);
+    if (!bag || moves.length === 0 || opening) return undefined;
+    // 닫힌 모습을 잠깐 보여 준 다음 당긴다
+    let at = BAG_WAIT - 300;
+    let before = 0;
+    let frame = 0;
+    const show = (): void => {
+      for (const move of moves) move.currentTime = at;
+    };
+    // 한 장면에 많아야 1/30초만 나아간다. 첫 화면을 그리느라 잠깐 멈춰도 지퍼가 건너뛰지 않는다
+    const step = (now: number): void => {
+      if (before > 0) at += Math.min(now - before, 34);
+      before = now;
+      show();
+      if (at < BAG_WAIT + BAG_MOVE) frame = requestAnimationFrame(step);
+    };
+    for (const move of moves) move.pause();
+    show();
+    const watch = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        watch.disconnect();
+        frame = requestAnimationFrame(step);
+      },
+      { threshold: 0.6 },
+    );
+    watch.observe(bag);
+    return () => {
+      watch.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   return (
-    <div className="z-mouth" aria-hidden="true">
-      <svg className="z-lip" viewBox="0 0 360 130">
-        <path className="z-shade" d={LIP} transform="translate(0 16)" fill="none" strokeOpacity=".34" strokeWidth="34" />
-        <path className="z-cloth" d={`${LIP}V-24H-14Z`} />
-        <g fill="none">
-          <path className="z-tape" d={LIP} transform="translate(0 -14)" strokeWidth="26" />
-          <path className="z-seam" d={LIP} transform="translate(0 -35)" strokeWidth="2" strokeDasharray="9 7" />
-          <path className="z-teeth" d={LIP} strokeWidth="14" strokeDasharray="7 7" />
+    <div className="z-bag" aria-hidden="true" ref={ref}>
+      {TOPICS.map((topic) => (
+        <Sticker key={topic.key} topic={topic.key} className={`z-in-${topic.key}`} />
+      ))}
+      <BagMouth />
+    </div>
+  );
+}
+
+/** 숫자는 다 열린 모습의 굵기와 간격이다. 열리는 동안은 zip-css.ts가 벌어진 만큼 맞춰 바꾼다 */
+function BagMouth() {
+  return (
+    <>
+      <svg className="z-lip" viewBox="0 0 360 260">
+        <g fill="none" transform="translate(0 13)">
+          <path className="z-grow z-shade" d={LIP} strokeOpacity=".34" strokeWidth="34" />
+        </g>
+        <g transform="translate(0 -3)">
+          <path className="z-grow z-cloth" d={`${LIP}V-9000H4300Z`} />
+          <g fill="none">
+            <g transform="translate(0 -14)">
+              <path className="z-grow z-tape" d={LIP} strokeWidth="26" />
+            </g>
+            <g transform="translate(0 -35)">
+              <path className="z-grow z-seam" d={LIP} strokeWidth="2" strokeDasharray="9 7" />
+            </g>
+            <path className="z-grow z-teeth" d={LIP} strokeWidth="14" strokeDasharray="7 7" />
+          </g>
         </g>
       </svg>
-      {falling ? (
-        <svg className="z-lip z-fall" viewBox="0 0 360 520">
-          <path className="z-cloth" d={`${LIP_LOW}V520H-14Z`} />
-          <g fill="none">
-            <path className="z-tape" d={LIP_LOW} transform="translate(0 14)" strokeWidth="26" />
-            <path className="z-seam" d={LIP_LOW} transform="translate(0 35)" strokeWidth="2" strokeDasharray="9 7" />
-            <path className="z-teeth" d={LIP_LOW} strokeWidth="14" strokeDasharray="7 7" strokeDashoffset="7" />
+      <svg className="z-lip z-low" viewBox="0 0 360 520">
+        {/* 닫혔을 때 윗천과의 틈으로 가방 속이 비치지 않게 천만 조금 올린다 */}
+        <g transform="translate(0 -1)">
+          <path className="z-grow z-cloth" d={`${LIP_LOW}V9000H4300Z`} />
+        </g>
+        <g fill="none" transform="translate(0 3)">
+          <g transform="translate(0 14)">
+            <path className="z-grow z-tape" d={LIP_LOW} strokeWidth="26" />
           </g>
-        </svg>
-      ) : null}
+          <g transform="translate(0 35)">
+            <path className="z-grow z-seam" d={LIP_LOW} strokeWidth="2" strokeDasharray="9 7" />
+          </g>
+          <path className="z-grow z-teeth" d={LIP_LOW} strokeWidth="14" strokeDasharray="7 7" strokeDashoffset="7" />
+        </g>
+      </svg>
       <span className="z-hang">
         <PullerArt />
       </span>
-    </div>
+    </>
   );
 }
 

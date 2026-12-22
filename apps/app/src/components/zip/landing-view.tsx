@@ -5,7 +5,7 @@ import { Dropdown } from "@/components/site/dropdown";
 import { NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
 import { FitBoard } from "@/components/zip/fit-board";
-import { BagMouth, DeskCalendar, Sticker, TermList, useNow, ZipStyle } from "@/components/zip/parts";
+import { DeskCalendar, HeroBag, Sticker, TermList, useNow, ZipStyle } from "@/components/zip/parts";
 import { OFFICIAL_SOURCES } from "@/content/official-sources";
 import { SCHOLARSHIP_CATALOG } from "@/content/scholarship-catalog";
 import {
@@ -103,16 +103,20 @@ export function LandingView() {
     void open();
   }, [demoWanted, ready, signedIn, hasUserData, loadDemoStudent, router]);
 
-  // 휴대폰: 첫 단추가 화면 밖으로 나가면 같은 단추를 아래에 띄우고, 마지막 단추가 보이면 내린다
+  // 휴대폰: 첫 단추가 화면 밖으로 나가면 같은 단추를 아래에 띄우고, 마지막 단추가 보이면 내린다.
+  // 단추가 아래 끝에 조금만 걸쳐 글자를 못 읽을 때(56px 이하)는 아직 안 보이는 것으로 친다
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
     const marks = [...root.querySelectorAll<HTMLElement>("[data-cta]")];
     const seen = new Map<Element, boolean>();
-    const watch = new IntersectionObserver((entries) => {
-      for (const entry of entries) seen.set(entry.target, entry.isIntersecting);
-      root.classList.toggle("z-docked", marks.every((mark) => seen.get(mark) === false));
-    });
+    const watch = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) seen.set(entry.target, entry.isIntersecting);
+        root.classList.toggle("z-docked", marks.every((mark) => seen.get(mark) === false));
+      },
+      { rootMargin: "0px 0px -56px 0px" },
+    );
     for (const mark of marks) watch.observe(mark);
     return () => watch.disconnect();
   }, []);
@@ -246,12 +250,7 @@ export function LandingView() {
               </p>
             </div>
           </div>
-          <div className="z-bag" aria-hidden="true">
-            {TOPICS.map((topic) => (
-              <Sticker key={topic.key} topic={topic.key} className={`z-in-${topic.key}`} />
-            ))}
-            <BagMouth falling />
-          </div>
+          <HeroBag />
           <dl className="z-versus">
             <div>
               <dt>기존엔</dt>

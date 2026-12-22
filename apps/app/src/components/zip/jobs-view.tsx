@@ -864,8 +864,10 @@ export function JobsView() {
                   onChange={(event) => setConsentChecked(event.target.checked)}
                 />
                 <span>
-                  <b>내 조건만 AI로 보내는 데 동의해요</b>
-                  <small>이름·학번·연락처·소득분위는 보내지 않아요.</small>
+                  <b>외부 AI 전송에 동의해요</b>
+                  <small>
+                    내 조건만 보내요. <span className="z-nw">이름·학번·연락처·소득분위는</span>{" 안\u00a0보내요."}
+                  </small>
                 </span>
               </label>
               <details>
@@ -1017,7 +1019,7 @@ export function JobsView() {
                           <em>실천: {step.action}</em>
                           {benefit ? (
                             <NavLink className="z-jmirae" href={benefit.href}>
-                              {benefit.label} →
+                              {`${benefit.label}\u00a0→`}
                             </NavLink>
                           ) : null}
                         </li>
@@ -1042,7 +1044,7 @@ export function JobsView() {
                       </strong>
                       {benefit ? (
                         <NavLink className="z-jmirae" href={benefit.href}>
-                          {benefit.label} →
+                          {`${benefit.label}\u00a0→`}
                         </NavLink>
                       ) : null}
                     </li>

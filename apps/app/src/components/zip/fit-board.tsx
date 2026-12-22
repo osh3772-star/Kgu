@@ -99,7 +99,7 @@ export function FitBoard({ groups }: { readonly groups: FitGroups }) {
               <h3>
                 <span>{group.key}</span> {group.text}
               </h3>
-              <p className="z-cnt" aria-label={`${items.length}개`}>
+              <p className="z-cnt">
                 <b>{items.length}</b>개
               </p>
             </header>

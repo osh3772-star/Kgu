@@ -37,6 +37,11 @@ export function zipInside(upper: string, lower: string): string {
   return `${upper}L${lower.slice(1).split("L").reverse().join("L")}Z`;
 }
 
+/** 첫 화면 가방: 화면 코드가 이보다 늦으면 CSS가 알아서 지퍼를 연다(ms) */
+export const BAG_WAIT = 2400;
+/** 첫 화면 가방: 손잡이를 당기기 시작해 흔들림이 멎을 때까지(ms) */
+export const BAG_MOVE = 2000;
+
 /** 이 너비 이하면 휴대폰 화면으로 본다(CSS의 max-width:820px와 같다) */
 export const SMALL_WIDTH = 820;
 
