@@ -139,19 +139,46 @@ export const KGU_COMMON_GRADUATION = {
   sourceUrl: KGU_GRADUATION_RULE_URL,
 } as const;
 
+/** 이름을 확인한 필수교양 과목. aliases는 같은 요건을 채우는 다른 과목 이름(대학영어1~5 등) */
+export type GeneralCourse = CourseItem & { readonly aliases?: readonly string[] };
+
+export type GeneralRequirement = {
+  readonly name: string;
+  readonly credits: number;
+  readonly note?: string;
+  /** 이 요건에 드는 과목 중 이름을 확인한 것. 핵심교양·외국어영역처럼 과목이 여러 가지면 비운다(추측하지 않는다). */
+  readonly courses?: readonly GeneralCourse[];
+};
+
 export type GeneralEducationSpec = {
   readonly label: string;
   readonly minCredits: number;
-  readonly required: readonly { readonly name: string; readonly credits: number; readonly note?: string }[];
+  readonly required: readonly GeneralRequirement[];
   readonly sourceUrl: string;
   readonly note?: string;
 };
 
-const GE_COMMON_LANG = [
-  { name: "사고와 표현", credits: 3 },
-  { name: "대학영어", credits: 3 },
+const GE_THINKING: GeneralCourse = { name: "사고와 표현", credits: 3 };
+// 단계별 이름은 졸업인증제 외국어인증 기준의 "대학영어 1~5 총 15학점"에서 왔다. 필수는 그중 3학점이다.
+const GE_ENGLISH: GeneralCourse = {
+  name: "대학영어",
+  credits: 3,
+  aliases: ["대학영어1", "대학영어2", "대학영어3", "대학영어4", "대학영어5"],
+};
+const GE_COMPUTING: GeneralCourse = { name: "컴퓨팅사고", credits: 3 };
+const GE_SOFTWARE: GeneralCourse = { name: "소프트웨어기초", credits: 3 };
+const GE_CHARACTER: GeneralCourse = { name: "진성애인성", credits: 3 };
+// 2023 표는 "2학점 또는 진성애인성 3학점"이라 어느 쪽을 들었는지 모르면 학점을 정하지 않는다
+const GE_CHARACTER_2023: GeneralCourse = { name: "진성애인성", credits: null, aliases: ["진성애"] };
+const GE_LOCAL: GeneralCourse = { name: "지역문제의창의적해결", credits: 3 };
+const GE_LOCAL_2023: GeneralCourse = { ...GE_LOCAL, aliases: ["창의적문제해결"] };
+const GE_CREATIVE: GeneralCourse = { name: "창의적 문제해결", credits: 3 };
+
+const GE_COMMON_LANG: readonly GeneralRequirement[] = [
+  { name: "사고와 표현", credits: 3, courses: [GE_THINKING] },
+  { name: "대학영어", credits: 3, courses: [GE_ENGLISH] },
   { name: "외국어영역", credits: 3 },
-] as const;
+];
 
 export const KGU_GENERAL_EDUCATION: Readonly<
   Record<"2022" | "2023" | "2024" | "2025plus", Readonly<Record<GeGroup, GeneralEducationSpec>>>
@@ -163,8 +190,8 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       required: [
         { name: "진·성·애(인성)", credits: 4 },
         ...GE_COMMON_LANG,
-        { name: "컴퓨팅사고", credits: 3 },
-        { name: "창의적 문제해결", credits: 3 },
+        { name: "컴퓨팅사고", credits: 3, courses: [GE_COMPUTING] },
+        { name: "창의적 문제해결", credits: 3, courses: [GE_CREATIVE] },
         { name: "핵심교양(5영역 각 1과목+)", credits: 15 },
       ],
       sourceUrl: KGU_GE_2022_URL,
@@ -175,8 +202,8 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       required: [
         { name: "진·성·애(인성)", credits: 4 },
         ...GE_COMMON_LANG,
-        { name: "소프트웨어 기초", credits: 3 },
-        { name: "창의적 문제해결", credits: 3 },
+        { name: "소프트웨어 기초", credits: 3, courses: [GE_SOFTWARE] },
+        { name: "창의적 문제해결", credits: 3, courses: [GE_CREATIVE] },
         { name: "핵심교양(5영역 각 1과목+)", credits: 15 },
       ],
       sourceUrl: KGU_GE_2022_URL,
@@ -197,10 +224,10 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       label: "2023학번 교양 · A그룹",
       minCredits: 34,
       required: [
-        { name: "진성애(인성)", credits: 2, note: "2학점 또는 진성애인성 3학점" },
+        { name: "진성애(인성)", credits: 2, note: "2학점 또는 진성애인성 3학점", courses: [GE_CHARACTER_2023] },
         ...GE_COMMON_LANG,
-        { name: "컴퓨팅사고", credits: 3 },
-        { name: "창의적·지역문제해결", credits: 3 },
+        { name: "컴퓨팅사고", credits: 3, courses: [GE_COMPUTING] },
+        { name: "창의적·지역문제해결", credits: 3, courses: [GE_LOCAL_2023] },
       ],
       sourceUrl: KGU_GE_2023_URL,
       note: "핵심교양 필수 영역 없음(나머지 학점 이수 필요).",
@@ -209,10 +236,10 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       label: "2023학번 교양 · B그룹",
       minCredits: 34,
       required: [
-        { name: "진성애(인성)", credits: 2, note: "2학점 또는 진성애인성 3학점" },
+        { name: "진성애(인성)", credits: 2, note: "2학점 또는 진성애인성 3학점", courses: [GE_CHARACTER_2023] },
         ...GE_COMMON_LANG,
-        { name: "소프트웨어기초", credits: 3 },
-        { name: "창의적·지역문제해결", credits: 3 },
+        { name: "소프트웨어기초", credits: 3, courses: [GE_SOFTWARE] },
+        { name: "창의적·지역문제해결", credits: 3, courses: [GE_LOCAL_2023] },
       ],
       sourceUrl: KGU_GE_2023_URL,
       note: "핵심교양 필수 영역 없음(나머지 학점 이수 필요).",
@@ -221,7 +248,7 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       label: "2023학번 교양 · C그룹",
       minCredits: 19,
       required: [
-        { name: "진성애(인성)", credits: 2, note: "2학점 또는 진성애인성 3학점" },
+        { name: "진성애(인성)", credits: 2, note: "2학점 또는 진성애인성 3학점", courses: [GE_CHARACTER_2023] },
         ...GE_COMMON_LANG,
       ],
       sourceUrl: KGU_GE_2023_URL,
@@ -233,10 +260,10 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       label: "2024학번 교양 · A그룹",
       minCredits: 36,
       required: [
-        { name: "진성애인성", credits: 3 },
-        { name: "지역문제의창의적해결", credits: 3 },
+        { name: "진성애인성", credits: 3, courses: [GE_CHARACTER] },
+        { name: "지역문제의창의적해결", credits: 3, courses: [GE_LOCAL] },
         ...GE_COMMON_LANG,
-        { name: "컴퓨팅사고", credits: 3 },
+        { name: "컴퓨팅사고", credits: 3, courses: [GE_COMPUTING] },
         { name: "핵심교양(6영역 각 1과목+)", credits: 18 },
       ],
       sourceUrl: KGU_GE_2024_URL,
@@ -245,10 +272,10 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       label: "2024학번 교양 · B그룹",
       minCredits: 36,
       required: [
-        { name: "진성애인성", credits: 3 },
-        { name: "지역문제의창의적해결", credits: 3 },
+        { name: "진성애인성", credits: 3, courses: [GE_CHARACTER] },
+        { name: "지역문제의창의적해결", credits: 3, courses: [GE_LOCAL] },
         ...GE_COMMON_LANG,
-        { name: "소프트웨어기초", credits: 3 },
+        { name: "소프트웨어기초", credits: 3, courses: [GE_SOFTWARE] },
         { name: "핵심교양(6영역 각 1과목+)", credits: 18 },
       ],
       sourceUrl: KGU_GE_2024_URL,
@@ -257,8 +284,8 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       label: "2024학번 교양 · C그룹",
       minCredits: 21,
       required: [
-        { name: "진성애인성", credits: 3 },
-        { name: "지역문제의창의적해결", credits: 3 },
+        { name: "진성애인성", credits: 3, courses: [GE_CHARACTER] },
+        { name: "지역문제의창의적해결", credits: 3, courses: [GE_LOCAL] },
         ...GE_COMMON_LANG,
         { name: "핵심교양(2영역+)", credits: 6, note: "공학인증 대상자는 공학윤리·특허와기술개발 6학점" },
       ],
@@ -270,9 +297,9 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       label: "2025~2026 교육과정 교양 · A그룹",
       minCredits: 36,
       required: [
-        { name: "인성교양(진성애인성·지역문제 등)", credits: 6 },
+        { name: "인성교양(진성애인성·지역문제 등)", credits: 6, courses: [GE_CHARACTER, GE_LOCAL] },
         { name: "핵심교양(6영역 각 1과목+)", credits: 18 },
-        { name: "기초교양(언어·컴퓨팅사고)", credits: 12 },
+        { name: "기초교양(언어·컴퓨팅사고)", credits: 12, courses: [GE_THINKING, GE_ENGLISH, GE_COMPUTING] },
       ],
       sourceUrl: KGU_CURRICULUM_URL,
       note: "중앙 교육과정 구성 표 기준(적용 학번 명시는 미확인).",
@@ -281,9 +308,9 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       label: "2025~2026 교육과정 교양 · B그룹",
       minCredits: 36,
       required: [
-        { name: "인성교양(진성애인성·지역문제 등)", credits: 6 },
+        { name: "인성교양(진성애인성·지역문제 등)", credits: 6, courses: [GE_CHARACTER, GE_LOCAL] },
         { name: "핵심교양(6영역 각 1과목+)", credits: 18 },
-        { name: "기초교양(언어·SW기초)", credits: 12 },
+        { name: "기초교양(언어·SW기초)", credits: 12, courses: [GE_THINKING, GE_ENGLISH, GE_SOFTWARE] },
       ],
       sourceUrl: KGU_CURRICULUM_URL,
       note: "중앙 교육과정 구성 표 기준(적용 학번 명시는 미확인).",
@@ -292,9 +319,9 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       label: "2025~2026 교육과정 교양 · C그룹",
       minCredits: 21,
       required: [
-        { name: "인성교양(진성애인성·지역문제 등)", credits: 6 },
+        { name: "인성교양(진성애인성·지역문제 등)", credits: 6, courses: [GE_CHARACTER, GE_LOCAL] },
         { name: "핵심교양(2영역+)", credits: 6 },
-        { name: "기초교양(사고·영어·외국어)", credits: 9 },
+        { name: "기초교양(사고·영어·외국어)", credits: 9, courses: [GE_THINKING, GE_ENGLISH] },
       ],
       sourceUrl: KGU_CURRICULUM_URL,
       note: "중앙 교육과정 구성 표 기준(2025 파일은 공학인증 전문교양 6학점 별도 표기).",
@@ -1984,6 +2011,33 @@ export function generalEducationFor(
           ? "2023"
           : "2022";
   return KGU_GENERAL_EDUCATION[bucket][spec.geGroup];
+}
+
+/** 과목 이름 견주기: 띄어쓰기·기호·로마 숫자(Ⅱ)와 아라비아 숫자(2)의 차이를 없앤다 */
+export function courseKey(name: string): string {
+  return name
+    .normalize("NFKC")
+    .replace(/[\s·.,_()-]+/g, "")
+    .replace(/(?<![A-Za-z])(III|II|I)$/, (roman) => String(roman.length))
+    .toLowerCase();
+}
+
+/** 학과·입학년도의 필수교양 중 이름을 확인한 과목. 교양 기준을 모르면 빈 목록 */
+export function generalRequiredCoursesFor(
+  major: string,
+  admissionYear?: string | number | null,
+): readonly GeneralCourse[] {
+  return (generalEducationFor(major, admissionYear)?.required ?? []).flatMap((item) => item.courses ?? []);
+}
+
+/** 과목 이름으로 셀 수 없는 필수교양(핵심교양·외국어영역 등)과 그 학점. 학생이 직접 확인하도록 알려 준다. */
+export function uncountedGeneralEducation(
+  spec: GeneralEducationSpec,
+): readonly { readonly name: string; readonly credits: number }[] {
+  return spec.required.flatMap((item) => {
+    const named = (item.courses ?? []).reduce((sum, course) => sum + (course.credits ?? item.credits), 0);
+    return named < item.credits ? [{ name: item.name, credits: item.credits - named }] : [];
+  });
 }
 
 /** 공식 필수과목 목록(학부기초필수 + 전공필수). 학과 미확인·미확인 메모·공개 자료 없으면 null. */

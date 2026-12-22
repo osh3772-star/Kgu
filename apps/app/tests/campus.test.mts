@@ -181,11 +181,24 @@ test("공식 필수과목과 직접 추가한 과목이 중복 없이 합쳐지�
   assert.equal(remaining.find((item) => item.name === "마케팅원론")?.kind, "major");
 });
 
+test("필수교양도 남은 필수과목에 들어가고, 표시하면 빠진다", () => {
+  const before = student({ admissionYear: "2024" });
+  const after = student({ admissionYear: "2024" }, { takenCourses: ["재무관리", "사고와 표현", "대학영어"] });
+  assert.equal(remainingRequiredCourses(before).length, 14);
+  assert.equal(remainingRequiredCourses(after).length, 11);
+  assert.deepEqual(
+    remainingRequiredCourses(after).filter((item) => item.kind === "general").map((item) => item.name),
+    ["진성애인성", "지역문제의창의적해결", "소프트웨어기초"],
+  );
+  // 직접 적어 둔 같은 과목은 두 번 세지 않는다
+  assert.equal(remainingRequiredCourses(student({ admissionYear: "2024" }, { required: ["사고와표현"] })).length, 14);
+});
+
 test("수강신청 할 일에 다음 학기 필수과목을 같이 보여 준다", () => {
   const official = todos(student({}, { required: ["재무관리"] }));
   assert.equal(
     official.soon.find((item) => item.id === "register-2027-1")?.more,
-    "경영학원론, 경영학부전공및진로탐색 등 3과목을 담아요",
+    "경영학원론, 경영학부전공및진로탐색 등 4과목을 담아요",
   );
   const custom = todos(student({ major: "없는 전공" }, { required: ["재무관리"] }));
   assert.equal(custom.soon.find((item) => item.id === "register-2027-1")?.more, "재무관리를 담아요");

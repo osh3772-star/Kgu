@@ -10,7 +10,14 @@ import {
   type TimetableClass,
   type Weekday,
 } from "@kgu/shared";
-import { findMajorGraduation } from "@kgu/scholarship-data/graduation";
+import {
+  courseKey,
+  findMajorGraduation,
+  generalRequiredCoursesFor,
+  type GeneralCourse,
+} from "@kgu/scholarship-data/graduation";
+
+import { EARNED_MAX, type StudentPlan } from "./student-plan.ts";
 
 /** 시간표 화면(/timetable)과 캘린더가 같이 쓰는 순수 함수 */
 
@@ -83,33 +90,49 @@ export function classTone(classes: readonly TimetableClass[], name: string): num
   return Math.max(0, [...new Set(classes.map((item) => item.name))].indexOf(name)) % CLASS_TONES;
 }
 
-/** 과목 이름 견주기: 띄어쓰기·기호·로마 숫자(Ⅱ)와 아라비아 숫자(2)의 차이를 없앤다 */
-function courseKey(name: string): string {
-  return name
-    .normalize("NFKC")
-    .replace(/[\s·.,_()-]+/g, "")
-    .replace(/(?<![A-Za-z])(III|II|I)$/, (roman) => String(roman.length))
-    .toLowerCase();
-}
+/** 시간표에서 찾은 필수과목. credits는 공식 표의 학점(모르면 null) */
+export type HeardCourse = { readonly name: string; readonly credits: number | null };
 
 /**
- * 지난 학기 시간표에 있는데 아직 "들었어요" 표시를 안 한 공식 필수·지정 과목(교육과정에 적힌 이름 그대로).
+ * 지난 학기 시간표에 있는데 아직 "들었어요" 표시를 안 한 공식 필수·지정 과목과 필수교양(교육과정에 적힌 이름 그대로).
  * 재수강이나 F일 수 있어서 자동으로 표시하지 않고 학생에게 묻는 데만 쓴다.
  */
 export function coursesToMark(
   timetables: readonly Timetable[],
-  major: string,
+  student: { readonly major: string; readonly admissionYear: string },
   takenCourses: readonly string[],
   today: string,
-): string[] {
-  const spec = findMajorGraduation(major);
+): HeardCourse[] {
+  const spec = findMajorGraduation(student.major);
   if (!spec) return [];
   const heard = new Set(timetables.filter((item) => item.to < today).flatMap((item) => item.classes.map((entry) => courseKey(entry.name))));
-  const official = [
+  const official: readonly GeneralCourse[] = [
     ...(spec.facultyRequired ?? []),
     ...(spec.majorRequired ?? []),
     ...(spec.facultyElective?.courses ?? []),
     ...(spec.designatedElectives?.courses ?? []),
-  ].map((course) => course.name);
-  return [...new Set(official)].filter((name) => heard.has(courseKey(name)) && !takenCourses.includes(name));
+    ...generalRequiredCoursesFor(student.major, student.admissionYear),
+  ];
+  const seen = new Set(takenCourses.map(courseKey));
+  return official.flatMap((course) => {
+    const key = courseKey(course.name);
+    if (seen.has(key) || ![course.name, ...(course.aliases ?? [])].some((name) => heard.has(courseKey(name)))) return [];
+    seen.add(key);
+    return [{ name: course.name, credits: course.credits }];
+  });
+}
+
+/** 찾은 과목들의 학점 합. 학점을 모르는 과목은 뺀다. */
+export function heardCredits(courses: readonly HeardCourse[]): number {
+  return courses.reduce((sum, course) => sum + (course.credits ?? 0), 0);
+}
+
+/**
+ * 찾은 과목을 "들은 과목"으로 표시할 때 바꿀 계획. 이미 넣은 들은 학점에 이 과목이 들어 있는지는 앱이 알 수 없어서,
+ * 학생이 "아직 안 들어 있다"고 답했을 때만(addCredits) 학점을 더한다.
+ */
+export function markHeard(plan: StudentPlan, courses: readonly HeardCourse[], addCredits: boolean): Partial<StudentPlan> {
+  const takenCourses = [...plan.takenCourses, ...courses.map((course) => course.name)];
+  if (!addCredits || plan.earned === null || plan.guessed) return { takenCourses };
+  return { takenCourses, earned: Math.min(EARNED_MAX, plan.earned + heardCredits(courses)) };
 }

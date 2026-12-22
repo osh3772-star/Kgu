@@ -25,10 +25,10 @@ import { SAMPLE_CLASSES } from "@/content/timetable-sample";
 import { DEMO_CLOCK, TIMETABLE_META, ZIP_NAME } from "@/content/zip";
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
-import { monthDay } from "@/lib/campus";
+import { knowsEarned, leftText, monthDay } from "@/lib/campus";
 import { formatDayTitle, todayKst } from "@/lib/month-grid";
 import type { StudentPlan } from "@/lib/student-plan";
-import { clockKst, coursesToMark, mainTimetable, nextClass, putTimetable } from "@/lib/timetable-plan";
+import { clockKst, coursesToMark, heardCredits, mainTimetable, markHeard, nextClass, putTimetable } from "@/lib/timetable-plan";
 import { useManager } from "@/state/manager-store";
 
 const UNDO_MS = 7_000;
@@ -38,7 +38,7 @@ export function TimetableView() {
   useScreenTitle(TIMETABLE_META.title, { full: true });
   useFocusTitleOnNavigate("screen-title-timetable");
   const { ready, signedIn, state, setProfile, isDemoPreset } = useManager();
-  const { plan, major } = state.profile;
+  const { plan } = state.profile;
   const { timetables } = plan;
   const nowMs = useNow() ?? DEMO_CLOCK;
   const today = todayKst(nowMs);
@@ -46,7 +46,7 @@ export function TimetableView() {
 
   /** 보고 있는 학기. 고르지 않았으면 지금 학기 */
   const [picked, setPicked] = useState<Pick<Timetable, "year" | "term"> | null>(null);
-  const [undo, setUndo] = useState<{ readonly text: string; readonly timetables: readonly Timetable[] } | null>(null);
+  const [undo, setUndo] = useState<{ readonly text: string; readonly plan: Partial<StudentPlan> } | null>(null);
   const [added, setAdded] = useState<string | null>(null);
 
   useEffect(() => {
@@ -60,7 +60,11 @@ export function TimetableView() {
 
   const setPlan = (change: Partial<StudentPlan>): void => setProfile({ plan: { ...plan, ...change } });
   const shown = timetables.find((item) => picked && sameTerm(item, picked)) ?? mainTimetable(timetables, today);
-  const toMark = coursesToMark(timetables, major, plan.takenCourses, today);
+  const toMark = coursesToMark(timetables, state.profile, plan.takenCourses, today);
+  const markCredits = heardCredits(toMark);
+  /** 학생이 들은 학점을 직접 넣었을 때만, 찾은 과목이 그 안에 들어 있는지 묻는다 */
+  const askCredits = knowsEarned(state.profile) && markCredits > 0;
+  const unknownCredits = toMark.filter((course) => course.credits === null).map((course) => course.name);
 
   const save = (next: readonly Timetable[]): void => {
     setPlan({ timetables: next.reduce(putTimetable, [...timetables]) });
@@ -74,8 +78,20 @@ export function TimetableView() {
   /** 지우거나 바꾼 뒤에는 되돌릴 수 있게 지금 것을 들고 있는다 */
   const replace = (next: readonly Timetable[], undoText: string | null): void => {
     setAdded(null);
-    setUndo(undoText ? { text: undoText, timetables } : null);
+    setUndo(undoText ? { text: undoText, plan: { timetables } } : null);
     setPlan({ timetables: next });
+  };
+  const mark = (addCredits: boolean): void => {
+    const change = markHeard(plan, toMark, addCredits);
+    const next = { ...state.profile, plan: { ...plan, ...change } };
+    setAdded(null);
+    setUndo({
+      text: addCredits
+        ? `${markCredits}학점을 더했어요. ${leftText(next) === "0학점" ? "졸업 학점을 다 채웠어요" : `졸업까지 ${leftText(next)} 남았어요`}`
+        : `과목 ${toMark.length}개를 들은 과목으로 표시했어요`,
+      plan: { takenCourses: plan.takenCourses, earned: plan.earned },
+    });
+    setPlan(change);
   };
   const startManual = (): void => {
     const term = guessTerm(today);
@@ -129,11 +145,28 @@ export function TimetableView() {
           <section className="z-jcard z-mark" aria-labelledby="mark-title">
             <div>
               <h2 id="mark-title">필수과목 {toMark.length}개를 이미 들었어요</h2>
-              <p className="z-sub">{toMark.join(", ")}. 지난 학기 시간표에 있어요. 표시해 두면 남은 필수과목에서 빠져요.</p>
+              <p className="z-sub">{toMark.map((course) => course.name).join(", ")}. 지난 학기 시간표에 있어요. 표시해 두면 남은 필수과목에서 빠져요.</p>
+              {askCredits ? (
+                <p className="z-mark-ask" id="mark-ask">
+                  내가 넣은 들은 학점 {plan.earned}학점에 이 과목들({markCredits}학점)이 이미 들어 있나요?
+                  {unknownCredits.length > 0 ? ` ${unknownCredits.join(", ")}은 학점을 몰라서 뺐어요.` : ""}
+                </p>
+              ) : null}
             </div>
-            <button type="button" className="z-btn z-n" onClick={() => setPlan({ takenCourses: [...plan.takenCourses, ...toMark] })}>
-              들은 과목으로 표시
-            </button>
+            {askCredits ? (
+              <div className="z-mark-go" role="group" aria-labelledby="mark-ask">
+                <button type="button" className="z-btn z-o" onClick={() => mark(false)}>
+                  들어 있어요, 표시만
+                </button>
+                <button type="button" className="z-btn z-n" onClick={() => mark(true)}>
+                  아니요, {markCredits}학점 더하기
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="z-btn z-n" onClick={() => mark(false)}>
+                들은 과목으로 표시
+              </button>
+            )}
           </section>
         ) : null}
         {ready && shown ? (
@@ -205,7 +238,7 @@ export function TimetableView() {
             <button
               type="button"
               onClick={() => {
-                setPlan({ timetables: undo.timetables });
+                setPlan(undo.plan);
                 setUndo(null);
               }}
             >

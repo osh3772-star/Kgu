@@ -5,12 +5,14 @@ import { findKguDepartment } from "./kgu-departments.ts";
 import {
   findMajorGraduation,
   generalEducationFor,
+  generalRequiredCoursesFor,
   graduationCreditsFor,
   KGU_GENERAL_EDUCATION,
   KGU_GRAD_CERT_AREAS,
   KGU_MAJOR_GRADUATION,
   officialRequiredCoursesFor,
   resolveCreditRule,
+  uncountedGeneralEducation,
 } from "./kgu-graduation.ts";
 
 test("모든 졸업요건 학과명은 KGU_DEPARTMENTS에 있고 중복되지 않으며 원문 URL을 가진다", () => {
@@ -154,4 +156,25 @@ test("교양 A·B·C 그룹 최소학점이 입학년도 구간별로 맞는다"
   assert.equal(generalEducationFor("경영학전공", "2022")?.minCredits, 34);
   assert.equal(generalEducationFor("화학공학전공", "2024")?.minCredits, 21);
   assert.equal(generalEducationFor("자유전공학부", "2025"), null);
+});
+
+test("필수교양은 이름을 확인한 과목만 세고, 나머지는 학점으로 남긴다", () => {
+  const names = (major: string, year: string) => generalRequiredCoursesFor(major, year).map((course) => course.name);
+  assert.deepEqual(names("경영학전공", "2024"), ["진성애인성", "지역문제의창의적해결", "사고와 표현", "대학영어", "소프트웨어기초"]);
+  assert.deepEqual(names("컴퓨터공학전공", "2026"), ["진성애인성", "지역문제의창의적해결", "사고와 표현", "대학영어"]);
+  assert.deepEqual(names("경영학전공", "2021"), []);
+  for (const byGroup of Object.values(KGU_GENERAL_EDUCATION)) {
+    for (const spec of Object.values(byGroup)) {
+      const left = uncountedGeneralEducation(spec);
+      assert.ok(left.length > 0 && left.every((item) => item.credits > 0), spec.label);
+      for (const item of spec.required) {
+        const named = (item.courses ?? []).reduce((sum, course) => sum + (course.credits ?? 0), 0);
+        assert.ok(named <= item.credits, `${spec.label} ${item.name}`);
+      }
+    }
+  }
+  assert.deepEqual(uncountedGeneralEducation(KGU_GENERAL_EDUCATION["2025plus"].A), [
+    { name: "핵심교양(6영역 각 1과목+)", credits: 18 },
+    { name: "기초교양(언어·컴퓨팅사고)", credits: 3 },
+  ]);
 });

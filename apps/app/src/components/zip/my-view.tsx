@@ -1,10 +1,12 @@
 import {
   findMajorGraduation,
   generalEducationFor,
+  generalRequiredCoursesFor,
   KGU_COMMON_GRADUATION,
   KGU_CURRICULUM_URL,
   KGU_GRAD_CERT_AREAS,
   resolveCreditRule,
+  uncountedGeneralEducation,
 } from "@kgu/scholarship-data/graduation";
 import {
   computeSkillImpact,
@@ -929,7 +931,7 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
   );
 }
 
-/** 공식 학과 필수과목(학부·전공) + 지정 전공선택 풀 + 학생이 직접 적은 남은 과목을 함께 관리한다. */
+/** 공식 학과 필수과목(학부·전공) + 필수교양 + 지정 전공선택 풀 + 학생이 직접 적은 남은 과목을 함께 관리한다. */
 function CoursesPane({ profile, setPlan }: PlanPaneProps) {
   const { plan } = profile;
   const [name, setName] = useState("");
@@ -961,6 +963,10 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
     ...facultyRequired.map((item) => ({ ...item, kindLabel: "학부필수" as const })),
     ...(majorRequired ?? []).map((item) => ({ ...item, kindLabel: "전공필수" as const })),
   ];
+  const general = generalEducationFor(profile.major, profile.admissionYear);
+  const generalCourses = generalRequiredCoursesFor(profile.major, profile.admissionYear);
+  const generalTaken = generalCourses.filter((item) => takenSet.has(item.name)).length;
+  const uncounted = general ? uncountedGeneralEducation(general) : [];
   const officialRemaining = officialList.filter((item) => !takenSet.has(item.name)).length;
   const facElecTaken = spec?.facultyElective
     ? spec.facultyElective.courses.filter((item) => takenSet.has(item.name)).length
@@ -973,10 +979,10 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
     <>
       <h2>
         {reqCourses.length > 0 && plan.takenCourses.length === 0 && plan.required.length === 0
-          ? `전공 필수과목은 ${reqCourses.length}개예요`
+          ? `필수과목은 ${reqCourses.length}개예요`
           : reqCourses.length > 0
             ? `남은 필수과목이 ${reqCourses.length}개예요`
-          : officialList.length > 0
+          : officialList.length > 0 || generalCourses.length > 0
             ? "공식 필수과목을 다 챙겼어요"
             : "남은 필수과목을 적어 주세요"}
       </h2>
@@ -1032,6 +1038,44 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
         <p className="z-grad-note" style={{ marginTop: 14 }}>
           아직 공개된 공식 전공필수 과목표가 없어요(또는 세부 전공 선택 전). 아래에서 직접 추가해 관리할 수 있어요.
         </p>
+      ) : null}
+
+      {general && generalCourses.length > 0 ? (
+        <section className="z-grad-card" aria-label="필수교양">
+          <div className="z-grad-head">
+            <h3>
+              필수교양 ({generalTaken} / {generalCourses.length} 완료)
+            </h3>
+            <span className="z-grad-basis">{general.label}</span>
+          </div>
+          <ul className="z-courses">
+            {generalCourses.map((course) => {
+              const taken = takenSet.has(course.name);
+              return (
+                <li key={course.name}>
+                  <button type="button" aria-pressed={taken} onClick={() => toggleTaken(course.name)}>
+                    <span className="z-check-box" aria-hidden="true">{taken ? "✓" : ""}</span>
+                    <span>
+                      <strong>{course.name}</strong>
+                      <span className="z-course-meta">필수교양{course.credits !== null ? ` · ${course.credits}학점` : ""}</span>
+                    </span>
+                    <em>{taken ? "이수 완료" : termOf(course.name) || "미이수"}</em>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {uncounted.length > 0 ? (
+            <p className="z-grad-note">
+              {uncounted.map((item) => `${item.name} ${item.credits}학점`).join(", ")}은 고를 수 있는 과목이 많아서 여기서 세지 않아요. KUTIS에서
+              확인해 주세요.
+            </p>
+          ) : null}
+          {profile.admissionYear === "" ? <p className="z-grad-note">입학년도를 고르면 내 학번 기준으로 바뀌어요.</p> : null}
+          <ExternalLink className="z-src" href={general.sourceUrl} label={`${general.label} 원문 보기 (새 탭)`}>
+            교양 기준 원문 보기
+          </ExternalLink>
+        </section>
       ) : null}
 
       {spec?.facultyElective ? (

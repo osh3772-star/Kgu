@@ -848,7 +848,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-today .z-past{color:#4F6675}
 .zip .z-today-next{margin-top:10px;font-weight:600} .zip .z-today-next b{display:block;font-size:22px;font-weight:800;line-height:1.35}
 .zip .z-today .z-src{margin-top:12px}
-.zip .z-mark{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 28px} .zip .z-mark>div{flex:1 1 320px} .zip .z-mark h2{font-size:24px}
+.zip .z-mark{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 28px} .zip .z-mark>div{flex:1 1 320px} .zip .z-mark h2{font-size:24px} .zip .z-mark .z-mark-ask{margin-top:10px;font-weight:700} .zip .z-mark .z-mark-go{flex:0 1 auto;display:flex;flex-wrap:wrap;gap:10px}
 /* 캡처를 읽고 확인하는 칸 */
 .zip .z-import{background:var(--cream);color:var(--deep)} .zip .z-jcard.z-import .z-sub{color:#3F3A2F}
 .zip .z-skipped{margin-bottom:16px;padding:12px 16px;border-radius:14px;background:#FFEFCF;color:#4A2C05;font-weight:650;line-height:1.45}
