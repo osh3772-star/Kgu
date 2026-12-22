@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
 import type { AiJobRecommendation, CareerProfile, EvaluatedJob, JobPosting } from "@kgu/shared";
+import { jobRecommendStreamEventSchema } from "@kgu/shared";
 
 import worker, {
   resetAiBudgetForTests,
@@ -1234,4 +1235,62 @@ test("AI 추천 하네스: Jev가 통과시키면 다시 부르지 않고, Jev�
   assert.equal(withJev.status === "ok" ? withJev.recommendation.recommendations[0]?.headlineReason : "", "React 경험이 맞아요");
   const noJev = await recommendJobsWithGemini(profile, candidates, config, fakeFetch, null);
   assert.equal(noJev.status === "ok" ? noJev.quality?.reviewed : true, false);
+});
+
+test("POST /api/jobs/recommend는 단계를 달라고 하면 단계 줄을 먼저, 결과 줄을 마지막에 보낸다", async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: "11111111-2222-4333-8444-666666666666" });
+    if (url.includes("generativelanguage.googleapis.com")) {
+      const recommendation = {
+        overallSummary: "요약",
+        recommendations: [{ jobId: DEMO_CANDIDATE.id, matchGrade: "추천", matchScore: 80, headlineReason: "전공이 맞아요", strengths: [], gaps: [], prepTips: [] }],
+        skillRoadmap: [],
+        caution: "원문을 확인해요.",
+      };
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(recommendation) }] } }] });
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const recommend = (body: string) =>
+    worker.fetch(
+      new Request("https://api.test/api/jobs/recommend", {
+        method: "POST",
+        headers: {
+          accept: "application/x-ndjson, application/json",
+          "content-type": "application/json",
+          authorization: "Bearer header.payload.signature",
+        },
+        body,
+      }),
+      { ...envBase, SUPABASE_SERVICE_ROLE_KEY: "test-service-key" },
+      ctx,
+    );
+  const events = async (res: Response) =>
+    (await res.text()).trim().split("\n").map((line) => jobRecommendStreamEventSchema.parse(JSON.parse(line)));
+  const ask = (employmentType: string) =>
+    JSON.stringify({
+      profile: { major: "소프트웨어" },
+      candidates: [DEMO_CANDIDATE],
+      filters: { employmentTypes: [employmentType] },
+    });
+
+  const ok = await recommend(ask("intern_exp"));
+  assert.match(ok.headers.get("content-type") ?? "", /application\/x-ndjson/);
+  const okEvents = await events(ok);
+  // Jev 키가 없는 환경이라 검사 단계는 알리지 않는다
+  assert.deepEqual(okEvents.map((event) => (event.type === "stage" ? event.stage : event.type)), ["collect", "write", "done"]);
+  const done = okEvents.at(-1);
+  assert.ok(done?.type === "done" && done.status === 200);
+  assert.deepEqual((done.body as { jobs: JobPosting[] }).jobs.map((job) => job.id), [DEMO_CANDIDATE.id]);
+
+  // 단계가 시작된 뒤의 실패는 마지막 줄에 상태 코드로 담긴다
+  const none = (await events(await recommend(ask("entry_fulltime")))).at(-1);
+  assert.ok(none?.type === "done" && none.status === 404);
+
+  // 시작도 못 한 요청은 평소처럼 HTTP 상태 코드로 끝난다
+  const invalid = await recommend("{");
+  assert.equal(invalid.status, 400);
+  assert.match(invalid.headers.get("content-type") ?? "", /application\/json/);
 });

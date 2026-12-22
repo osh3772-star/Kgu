@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { DepartmentPicker } from "@/components/site/department-picker";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
+import { AiProgress } from "@/components/zip/ai-progress";
 import { DemoBanner } from "@/components/zip/demo-banner";
 import { Sticker, useNow, ZipStyle } from "@/components/zip/parts";
 import {
@@ -39,6 +40,7 @@ import { CAREER_NOTICE_URL, CAREER_SPECS, JOBS_META, ZIP_NAME } from "@/content/
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
 import { specLabel, specsOf, toggleSpec } from "@/lib/campus";
+import { AI_DONE_HOLD_MS, type AiRun } from "@/lib/ai-progress";
 import { demoJobAiFor, isDemoCareer } from "@/lib/demo-job-ai";
 import {
   buildCareerProfilePayload,
@@ -150,7 +152,9 @@ export function JobsView() {
   const [searchText, setSearchText] = useState("");
   const [selectedJob, setSelectedJob] = useState<EvaluatedJob | null>(null);
 
-  const [aiLoading, setAiLoading] = useState(false);
+  /** 지금 도는 AI 분석. 없으면 null */
+  const [aiRun, setAiRun] = useState<AiRun | null>(null);
+  const aiLoading = aiRun !== null;
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiModel, setAiModel] = useState<string | null>(null);
   const [aiCached, setAiCached] = useState(false);
@@ -373,7 +377,7 @@ export function JobsView() {
       );
       return;
     }
-    setAiLoading(true);
+    setAiRun({ stage: null, done: null });
     setAiError(null);
     const candidatePayload =
       token && feedMode === "demo"
@@ -382,7 +386,7 @@ export function JobsView() {
             .slice(0, 20)
             .map((entry) => entry.job)
         : undefined;
-    const outcome = await requestAiJobRecommendations(apiBase, token, {
+    const request = {
       profile: careerProfile,
       ...(career.employmentTypes.length > 0 || career.targetRoles.length > 0
         ? {
@@ -393,8 +397,16 @@ export function JobsView() {
           }
         : {}),
       ...(candidatePayload ? { candidates: candidatePayload } : {}),
-    });
-    setAiLoading(false);
+    };
+    const outcome = await requestAiJobRecommendations(apiBase, token, request, fetch, (stage) =>
+      setAiRun({ stage, done: null }),
+    );
+    if (outcome.ok) {
+      // 막대가 끝까지 찬 것을 보여 준 다음 결과로 바꾼다
+      setAiRun((run) => ({ stage: run?.stage ?? null, done: outcome.cached ? "cached" : "fresh" }));
+      await new Promise((resolve) => setTimeout(resolve, AI_DONE_HOLD_MS));
+    }
+    setAiRun(null);
     if (!outcome.ok) {
       if (outcome.reason === "guest_trial_limit") {
         markGuestTrialUsedToday();
@@ -867,6 +879,8 @@ export function JobsView() {
                 : "로그인 없이도 AI 맞춤 분석을 1회 체험해 볼 수 있어요. 로그인하면 하루 20회까지 이용할 수 있어요."}
             </p>
           ) : null}
+
+          {aiRun ? <AiProgress run={aiRun} /> : null}
 
           {aiError ? (
             <p className="z-jerr" role="alert">

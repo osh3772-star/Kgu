@@ -1,13 +1,16 @@
 import {
   aiJobRecommendationSchema,
   careerProfileSchema,
+  JOB_RECOMMEND_STREAM_TYPE,
   jobPostingSchema,
+  jobRecommendStreamEventSchema,
   jobSourcesMetaSchema,
   type AiJobRecommendation,
   type AiJobRecommendRequest,
   type CareerProfile,
   type CareerSpecKey,
   type JobPosting,
+  type JobRecommendStage,
   type JobSourcesMeta,
 } from "@kgu/shared";
 
@@ -187,11 +190,52 @@ export type AiJobRecommendResult =
 
 const sessionJobRecCache = new Map<string, Extract<AiJobRecommendResult, { readonly ok: true }>>();
 
+/**
+ * 추천 응답을 읽는다. 서버가 단계를 보내면 오는 대로 onStage로 알리고 마지막 줄을 결과로 쓴다.
+ * 단계를 보내지 않는 서버(JSON 하나)면 그대로 읽는다. 결과 줄 없이 끊기면 502로 본다.
+ */
+async function readRecommendResponse(
+  response: Response,
+  onStage: (stage: JobRecommendStage) => void,
+): Promise<{ readonly status: number; readonly raw: unknown }> {
+  if (!response.headers.get("content-type")?.includes(JOB_RECOMMEND_STREAM_TYPE) || !response.body) {
+    return { status: response.status, raw: await response.json().catch(() => null) };
+  }
+  let result: { status: number; raw: unknown } = { status: 502, raw: null };
+  const readLine = (line: string) => {
+    if (!line.trim()) return;
+    let json: unknown = null;
+    try {
+      json = JSON.parse(line);
+    } catch {
+      return;
+    }
+    const event = jobRecommendStreamEventSchema.safeParse(json);
+    if (!event.success) return;
+    if (event.data.type === "stage") onStage(event.data.stage);
+    else result = { status: event.data.status, raw: event.data.body };
+  };
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let rest = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    rest += done ? decoder.decode() : decoder.decode(value, { stream: true });
+    const lines = rest.split("\n");
+    rest = lines.pop() ?? "";
+    lines.forEach(readLine);
+    if (done) break;
+  }
+  readLine(rest);
+  return result;
+}
+
 export async function requestAiJobRecommendations(
   apiBase: string | undefined,
   userJwt: string | null,
   payload: AiJobRecommendRequest,
   fetchImpl: typeof fetch = fetch,
+  onStage: (stage: JobRecommendStage) => void = () => {},
 ): Promise<AiJobRecommendResult> {
   const base = apiBase?.trim().replace(/\/+$/, "");
   if (!base) {
@@ -208,7 +252,7 @@ export async function requestAiJobRecommendations(
 
   try {
     const headers: Record<string, string> = {
-      accept: "application/json",
+      accept: `${JOB_RECOMMEND_STREAM_TYPE}, application/json`,
       "content-type": "application/json",
     };
     if (token) {
@@ -219,7 +263,7 @@ export async function requestAiJobRecommendations(
       headers,
       body: JSON.stringify(payload),
     });
-    const raw: unknown = await response.json().catch(() => null);
+    const { status, raw } = await readRecommendResponse(response, onStage);
     const serverMsg =
       typeof raw === "object" &&
       raw !== null &&
@@ -241,15 +285,15 @@ export async function requestAiJobRecommendations(
       typeof (raw as { reason?: unknown }).reason === "string"
         ? (raw as { reason: string }).reason.trim()
         : "";
-    if (!response.ok) {
-      if (response.status === 401) {
+    if (status < 200 || status > 299) {
+      if (status === 401) {
         return {
           ok: false,
           reason: "unauthorized",
           message: serverMsg || "로그인이 만료됐어요. 다시 로그인해 주세요.",
         };
       }
-      if (response.status === 429) {
+      if (status === 429) {
         if (serverError === "guest_trial_limit") {
           return {
             ok: false,
@@ -283,7 +327,7 @@ export async function requestAiJobRecommendations(
           message: serverMsg || "요청이 많았어요. 잠시 뒤 다시 시도해 주세요.",
         };
       }
-      if (response.status === 503) {
+      if (status === 503) {
         return {
           ok: false,
           reason: "not_configured",

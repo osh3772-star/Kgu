@@ -13,6 +13,7 @@ import {
   reviewFailed,
   reviewFeedback,
   type JobQualityReport,
+  type JobRecommendStage,
 } from "@kgu/shared";
 
 import { reviewJobRecommendationsWithJev, type JevConfig } from "./jev.ts";
@@ -279,8 +280,10 @@ export async function recommendJobsWithGemini(
   fetchFn: typeof fetch = fetch,
   jev: JevConfig | null = null,
   now: () => number = Date.now,
+  onStage: (stage: JobRecommendStage) => void = () => {},
 ): Promise<GeminiJobRecommendOutcome> {
   const startedAt = now();
+  onStage("write");
   const first = await generateRecommendation(profile, candidates, config, fetchFn, null);
   if (first.status === "failed") return first;
 
@@ -291,6 +294,7 @@ export async function recommendJobsWithGemini(
   let rewritten = 0;
   let replacedByFacts = 0;
 
+  if (jev) onStage("review");
   const reviews = await reviewJobRecommendationsWithJev(recommendation.recommendations, byId, jev, fetchFn);
   reviewed = reviews.some((review) => review !== null);
   const failures = recommendation.recommendations.flatMap((rec, i) => {
@@ -302,6 +306,7 @@ export async function recommendJobsWithGemini(
     const failedIds = new Set(failures.map((item) => item.jobId));
     let stillFailed = new Set(failedIds);
     if (now() - startedAt < REWRITE_WITHIN_MS) {
+      onStage("rewrite");
       const second = await generateRecommendation(profile, candidates, config, fetchFn, reviewFeedback(failures));
       attempts.push(...second.attempts);
       if (second.status === "ok") {

@@ -19,6 +19,7 @@ import {
   parseManagerState,
   type ManagerProfile,
 } from "../src/lib/manager-engine.ts";
+import { aiProgressLabel, aiProgressPercent, type AiRun } from "../src/lib/ai-progress.ts";
 import { sanitizeReturnTo } from "../src/lib/return-to.ts";
 import { DEFAULT_CAREER_PLAN, DEFAULT_PLAN, mergePlans, parsePlan } from "../src/lib/student-plan.ts";
 
@@ -344,4 +345,76 @@ test("requestAiJobRecommendations는 일일 20회 한도와 비로그인 1회 �
     assert.match(guestRes.message, /1회/);
     assert.match(guestRes.message, /20회/);
   }
+});
+
+/** 단계를 한 줄씩 보내는 추천 서버 흉내. 줄·글자 중간에서도 끊어 보낸다. */
+function streamingFetch(lines: readonly unknown[], chunkSize = 7): typeof fetch {
+  return (async () => {
+    const bytes = new TextEncoder().encode(lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let at = 0; at < bytes.length; at += chunkSize) controller.enqueue(bytes.slice(at, at + chunkSize));
+        controller.close();
+      },
+    });
+    return new Response(body, { headers: { "content-type": "application/x-ndjson; charset=utf-8" } });
+  }) as typeof fetch;
+}
+
+test("requestAiJobRecommendations는 서버가 보낸 단계를 순서대로 알리고 마지막 줄을 결과로 쓴다", async () => {
+  const profile = buildCareerProfilePayload({ ...DEFAULT_PROFILE, major: "단계 시험 전공" });
+  const recommendation = { overallSummary: "요약이에요", recommendations: [], skillRoadmap: [], caution: "원문을 확인해요." };
+  const stages: string[] = [];
+  const ok = await requestAiJobRecommendations(
+    "https://api.example.com",
+    "jwt",
+    { profile },
+    streamingFetch([
+      { type: "stage", stage: "collect" },
+      { type: "stage", stage: "write" },
+      { type: "stage", stage: "review" },
+      { type: "done", status: 200, body: { status: "ok", model: "solar-mini-4-5", recommendation } },
+    ]),
+    (stage) => stages.push(stage),
+  );
+  assert.deepEqual(stages, ["collect", "write", "review"]);
+  assert.ok(ok.ok);
+  assert.equal(ok.recommendation.overallSummary, "요약이에요");
+
+  const other = buildCareerProfilePayload({ ...DEFAULT_PROFILE, major: "단계 실패 전공" });
+  const limited = await requestAiJobRecommendations(
+    "https://api.example.com",
+    "jwt",
+    { profile: other },
+    streamingFetch([
+      { type: "stage", stage: "collect" },
+      { type: "done", status: 429, body: { status: "error", error: "daily_user_limit", message: "모두 썼어요" } },
+    ]),
+  );
+  assert.ok(!limited.ok);
+  assert.equal(limited.reason, "daily_limit");
+
+  const cut = await requestAiJobRecommendations(
+    "https://api.example.com",
+    "jwt",
+    { profile: other },
+    streamingFetch([{ type: "stage", stage: "write" }]),
+  );
+  assert.ok(!cut.ok);
+  assert.equal(cut.reason, "unavailable");
+});
+
+test("AI 진행률은 단계가 바뀌면 앞으로 가고, 끝났다는 신호 전에는 100%가 되지 않는다", () => {
+  const at = (stage: AiRun["stage"], ms: number) => aiProgressPercent({ stage, done: null }, ms);
+  const order = ["collect", "write", "review", "rewrite"] as const;
+  order.forEach((stage, i) => {
+    const next = order[i + 1];
+    assert.ok(at(stage, 5_000) > at(stage, 0));
+    if (next) assert.ok(at(stage, 600_000) < at(next, 0), `${stage}가 ${next} 구간을 넘지 않아야 한다`);
+  });
+  assert.equal(at(null, 0), 0);
+  assert.ok(at(null, 600_000) < 100);
+  assert.ok(at("rewrite", 600_000) < 100);
+  assert.equal(aiProgressPercent({ stage: "write", done: "fresh" }, 0), 100);
+  assert.match(aiProgressLabel({ stage: null, done: "cached" }), /받아 둔 결과/);
 });

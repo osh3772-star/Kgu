@@ -162,6 +162,20 @@ export const aiJobRecommendationSchema = z.object({
 
 export type AiJobRecommendation = z.infer<typeof aiJobRecommendationSchema>;
 
+/** 추천 한 번이 지나는 단계. 공고 모으기 → 고르고 쓰기 → 검사 → (걸린 것만) 다시 쓰기 */
+export const jobRecommendStageSchema = z.enum(["collect", "write", "review", "rewrite"]);
+export type JobRecommendStage = z.infer<typeof jobRecommendStageSchema>;
+
+/** `accept`에 이 값을 넣어 추천을 부르면 진행 단계를 한 줄에 하나씩 먼저 보내고, 마지막 줄에 결과를 보낸다. */
+export const JOB_RECOMMEND_STREAM_TYPE = "application/x-ndjson";
+
+export const jobRecommendStreamEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("stage"), stage: jobRecommendStageSchema }),
+  /** status·body는 단계를 보내지 않을 때의 HTTP 상태·본문과 같다 */
+  z.object({ type: z.literal("done"), status: z.number().int(), body: z.unknown() }),
+]);
+export type JobRecommendStreamEvent = z.infer<typeof jobRecommendStreamEventSchema>;
+
 /** Gemini 구조화 출력용 JSON Schema (aiJobRecommendationSchema와 1:1 일치). */
 export const AI_JOB_RECOMMEND_JSON_SCHEMA = {
   type: "object",

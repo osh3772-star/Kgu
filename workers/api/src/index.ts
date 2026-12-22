@@ -1,4 +1,5 @@
 import {
+  JOB_RECOMMEND_STREAM_TYPE,
   aiJobExtractRequestSchema,
   aiJobRecommendRequestSchema,
   buildIcs,
@@ -19,6 +20,8 @@ import {
   scheduleStatusPatchSchema,
   type ExportEvent,
   type JobPosting,
+  type JobRecommendStage,
+  type JobRecommendStreamEvent,
   type JobSourcesMeta,
 } from "@kgu/shared";
 
@@ -455,12 +458,70 @@ async function loadPublicJobPool(
   };
 }
 
+/**
+ * 추천을 돌리면서 지금 단계를 한 줄씩 보내고, 마지막 줄에 결과를 보낸다.
+ * 첫 단계 전에 끝난 요청(로그인 만료·횟수 제한·형식 오류)은 평소처럼 그 상태 코드 그대로 돌려준다.
+ */
+function streamJobRecommend(
+  run: (onStage: (stage: JobRecommendStage) => void) => Promise<Response>,
+  cors: Record<string, string>,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const encoder = new TextEncoder();
+    let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+    let open = true;
+    const send = (event: JobRecommendStreamEvent) => {
+      if (open) controller?.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+    };
+    const finish = (status: number, body: unknown) => {
+      send({ type: "done", status, body });
+      if (open) controller?.close();
+      open = false;
+    };
+    run((stage) => {
+      if (!controller) {
+        const body = new ReadableStream<Uint8Array>({
+          start(created) {
+            controller = created;
+          },
+          cancel() {
+            // 학생이 화면을 떠났다. 더 보내지 않는다
+            open = false;
+          },
+        });
+        resolve(
+          new Response(body, {
+            headers: { ...JSON_HEADERS, ...cors, "content-type": `${JOB_RECOMMEND_STREAM_TYPE}; charset=utf-8` },
+          }),
+        );
+      }
+      send({ type: "stage", stage });
+    }).then(
+      async (response) => {
+        if (!controller) {
+          resolve(response);
+          return;
+        }
+        finish(response.status, await response.json().catch(() => null));
+      },
+      (error: unknown) => {
+        if (!controller) {
+          reject(error);
+          return;
+        }
+        finish(500, { status: "error", error: "internal_error", message: "AI 맞춤 분석을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요." });
+      },
+    );
+  });
+}
+
 /** 인턴·취업 AI 맞춤 추천(로그인 하루 20회, 비로그인 1회 체험). */
 async function handleJobRecommend(
   request: Request,
   env: Env,
   cors: Record<string, string>,
   fetchFn: typeof fetch,
+  onStage: (stage: JobRecommendStage) => void = () => {},
 ): Promise<Response> {
   const fail = (status: number, error: string, message: string) =>
     jsonResponse({ status: "error", error, message }, status, cors);
@@ -519,6 +580,7 @@ async function handleJobRecommend(
 
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
+  onStage("collect");
   const pool = await loadPublicJobPool(env, fetchFn, nowMs);
   // 비로그인 체험에서는 프롬프트 주입을 막기 위해 외부 전달 후보(candidates)를 받지 않는다.
   const usingDemoCandidates =
@@ -661,7 +723,15 @@ async function handleJobRecommend(
     budget = memberBudget;
   }
 
-  const outcome = await recommendJobsWithGemini(parsed.data.profile, ranked, config, fetchFn, readJevConfig(env));
+  const outcome = await recommendJobsWithGemini(
+    parsed.data.profile,
+    ranked,
+    config,
+    fetchFn,
+    readJevConfig(env),
+    Date.now,
+    onStage,
+  );
   if (outcome.status === "failed") {
     // 결과를 못 받았으면 센 횟수를 돌려준다. 비로그인 1회 체험이 AI 실패로 사라지지 않게 한다.
     await refundAiDailyBudget(
@@ -1074,6 +1144,9 @@ export default {
           ...cors,
           allow: "POST",
         });
+      }
+      if (request.headers.get("accept")?.includes(JOB_RECOMMEND_STREAM_TYPE)) {
+        return streamJobRecommend((onStage) => handleJobRecommend(request, env, cors, fetch, onStage), cors);
       }
       return handleJobRecommend(request, env, cors, fetch);
     }

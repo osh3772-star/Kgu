@@ -649,6 +649,15 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jconsent{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:14px 16px;border-radius:14px;background:#fff;font-size:15px;font-weight:600;line-height:1.45;cursor:pointer}
 .zip .z-jconsent input{width:20px;height:20px;margin-top:2px;flex:none}
 .zip .z-jerr{margin-top:14px;padding:12px 16px;border-radius:12px;background:#FBE8E6;color:#7A1F18;font-size:16px;font-weight:700}
+/* AI 분석 진행 막대. 지난 만큼 지퍼가 잠긴다 */
+.zip .z-jprog{margin-top:20px;display:grid;gap:10px}
+.zip .z-jprog-top{display:flex;justify-content:space-between;align-items:baseline;gap:16px;font-size:17px;font-weight:700;line-height:1.4;color:var(--deep)}
+.zip .z-jprog-top b{flex:none;font-size:22px;font-weight:850;font-variant-numeric:tabular-nums}
+.zip .z-jbar{position:relative;height:28px;border-radius:10px;overflow:hidden;background:repeating-linear-gradient(90deg,#8FA3B8 0 7px,transparent 7px 14px) 0 0/100% 6px no-repeat,repeating-linear-gradient(90deg,transparent 0 7px,#8FA3B8 7px 14px) 0 100%/100% 6px no-repeat,#fff}
+.zip .z-jbar i{position:absolute;inset:0 auto 0 0;width:calc(var(--p)*(100% - 24px) + 12px);background:repeating-linear-gradient(90deg,var(--tape) 0 7px,transparent 7px 14px) 0 8px/100% 6px no-repeat,repeating-linear-gradient(90deg,transparent 0 7px,var(--tape) 7px 14px) 0 14px/100% 6px no-repeat,var(--navy);transition:width .4s linear}
+.zip .z-jbar em{position:absolute;top:0;bottom:0;left:calc(var(--p)*(100% - 24px));width:24px;border-radius:8px;background:radial-gradient(circle,var(--deep) 0 3.5px,transparent 4px),var(--orange);transition:left .4s linear}
+.zip .z-jprog .z-jhint{margin:0}
+@media (forced-colors:active){.zip .z-jbar{border:1px solid CanvasText} .zip .z-jbar i{background:Highlight;forced-color-adjust:none}}
 .zip .z-jai-body{margin-top:20px;display:grid;gap:18px}
 .zip .z-jai-summary{font-size:20px;font-weight:750;line-height:1.45}
 .zip .z-jai-list{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
