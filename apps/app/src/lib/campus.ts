@@ -34,6 +34,7 @@ import {
   daysUntil,
   DEFAULT_PROFILE,
   effectiveBracket,
+  placeOf,
   toCalendarProfile,
   type Evaluation,
   type Fit,
@@ -197,9 +198,14 @@ export type FitItem = {
   readonly daysLeft: number | null;
 };
 
-export type FitGroups = Readonly<Record<Fit | "준비", readonly FitItem[]>>;
+/** 유형: 공고마다 조건이 달라 적합도를 매기지 않는 것. 준비: 이번 신청이 끝났거나 준비하면 가능한 것 */
+export type FitGroups = Readonly<Record<Fit | "유형" | "준비", readonly FitItem[]>>;
 
 const NEED_WORDS: readonly (readonly [RegExp, string])[] = [
+  [/석차/, "학과 석차"],
+  [/올해/, "올해 공고"],
+  [/백분위/, "백분위 점수"],
+  [/(복학|재학)하면/, "다음 학기 재학"],
   [/평점|성적 기준/, "평점"],
   [/이수학점/, "이수학점"],
   [/소득/, "지원구간"],
@@ -231,27 +237,27 @@ function scholarshipAmount(id: string, amount: string, bracket: number | null): 
   return text.length > 18 ? "조건마다 달라요" : text;
 }
 
-/** 장학닷컴 추천 결과를 상·중·하로 묶는다. 이번 신청이 끝났거나 준비하면 가능한 것은 "준비"에 둔다. */
+/** 장학금 추천 결과를 상·중·하로 묶는다. 이번 신청이 끝났거나 준비하면 가능한 것은 "준비", 공고마다 다른 것은 "유형"에 둔다. */
 export function fitGroups(
   evaluations: readonly Evaluation[],
   profile: ManagerProfile,
   nowMs: number,
 ): FitGroups {
-  const groups: Record<Fit | "준비", FitItem[]> = { 상: [], 중: [], 하: [], 준비: [] };
+  const groups: Record<Fit | "유형" | "준비", FitItem[]> = { 상: [], 중: [], 하: [], 유형: [], 준비: [] };
   const bracket = effectiveBracket(profile);
-  for (const { scholarship, eligible, preparable, fit, gaps } of evaluations) {
-    const daysLeft = daysUntil(scholarship.deadline, nowMs, scholarship.deadlineTime);
-    const closed = daysLeft !== null && daysLeft < 0;
+  for (const evaluation of evaluations) {
+    const { scholarship, fit, gaps } = evaluation;
+    const place = placeOf(evaluation, nowMs);
+    if (place === "no") continue;
     const item: FitItem = {
       id: scholarship.id,
       kind: scholarship.kind,
       name: scholarshipName(scholarship.name),
       amount: scholarshipAmount(scholarship.id, scholarship.amount, bracket),
       needs: [...new Set(gaps.filter((gap) => gap.tone === "need").map((gap) => needWord(gap.text)))],
-      daysLeft: closed ? null : daysLeft,
+      daysLeft: place === "now" ? daysUntil(scholarship.deadline, nowMs, scholarship.deadlineTime) : null,
     };
-    if (eligible && fit && !closed) groups[fit].push(item);
-    else if (preparable || (eligible && closed)) groups.준비.push(item);
+    groups[place === "next" ? "준비" : (fit ?? "유형")].push(item);
   }
   return groups;
 }

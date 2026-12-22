@@ -76,11 +76,13 @@ test("entryDraftFor는 마감일이 있으면 그날로, 금액·기간을 메�
 });
 
 test("목록의 금액은 출처 있는 숫자로 채웠다", () => {
-  for (const id of ["nat1", "nat3", "natwork", "natbest", "vet", "cmerit", "cneed", "cwork", "cserve"]) {
+  for (const id of ["nat1", "nat3", "natwork", "natbest", "vet", "cmerit", "cimprove", "cwork", "cserve", "csib"]) {
     const item = SCHOLARSHIP_CATALOG.find((candidate) => candidate.id === id);
     assert.ok(item, id);
     assert.match(item.amount, /\d/, `${id} 금액에 숫자가 있어야 한다: ${item.amount}`);
   }
+  // 다솜장학금은 학교 안내에 금액이 없다. 예전에 근거 없이 적었던 "수업료 50%"가 되돌아오지 않게 한다
+  assert.doesNotMatch(SCHOLARSHIP_CATALOG.find((item) => item.id === "cneed")?.amount ?? "", /\d/);
   const nat3 = SCHOLARSHIP_CATALOG.find((item) => item.id === "nat3");
   assert.equal(nat3?.deadline, "2027-01-07", "다자녀는 국가장학금과 같은 날 마감");
 });

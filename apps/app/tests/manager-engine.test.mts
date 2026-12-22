@@ -15,6 +15,7 @@ import {
   DEFAULT_PROFILE,
   doc,
   evaluateScholarship,
+  evidenceOf,
   fileMatchesDoc,
   findEntryByRef,
   googleCalendarUrl,
@@ -26,6 +27,7 @@ import {
   parseEntries,
   parseManagerState,
   parseReceived,
+  placeOf,
   RECEIVED_MAX,
   receivedKey,
   scheduleToScholarship,
@@ -88,10 +90,56 @@ test("확인이 필요한 조건 수로 상·중·하를 매긴다", () => {
   assert.equal(evaluateScholarship(byId("nat1"), student({ bracket: "", credits: "" })).fit, "하");
 });
 
-test("일반 유형 안내는 적합도에 넣지 않는다", () => {
-  const result = evaluateScholarship(byId("cwork"), student());
-  assert.equal(result.fit, "상");
-  assert.ok(result.checks.some((check) => check.tone === "info" && check.text.includes("최종 확인")));
+test("공식 기준을 다 아는 장학금만 상이 될 수 있다: 올해 공고를 봐야 하는 것은 확인이 남고, 유형은 등급이 없다", () => {
+  // 모든 조건을 채운 학생이어도 마찬가지다
+  const perfect = student({
+    gpa: "4.5", volunteer: "200", children: "3", hasCert: true, hasLang: true, kguPoints: "900", semesters: "7",
+    veteran: true, disabled: true, singleParent: true, sibling: true, basic: true,
+  });
+  const top = new Set<string>();
+  for (const item of SCHOLARSHIP_CATALOG) {
+    const result = evaluateScholarship(item, perfect);
+    assert.ok(result.eligible, `${item.id}: ${JSON.stringify(result.gaps)}`);
+    if (item.varies) assert.equal(result.fit, null, item.id);
+    else if (item.generic) assert.notEqual(result.fit, "상", item.id);
+    if (result.fit === "상") top.add(item.id);
+  }
+  assert.deepEqual([...top].sort(), ["mj1", "mj2", "nat1", "nat3", "natwork"]);
+});
+
+test("국가장학금은 백분위 80점(기초·차상위 70점) 기준이고, 평점만으로 애매하면 확인으로 남긴다", () => {
+  const nat1 = (patch: Partial<ManagerProfile>) => evaluateScholarship(byId("nat1"), student({ bracket: "5", ...patch }));
+  assert.equal(nat1({ gpa: "3.0" }).fit, "상");
+  assert.equal(nat1({ gpa: "4.0", gpaMax: "4.0" }).fit, "상");
+  // 예전에는 2.1도 "C학점 수준"이라며 상을 줬다
+  const between = nat1({ gpa: "2.6" });
+  assert.equal(between.fit, "중");
+  assert.match(between.gaps[0]?.text ?? "", /백분위 80점 이상인지/);
+  assert.doesNotMatch(between.gaps[0]?.text ?? "", /2회까지/);
+  assert.match(nat1({ gpa: "2.6", bracket: "3" }).gaps[0]?.text ?? "", /1~3구간은 70점대여도 2회까지/);
+  assert.equal(nat1({ gpa: "1.7" }).eligible, false);
+  assert.equal(nat1({ gpa: "2.1", bracket: "0" }).fit, "상");
+  assert.equal(nat1({ gpa: "2.1", basic: true }).fit, "상");
+  // 장애 학생은 성적도 이수학점도 보지 않는다
+  assert.equal(nat1({ gpa: "1.5", credits: "3", disabled: true }).fit, "상");
+});
+
+test("국가장학금은 복학 예정이어도 신청하므로 휴학생을 빼지 않는다", () => {
+  for (const id of ["nat1", "natwork"]) {
+    const resting = evaluateScholarship(byId(id), student({ status: "휴학" }));
+    assert.equal(resting.fit, "중", id);
+    assert.match(resting.gaps[0]?.text ?? "", /2027년 1학기에 복학하면/);
+  }
+  assert.match(evaluateScholarship(byId("nat1"), student({ status: "졸업예정" })).gaps[0]?.text ?? "", /재학하면/);
+  assert.equal(evaluateScholarship(byId("cmerit"), student({ status: "휴학" })).eligible, false);
+});
+
+test("다자녀는 9구간까지, 국가근로는 이수학점 기준 없이 C0 이상이다", () => {
+  const many = { children: "3" };
+  assert.equal(evaluateScholarship(byId("nat3"), student({ ...many, bracket: "9" })).fit, "상");
+  assert.equal(evaluateScholarship(byId("nat3"), student({ ...many, bracket: "10" })).eligible, false);
+  assert.equal(evaluateScholarship(byId("natwork"), student({ credits: "", gpa: "2.0" })).fit, "상");
+  assert.equal(evaluateScholarship(byId("natwork"), student({ gpa: "1.5" })).eligible, false);
 });
 
 test("첫 학기는 성적·이수학점 기준을 면제한다", () => {
@@ -144,23 +192,41 @@ test("목록의 일정·금액은 검수 데이터와 맞는다", () => {
   }
 });
 
-test("추천 순서: 신청 가능 → 준비하면 가능 → 제외", () => {
+test("추천 순서: 지금 신청 → 공고 대기 → 유형 → 다음 준비 → 제외", () => {
   const list = analyze(SCHOLARSHIP_CATALOG, student(), NOW);
-  const firstExcluded = list.findIndex((item) => !item.eligible);
-  assert.ok(firstExcluded > 0);
-  assert.ok(list.slice(firstExcluded).every((item) => !item.eligible));
-  const summary = summarize(list);
-  assert.ok(summary.준비 > 0);
-  assert.equal(summary.상 + summary.중 + summary.하 + summary.준비 + summary.제외, SCHOLARSHIP_CATALOG.length);
-  const firstHardExcluded = list.findIndex((item) => !item.eligible && !item.preparable);
-  if (firstHardExcluded >= 0) {
-    assert.ok(list.slice(firstHardExcluded).every((item) => !item.eligible && !item.preparable));
-  }
+  const order = ["now", "notice", "type", "next", "no"];
+  const places = list.map((item) => order.indexOf(placeOf(item, NOW)));
+  assert.deepEqual(places, [...places].sort((a, b) => a - b));
+  assert.equal(new Set(places).size, order.length);
+  const summary = summarize(list, NOW);
+  assert.ok(summary.준비 > 0 && summary.유형 > 0);
+  assert.equal(Object.values(summary).reduce((sum, count) => sum + count, 0), SCHOLARSHIP_CATALOG.length);
+});
+
+test("마감이 지난 장학금은 조건이 맞아도 상·중·하로 세지 않고 다음 준비로 보낸다", () => {
+  const holder = student({ hasCert: true });
+  const mj1 = evaluateScholarship(byId("mj1"), holder);
+  const open = Date.parse("2026-12-01T09:00:00+09:00");
+  assert.equal(placeOf(mj1, open), "now");
+  assert.equal(placeOf(mj1, NOW), "next");
+  const top = (nowMs: number) => summarize(analyze([byId("mj1")], holder, nowMs), nowMs);
+  assert.equal(top(open).상, 1);
+  assert.deepEqual([top(NOW).상, top(NOW).준비], [0, 1]);
+  assert.ok(!buildReport(analyze(SCHOLARSHIP_CATALOG, holder, NOW), holder, [], NOW).picks.some((pick) => pick.scholarship.id === "mj1"));
+});
+
+test("판정 근거는 재학 여부가 아니라 실제로 맞춰 본 조건을 보여 준다", () => {
+  const { met, left } = evidenceOf(evaluateScholarship(byId("nat1"), student({ credits: "" })));
+  assert.ok(met.some((text) => text.startsWith("성적 3.6")) && met.some((text) => text.startsWith("소득 4구간")));
+  assert.ok(!met.some((text) => text.includes("학적 상태")));
+  assert.deepEqual(left, ["직전학기 이수학점을 입력해 주세요"]);
+  // 다른 조건이 하나도 없을 때만 재학을 근거로 남긴다
+  assert.deepEqual(evidenceOf(evaluateScholarship(byId("corp"), student())).met, ["학적 상태 충족 (재학)"]);
 });
 
 test("요약은 서류함에 없는 서류를 많이 필요한 순서로 센다", () => {
   const list = analyze(SCHOLARSHIP_CATALOG, student(), NOW);
-  const report = buildReport(list, student(), [file({ cat: "enrollment" })]);
+  const report = buildReport(list, student(), [file({ cat: "enrollment" })], NOW);
   assert.ok(report.picks.length <= 4);
   assert.ok(!report.missingDocs.some((item) => item.name === "재학증명서"));
   const counts = report.missingDocs.map((item) => item.count);
@@ -198,7 +264,7 @@ test("이미 받은 장학금은 추천에서 빠지고 되돌리면 다시 나�
   assert.equal(without.length, SCHOLARSHIP_CATALOG.length - 1);
   assert.ok(!without.some((item) => item.id === first.id));
   assert.equal(withoutReceived(SCHOLARSHIP_CATALOG, []).length, SCHOLARSHIP_CATALOG.length);
-  const report = buildReport(analyze(without, student(), NOW), student(), []);
+  const report = buildReport(analyze(without, student(), NOW), student(), [], NOW);
   assert.ok(!report.picks.some((pick) => pick.scholarship.id === first.id));
 });
 
@@ -261,11 +327,13 @@ test("학년별 최소 이수학점(1~3학년 17 / 4학년 11)과 학과·계열
   assert.equal(evaluateScholarship(cmerit, student({ year: "3", credits: "16" })).eligible, false);
   assert.equal(evaluateScholarship(cmerit, student({ year: "3", credits: "17" })).eligible, true);
   assert.equal(evaluateScholarship(cmerit, student({ year: "4", credits: "11" })).eligible, true);
-  assert.equal(evaluateScholarship(cmerit, student({ year: "", credits: "15" })).fit, "중");
+  // 학년과 올해 기준(석차), 두 가지가 남는다
+  assert.equal(evaluateScholarship(cmerit, student({ year: "", credits: "15" })).fit, "하");
 
   const customMajor: Scholarship = {
     ...cmerit,
     id: "c_major",
+    generic: false,
     rules: { majors: ["컴퓨터공학"], fields: ["이공·자연"] },
   };
   assert.equal(evaluateScholarship(customMajor, student({ major: "컴퓨터공학부", field: "이공·자연" })).eligible, true);
@@ -685,7 +753,7 @@ test("nextCycleGuidance는 마감 후 반복 장학금에만 다음 회차 안�
   );
 });
 
-test("createDemoStudentProfile은 PII와 AI 동의를 비운 채 parseManagerState를 통과하고 다수 장학금을 추천한다", () => {
+test("createDemoStudentProfile은 PII와 AI 동의를 비운 채 parseManagerState를 통과하고, 지금 신청할 수 있는 장학금이 먼저 나온다", () => {
   const demo = createDemoStudentProfile();
   assert.equal(demo.realName, "");
   assert.equal(demo.studentId, "");
@@ -701,11 +769,13 @@ test("createDemoStudentProfile은 PII와 AI 동의를 비운 채 parseManagerSta
   assert.equal(roundtrip.profile.gpa, "3.85");
   assert.equal(roundtrip.profile.plan.earned, 89);
 
-  const evaluations = analyze(SCHOLARSHIP_CATALOG, roundtrip.profile, Date.parse("2026-12-21T09:00:00+09:00"));
-  const summary = summarize(evaluations);
-  assert.ok(summary.상 >= 3, `상 등급 장학금이 3건 이상이어야 함: ${JSON.stringify(summary)}`);
-  assert.ok(summary.중 >= 1, `중 등급 장학금이 1건 이상이어야 함: ${JSON.stringify(summary)}`);
-  assert.ok(summary.하 >= 1, `하 등급 장학금이 1건 이상이어야 함: ${JSON.stringify(summary)}`);
+  const nowMs = Date.parse("2026-12-22T14:00:00+09:00");
+  const evaluations = analyze(SCHOLARSHIP_CATALOG, roundtrip.profile, nowMs);
+  const summary = summarize(evaluations, nowMs);
+  // 마감 16일 전인 국가장학금이 맨 위, 공고를 봐야 하는 교내 장학금은 그 아래
+  assert.deepEqual(evaluations.slice(0, 2).map((item) => [item.scholarship.id, item.fit]), [["nat1", "상"], ["natwork", "상"]]);
+  assert.equal(summary.상, 2);
+  assert.ok(summary.중 >= 1 && summary.하 >= 1 && summary.유형 >= 1, JSON.stringify(summary));
 });
 
 test("짧은 학과명(법학·화학·사학), 약칭(국문·통계·디자인), 묶음 표기(경영·회계·세무 계열)를 정확히 판정한다", () => {
@@ -734,4 +804,59 @@ test("짧은 학과명(법학·화학·사학), 약칭(국문·통계·디자인
   assert.equal(checkMajor("응용통계학과", ["통계학과"]), true);
   assert.equal(checkMajor("산업디자인학과", ["디자인학과"]), true);
   assert.equal(checkMajor("회계세무학전공", ["경영·회계·세무 계열"]), true);
+});
+
+test("대표 카드와 이어지지 않은 국가장학금 공고도 한 장으로 합쳐, 같은 장학금이 다른 등급으로 두 번 뜨지 않는다", () => {
+  const notice = (id: string, title: string, endsAt = "2027-01-07T18:00:00+09:00") => ({
+    id,
+    kind: "national_scholarship" as const,
+    title,
+    startsAt: "2026-11-24T09:00:00+09:00",
+    endsAt,
+    amount: null,
+    summary: "",
+    evidenceQuote: "",
+    sourceUrl: `https://www.kosaf.go.kr/${id}`,
+    sourceLabel: "한국장학재단",
+    status: "verified" as const,
+    target: { maxIncomeBand: 9, note: "기초·차상위~9구간 재학생" },
+    verifiedAt: "2026-12-18T09:00:00+09:00",
+  });
+  const merged = mergeCatalogWithSchedules(SCHOLARSHIP_CATALOG, [
+    notice("uuid-1", "국가장학금 1차 신청 (2027년 1학기)"),
+    notice("uuid-2", "국가근로장학금 1차 신청 (2027년 1학기)"),
+  ]);
+  assert.equal(merged.length, SCHOLARSHIP_CATALOG.length);
+  const find = (id: string) => merged.find((item) => item.id === id);
+  assert.equal(find("nat1")?.sourceUrl, "https://www.kosaf.go.kr/uuid-1");
+  assert.equal(find("natwork")?.sourceUrl, "https://www.kosaf.go.kr/uuid-2");
+  assert.equal(find("nat3")?.verifiedNotice, undefined);
+  // 합친 카드는 소득뿐 아니라 대표 카드의 공식 기준(백분위·이수학점)으로 판정한다
+  const nat1 = find("nat1");
+  assert.ok(nat1);
+  assert.equal(evaluateScholarship(nat1, student({ gpa: "1.5" })).eligible, false);
+  // 모르는 이름의 공고는 그대로 새 카드로 남는다
+  assert.equal(mergeCatalogWithSchedules(SCHOLARSHIP_CATALOG, [notice("uuid-3", "푸른등대 기부장학금")]).length, SCHOLARSHIP_CATALOG.length + 1);
+});
+
+test("글로 적힌 자격이 정리된 규칙보다 많은 공고는 상이 되지 않는다", () => {
+  const schedule = {
+    id: "partial-1",
+    kind: "scholarship" as const,
+    title: "학과 발전 장학금",
+    startsAt: null,
+    endsAt: "2027-01-10T18:00:00+09:00",
+    amount: "50만원",
+    summary: "",
+    evidenceQuote: "",
+    sourceUrl: "https://example.test/partial",
+    sourceLabel: "관리자 검수",
+    status: "verified" as const,
+    target: { minGpa: 3 },
+    verifiedAt: "2026-12-20T09:00:00+09:00",
+  };
+  const fitOf = (eligibility: string[]) =>
+    evaluateScholarship(scheduleToScholarship({ ...schedule, eligibility }), student()).fit;
+  assert.equal(fitOf(["평점 3.0 이상"]), "상");
+  assert.equal(fitOf(["평점 3.0 이상", "학과장 추천"]), "중");
 });

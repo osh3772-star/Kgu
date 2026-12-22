@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
+import { NavLink } from "@/components/site/nav-link";
 import { FIT_GROUPS, objectParticle, quickNeeds, type FitGroups, type FitItem } from "@/lib/campus";
 import { prefersReducedMotion } from "@/lib/page-motion";
 
@@ -50,6 +51,7 @@ export function FitBoard({ groups }: { readonly groups: FitGroups }) {
     by === "전체" ? items : items.filter((item) => item.kind === by);
   const count = (by: Kind): number => FIT_GROUPS.reduce((sum, group) => sum + keep(groups[group.key], by).length, 0);
   const ready = keep(groups.준비);
+  const types = keep(groups.유형);
   const { labels } = quickNeeds(groups);
 
   useLayoutEffect(() => {
@@ -136,7 +138,13 @@ export function FitBoard({ groups }: { readonly groups: FitGroups }) {
       })}
       {ready.length > 0 ? (
         <p className="z-ready">
-          <b>준비하면 받을 수 있어요</b> {ready.map((item) => item.name).join(", ")}
+          <b>다음 신청을 준비해요</b> {ready.map((item) => item.name).join(", ")}
+        </p>
+      ) : null}
+      {types.length > 0 ? (
+        <p className="z-ready">
+          <b>공고마다 조건이 달라요</b> {types.map((item) => item.name).join(", ")}.{" "}
+          <NavLink href="/recommend">모집 중인 공고 보기</NavLink>
         </p>
       ) : null}
     </div>

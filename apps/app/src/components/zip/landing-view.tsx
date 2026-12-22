@@ -243,7 +243,7 @@ export function LandingView() {
                 </strong>
                 <small>
                   경기대 {pagesOf("school")}곳, 한국장학재단 {pagesOf("national")}곳, 국세청 {pagesOf("tax")}곳을{" "}
-                  <NavLink href="/calendar">캘린더</NavLink>에 모았어요.
+                  <NavLink href="/calendar">캘린더</NavLink>에 모았어요. 신청은 각 공식 사이트에서 해요.
                 </small>
               </dd>
             </div>
@@ -345,8 +345,8 @@ export function LandingView() {
                 받을 수 있는 장학금을 <span className="z-nw">상·중·하로</span> 알려 줘요
               </h2>
               <p className="z-why">
-                조건이 다 맞으면 <b>상</b>, 하나만 더 확인하면 <b>중</b>, 더 필요하면 <b>하</b>예요. 지갑이 활짝
-                열릴수록 잘 맞는 장학금이에요.
+                공식 기준을 다 맞췄으면 <b>상</b>, 하나만 더 확인하면 <b>중</b>, 더 필요하면 <b>하</b>예요. 마감된
+                장학금은 빼고 보여 줘요. 지갑이 활짝 열릴수록 잘 맞는 장학금이에요.
               </p>
               <p className="z-q">아는 정보를 켜고 꺼 보세요</p>
               <div className="z-chips z-facts">
@@ -453,6 +453,10 @@ export function LandingView() {
             <h2 id="zip-safe">학교 포털 비밀번호는 묻지 않아요</h2>
             <ul className="z-safe">
               <li>주민등록번호, 계좌번호, 실제 소득 금액도 묻지 않아요.</li>
+              <li>
+                <NavLink href="/vault">서류함</NavLink>에 직접 올리는 파일은 예외예요. 등본·통장 사본은 번호를 가리고 올려
+                주세요. 로그인하면 해외 업체(Supabase) 서버에 나만 볼 수 있게 저장돼요.
+              </li>
               <li>모르는 질문은 건너뛰어도 돼요. 아는 만큼만 채워져요.</li>
               <li>
                 <NavLink href="/login">로그인</NavLink>하면 폰·PC 어디서든 이어 보고, 인턴·취업 AI 추천도 하루 20회까지 받아요.

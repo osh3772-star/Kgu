@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 
 import { PublicScholarshipsCard } from "@/components/public-scholarships-card";
 import { AiExplainPanel } from "@/components/site/ai-explain-panel";
@@ -32,16 +32,19 @@ import {
   ddayLabel,
   doc,
   entryDraftFor,
+  evidenceOf,
   fileMatchesDoc,
   findEntryByRef,
   isReceivedActive,
   missingFields,
   nextCycleGuidance,
+  placeOf,
   summarize,
   urgentDeadlines,
   type Check,
   type Evaluation,
   type Fit,
+  type Place,
   type Scholarship,
   type ScholarshipKind,
   type VaultFileMeta,
@@ -52,6 +55,27 @@ import { layout } from "@/theme/tokens";
 
 type KindFilter = "전체" | ScholarshipKind;
 type StatusFilter = "eligible" | "preparable" | "urgent" | "all";
+
+/** 목록을 나누는 자리. 지금 신청할 수 있는 것을 맨 위에 둔다 */
+const PLACE_SECTIONS: readonly { readonly place: Place; readonly title: string; readonly note: string }[] = [
+  { place: "now", title: "지금 신청할 수 있어요", note: "마감이 정해져 있어요. 공식 기준을 다 맞춘 것만 적합도 상이에요." },
+  { place: "notice", title: "공고가 나오면 신청해요", note: "신청 날짜를 아직 몰라요. 공고에서 기간과 올해 기준을 확인하세요." },
+  {
+    place: "type",
+    title: "이런 유형도 찾아보세요",
+    note: "재단·지역마다 조건과 금액이 달라서 적합도를 매기지 않아요. 상세 보기에 지금 모집 중인 공고가 있어요.",
+  },
+  { place: "next", title: "다음 신청을 준비해요", note: "이번 신청이 끝났거나 아직 채울 조건이 있어요." },
+  { place: "no", title: "조건이 맞지 않아요", note: "내 정보가 바뀌면 다시 판정해요." },
+];
+/** 아직 남은 조건을 부르는 말 */
+const LEFT_LABEL: Readonly<Record<Place, string>> = {
+  now: "확인할 것",
+  notice: "확인할 것",
+  type: "확인할 것",
+  next: "준비할 것",
+  no: "안 맞는 조건",
+};
 
 const TONE_SHAPE = { pass: "c", need: "t", fail: "s", info: "c" } as const;
 const TONE_LABEL = { pass: "충족", need: "확인 필요", fail: "미충족", info: "참고" } as const;
@@ -82,7 +106,15 @@ function CheckList({ checks }: { readonly checks: readonly Check[] }) {
   );
 }
 
-function fitTag(evaluation: Evaluation) {
+function fitTag(evaluation: Evaluation, nowMs: number) {
+  const place = placeOf(evaluation, nowMs);
+  if (place === "type") {
+    return <span className="tag gray">공고마다 달라요</span>;
+  }
+  // 이미 마감된 것에 "적합도 상"을 붙이면 지금 신청할 수 있는 것처럼 보인다
+  if (place === "next" && evaluation.eligible) {
+    return <span className="tag gray">조건은 맞아요</span>;
+  }
   if (evaluation.fit) {
     const tone: Record<Fit, string> = { 상: "ok", 중: "warn", 하: "warn" };
     return <span className={`tag ${tone[evaluation.fit]}`}>적합도 {evaluation.fit}</span>;
@@ -213,12 +245,26 @@ function PublicMatches({
   );
 }
 
-function topSummaryLine(evaluation: Evaluation): string {
-  const firstGap = evaluation.gaps[0];
-  if (firstGap) return firstGap.text;
-  const firstPass = evaluation.checks.find((check) => check.tone === "pass");
-  if (firstPass) return firstPass.text;
-  return evaluation.scholarship.desc || "상세 보기에서 조건과 서류를 확인해요.";
+/** 왜 이렇게 판정했는지: 맞은 조건과 남은 조건을 그대로 보여 준다 */
+function Evidence({ evaluation, place }: { readonly evaluation: Evaluation; readonly place: Place }) {
+  if (place === "type") {
+    return <p className="sch-summary-line">{evaluation.scholarship.desc}</p>;
+  }
+  const { met, left } = evidenceOf(evaluation);
+  return (
+    <>
+      {place !== "no" && met.length > 0 ? (
+        <p className="sch-summary-line">
+          <b>맞는 조건</b> {met.join(" · ")}
+        </p>
+      ) : null}
+      {left.length > 0 ? (
+        <p className="sch-summary-line">
+          <b>{LEFT_LABEL[place]}</b> {left.join(" · ")}
+        </p>
+      ) : null}
+    </>
+  );
 }
 
 function ScholarshipCard({
@@ -249,7 +295,7 @@ function ScholarshipCard({
     >
       <div className="sch-head">
         <span className="tag">{item.kind}</span>
-        {fitTag(evaluation)}
+        {fitTag(evaluation, nowMs)}
         {dday ? (
           <span className={`tag ${dday === "마감 지남" ? "gray" : "warn"}`}>
             {dday}
@@ -259,7 +305,6 @@ function ScholarshipCard({
         {nextCycle ? <span className="tag prep">{nextCycle.badge}</span> : null}
         {isSubmitted ? <span className="tag ok">제출 완료</span> : null}
         {item.verifiedNotice ? <span className="tag ok">검수 공고</span> : null}
-        {item.generic ? <span className="tag gray">일반 유형</span> : null}
         {item.custom ? <span className="tag gray">직접 추가</span> : null}
       </div>
       <h3 id={titleId}>{item.name}</h3>
@@ -272,7 +317,7 @@ function ScholarshipCard({
           {item.amount}
         </p>
       ) : null}
-      <p className="sch-summary-line">{topSummaryLine(evaluation)}</p>
+      <Evidence evaluation={evaluation} place={placeOf(evaluation, nowMs)} />
       {nextCycle ? <p className="next-cycle-note">{nextCycle.summary}</p> : null}
 
       <div className="row actions">
@@ -345,7 +390,7 @@ function ScholarshipDetailDialog({
     <Dialog open={evaluation !== null} title={item.name} onClose={onClose} wide>
       <div className="sch-head" style={{ marginBottom: 10 }}>
         <span className="tag">{item.kind}</span>
-        {fitTag(evaluation)}
+        {fitTag(evaluation, nowMs)}
         {dday ? (
           <span className={`tag ${dday === "마감 지남" ? "gray" : "warn"}`}>
             {dday}
@@ -355,7 +400,6 @@ function ScholarshipDetailDialog({
         {nextCycle ? <span className="tag prep">{nextCycle.badge}</span> : null}
         {preparedItem?.status === "제출 완료" ? <span className="tag ok">제출 완료</span> : null}
         {item.verifiedNotice ? <span className="tag ok">검수 공고</span> : null}
-        {item.generic ? <span className="tag gray">일반 유형</span> : null}
       </div>
       <p className="meta">
         {item.org} · {item.period || "기간 공고 확인"}
@@ -701,8 +745,8 @@ export function RecommendView() {
   const missing = missingFields(state.profile);
   const nowMs = Date.now();
   const evaluations = analyze(withoutReceived(catalog, state.received, nowMs), state.profile, nowMs);
-  const summary = summarize(evaluations);
-  const report = buildReport(evaluations, state.profile, files);
+  const summary = summarize(evaluations, nowMs);
+  const report = buildReport(evaluations, state.profile, files, nowMs);
   const urgent = urgentDeadlines({
     evaluations,
     prepared: state.prepared,
@@ -724,8 +768,9 @@ export function RecommendView() {
       const hay = `${item.name} ${item.org} ${item.desc} ${item.amount}`.toLowerCase();
       if (!hay.includes(needle)) return false;
     }
-    if (statusFilter === "eligible") return evaluation.eligible;
-    if (statusFilter === "preparable") return evaluation.preparable;
+    const place = placeOf(evaluation, nowMs);
+    if (statusFilter === "eligible") return place === "now" || place === "notice" || place === "type";
+    if (statusFilter === "preparable") return place === "next";
     if (statusFilter === "urgent") {
       const days = daysUntil(item.deadline, nowMs, item.deadlineTime);
       return evaluation.eligible && days !== null && days >= 0 && days <= 7;
@@ -941,15 +986,29 @@ export function RecommendView() {
           </div>
         </div>
       ) : (
-        visible.map((evaluation) => (
-          <ScholarshipCard
-            key={evaluation.scholarship.id}
-            evaluation={evaluation}
-            nowMs={nowMs}
-            onDetail={setDetailEval}
-            onCalendar={setEntryDraft}
-          />
-        ))
+        PLACE_SECTIONS.map(({ place, title, note }) => {
+          const items = visible.filter((evaluation) => placeOf(evaluation, nowMs) === place);
+          if (items.length === 0) return null;
+          return (
+            <Fragment key={place}>
+              <div className="sch-group">
+                <h2>
+                  {title} <span>{items.length}</span>
+                </h2>
+                <p className="meta">{note}</p>
+              </div>
+              {items.map((evaluation) => (
+                <ScholarshipCard
+                  key={evaluation.scholarship.id}
+                  evaluation={evaluation}
+                  nowMs={nowMs}
+                  onDetail={setDetailEval}
+                  onCalendar={setEntryDraft}
+                />
+              ))}
+            </Fragment>
+          );
+        })
       )}
 
       <div style={{ marginTop: 28 }}>

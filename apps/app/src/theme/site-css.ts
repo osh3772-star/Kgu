@@ -287,6 +287,9 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .sch.preparable { border-color: var(--line-strong); border-style: dashed; }
 .sch.excluded { border-color: var(--line-strong); }
 .sch-summary-line { margin-top: 8px; font-size: 14px; color: var(--muted); }
+.sch-summary-line b { color: var(--brand); margin-right: 6px; }
+.sch-group { margin: 22px 0 10px; }
+.sch-group h2 span { color: var(--muted); font-size: .8em; margin-left: 4px; }
 .empty-box { padding: 24px 18px; text-align: center; color: var(--muted); border: 2px dashed var(--line-strong); border-radius: 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .reminder-group { border: 0; padding: 0; margin: 14px 0 0; }
 .reminder-group legend { padding: 0; margin-bottom: 8px; font-size: 15px; color: var(--muted); }

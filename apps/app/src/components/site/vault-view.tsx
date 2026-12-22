@@ -597,12 +597,12 @@ export function VaultView() {
 
           <p className="note" style={{ marginTop: 18 }}>
             {storage === "account" ? (
-              <>내 계정에 저장돼요. 나만 볼 수 있고, 다른 기기에서 로그인해도 이어져요.</>
+              <>내 계정(해외 업체 Supabase 서버)에 저장돼요. 나만 볼 수 있고, 다른 기기에서 로그인해도 이어져요.</>
             ) : (
               <>
                 지금은 이 브라우저에만 저장돼요.{" "}
                 <NavLink href="/login">로그인</NavLink>
-                하면 내 계정에 저장돼 다른 기기에서도 이어져요.
+                하면 내 계정(해외 업체 Supabase 서버)에 저장돼 다른 기기에서도 이어져요.
               </>
             )}
           </p>

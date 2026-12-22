@@ -123,12 +123,16 @@ test("장학금은 장학닷컴 판정 그대로 상·중·하로 나뉘고, 정
   const after = groupsOf(["bracket", "gpa", "credits"]);
   assert.equal(before.상.length, 0);
   assert.deepEqual(quickNeeds(before).labels, ["평점", "이수학점"]);
-  assert.ok(after.상.length >= 6);
-  assert.ok(after.상.some((item) => item.kind === "교내") && after.상.some((item) => item.kind === "교외"));
-  assert.ok(after.상.every((item) => item.needs.length === 0));
+  // 공식 기준을 다 맞춘 국가장학금·국가근로만 상이고, 교내 장학금은 올해 공고를 확인해야 한다
+  assert.deepEqual(after.상.map((item) => item.id), ["nat1", "natwork"]);
+  assert.ok(after.상.every((item) => item.needs.length === 0 && item.daysLeft !== null));
   assert.equal(after.상.find((item) => item.id === "nat1")?.amount, "연 440만원");
-  assert.equal(after.상.find((item) => item.id === "cmerit")?.name, "성적우수장학금");
+  const merit = after.중.find((item) => item.id === "cmerit");
+  assert.deepEqual([merit?.name, merit?.needs], ["성적우수장학금", ["학과 석차"]]);
+  assert.deepEqual(after.중.find((item) => item.id === "cneed")?.needs, ["올해 공고"]);
   assert.ok(fitCount(after) < SCHOLARSHIP_CATALOG.length);
+  // 재단·지역마다 다른 유형은 따로 둔다
+  assert.deepEqual(after.유형.map((item) => item.id).sort(), ["corp", "local"]);
   // 이번 학기 신청이 끝난 장학금은 상·중·하에 넣지 않는다
   assert.ok(groupsOf(["bracket", "gpa", "credits", "cert"]).준비.some((item) => item.id === "mj1"));
 });

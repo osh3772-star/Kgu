@@ -4,7 +4,10 @@
  * 적합도는 AI가 아니라 이 규칙으로 정한다(docs: app-features 2026-12-18).
  *   1) 필수 조건(학적·학점·소득분위 등)을 하나라도 못 채우면 추천에서 뺀다.
  *   2) 남은 장학금은 "확인이 필요한 조건" 수로 상·중·하를 매긴다. 0개 상, 1개 중, 2개 이상 하.
+ *      공식 기준을 다 알지 못하는 장학금(generic)은 "올해 공고 확인"이 늘 하나 남아서 상이 되지 않는다.
+ *      재단·지역마다 조건이 다른 유형(varies)은 공고 하나가 아니라서 적합도를 매기지 않는다.
  *   3) 이유(충족·부족한 점)를 그대로 보여 준다. 합계 금액은 만들지 않는다.
+ *   4) 마감이 지난 것은 상·중·하에서 빼고 다음 회차 준비로 보낸다(placeOf). 지금 신청할 수 있는 것을 맨 앞에 둔다.
  *
  * 브라우저·React에 기대지 않는 순수 함수만 둔다. node --test로 바로 검사한다.
  */
@@ -319,6 +322,13 @@ export type ScholarshipRules = {
   /** 평점 기준: 절대값(직접 추가 또는 공고 추출). minGpaScale이 있으면 만점 비율로 환산 비교한다. */
   readonly minGpa?: number;
   readonly minGpaScale?: GpaScale;
+  /**
+   * 직전학기 백분위(100점 만점) 기준. 국가장학금·국가근로가 쓴다. lowIncome은 기초·차상위에게 적용하는 점수.
+   * 평점 환산은 학교가 하므로 평점만으로 확실할 때만 판정하고, 애매하면 확인으로 남긴다. 장애 학생은 성적·이수학점을 보지 않는다.
+   */
+  readonly minPercentile?: { readonly base: number; readonly lowIncome: number };
+  /** 이 학기에 재학(복학)하면 받을 수 있다. 휴학·졸업예정이어도 빼지 않고 확인으로 남긴다. 예: "2027년 1학기" */
+  readonly enrolledIn?: string;
   /** 입학 후 첫 학기는 성적·이수학점 기준 면제 */
   readonly exemptFirst?: boolean;
   readonly minCredits?: number;
@@ -359,8 +369,14 @@ export type Scholarship = {
   readonly desc: string;
   readonly sourceUrl: string | null;
   readonly sourceLabel: string;
-  /** 일반 유형 기준(참고용). 공고에서 최종 확인하라는 안내를 붙인다. */
+  /** 공식 기준을 다 알지 못한다(지난 학년도 안내, 학교 추천 등). 확인할 조건이 늘 하나 남아 적합도 '상'이 되지 않는다. */
   readonly generic: boolean;
+  /** generic일 때 무엇을 확인해야 하는지 */
+  readonly confirm?: string;
+  /** 재단·지역마다 조건과 금액이 다른 유형(공고 하나가 아니다). 적합도를 매기지 않고 지금 모집 중인 공고를 찾아보게 한다. */
+  readonly varies?: boolean;
+  /** 판정에 넣지 않는 안내(예: 자격이 맞아도 학교가 뽑는다) */
+  readonly notes?: readonly string[];
   /** KGU+ 포인트로 받는 장학금. 포인트는 미래잡끼에서 확인하게 한다. */
   readonly kguPlus?: boolean;
   readonly custom?: boolean;
@@ -377,6 +393,8 @@ export type CheckTone = "pass" | "need" | "fail" | "info";
 export type Check = {
   readonly tone: CheckTone;
   readonly text: string;
+  /** "재학"처럼 거의 누구나 통과하는 조건. 근거로 앞세우지 않는다 */
+  readonly minor?: boolean;
   readonly link?: { readonly href: string; readonly label: string };
 };
 
@@ -388,7 +406,7 @@ export type Evaluation = {
   readonly eligible: boolean;
   /** 당장 미충족이지만 준비(자격증·어학·KGU+ 포인트·학기)하면 신청 가능한 상태 */
   readonly preparable: boolean;
-  /** eligible일 때만 값이 있다 */
+  /** eligible일 때만 값이 있다. 공고마다 조건이 다른 유형(varies)은 eligible이어도 null */
   readonly fit: Fit | null;
   readonly checks: readonly Check[];
   /** 부족한 점: 못 채운 조건(fail)과 확인이 필요한 조건(need) */
@@ -444,7 +462,10 @@ export function evaluateScholarship(
 
   if (rules.status) {
     if (rules.status.includes(profile.status)) {
-      add("pass", `학적 상태 충족 (${profile.status})`);
+      checks.push({ tone: "pass", text: `학적 상태 충족 (${profile.status})`, minor: true });
+    } else if (rules.enrolledIn) {
+      const back = profile.status === "휴학" ? "복학" : "재학";
+      add("need", `${rules.enrolledIn}에 ${back}하면 신청할 수 있어요 (지금: ${profile.status})`);
     } else {
       add("fail", `${rules.status.join("·")} 학생만 신청할 수 있어요 (지금: ${profile.status})`);
     }
@@ -723,6 +744,31 @@ export function evaluateScholarship(
     }
   }
 
+  const gradeExempt = rules.minPercentile !== undefined && profile.disabled;
+  if (rules.minPercentile !== undefined) {
+    const gpa = num(profile.gpa);
+    const max = num(profile.gpaMax) ?? 4.5;
+    const bracket = effectiveBracket(profile);
+    const target = bracket === 0 ? rules.minPercentile.lowIncome : rules.minPercentile.base;
+    if (gradeExempt) {
+      add("pass", "장애 학생은 성적 기준을 적용하지 않아요 (공고 확인)");
+    } else if (rules.exemptFirst && profile.firstSem) {
+      add("pass", "입학 후 첫 학기는 성적 기준 면제 (공고 확인)");
+    } else if (gpa === null) {
+      add("need", "직전학기 평점을 입력해 주세요");
+    } else {
+      const on45 = (gpa / max) * 4.5;
+      if (on45 < GPA_AT_70) {
+        add("fail", `직전학기 백분위 ${target}점 이상 필요 (평점 ${gpa}/${max}은 70점이 안 돼요)`);
+      } else if (target <= 70 || on45 >= GPA_SURELY_80) {
+        add("pass", `성적 ${gpa}/${max} (기준 백분위 ${target}점 이상)`);
+      } else {
+        const warned = bracket !== null && bracket <= 3 ? " · 1~3구간은 70점대여도 2회까지 받을 수 있어요" : "";
+        add("need", `직전학기 백분위 ${target}점 이상인지 성적증명서에서 확인해 주세요 (평점 ${gpa}/${max})${warned}`);
+      }
+    }
+  }
+
   if (rules.minCreditsByGrade !== undefined) {
     if (rules.exemptFirst && profile.firstSem) {
       add("pass", "첫 학기는 이수학점 기준 면제 (공고 확인)");
@@ -742,7 +788,7 @@ export function evaluateScholarship(
         }
       }
     }
-  } else if (rules.minCredits !== undefined) {
+  } else if (rules.minCredits !== undefined && !gradeExempt) {
     const credits = num(profile.credits);
     if (rules.exemptFirst && profile.firstSem) {
       add("pass", "첫 학기는 이수학점 기준 면제 (공고 확인)");
@@ -856,13 +902,13 @@ export function evaluateScholarship(
     }
   }
 
-  if (scholarship.generic) {
-    add(
-      "info",
-      scholarship.kind === "교내"
-        ? "학교 규정마다 기준이 달라요 — 학교 공지에서 최종 확인"
-        : "일반 유형 기준이에요 — 해당 공고에서 최종 확인",
-    );
+  if (scholarship.varies) {
+    add("info", "재단·지역마다 조건과 금액이 달라요 — 지금 모집 중인 공고에서 확인해 주세요");
+  } else if (scholarship.generic) {
+    add("need", scholarship.confirm ?? "올해 공고에서 세부 조건을 확인해 주세요");
+  }
+  for (const note of scholarship.notes ?? []) {
+    add("info", note);
   }
 
   const needs = checks.filter((check) => check.tone === "need").length;
@@ -872,7 +918,7 @@ export function evaluateScholarship(
   if (preparable) {
     add("info", "지금 미리 준비하면 다음 신청 기간에 도전할 수 있어요");
   }
-  const fit: Fit | null = !eligible ? null : needs === 0 ? "상" : needs === 1 ? "중" : "하";
+  const fit: Fit | null = !eligible || scholarship.varies ? null : needs === 0 ? "상" : needs === 1 ? "중" : "하";
 
   return {
     scholarship,
@@ -884,6 +930,11 @@ export function evaluateScholarship(
     score: passes * 2 - needs,
   };
 }
+
+/** 경기대 교내장학금 안내에 적힌 환산: 백분율 70점 = 평균평점 1.81(4.5 만점) */
+const GPA_AT_70 = 1.81;
+/** 평균 B0(3.0)이면 80점대라 백분위 80점을 넘는다. 그 아래는 환산표마다 달라서 학생이 확인하게 한다 */
+const GPA_SURELY_80 = 3;
 
 const FIT_ORDER: Readonly<Record<Fit, number>> = { 상: 0, 중: 1, 하: 2 };
 
@@ -1000,51 +1051,66 @@ export function nextCycleGuidance(
   return null;
 }
 
-/** 추천 순서: 신청 가능(상→중→하) → 준비하면 가능 → 제외 → 마감 안 지난 것 → 마감 가까운 것 */
+/**
+ * 목록에서 놓을 자리.
+ * now: 마감이 남아 지금 신청할 수 있다 · notice: 날짜를 몰라 공고를 기다린다 · type: 공고마다 조건이 다른 유형
+ * next: 이번 신청이 끝났거나 준비하면 가능하다 · no: 조건이 맞지 않는다
+ */
+export type Place = "now" | "notice" | "type" | "next" | "no";
+const PLACE_ORDER: Readonly<Record<Place, number>> = { now: 0, notice: 1, type: 2, next: 3, no: 4 };
+
+export function placeOf(evaluation: Evaluation, nowMs: number): Place {
+  const { scholarship, eligible, preparable } = evaluation;
+  if (!eligible) return preparable ? "next" : "no";
+  if (scholarship.varies) return "type";
+  const days = daysUntil(scholarship.deadline, nowMs, scholarship.deadlineTime);
+  if (days === null) return "notice";
+  return days < 0 ? "next" : "now";
+}
+
+/** 추천 순서: 지금 신청 → 공고 대기 → 유형 → 다음 준비 → 제외. 같은 자리에서는 상→중→하, 마감 가까운 것부터 */
 export function analyze(
   scholarships: readonly Scholarship[],
   profile: ManagerProfile,
   nowMs: number,
 ): Evaluation[] {
-  const tier = (ev: Evaluation): number => (ev.eligible ? 0 : ev.preparable ? 1 : 2);
   return scholarships
-    .map((scholarship) => evaluateScholarship(scholarship, profile))
-    .sort((a, b) => {
-      const tDiff = tier(a) - tier(b);
-      if (tDiff !== 0) {
-        return tDiff;
-      }
-      if (a.fit && b.fit && a.fit !== b.fit) {
-        return FIT_ORDER[a.fit] - FIT_ORDER[b.fit];
-      }
-      const aDays = daysUntil(a.scholarship.deadline, nowMs, a.scholarship.deadlineTime);
-      const bDays = daysUntil(b.scholarship.deadline, nowMs, b.scholarship.deadlineTime);
-      const aClosed = aDays !== null && aDays < 0;
-      const bClosed = bDays !== null && bDays < 0;
-      if (aClosed !== bClosed) {
-        return aClosed ? 1 : -1;
-      }
-      if (aDays !== null && bDays !== null && aDays !== bDays && !aClosed) {
-        return aDays - bDays;
-      }
-      return b.score - a.score;
-    });
+    .map((scholarship) => {
+      const evaluation = evaluateScholarship(scholarship, profile);
+      return {
+        evaluation,
+        place: PLACE_ORDER[placeOf(evaluation, nowMs)],
+        fit: evaluation.fit ? FIT_ORDER[evaluation.fit] : 0,
+        days: daysUntil(scholarship.deadline, nowMs, scholarship.deadlineTime) ?? 0,
+      };
+    })
+    .sort((a, b) => a.place - b.place || a.fit - b.fit || a.days - b.days || b.evaluation.score - a.evaluation.score)
+    .map((item) => item.evaluation);
 }
 
-export type FitSummary = { 상: number; 중: number; 하: number; 준비: number; 제외: number };
+export type FitSummary = { 상: number; 중: number; 하: number; 유형: number; 준비: number; 제외: number };
 
-export function summarize(evaluations: readonly Evaluation[]): FitSummary {
-  const summary: FitSummary = { 상: 0, 중: 0, 하: 0, 준비: 0, 제외: 0 };
+/** 상·중·하는 아직 신청할 수 있는 것만 센다. 마감된 것은 준비로 센다. */
+export function summarize(evaluations: readonly Evaluation[], nowMs: number): FitSummary {
+  const summary: FitSummary = { 상: 0, 중: 0, 하: 0, 유형: 0, 준비: 0, 제외: 0 };
   for (const evaluation of evaluations) {
-    if (evaluation.fit) {
-      summary[evaluation.fit] += 1;
-    } else if (evaluation.preparable) {
-      summary.준비 += 1;
-    } else {
-      summary.제외 += 1;
-    }
+    const place = placeOf(evaluation, nowMs);
+    if (place === "no") summary.제외 += 1;
+    else if (place === "next") summary.준비 += 1;
+    else if (evaluation.fit) summary[evaluation.fit] += 1;
+    else summary.유형 += 1;
   }
   return summary;
+}
+
+/** 카드에 보여 줄 근거: 맞은 조건과 아직 확인할 것. "재학"은 다른 근거가 있으면 뺀다. */
+export function evidenceOf(evaluation: Evaluation): { readonly met: readonly string[]; readonly left: readonly string[] } {
+  const passes = evaluation.checks.filter((check) => check.tone === "pass");
+  const telling = passes.filter((check) => !check.minor);
+  return {
+    met: (telling.length > 0 ? telling : passes).map((check) => check.text),
+    left: evaluation.gaps.map((gap) => gap.text),
+  };
 }
 
 /** 다음 단계(추천)를 열기 전에 꼭 필요한 항목. 첫 학기면 평점·이수학점은 건너뛴다. */
@@ -1148,8 +1214,10 @@ export function buildReport(
   evaluations: readonly Evaluation[],
   profile: ManagerProfile,
   files: readonly Pick<VaultFileMeta, "cat" | "docType">[],
+  nowMs: number,
 ): Report {
-  const open = evaluations.filter((evaluation) => evaluation.eligible);
+  // 마감된 것과 공고마다 조건이 다른 유형은 먼저 볼 장학금·필요한 서류에 넣지 않는다
+  const open = evaluations.filter((evaluation) => ["now", "notice"].includes(placeOf(evaluation, nowMs)));
   const picks = open.filter((evaluation) => evaluation.fit !== "하").slice(0, 4);
 
   const missingInfo: string[] = [];
@@ -1427,19 +1495,21 @@ export function scheduleToScholarship(item: CalendarScheduleItem): Scholarship {
           ? `${startLabel}부터`
           : item.recurringLabel ?? "공지 원문 확인";
   const { target } = item;
-  const hasStructuredCriteria = Boolean(
-    target.grades?.length ||
-      target.minSemester !== undefined ||
-      target.maxSemester !== undefined ||
-      target.majors?.length ||
-      target.fields?.length ||
-      target.requiresParttimeJob === true ||
-      target.maxIncomeBand !== undefined ||
-      target.minGpa !== undefined ||
-      target.minCredits !== undefined ||
-      target.regions?.length ||
-      target.needAny?.length,
-  );
+  const structuredCount = [
+    target.grades?.length,
+    target.minSemester !== undefined,
+    target.maxSemester !== undefined,
+    target.majors?.length,
+    target.fields?.length,
+    target.requiresParttimeJob === true,
+    target.maxIncomeBand !== undefined,
+    target.minGpa !== undefined,
+    target.minCredits !== undefined,
+    target.regions?.length,
+    target.needAny?.length,
+  ].filter(Boolean).length;
+  // 글로 적힌 자격이 규칙보다 많으면 앱이 아직 판정하지 못하는 조건이 남아 있다
+  const criteriaKnown = structuredCount > 0 && (item.eligibility?.length ?? 0) <= structuredCount;
   return {
     id: `sched_${item.id}`,
     kind: item.kind === "scholarship" || item.kind === "extracurricular" ? "교내" : "교외",
@@ -1469,7 +1539,7 @@ export function scheduleToScholarship(item: CalendarScheduleItem): Scholarship {
       ...(target.minCredits !== undefined ? { minCredits: target.minCredits } : {}),
       ...(target.regions?.length ? { regions: target.regions } : {}),
       ...(target.needAny?.length ? { needAny: target.needAny } : {}),
-      ...(hasStructuredCriteria ? {} : { unverifiedCriteria: true }),
+      ...(criteriaKnown ? {} : { unverifiedCriteria: true }),
     },
     docs: (item.requiredDocuments ?? []).map((name) => doc(name)),
     ...(item.eligibility?.length ? { eligibilityLines: item.eligibility } : {}),
@@ -1484,6 +1554,23 @@ const CATALOG_TO_SCHEDULE_ID: Readonly<Record<string, string>> = {
   mj2: "kgu-miraejobkki-2-2026-2",
 };
 
+/**
+ * 대표 카드와 이어지지 않은(catalogKey가 빈) 국가장학금 공고의 짝. 잇지 않으면 같은 장학금이 두 장 뜨고,
+ * 공고 쪽 카드는 소득만 보고 '상'이 된다(2026-12-22 운영에서 확인).
+ */
+const NATIONAL_NOTICE_TITLES: readonly (readonly [string, RegExp])[] = [
+  ["natwork", /국가근로/],
+  ["nat3", /다자녀/],
+  ["natbest", /국가우수|인문100년/],
+  ["nat1", /국가장학금/],
+];
+
+function catalogKeyOf(item: CalendarScheduleItem): string | null {
+  if (item.catalogKey) return item.catalogKey;
+  if (item.kind !== "national_scholarship") return null;
+  return NATIONAL_NOTICE_TITLES.find(([, title]) => title.test(item.title))?.[0] ?? null;
+}
+
 function scheduleSortStamp(item: CalendarScheduleItem): number {
   return Date.parse(item.verifiedAt ?? item.updatedAt ?? item.endsAt ?? item.startsAt ?? "") || 0;
 }
@@ -1496,10 +1583,11 @@ export function mergeCatalogWithSchedules(
   const byScheduleId = new Map(schedules.map((item) => [item.id, item]));
   const byCatalogKey = new Map<string, CalendarScheduleItem[]>();
   for (const sched of schedules) {
-    if (sched.catalogKey) {
-      const bucket = byCatalogKey.get(sched.catalogKey) ?? [];
+    const key = catalogKeyOf(sched);
+    if (key) {
+      const bucket = byCatalogKey.get(key) ?? [];
       bucket.push(sched);
-      byCatalogKey.set(sched.catalogKey, bucket);
+      byCatalogKey.set(key, bucket);
     }
   }
   const consumed = new Set<string>();

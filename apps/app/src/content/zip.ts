@@ -264,7 +264,8 @@ export const SHORT_AMOUNTS: Readonly<Record<string, string>> = {
   natwork: "시급 10,320원부터",
   natbest: "등록금 전액",
   cmerit: "수업료 30~100%",
-  cneed: "수업료 50%",
+  cimprove: "50~100만원",
+  cneed: "소득구간마다 달라요",
   cwork: "한 학기 120만원쯤",
   cserve: "최대 300만원",
 };

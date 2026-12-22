@@ -35,7 +35,7 @@ export function createDemoStudentProfile(): ManagerProfile {
     firstSem: false,
     gpa: "3.85",
     gpaMax: "4.5",
-    credits: "",
+    credits: "18",
     volunteer: "",
     hasCert: true,
     hasLang: true,
