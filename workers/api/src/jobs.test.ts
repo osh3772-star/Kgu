@@ -388,6 +388,91 @@ test("POST /api/jobs/recommend는 잘못된 토큰을 401로 막고, 비로그�
   assert.match(secondBody.message, /20회/);
 });
 
+test("비로그인 체험은 AI가 실패하면 횟수를 돌려받아 다시 쓸 수 있고, 성공한 뒤에는 429로 막힌다", async () => {
+  const seedRes = await worker.fetch(
+    new Request("https://api.test/api/admin/jobs", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer test-admin-secret-token-1234",
+      },
+      body: JSON.stringify({
+        company: "되돌리기공단",
+        title: "청년 체험형 인턴",
+        employmentType: "intern_exp",
+        jobCategories: ["business_finance"],
+        regions: ["seoul"],
+        summary: "공공기관 사무 체험형 인턴이에요.",
+        sourceUrl: "https://job.alio.go.kr/recruitview.do?idx=999002",
+        publishImmediately: true,
+      }),
+    }),
+    envBase,
+    ctx,
+  );
+  assert.equal(seedRes.status, 201);
+  const seeded = (await seedRes.json()) as { job: { id: string } };
+
+  let aiDown = true;
+  globalThis.fetch = (async () => {
+    if (aiDown) return new Response("busy", { status: 503 });
+    return Response.json({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  overallSummary: "다시 눌러서 받은 결과예요.",
+                  recommendations: [
+                    {
+                      jobId: seeded.job.id,
+                      matchGrade: "추천",
+                      matchScore: 80,
+                      headlineReason: "전공과 인턴 조건이 맞아요.",
+                      strengths: [],
+                      gaps: [],
+                      prepTips: [],
+                    },
+                  ],
+                  skillRoadmap: [],
+                  caution: "최종 자격은 원문 공고를 확인하세요.",
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+  }) as typeof fetch;
+
+  const ask = (ip: string) =>
+    worker.fetch(
+      new Request("https://api.test/api/jobs/recommend", {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": ip },
+        body: JSON.stringify({ profile: { major: "경영학전공" } }),
+      }),
+      envBase,
+      ctx,
+    );
+
+  const failed = await ask("203.0.113.77");
+  assert.equal(failed.status, 502);
+
+  aiDown = false;
+  const retried = await ask("203.0.113.77");
+  assert.equal(retried.status, 200);
+  const body = (await retried.json()) as { dailyUsage?: { used: number; limit: number } };
+  assert.deepEqual(body.dailyUsage, { used: 1, limit: 1 });
+
+  // 분당 제한(비로그인 2회)과 섞이지 않게 비우고, 성공한 체험은 그대로 1회로 남는지 본다.
+  resetRateLimitsForTests();
+  const blocked = await ask("203.0.113.77");
+  assert.equal(blocked.status, 429);
+  assert.equal(((await blocked.json()) as { error: string }).error, "guest_trial_limit");
+});
+
 test("예시 후보 추천은 공용 캐시를 쓰지 않아 주입 문구로 오염되지 않는다", async () => {
   const userId = "11111111-2222-4333-8444-555555555555";
   let geminiCalls = 0;
@@ -625,7 +710,7 @@ test("recommendJobsWithGemini는 thinkingLevel LOW를 보내고 긴 문자열·�
                       headlineReason: "이유".repeat(120),
                       strengths: ["  ", "React 경험"],
                       gaps: ["나".repeat(180), ""],
-                      prepTips: ["다".repeat(220)],
+                      prepTips: [`포트폴리오를 먼저 정리해요. ${"다".repeat(220)}`],
                     },
                   ],
                   skillRoadmap: [
@@ -687,10 +772,11 @@ test("recommendJobsWithGemini는 thinkingLevel LOW를 보내고 긴 문자열·�
   assert.equal(first?.jobId, "demo-cand-1");
   assert.equal(first?.matchScore, 85);
   assert.equal(first?.headlineReason.length, 180);
+  assert.ok(first?.headlineReason.endsWith("…"), "끝난 문장이 없으면 잘린 것을 알린다");
   assert.deepEqual(first?.strengths, ["React 경험"]);
   assert.equal(first?.gaps.length, 1);
   assert.equal(first?.gaps[0]?.length, 140);
-  assert.equal(first?.prepTips[0]?.length, 180);
+  assert.equal(first?.prepTips[0], "포트폴리오를 먼저 정리해요.", "긴 글은 문장 끝에서 자른다");
   assert.equal(outcome.recommendation.skillRoadmap.length, 1);
   assert.equal(outcome.recommendation.skillRoadmap[0]?.item, "SQLD");
   assert.ok(outcome.recommendation.caution.length > 0);

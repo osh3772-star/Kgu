@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 
 import type { JobPosting } from "@kgu/shared";
 
-import { consumeAiDailyBudget, resetAiBudgetForTests } from "./ai-budget.ts";
+import { consumeAiDailyBudget, refundAiDailyBudget, resetAiBudgetForTests } from "./ai-budget.ts";
 import worker, {
   resetCachesForTests,
   resetDemoJobStoreForTests,
@@ -216,6 +216,68 @@ test("AI 일일 예산(인메모리): /api/jobs/recommend 전체 상한 초과 �
   assert.equal(second.status, 429);
   const body = (await second.json()) as { error: string };
   assert.equal(body.error, "daily_global_limit");
+});
+
+test("refundAiDailyBudget는 방금 센 사용자 횟수에서만 1을 빼고 전체 횟수는 건드리지 않는다", async () => {
+  const prodEnv = {
+    SUPABASE_URL: "https://proj.supabase.test/",
+    SUPABASE_SERVICE_ROLE_KEY: "service-key",
+  };
+  const nowMs = Date.parse("2026-12-23T15:30:00Z"); // 한국 시간 12-24 00:30
+  const calls: { url: URL; method: string; body: unknown }[] = [];
+  const ok = await refundAiDailyBudget(
+    prodEnv,
+    { userId: "guest:abc123", feature: "jobs_recommend", userCount: 1, nowMs },
+    async (input, init) => {
+      calls.push({
+        url: new URL(String(input)),
+        method: init?.method ?? "GET",
+        body: JSON.parse(String(init?.body)),
+      });
+      return new Response(null, { status: 204 });
+    },
+  );
+  assert.equal(ok, true);
+  assert.equal(calls.length, 1);
+  const call = calls[0];
+  assert.equal(call?.method, "PATCH");
+  assert.equal(call?.url.origin + (call?.url.pathname ?? ""), "https://proj.supabase.test/rest/v1/ai_daily_usage");
+  assert.deepEqual(Object.fromEntries(call?.url.searchParams ?? []), {
+    usage_date: "eq.2026-12-24",
+    scope: "eq.user:jobs_recommend",
+    bucket_key: "eq.guest:abc123",
+    count: "eq.1",
+  });
+  assert.equal((call?.body as { count: number }).count, 0);
+
+  // DB가 응답하지 않아도 예외 없이 false만 돌려준다.
+  const failed = await refundAiDailyBudget(
+    prodEnv,
+    { userId: "guest:abc123", feature: "jobs_recommend", userCount: 1, nowMs },
+    async () => {
+      throw new Error("network down");
+    },
+  );
+  assert.equal(failed, false);
+});
+
+test("refundAiDailyBudget(인메모리)는 그사이 다른 요청이 더 셌으면 그대로 둔다", async () => {
+  const env = { ALLOW_DEMO_STORE: "true", AI_DAILY_USER_LIMIT_JOBS: "5" };
+  const nowMs = Date.parse("2026-12-23T01:00:00Z");
+  const consume = () => consumeAiDailyBudget(env, { userId: USER_A, feature: "jobs_recommend", nowMs });
+  const refund = (userCount: number) =>
+    refundAiDailyBudget(env, { userId: USER_A, feature: "jobs_recommend", userCount, nowMs });
+
+  assert.equal((await consume()).ok, true);
+  assert.equal(await refund(1), true);
+  assert.equal(await refund(1), false); // 같은 실패를 두 번 돌려주지 않는다
+
+  await consume();
+  await consume();
+  assert.equal(await refund(1), false);
+  const next = await consume();
+  assert.equal(next.ok && next.userCount, 3);
+  assert.equal(next.ok && next.globalCount, 4); // 전체 횟수는 돌려주지 않는다
 });
 
 test("consumeAiDailyBudget는 프로덕션 RPC 장애 시 503 fail-closed로 차단한다", async () => {

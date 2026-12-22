@@ -27,6 +27,7 @@ import { createInquiry } from "./contact.ts";
 import {
   consumeAiDailyBudget,
   DEFAULT_GUEST_TRIAL_LIMIT_JOBS,
+  refundAiDailyBudget,
   resetAiBudgetForTests,
 } from "./ai-budget.ts";
 import {
@@ -538,7 +539,11 @@ async function handleJobRecommend(
     );
   }
   if ((filters?.employmentTypes?.length || filters?.categories?.length) && candidatePool.length === 0) {
-    return fail(404, "no_candidates", "선택한 필터 조건에 맞는 진행 중 공고가 없어요.");
+    return fail(
+      404,
+      "no_candidates",
+      "고른 희망 직무·채용 유형에 맞는 진행 중 공고가 지금은 없어요. 직무나 채용 유형을 더 고르면 추천을 받을 수 있어요.",
+    );
   }
 
   const ranked = rankJobPostings(candidatePool, parsed.data.profile, nowIso)
@@ -658,6 +663,12 @@ async function handleJobRecommend(
 
   const outcome = await recommendJobsWithGemini(parsed.data.profile, ranked, config, fetchFn, readJevConfig(env));
   if (outcome.status === "failed") {
+    // 결과를 못 받았으면 센 횟수를 돌려준다. 비로그인 1회 체험이 AI 실패로 사라지지 않게 한다.
+    await refundAiDailyBudget(
+      env,
+      { userId: actorId, feature: "jobs_recommend", userCount: budget.userCount, nowMs },
+      fetchFn,
+    );
     return jsonResponse(
       {
         status: "error",

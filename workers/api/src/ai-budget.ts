@@ -6,6 +6,7 @@
  * - 로컬 데모·단위 테스트(ALLOW_DEMO_STORE === "true") 또는 Supabase 미설정 환경에서는
  *   인메모리 일일 카운터로 동일한 한도 규칙을 적용한다.
  * - RPC 통신 실패 시 무제한 과금을 막기 위해 fail-closed(503)로 차단한다.
+ * - AI 호출이 실패하면 refundAiDailyBudget으로 그 사용자의 횟수만 돌려준다(전체 횟수는 그대로).
  */
 
 export type AiBudgetFeature = "explain" | "jobs_recommend";
@@ -270,4 +271,60 @@ export async function consumeAiDailyBudget(
     return globalLimitFailure(nowMs);
   }
   return unavailableFailure();
+}
+
+/**
+ * AI가 결과를 못 만들었을 때 방금 센 사용자 횟수를 한 번 돌려준다.
+ *
+ * - 전체 횟수(global)는 돌려주지 않는다. 실패한 호출에도 비용이 들어서, 실패를 되풀이해 전체 한도를 넘길 수 없게 한다.
+ * - 방금 센 값과 같을 때만 1을 뺀다. 그사이 다른 요청이 더 셌으면 건드리지 않는다(두 번 돌려주는 일을 막는다).
+ * - 돌려주지 못해도 예외를 던지지 않는다. 호출한 쪽은 원래 실패 응답을 그대로 보낸다.
+ */
+export async function refundAiDailyBudget(
+  env: AiBudgetEnv,
+  input: {
+    readonly userId: string;
+    readonly feature: AiBudgetFeature;
+    /** consumeAiDailyBudget이 돌려준 userCount */
+    readonly userCount: number;
+    /** 셀 때 쓴 시각. 자정을 넘겨 실패해도 센 날짜에서 뺀다 */
+    readonly nowMs: number;
+  },
+  fetchFn: typeof fetch = fetch,
+): Promise<boolean> {
+  if (!Number.isSafeInteger(input.userCount) || input.userCount < 1) return false;
+  const usageDate = kstDateStr(input.nowMs);
+  const scope = `user:${input.feature}`;
+  const base = env.SUPABASE_URL?.trim().replace(/\/+$/, "") ?? "";
+  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
+
+  if (env.ALLOW_DEMO_STORE === "true" || !base || !serviceKey) {
+    const userKey = `${usageDate}|${scope}|${input.userId}`;
+    if (memoryDailyCounts.get(userKey) !== input.userCount) return false;
+    memoryDailyCounts.set(userKey, input.userCount - 1);
+    return true;
+  }
+
+  const query = new URLSearchParams({
+    usage_date: `eq.${usageDate}`,
+    scope: `eq.${scope}`,
+    bucket_key: `eq.${input.userId}`,
+    count: `eq.${input.userCount}`,
+  });
+  try {
+    const response = await fetchFn(`${base}/rest/v1/ai_daily_usage?${query.toString()}`, {
+      method: "PATCH",
+      headers: {
+        apikey: serviceKey,
+        authorization: `Bearer ${serviceKey}`,
+        "content-type": "application/json",
+        prefer: "return=minimal",
+      },
+      body: JSON.stringify({ count: input.userCount - 1, updated_at: new Date().toISOString() }),
+      signal: AbortSignal.timeout(BUDGET_RPC_TIMEOUT_MS),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
