@@ -1,5 +1,7 @@
 import {
+  clock,
   defaultPeriod,
+  minutesOf,
   sameTerm,
   sortClasses,
   termLabel,
@@ -55,6 +57,8 @@ export type TimetableImport = ReturnType<typeof useTimetableImport>;
 export function useTimetableImport(consent: boolean, today: string) {
   const [captures, setCaptures] = useState<readonly Capture[]>([]);
   const [link, setLink] = useState<string | null>(null);
+  /** 한 번에 넣을 수 있는 수를 넘어 빠진 파일 수 */
+  const [skipped, setSkipped] = useState(0);
   /** 파일을 화면 위로 끌고 온 동안 true */
   const [dragging, setDragging] = useState(false);
   const busy = useRef(false);
@@ -77,6 +81,7 @@ export function useTimetableImport(consent: boolean, today: string) {
     async (files: readonly Blob[], sample = false) => {
       setLink(null);
       const room = CAPTURES_MAX - latest.current.length;
+      setSkipped(Math.max(0, files.length - Math.max(0, room)));
       const picked = files.slice(0, Math.max(0, room)).map((file) => ({ id: crypto.randomUUID(), file }));
       setCaptures((prev) => [...prev, ...picked.map(({ id }) => ({ id, sample, image: null, approved: false, error: null, read: null }))]);
       for (const { id, file } of picked) {
@@ -173,12 +178,16 @@ export function useTimetableImport(consent: boolean, today: string) {
     captures,
     link,
     dragging,
+    skipped,
     add,
     addSample,
     approve: () => setCaptures((prev) => prev.map((item) => (item.image ? { ...item, approved: true } : item))),
     retry: (id: string) => patch(id, { error: null, approved: true }),
     remove: (id: string) => setCaptures((prev) => prev.filter((item) => item.id !== id)),
-    clear: () => setCaptures([]),
+    clear: () => {
+      setSkipped(0);
+      setCaptures([]);
+    },
     change: (id: string, update: (read: ReadTimetable) => ReadTimetable) =>
       setCaptures((prev) => prev.map((item) => (item.id === id && item.read ? { ...item, read: update(item.read) } : item))),
   };
@@ -313,15 +322,22 @@ export function ImportPanel({
   if (!stage) return null;
 
   const classCount = ready.reduce((sum, item) => sum + item.read.classes.length, 0);
-  const checkCount = ready.reduce((sum, item) => sum + (item.read.measured ? item.read.classes.filter((entry) => entry.check.length > 0).length : 0), 0);
+  const asked = ready.map((item) => openChecks(item.read));
+  const checkCount = asked.reduce((sum, item) => sum + item.rows.length, 0);
   const twins = ready.filter((item, index) => ready.some((other, at) => at < index && sameTerm(other.read, item.read)));
   const guessed = ready.filter((item) => item.read.termGuessed);
   /** 고치기 전에는 넣을 수 없는 캡처: 학기가 겹치거나, 수업이 하나도 없거나, 여러 장인데 어림한 학기를 확인하지 않았다 */
   const blocked = twins[0] ?? ready.find((item) => item.read.classes.length === 0) ?? (ready.length > 1 ? guessed[0] : undefined);
   const [only] = ready;
+  const toCheck = [guessed.length > 0 ? "학기" : "", asked.some((item) => item.times) ? "시간" : "", checkCount > 0 ? `수업 ${checkCount}개` : ""].filter(Boolean);
 
   return (
     <section className="z-jcard z-import" aria-labelledby="import-title" ref={panel}>
+      {flow.skipped > 0 ? (
+        <p className="z-skipped" role="status">
+          한 번에 {CAPTURES_MAX}장까지 읽어요. {flow.skipped}장은 빠졌으니, 이번 것을 저장한 뒤 다시 올려 주세요.
+        </p>
+      ) : null}
       {stage === "ask" ? (
         <div className="z-asking">
           <ul className="z-shots" aria-label="AI에 보낼 그림">
@@ -393,11 +409,9 @@ export function ImportPanel({
           <p className="z-sub">
             {twins.length > 0
               ? "같은 학기로 읽은 캡처가 있어요. 학기를 바꾸거나 한 장을 빼 주세요."
-              : guessed.length > 0
-                ? `학기${checkCount > 0 ? `와 수업 ${checkCount}개` : ""}를 확인해 주세요. 나머지는 캡처와 견줘 보기만 하면 돼요.`
-                : checkCount > 0
-                  ? `확인할 수업이 ${checkCount}개 있어요. 나머지는 캡처와 견줘 보기만 하면 돼요.`
-                  : "캡처와 맞는지 보고, 틀린 수업은 눌러서 고쳐 주세요."}
+              : toCheck.length > 0
+                ? `${toCheck.join(", ")}${toCheck.at(-1) === "시간" ? "을" : "를"} 확인해 주세요. 나머지는 캡처와 견줘 보기만 하면 돼요.`
+                : "캡처와 맞는지 보고, 틀린 수업은 눌러서 고쳐 주세요."}
           </p>
           {ready.map((item) => (
             <ReviewCard
@@ -562,6 +576,20 @@ export function TermFields({
   );
 }
 
+/** 학생에게 물을 것. 시각이 통째로 애매하면(AI가 읽은 시각이거나 한 시간쯤 밀렸을 수 있으면) 수업마다 묻지 않고 한 번에 묻는다. */
+function openChecks(read: ReadTimetable): {
+  readonly times: boolean;
+  readonly rows: readonly { readonly item: ReadClass; readonly index: number }[];
+} {
+  const doubtful = read.classes.filter((item) => item.check.includes("time")).length;
+  const times = doubtful > 0 && (!read.measured || (doubtful > 1 && doubtful === read.classes.length));
+  const rows = read.classes.flatMap((item, index) => {
+    const check = times ? item.check.filter((key) => key !== "time") : item.check;
+    return read.measured && check.length > 0 ? [{ item: { ...item, check }, index }] : [];
+  });
+  return { times, rows };
+}
+
 const CHECK_WORD: Readonly<Record<ClassCheck, string>> = { time: "시간", name: "강의명", room: "강의실" };
 
 /** 확인할 수업 하나. 캡처에서 오려 낸 그 칸을 옆에 두고, 두 가지로 읽혔으면 고르게 하고 아니면 맞는지 묻는다. */
@@ -644,17 +672,22 @@ function ReviewCard({
   const [editing, setEditing] = useState<number | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const setClasses = (next: readonly ReadClass[]): void => onChange((prev) => ({ ...prev, classes: sortClasses(next) }));
+  const { times: unsureTimes, rows: checks } = openChecks(read);
   const settle = (index: number, change: Partial<ReadClass>): void =>
     setClasses(
       read.classes.map((item, at) => {
         if (at !== index) return item;
         const { otherName: _name, otherRoom: _room, ...rest } = item;
-        return { ...rest, ...change, check: [] };
+        return { ...rest, ...change, check: unsureTimes ? item.check.filter((key) => key === "time") : [] };
       }),
     );
+  /** 시간표를 통째로 옮긴다. 하루를 벗어나면 옮기지 않는다 */
+  const shiftAll = (minutes: number): void => {
+    const moved = read.classes.map((item) => ({ item, start: minutesOf(item.start) + minutes, end: minutesOf(item.end) + minutes }));
+    if (moved.some(({ start, end }) => start < 0 || end >= 24 * 60)) return;
+    setClasses(moved.map(({ item, start, end }) => ({ ...item, start: clock(start), end: clock(end) })));
+  };
   const shotOf = (item: ReadClass | undefined): string | undefined => (image?.kind === "table" && item?.cell ? image.cells[item.cell - 1] : undefined);
-  const checks = read.measured ? read.classes.flatMap((item, index) => (item.check.length > 0 ? [{ item, index }] : [])) : [];
-  const unsureTimes = !read.measured && read.classes.some((item) => item.check.includes("time"));
   const empty = read.classes.length === 0;
   // 여러 학기를 넣을 때 확인할 것이 없는 학기는 접어 둔다. 손볼 것이 있으면 늘 펼친다
   const needsLook = twin || empty || read.termGuessed || unsureTimes || checks.length > 0;
@@ -693,11 +726,22 @@ function ReviewCard({
       {unsureTimes ? (
         <div className="z-check-all">
           <p>
-            <b>시간을 꼭 확인해 주세요.</b> 캡처에서 칸 위치를 재지 못해 AI가 읽은 시간을 넣었어요.
+            <b>시간을 꼭 확인해 주세요.</b>{" "}
+            {read.measured ? "시간표가 통째로 한 시간쯤 밀렸을 수 있어요. 첫 수업 시간이 캡처와 같은지 봐 주세요." : "캡처에서 칸 위치를 재지 못해 AI가 읽은 시간을 넣었어요."}
           </p>
           <button type="button" onClick={() => setClasses(read.classes.map((item) => ({ ...item, check: item.check.filter((key) => key !== "time") })))}>
             시간이 모두 맞아요
           </button>
+          {read.measured ? (
+            <span className="z-shift">
+              <button type="button" className="z-quiet" onClick={() => shiftAll(-60)}>
+                한 시간 당기기
+              </button>
+              <button type="button" className="z-quiet" onClick={() => shiftAll(60)}>
+                한 시간 늦추기
+              </button>
+            </span>
+          ) : null}
         </div>
       ) : null}
       {checks.length > 0 ? (
@@ -752,7 +796,7 @@ function ReviewCard({
           <h3>{termLabel(read)}</h3>
           <p>
             수업 {read.classes.length}개
-            {read.termGuessed || checks.length > 0 ? ` · 확인할 것 ${checks.length + (read.termGuessed ? 1 : 0)}개` : ""}
+            {needsLook && !twin && !empty ? ` · 확인할 것 ${checks.length + (read.termGuessed ? 1 : 0) + (unsureTimes ? 1 : 0)}개` : ""}
           </p>
           {needsLook ? null : (
             <button type="button" className="z-quiet" aria-expanded={open} onClick={() => setFolded(open)}>

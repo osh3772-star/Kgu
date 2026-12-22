@@ -851,6 +851,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-mark{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 28px} .zip .z-mark>div{flex:1 1 320px} .zip .z-mark h2{font-size:24px}
 /* 캡처를 읽고 확인하는 칸 */
 .zip .z-import{background:var(--cream);color:var(--deep)} .zip .z-jcard.z-import .z-sub{color:#3F3A2F}
+.zip .z-skipped{margin-bottom:16px;padding:12px 16px;border-radius:14px;background:#FFEFCF;color:#4A2C05;font-weight:650;line-height:1.45}
 .zip .z-asking{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}
 .zip .z-shots{display:flex;gap:14px;padding:0;list-style:none;overflow-x:auto;scroll-snap-type:x proximity}
 .zip .z-sendfacts{display:grid;gap:12px;margin-top:18px} .zip .z-sendfacts div{display:grid;grid-template-columns:82px minmax(0,1fr);gap:4px 12px} .zip .z-sendfacts :is(dt,dd){margin:0;font-size:17px;line-height:1.5} .zip .z-sendfacts dt{font-weight:800} .zip .z-sendfacts dd{font-weight:550;text-wrap:pretty}
@@ -873,6 +874,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:8px;margin-top:16px;padding:0;list-style:none}
 .zip :is(.z-checks li,.z-check-all){padding:14px 16px;border-radius:14px;background:#FFEFCF;color:#4A2C05;line-height:1.45}
 .zip .z-check-all{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;margin-top:16px}
+.zip .z-shift{display:flex;flex-wrap:wrap;gap:4px 20px}
 .zip .z-checks li{display:flex;align-items:center;gap:18px} .zip .z-checks li>div{flex:1;min-width:0} .zip .z-checks p{font-size:16px;font-weight:600} .zip .z-checks strong{display:block;font-size:19px;font-weight:800;text-wrap:pretty}
 .zip .z-checks span{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-top:8px}
 .zip :is(.z-checks,.z-check-all) button:not(.z-quiet){min-height:46px;padding:0 20px;border:0;border-radius:11px;background:#fff;color:var(--deep);font-size:17px;font-weight:750;text-align:left} .zip :is(.z-checks,.z-check-all) button:not(.z-quiet):hover{background:var(--tape)}
