@@ -545,11 +545,12 @@ export function googleSaveOutcome(result: GoogleCalendarUpsertResult, title: str
       message: "구글 캘린더 권한이 만료됐어요. 다시 연결하거나 버튼을 한 번 더 눌러 새 탭에서 넣어 주세요",
     };
   }
+  const reason = "message" in result ? result.message : "구글 캘린더에 넣지 못했어요.";
   return {
     saved: false,
     googleEventId: null,
     clearToken: false,
     fallbackToLink: true,
-    message: `${result.message} 옆의 "새 탭에서 넣기"로 넣을 수 있어요`,
+    message: `${reason} 옆의 "새 탭에서 넣기"로 넣을 수 있어요`,
   };
 }
