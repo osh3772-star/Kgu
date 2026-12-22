@@ -47,13 +47,18 @@ export function readJevConfig(env: { JEV_API_KEY?: string; JEV_MODEL_ID?: string
   return { apiKey, model: model && MODEL_PATTERN.test(model) ? model : DEFAULT_JEV_MODEL };
 }
 
-async function post(body: string, apiKey: string, fetchFn: typeof fetch): Promise<Response> {
+async function post(
+  body: string,
+  apiKey: string,
+  fetchFn: typeof fetch,
+  extraHeaders: Readonly<Record<string, string>> = {},
+): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     return await fetchFn(JEV_API_URL, {
       method: "POST",
-      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", ...extraHeaders },
       body,
       signal: controller.signal,
     });
@@ -191,5 +196,32 @@ export async function reviewJobRecommendationsWithJev(
     return readJobReview(await response.json(), recs.length);
   } catch {
     return none;
+  }
+}
+
+/**
+ * 그림 한 장(JPEG)에 대해 묻는다. 질문에서는 그림을 `name`으로 부른다.
+ * Jev의 그림 입력은 아직 시험 기능(헤더를 켜야 함)이라, 답을 못 받으면 null을 돌려주고 부르는 쪽은 채점 없이 이어 간다.
+ * 공식 문서: https://docs.typesafe.ai/images.md
+ */
+export async function askJevAboutImage(
+  name: string,
+  jpegBase64: string,
+  questions: Readonly<Record<string, unknown>>,
+  config: JevConfig,
+  fetchFn: typeof fetch = fetch,
+): Promise<unknown> {
+  const reference = crypto.randomUUID();
+  const body = JSON.stringify({
+    model: config.model,
+    state: { [name]: reference },
+    assets: { [reference]: { type: "image", format: "jpg", data_base64: jpegBase64 } },
+    questions,
+  });
+  try {
+    const response = await post(body, config.apiKey, fetchFn, { "TypeSafe-Danger-Zone-Images": "true" });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
   }
 }

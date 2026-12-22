@@ -3,15 +3,17 @@ import {
   JOB_CATEGORIES,
   JOB_EMPLOYMENT_TYPES,
   JOB_REGIONS,
+  parseTimetables,
   type CareerAvailability,
   type JobCategory,
   type JobEmploymentType,
   type JobRegion,
+  type Timetable,
 } from "@kgu/shared";
 
 /**
  * 내 대학생활(/my) 및 인턴·취업(/jobs)에서 쓰는 학생의 계획:
- * 들은 학점, 스펙, 남은 필수과목, 다 한 일, 커리어 희망 조건, 저장/지원 공고.
+ * 들은 학점, 스펙, 남은 필수과목, 다 한 일, 커리어 희망 조건, 저장/지원 공고, 학기별 시간표(/timetable).
  * ManagerProfile 안에 들어 있어서 로그인 전에는 이 브라우저에, 로그인하면 내 계정에 같이 저장된다.
  */
 
@@ -73,6 +75,10 @@ export type StudentPlan = {
   readonly career: CareerPlan;
   /** 관심 저장 및 지원 현황을 관리 중인 공고 */
   readonly savedJobs: readonly SavedJob[];
+  /** 학기별 시간표. 캡처 이미지는 저장하지 않고 강의명·강의실·요일·시각·학기 기간만 둔다 */
+  readonly timetables: readonly Timetable[];
+  /** 시간표 캡처를 외부 AI로 보내는 데 동의했는지 */
+  readonly timetableAiConsent: boolean;
 };
 
 export const LOADS: readonly SemesterLoad[] = [15, 18, 21];
@@ -111,6 +117,8 @@ export const DEFAULT_PLAN: StudentPlan = {
   done: [],
   career: DEFAULT_CAREER_PLAN,
   savedJobs: [],
+  timetables: [],
+  timetableAiConsent: false,
 };
 
 function texts(raw: unknown, maxLength: number, maxCount: number): string[] {
@@ -211,6 +219,8 @@ export function parsePlan(raw: unknown): StudentPlan {
     done: texts(record["done"], 120, DONE_MAX),
     career: parseCareerPlan(record["career"]),
     savedJobs: parseSavedJobs(record["savedJobs"]),
+    timetables: parseTimetables(record["timetables"]),
+    timetableAiConsent: record["timetableAiConsent"] === true,
   };
 }
 
@@ -256,5 +266,8 @@ export function mergePlans(remote: StudentPlan, local: StudentPlan): StudentPlan
       aiConsentUpdatedAt,
     },
     savedJobs: mergeSavedJobs(remote.savedJobs, local.savedJobs),
+    // 같은 학기가 둘 다 있으면 앞에 둔 계정 것이 남는다
+    timetables: parseTimetables([...remote.timetables, ...local.timetables]),
+    timetableAiConsent: remote.timetableAiConsent || local.timetableAiConsent,
   };
 }

@@ -15,7 +15,7 @@ import {
 } from "../src/content/screens.ts";
 import { PRIVACY, TERMS } from "../src/content/legal.ts";
 import { DEMO_TAP_SCRIPT } from "../src/lib/demo-tap.ts";
-import { JOBS_META, MY_META, SITE_ORIGIN, START_META, ZIP_FABRIC, ZIP_META } from "../src/content/zip.ts";
+import { JOBS_META, MY_META, SITE_ORIGIN, START_META, TIMETABLE_META, ZIP_FABRIC, ZIP_META } from "../src/content/zip.ts";
 
 /**
  * 정적 웹 내보내기 뒤처리.
@@ -36,7 +36,7 @@ const ADMIN_META = {
   description: "대학생zip 관리자 전용 화면이에요.",
 } as const;
 /** 대학생zip 전용 레이아웃 화면: SiteNav 대신 대학생zip 전용 헤더를 쓴다 */
-const ZIP_FILES = ["index.html", "start.html", "my.html", "jobs.html"] as const;
+const ZIP_FILES = ["index.html", "start.html", "my.html", "jobs.html", "timetable.html"] as const;
 const requiredFiles = [...ZIP_FILES, ...screenFiles, ...legalFiles, "contact.html", ADMIN_META.file, "+not-found.html"];
 const FONT_FILE = "fonts/baskinrobbins-r.otf";
 const LOGO_FILE = "zip/logo.webp";
@@ -54,6 +54,7 @@ const routeMeta: readonly RouteMeta[] = [
   { file: "start.html", title: START_META.title, description: START_META.description, themeColor: ZIP_FABRIC },
   { file: "my.html", title: MY_META.title, description: MY_META.description, themeColor: ZIP_FABRIC },
   { file: "jobs.html", title: JOBS_META.title, description: JOBS_META.description, themeColor: ZIP_FABRIC },
+  { file: "timetable.html", title: TIMETABLE_META.title, description: TIMETABLE_META.description, themeColor: ZIP_FABRIC },
   ...SCREEN_ORDER.map((key) => ({
     file: `${key}.html`,
     title: pageTitle(key),
@@ -191,7 +192,7 @@ function assertStaticMarkers() {
         }
       }
       // 오른쪽 위 메뉴(TopMenu)는 모든 화면이 같은 항목을 쓴다. 로그인 링크는 돌아올 화면(next)이 붙을 수 있다.
-      for (const link of ['href="/my"', 'href="/recommend"', 'href="/jobs"', 'href="/calendar"', 'href="/login']) {
+      for (const link of ['href="/my"', 'href="/recommend"', 'href="/jobs"', 'href="/timetable"', 'href="/calendar"', 'href="/login']) {
         if (!html.includes(link)) {
           throw new Error(`${file} 메뉴에 ${link} 링크가 없습니다.`);
         }

@@ -245,7 +245,7 @@ export function toStrictOpenAiJsonSchema(node: unknown): unknown {
   return out;
 }
 
-function parseJsonAnswerText(text: string): unknown {
+export function parseJsonAnswerText(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
   } catch {

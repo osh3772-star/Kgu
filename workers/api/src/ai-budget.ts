@@ -9,7 +9,7 @@
  * - AI 호출이 실패하면 refundAiDailyBudget으로 그 사용자의 횟수만 돌려준다(전체 횟수는 그대로).
  */
 
-export type AiBudgetFeature = "explain" | "jobs_recommend";
+export type AiBudgetFeature = "explain" | "jobs_recommend" | "timetable";
 
 export type AiBudgetEnv = {
   SUPABASE_URL?: string;
@@ -17,8 +17,19 @@ export type AiBudgetEnv = {
   ALLOW_DEMO_STORE?: string;
   AI_DAILY_USER_LIMIT_EXPLAIN?: string;
   AI_DAILY_USER_LIMIT_JOBS?: string;
+  AI_DAILY_USER_LIMIT_TIMETABLE?: string;
   AI_DAILY_GLOBAL_LIMIT?: string;
 };
+
+/**
+ * DB 함수(20261223000000_ai_daily_usage.sql)는 기능 이름을 explain·jobs_recommend만 받는다.
+ * 시간표는 explain 칸을 빌리되 사용자 열쇠 앞에 timetable:을 붙여 설명 횟수와 섞이지 않게 센다.
+ */
+export const TIMETABLE_BUCKET_PREFIX = "timetable:";
+
+function budgetBucket(feature: AiBudgetFeature, userId: string): { readonly feature: "explain" | "jobs_recommend"; readonly userId: string } {
+  return feature === "timetable" ? { feature: "explain", userId: `${TIMETABLE_BUCKET_PREFIX}${userId}` } : { feature, userId };
+}
 
 export type AiBudgetResult =
   | {
@@ -42,6 +53,10 @@ export type AiBudgetResult =
 export const DEFAULT_USER_LIMIT_EXPLAIN = 20;
 export const DEFAULT_USER_LIMIT_JOBS = 20;
 export const DEFAULT_GUEST_TRIAL_LIMIT_JOBS = 1;
+/** 여덟 학기를 한 번에 올리고 몇 장은 다시 올릴 수 있는 만큼 */
+export const DEFAULT_USER_LIMIT_TIMETABLE = 30;
+/** 비로그인은 주소(IP)로 센다. 학교 와이파이처럼 여럿이 한 주소를 같이 쓰는 곳을 생각해 넉넉히 둔다 */
+export const DEFAULT_GUEST_LIMIT_TIMETABLE = 20;
 export const DEFAULT_GLOBAL_LIMIT = 300;
 
 const KST_OFFSET_MS = 9 * 3_600_000;
@@ -68,7 +83,9 @@ export function readAiBudgetLimits(
   const userLimit =
     feature === "explain"
       ? parsePositiveLimit(env.AI_DAILY_USER_LIMIT_EXPLAIN, DEFAULT_USER_LIMIT_EXPLAIN)
-      : parsePositiveLimit(env.AI_DAILY_USER_LIMIT_JOBS, DEFAULT_USER_LIMIT_JOBS);
+      : feature === "timetable"
+        ? parsePositiveLimit(env.AI_DAILY_USER_LIMIT_TIMETABLE, DEFAULT_USER_LIMIT_TIMETABLE)
+        : parsePositiveLimit(env.AI_DAILY_USER_LIMIT_JOBS, DEFAULT_USER_LIMIT_JOBS);
   const globalLimit = parsePositiveLimit(env.AI_DAILY_GLOBAL_LIMIT, DEFAULT_GLOBAL_LIMIT);
   return { userLimit, globalLimit };
 }
@@ -91,6 +108,15 @@ function userLimitFailure(
   isGuest = false,
   memberDailyLimit = DEFAULT_USER_LIMIT_JOBS,
 ): AiBudgetResult {
+  if (feature === "timetable") {
+    return {
+      ok: false,
+      status: 429,
+      error: "daily_user_limit",
+      message: `오늘 시간표 읽기 횟수(${userLimit}회)를 모두 썼어요. ${isGuest ? `로그인하면 하루 ${memberDailyLimit}회까지 쓸 수 있어요. ` : ""}수업은 직접 넣을 수도 있어요.`,
+      retryAfterSec: secondsUntilKstMidnight(nowMs),
+    };
+  }
   if (isGuest) {
     return {
       ok: false,
@@ -209,6 +235,7 @@ export async function consumeAiDailyBudget(
     input.userLimitOverride >= 1
       ? input.userLimitOverride
       : memberDailyLimit;
+  const bucket = budgetBucket(input.feature, input.userId);
   const base = env.SUPABASE_URL?.trim().replace(/\/+$/, "") ?? "";
   const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
 
@@ -236,8 +263,8 @@ export async function consumeAiDailyBudget(
       },
       body: JSON.stringify({
         p_usage_date: usageDate,
-        p_user_id: input.userId,
-        p_feature: input.feature,
+        p_user_id: bucket.userId,
+        p_feature: bucket.feature,
         p_user_limit: userLimit,
         p_global_limit: globalLimit,
       }),
@@ -294,12 +321,12 @@ export async function refundAiDailyBudget(
 ): Promise<boolean> {
   if (!Number.isSafeInteger(input.userCount) || input.userCount < 1) return false;
   const usageDate = kstDateStr(input.nowMs);
-  const scope = `user:${input.feature}`;
+  const bucket = budgetBucket(input.feature, input.userId);
   const base = env.SUPABASE_URL?.trim().replace(/\/+$/, "") ?? "";
   const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
 
   if (env.ALLOW_DEMO_STORE === "true" || !base || !serviceKey) {
-    const userKey = `${usageDate}|${scope}|${input.userId}`;
+    const userKey = `${usageDate}|user:${input.feature}|${input.userId}`;
     if (memoryDailyCounts.get(userKey) !== input.userCount) return false;
     memoryDailyCounts.set(userKey, input.userCount - 1);
     return true;
@@ -307,8 +334,8 @@ export async function refundAiDailyBudget(
 
   const query = new URLSearchParams({
     usage_date: `eq.${usageDate}`,
-    scope: `eq.${scope}`,
-    bucket_key: `eq.${input.userId}`,
+    scope: `eq.user:${bucket.feature}`,
+    bucket_key: `eq.${bucket.userId}`,
     count: `eq.${input.userCount}`,
   });
   try {

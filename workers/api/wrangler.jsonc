@@ -14,6 +14,9 @@
     "AI_MODEL_ID": "solar-mini-4-5",
     "AI_FALLBACK_MODEL_ID": "none",
     "AI_REASONING_EFFORT": "max",
+    // 시간표 캡처를 읽는 이미지 AI. 키는 wrangler secret TIMETABLE_AI_API_KEY로만 넣는다(docs/timetable.md)
+    "TIMETABLE_AI_URL": "https://vaaya.ai/api/llm/v1/chat/completions",
+    "TIMETABLE_AI_MODEL_ID": "deepseek/deepseek-v4.1-flash:free",
     "ALLOWED_ORIGIN": "https://team03-app.team03click.workers.dev,https://kgu-calendar.pages.dev",
     // 사이트 문의 알림을 받을 운영자 메일(보내는 키 RESEND_API_KEY는 wrangler secret으로만)
     "CONTACT_TO": "team03click@gmail.com"

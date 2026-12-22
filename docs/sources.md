@@ -252,6 +252,14 @@ Graph API Business Discovery는 대상이 비즈니스·크리에이터 계정�
 - 국가장학금의 "C학점 수준", 국가근로의 "12학점 이상", 국가우수장학금의 "8구간 이하·2~4학년"은 원문과 달라 고치거나 뺐습니다.
 - 교내 장학금은 안내가 2023학년도 기준이라 "올해 공고 확인"을 남기고 적합도 '상'을 주지 않습니다.
 
+### 11. 공휴일 (시간표에서 수업을 빼는 날)
+
+시간표의 수업은 공휴일에 캘린더에 뜨지 않습니다. 표는 `packages/shared/src/timetable.ts`의 `HOLIDAYS`에 있고, 평일만 넣었습니다(2026-12-22 확인).
+
+- 2026·2027년 공휴일과 대체공휴일: 한국천문연구원 월력요항 <https://astro.kasi.re.kr/kor/life/post/calendarData?year=2026>, <https://astro.kasi.re.kr/kor/life/post/calendarData?year=2027>
+- 2026년에 새로 공휴일이 된 노동절(5월 1일)·제헌절(7월 17일): 위 2026년 자료에는 반영 전이라 보도로 확인했습니다. <https://kbthink.com/life/daily/2027-calendar-holidays.html>, <https://www.fnnews.com/news/202606290904291637>
+- 2025년 이전과 2028년 이후는 표에 없어서, 그 학기 시간표는 공휴일에도 수업이 뜹니다. 임시공휴일이 생기면 표에 더합니다.
+
 ## 관리자 등록에 쓰는 방법
 
 - `sources`: 위 공식 사이트를 `school`, `name`, `list_url`, `kind`로 등록합니다. 경기대·한국장학재단 공지 목록은 `notice_board`, 국세청 세금 안내는 `tax_authority`, 인스타그램은 `instagram`입니다.

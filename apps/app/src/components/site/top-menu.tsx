@@ -11,6 +11,7 @@ export const TOP_MENU: readonly { readonly href: string; readonly label: string;
   { href: "/my", label: "내 대학생활", also: ["/info"] },
   { href: "/recommend", label: "장학·지원금", also: ["/prepare", "/vault"] },
   { href: "/jobs", label: "인턴·취업" },
+  { href: "/timetable", label: "시간표" },
   { href: "/calendar", label: "캘린더" },
 ];
 

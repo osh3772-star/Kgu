@@ -11,7 +11,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/schemas.test.ts src/matching.test.ts src/extraction.test.ts src/ai-extraction.test.ts src/ai-explain.test.ts src/ics.test.ts src/jev.test.ts src/jobs.test.ts src/youth-policies.test.ts",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/schemas.test.ts src/matching.test.ts src/extraction.test.ts src/ai-extraction.test.ts src/ai-explain.test.ts src/ics.test.ts src/jev.test.ts src/jobs.test.ts src/youth-policies.test.ts src/timetable.test.ts",
     "gen:types": "supabase gen types typescript --schema public > src/database.types.ts",
     "gen:types:remote": "supabase gen types typescript --schema public --remote > src/database.types.ts"
   },

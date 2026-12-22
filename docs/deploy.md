@@ -47,6 +47,7 @@ pnpm --filter @kgu/api exec wrangler secret put AI_API_KEY        # Gemini 키 (
 pnpm --filter @kgu/api exec wrangler secret put ADMIN_API_TOKEN   # 관리자 추출 API 키 (없으면 /api/extract가 503)
 pnpm --filter @kgu/api exec wrangler secret put DATA_GO_KR_KEY    # 공공데이터포털 일반 인증키 (없으면 /api/kosaf가 503)
 pnpm --filter @kgu/api exec wrangler secret put JEV_API_KEY       # TypeSafe Jev 키 (없으면 판정 AI 재확인을 건너뜀)
+pnpm --filter @kgu/api exec wrangler secret put TIMETABLE_AI_API_KEY  # 시간표 캡처를 읽는 이미지 AI 키 (없으면 시간표는 직접 넣기만 됨, docs/timetable.md)
 pnpm --filter @kgu/api exec wrangler secret put AI_MODEL_ID       # 선택: 기본 gemini-helium (보통 넣지 않음)
 ```
 
