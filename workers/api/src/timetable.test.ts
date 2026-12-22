@@ -165,6 +165,33 @@ test("무료 하루 한도를 다 쓰면 다시 묻지 않고, 내일 다시 하
   assert.equal(calls.length, 2);
 });
 
+test("첫 번째 AI가 막히면 무료 예비 AI로 읽고, 하루 25장을 넘으면 부르지 않는다", async () => {
+  const full = Response.json({ error: { code: "free_daily_limit" } }, { status: 429 });
+  let runs = 0;
+  const AI = {
+    run: async (_model: string, input: Record<string, unknown>) => {
+      runs += 1;
+      const answer = JSON.stringify(input).includes(TABLE) ? TABLE_ANSWER : SHEET_ANSWER;
+      return { choices: [{ message: { content: JSON.stringify(answer) }, finish_reason: "stop" }] };
+    },
+  };
+  fakeServices({ table: [full], sheet: [full] });
+  const { status, body } = await read(REQUEST, { AI });
+  assert.equal(status, 200);
+  assert.ok(body.status === "ok" && body.model.includes("qwen") && body.classes.length === 2);
+  assert.equal(runs, 2);
+  for (let i = 1; i <= 26; i += 1) {
+    resetRateLimitsForTests();
+    await read(REQUEST, { AI }, { "cf-connecting-ip": `203.0.113.${20 + i}` });
+  }
+  assert.equal(runs, 50);
+  // 예비까지 실패하면 첫 번째 AI의 이유를 알린다
+  resetAiBudgetForTests();
+  resetRateLimitsForTests();
+  const broken = await read(REQUEST, { AI: { run: async () => Promise.reject(new Error("down")) } });
+  assert.ok(broken.body.status === "error" && broken.body.error === "ai_daily_limit");
+});
+
 test("시간표가 아니면 422, 키가 없으면 503으로 직접 넣기를 안내한다", async () => {
   fakeServices({ table: [{ isTimetable: false, classes: [] }] });
   const other = await read();

@@ -112,6 +112,7 @@ test("서버 답에서 틀린 수업은 버리고, 하나도 안 남으면 실�
   const reading = parseReading({ status: "ok", measured: true, semester: { year: 2025, term: "2" }, classes: [GOOD, { ...GOOD, start: "25:00" }, null] });
   assert.deepEqual(reading, {
     measured: true,
+    reader: "DeepSeek V4.1 Flash",
     semester: { year: 2025, term: "2" },
     classes: [{ name: "회계이론", room: "5103", day: 3, start: "15:00", end: "17:50", check: ["room"], otherRoom: "5108", cell: 1 }],
   });

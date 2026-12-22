@@ -24,6 +24,8 @@ export type TimetableReading = {
   readonly semester: { readonly year: number; readonly term: TermKey } | null;
   /** 요일·시각을 캡처에서 쟀는가. false면 AI가 읽은 시각이라 모두 확인해야 한다 */
   readonly measured: boolean;
+  /** 글자를 읽은 AI 이름(화면 표시용) */
+  readonly reader: string;
 };
 
 export type TimetableReadResult =
@@ -73,6 +75,7 @@ export function parseReading(raw: unknown): TimetableReading | null {
         classes,
         semester: isRecord(semester) && term && typeof semester["year"] === "number" ? { year: semester["year"], term } : null,
         measured: raw["measured"] === true,
+        reader: typeof raw["model"] === "string" && raw["model"].includes("qwen") ? "Qwen 3.8" : "DeepSeek V4.1 Flash",
       };
 }
 
