@@ -355,7 +355,17 @@ export function snapClassTime(rawStart: number, rawEnd: number, errorMinutes: nu
   return [start, nearest(rawEnd, (value) => COMMON_LENGTHS.has(value - start))];
 }
 
-type Axis = { readonly dayShift: number; readonly base: number; readonly scale: number; readonly pairs: ReadonlyMap<number, number> };
+type Axis = {
+  readonly dayShift: number;
+  readonly base: number;
+  readonly scale: number;
+  readonly pairs: ReadonlyMap<number, number>;
+  /** 다른 시각 축도 비슷하게 맞아서 믿을 수 없다 */
+  readonly unsure: boolean;
+};
+
+/** 대학 수업은 대개 50분 이상이다. 절반 넘는 칸이 이보다 짧아지는 축은 줄 간격을 잘못 본 것이다 */
+const SHORTEST_CLASS = 45;
 
 /** 이만큼(분) 안쪽이면 같은 칸으로 본다. 시험에서 AI가 읽은 시작은 30분, 끝은 50분까지 어긋났다 */
 const PAIR_START = 45;
@@ -366,8 +376,12 @@ const PAIR_END = 75;
  * 줄 하나가 한 시간인 표와 30분인 표를 모두 본다.
  */
 function alignAxis(blocks: readonly MeasuredBlock[], classes: TableReading["classes"]): Axis | null {
-  let best: (Axis & { readonly error: number }) | null = null;
+  type Found = Omit<Axis, "unsure"> & { readonly error: number };
+  const found: Found[] = [];
+  const lengths = blocks.map((block) => block.to - block.from).sort((a, b) => a - b);
+  const usual = lengths[Math.floor(lengths.length / 2)] ?? 0;
   for (const scale of [60, 30]) {
+    if (scale === 30 && usual * scale < SHORTEST_CLASS) continue;
     for (let dayShift = 0; dayShift <= 6; dayShift += 1) {
       if (blocks.some((block) => block.col + dayShift < 0 || block.col + dayShift > 6)) continue;
       for (let base = 0; base < 24 * 60; base += scale) {
@@ -392,13 +406,29 @@ function alignAxis(blocks: readonly MeasuredBlock[], classes: TableReading["clas
           pairs.set(index, pick);
           error += off;
         });
-        if (!best || pairs.size > best.pairs.size || (pairs.size === best.pairs.size && error < best.error)) {
-          best = { dayShift, base, scale, pairs, error };
-        }
+        if (pairs.size * 2 > blocks.length) found.push({ dayShift, base, scale, pairs, error });
       }
     }
   }
-  return best && best.pairs.size * 2 > blocks.length ? best : null;
+  const [best, second] = found.sort((a, b) => b.pairs.size - a.pairs.size || a.error - b.error);
+  if (!best) return null;
+  const unsure = second !== undefined && second.pairs.size === best.pairs.size && second.error < best.error * 1.3;
+  return { ...best, pairs: pairRest(blocks, classes, best), unsure };
+}
+
+/** 시각이 많이 어긋나 짝을 못 지은 칸은, 같은 요일에 남은 수업과 위에서부터 차례로 짝짓는다(수가 같을 때만). */
+function pairRest(blocks: readonly MeasuredBlock[], classes: TableReading["classes"], axis: Omit<Axis, "unsure">): Map<number, number> {
+  const pairs = new Map(axis.pairs);
+  const used = new Set(pairs.values());
+  for (let day = 0; day <= 6; day += 1) {
+    const left = [...blocks.keys()].filter((index) => !pairs.has(index) && (blocks[index]?.col ?? 0) + axis.dayShift === day);
+    const spare = [...classes.keys()].filter((at) => !used.has(at) && TIMETABLE_DAYS.indexOf(classes[at]?.day ?? "월") === day);
+    if (left.length !== spare.length) continue;
+    left.sort((a, b) => (blocks[a]?.from ?? 0) - (blocks[b]?.from ?? 0));
+    spare.sort((a, b) => (classes[a]?.start ?? "").localeCompare(classes[b]?.start ?? ""));
+    left.forEach((index, at) => pairs.set(index, spare[at] ?? -1));
+  }
+  return pairs;
 }
 
 export type MergedReading = {
@@ -440,7 +470,7 @@ export function mergeTimetableReadings(input: {
       const zoomedRoom = zoomed ? roomOnly(zoomed.room, zoomed.professor) : "";
       const seenRoom = seen ? roomOnly(seen.room, seen.professor) : "";
       const [start, end] = snapClassTime(axis.base + block.from * axis.scale, axis.base + block.to * axis.scale, errorMinutes);
-      const check: ClassCheck[] = [];
+      const check: ClassCheck[] = axis.unsure ? ["time"] : [];
       const twice = zoomed !== null && seen !== null;
       if (!twice || !sameText(zoomed.name, seen.name)) check.push("name");
       if (!twice || !sameText(zoomedRoom, seenRoom)) check.push("room");

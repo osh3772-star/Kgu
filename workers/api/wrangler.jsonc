@@ -21,10 +21,6 @@
     // 사이트 문의 알림을 받을 운영자 메일(보내는 키 RESEND_API_KEY는 wrangler secret으로만)
     "CONTACT_TO": "team03click@gmail.com"
   },
-  // 시간표 읽기의 예비 AI(무료 범위 안에서만 부른다)
-  "ai": {
-    "binding": "AI"
-  },
   "observability": {
     "enabled": true
   },

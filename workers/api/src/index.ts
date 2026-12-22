@@ -79,7 +79,7 @@ import { fetchJobAlio, type RunLater } from "./job-alio.ts";
 import { fetchSaraminJobs } from "./job-saramin.ts";
 import { createJobStore, resetDemoJobStoreForTests, type JobStore } from "./job-store.ts";
 import { fetchKosaf } from "./kosaf.ts";
-import { fallbackTimetableAiConfig, readTimetable, readTimetableAiConfig, type TimetableReadOutcome, type WorkersAi } from "./timetable-ai.ts";
+import { readTimetable, readTimetableAiConfig } from "./timetable-ai.ts";
 import {
   listYouthPolicies,
   resetDemoYouthPoliciesForTests,
@@ -123,8 +123,6 @@ export interface Env {
   /** 선택: OpenAI 형식 주소와 모델 이름(비우면 timetable-ai.ts의 기본값) */
   TIMETABLE_AI_URL?: string;
   TIMETABLE_AI_MODEL_ID?: string;
-  /** Cloudflare Workers AI(무료 범위 안에서만). 시간표 AI가 한도에 걸리거나 멈췄을 때의 예비 */
-  AI?: WorkersAi;
   FIRECRAWL_API_KEY?: string;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
@@ -161,8 +159,6 @@ const MAX_JOB_RECOMMEND_BODY_BYTES = 48 * 1024;
 const EXPLAIN_CACHE_TTL_SEC = 24 * 60 * 60;
 const FIRECRAWL_TIMEOUT_MS = 10_000;
 const MAX_EXPLAIN_BODY_BYTES = 32 * 1024;
-/** 예비 AI로 하루에 읽을 장수. Workers AI 무료 1만 뉴런 ÷ 한 장 약 350뉴런에서 여유를 뺐다 */
-const SPARE_DAILY_READS = 25;
 /** 표 그림과 확대 칸 그림 두 장, 칸 위치까지 */
 const MAX_TIMETABLE_BODY_BYTES = 2 * TIMETABLE_IMAGE_MAX + 20_000;
 
@@ -845,9 +841,7 @@ async function handleTimetableRead(
   const parsed = timetableReadRequestSchema.safeParse(await readJsonBody(request));
   if (!parsed.success) return fail(400, "invalid_request", "이미지를 읽을 수 없는 형식이에요. 다른 캡처로 다시 해 주세요.");
 
-  const main = readTimetableAiConfig(env);
-  const spare = fallbackTimetableAiConfig(env.AI);
-  const config = main ?? spare;
+  const config = readTimetableAiConfig(env);
   if (!config) return fail(503, "ai_not_configured", "지금은 캡처를 읽을 수 없어요. 수업을 직접 넣어 주세요.");
 
   const nowMs = Date.now();
@@ -869,20 +863,7 @@ async function handleTimetableRead(
     );
   }
 
-  /** 예비 AI는 무료로 쓸 수 있는 만큼만 부른다(사이트 전체로 하루 25장). 넘으면 요금이 나올 수 있다 */
-  const spareAllowed = async (): Promise<boolean> =>
-    (await consumeAiDailyBudget(env, { userId: "spare-model", feature: "timetable", nowMs, userLimitOverride: SPARE_DAILY_READS }, fetchFn)).ok;
-
-  let model = config.model;
-  let outcome: TimetableReadOutcome =
-    main || (await spareAllowed()) ? await readTimetable(parsed.data, config, readJevConfig(env), fetchFn) : { status: "failed", code: "daily_limit" };
-  if (outcome.status === "failed" && main && spare && (await spareAllowed())) {
-    const second = await readTimetable(parsed.data, spare, readJevConfig(env), fetchFn);
-    if (second.status !== "failed") {
-      outcome = second;
-      model = spare.model;
-    }
-  }
+  const outcome = await readTimetable(parsed.data, config, readJevConfig(env), fetchFn);
   if (outcome.status === "failed") {
     await refundAiDailyBudget(env, { userId: actorId, feature: "timetable", userCount: budget.userCount, nowMs }, fetchFn);
     if (outcome.code === "daily_limit") {
@@ -895,7 +876,7 @@ async function handleTimetableRead(
   if (outcome.status === "not_timetable") {
     return fail(422, "not_timetable", "이 이미지에서 시간표를 찾지 못했어요. 요일과 시간이 모두 보이는 시간표 화면을 올려 주세요.");
   }
-  return reply({ ...outcome, model });
+  return reply({ ...outcome, model: config.model });
 }
 
 /** 로그인한 학생에게 장학금 하나를 쉬운 말로 설명해 준다(24시간 서버 캐시 + 유저당 레이트 리밋). */

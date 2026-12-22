@@ -34,38 +34,7 @@ const TIMEOUT_MS = 25_000;
 const MAX_TOKENS = 4_000;
 const RETRY_DELAY_MS = 700;
 
-export type TimetableAiConfig = {
-  readonly apiKey: string;
-  readonly url: string;
-  readonly model: string;
-  /** 주소 대신 부를 방법(Cloudflare Workers AI). 있으면 apiKey·url은 쓰지 않는다 */
-  readonly run?: (input: Record<string, unknown>) => Promise<unknown>;
-};
-
-/** Workers AI 바인딩에서 쓰는 부분만 */
-export type WorkersAi = { run(model: string, input: Record<string, unknown>): Promise<unknown> };
-
-/** 예비 모델. 시험에서 수업 12개 중 11개를 맞혔고 나머지 1개에도 확인 표시가 붙었다(docs/timetable.md) */
-export const FALLBACK_MODEL = "@cf/qwen/qwen3.8-27b";
-
-/** 첫 번째 AI가 한도에 걸리거나 멈췄을 때 쓸 무료 AI. 바인딩이 없으면(로컬·테스트) null */
-export function fallbackTimetableAiConfig(ai: WorkersAi | undefined): TimetableAiConfig | null {
-  if (!ai) return null;
-  return {
-    apiKey: "",
-    url: "",
-    model: FALLBACK_MODEL,
-    run: (input) => ai.run(FALLBACK_MODEL, { ...input, chat_template_kwargs: { enable_thinking: false } }),
-  };
-}
-
-function runWithin(work: Promise<unknown>): Promise<unknown> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("timeout")), TIMEOUT_MS);
-  });
-  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
-}
+export type TimetableAiConfig = { readonly apiKey: string; readonly url: string; readonly model: string };
 
 /** 키가 없거나 주소가 https가 아니면 null. OpenAI 형식 주소면 어디든 쓸 수 있다(DeepSeek 본사 키도 같은 형식). */
 export function readTimetableAiConfig(env: {
@@ -93,30 +62,29 @@ type Schema<T> = {
 };
 
 async function askOnce<T>(config: TimetableAiConfig, prompt: string, image: string, schema: Schema<T>, fetchFn: typeof fetch): Promise<T> {
-  const input = {
-    temperature: 0,
-    max_tokens: MAX_TOKENS,
-    response_format: { type: "json_object" },
-    messages: [
-      {
-        role: "user",
-        content: [
-          { type: "text", text: prompt },
-          { type: "image_url", image_url: { url: image } },
-        ],
-      },
-    ],
-  };
   let response: Response;
   try {
-    response = config.run
-      ? Response.json(await runWithin(config.run(input)))
-      : await fetchFn(config.url, {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${config.apiKey}` },
-          body: JSON.stringify({ ...input, model: config.model, ...withoutThinking(config.url) }),
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        });
+    response = await fetchFn(config.url, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${config.apiKey}` },
+      body: JSON.stringify({
+        model: config.model,
+        temperature: 0,
+        max_tokens: MAX_TOKENS,
+        response_format: { type: "json_object" },
+        ...withoutThinking(config.url),
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: prompt },
+              { type: "image_url", image_url: { url: image } },
+            ],
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
   } catch (error) {
     throw new AttemptError("network", error instanceof Error ? error.name : "Error");
   }

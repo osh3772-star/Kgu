@@ -35,8 +35,6 @@ type ReadTimetable = Omit<Timetable, "classes"> & {
   readonly measured: boolean;
   /** 캡처에 학기가 안 적혀 있어 어림했다(에브리타임의 "이미지로 저장"이 그렇다). 학생이 확인하면 false */
   readonly termGuessed: boolean;
-  /** 글자를 읽은 AI 이름 */
-  readonly reader: string;
 };
 
 type Capture = {
@@ -84,7 +82,7 @@ export function useTimetableImport(consent: boolean, today: string) {
         if (!image) {
           patch(id, { error: "이 이미지를 열 수 없어요. PNG나 JPG 캡처로 다시 골라 주세요." });
         } else if (sample) {
-          patch(id, { image, approved: true, read: { ...SAMPLE_TIMETABLE, measured: true, termGuessed: false, reader: "", classes: SAMPLE_TIMETABLE.classes.map((item) => ({ ...item, check: [] })) } });
+          patch(id, { image, approved: true, read: { ...SAMPLE_TIMETABLE, measured: true, termGuessed: false, classes: SAMPLE_TIMETABLE.classes.map((item) => ({ ...item, check: [] })) } });
         } else {
           // 표를 못 찾아 전체가 나가거나 글씨가 작으면, 동의한 뒤에도 한 번 더 묻는다
           patch(id, { image, approved: consent && image.kind === "table" && !image.tooSmall });
@@ -118,7 +116,7 @@ export function useTimetableImport(consent: boolean, today: string) {
       const others = latest.current.flatMap((item) => (item.id !== id && item.read ? [item.read] : []));
       const term = result.reading.semester ?? freeTerm(others, today);
       const { from, to } = defaultPeriod(term.year, term.term);
-      patch(id, { read: { ...term, from, to, classes: result.reading.classes, measured: result.reading.measured, termGuessed: !result.reading.semester, reader: result.reading.reader } });
+      patch(id, { read: { ...term, from, to, classes: result.reading.classes, measured: result.reading.measured, termGuessed: !result.reading.semester } });
     })();
   }, [captures, patch, today]);
 
@@ -332,7 +330,7 @@ export function ImportPanel({
               <dl className="z-sendfacts">
                 <div>
                   <dt>보내는 곳</dt>
-                  <dd>글자는 DeepSeek V4.1 Flash(중개 Vaaya, 미국)나 Qwen 3.8(Cloudflare, 미국), 확인은 TypeSafe Jev(미국)</dd>
+                  <dd>글자는 DeepSeek V4.1 Flash(중개 Vaaya, 미국), 확인은 TypeSafe Jev(미국)</dd>
                 </div>
                 <div>
                   <dt>보내는 것</dt>
@@ -722,7 +720,7 @@ function ReviewCard({
         ) : null}
         <p className="z-jhint z-jmade">
           <b>AI로 읽음</b>
-          <span>{sample ? `예시 캡처를 ${SAMPLE_READ_AT.replaceAll("-", ".")}에 미리 읽어 둔 결과예요` : `글자: ${read.reader} · 확인: Jev · 시간: 캡처에서 잰 값`}</span>
+          <span>{sample ? `예시 캡처를 ${SAMPLE_READ_AT.replaceAll("-", ".")}에 미리 읽어 둔 결과예요` : "글자: DeepSeek V4.1 Flash · 확인: Jev · 시간: 캡처에서 잰 값"}</span>
         </p>
       </div>
     </>
