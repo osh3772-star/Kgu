@@ -77,6 +77,7 @@ export function createDemoStudentProfile(): ManagerProfile {
       },
       savedJobs: [],
       timetables: [SAMPLE_TIMETABLE],
+      heardSkipped: [],
       timetableAiConsent: false,
     },
   };

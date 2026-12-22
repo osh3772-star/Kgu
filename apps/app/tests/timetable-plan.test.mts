@@ -6,7 +6,7 @@ import { overlappingClasses, type Timetable, type TimetableClass } from "@kgu/sh
 import { createDemoStudentProfile } from "../src/content/demo-student.ts";
 import { SAMPLE_CLASSES, SAMPLE_TIMETABLE } from "../src/content/timetable-sample.ts";
 import { sanitizeReturnTo } from "../src/lib/return-to.ts";
-import { DEFAULT_PLAN, mergePlans, parsePlan } from "../src/lib/student-plan.ts";
+import { DEFAULT_PLAN, mergePlans, parsePlan, type StudentPlan } from "../src/lib/student-plan.ts";
 import { everytimeLink, parseReading, requestTimetableRead, toReadRequest, type PreparedImage } from "../src/lib/timetable-client.ts";
 import {
   classTone,
@@ -78,20 +78,21 @@ test("주간 표는 월~금과 9~17시를 기본으로, 주말·저녁 수업이
   assert.equal(new Set(SAMPLE_CLASSES.map((item) => classTone(SAMPLE_CLASSES, item.name))).size, 5);
 });
 
+const asStudent = (major: string, admissionYear: string, plan: Partial<StudentPlan> = {}) => ({ major, admissionYear, plan: { ...DEFAULT_PLAN, ...plan } });
+const names = (...args: Parameters<typeof coursesToMark>) => coursesToMark(...args).map((course) => course.name);
+
 test("지난 학기에 들은 공식 필수과목만, 표기가 조금 달라도 찾아 묻는다", () => {
-  const student = { major: "회계세무학전공", admissionYear: "2024" };
-  const names = (...args: Parameters<typeof coursesToMark>) => coursesToMark(...args).map((course) => course.name);
-  assert.deepEqual(names([FALL, SPRING], student, [], "2026-12-22"), ["경영학원론", "중급회계1", "회계이론", "세무회계2"]);
+  const major = "회계세무학전공";
+  assert.deepEqual(names([FALL, SPRING], asStudent(major, "2024"), "2026-12-22"), ["경영학원론", "중급회계1", "회계이론", "세무회계2"]);
   // 이미 표시한 과목과, 아직 안 끝난 학기의 과목은 묻지 않는다
-  assert.deepEqual(names([FALL, SPRING], student, ["회계이론"], "2026-12-14"), ["경영학원론"]);
-  assert.deepEqual(names([FALL], { major: "없는 전공", admissionYear: "" }, [], "2026-12-22"), []);
+  assert.deepEqual(names([FALL, SPRING], asStudent(major, "2024", { takenCourses: ["회계이론"] }), "2026-12-14"), ["경영학원론"]);
+  assert.deepEqual(names([FALL], asStudent("없는 전공", ""), "2026-12-22"), []);
 });
 
-const spring = (...names: string[]): Timetable => ({ ...SPRING, classes: names.map((name, at) => lesson(0, `${10 + at}:00`, `${10 + at}:50`, name)) });
+const spring = (...classes: string[]): Timetable => ({ ...SPRING, classes: classes.map((name, at) => lesson(0, `${10 + at}:00`, `${10 + at}:50`, name)) });
 
 test("필수교양도 찾는다: 띄어쓰기와 단계 번호가 달라도 같은 요건으로 본다", () => {
-  const found = (year: string, ...names: string[]) =>
-    coursesToMark([spring(...names)], { major: "경영학전공", admissionYear: year }, [], "2026-12-22").map((course) => course.name);
+  const found = (year: string, ...classes: string[]) => names([spring(...classes)], asStudent("경영학전공", year), "2026-12-22");
   for (const year of ["", "2022", "2023", "2024", "2025", "2026"]) {
     assert.deepEqual(found(year, "재무관리", "사고와표현", "대학영어1"), ["재무관리", "사고와 표현", "대학영어"], year);
   }
@@ -104,16 +105,34 @@ test("필수교양도 찾는다: 띄어쓰기와 단계 번호가 달라도 같�
 });
 
 test("들은 학점은 학생이 아직 안 넣었다고 답했을 때만 더한다", () => {
-  const courses = coursesToMark([spring("재무관리", "사고와표현", "대학영어1")], { major: "경영학전공", admissionYear: "2024" }, [], "2026-12-22");
-  assert.equal(heardCredits(courses), 9);
   const plan = { ...DEFAULT_PLAN, earned: 89, takenCourses: ["마케팅원론"] };
+  const courses = coursesToMark([spring("재무관리", "사고와표현", "대학영어1")], asStudent("경영학전공", "2024", plan), "2026-12-22");
+  assert.equal(heardCredits(courses), 9);
   const takenCourses = ["마케팅원론", "재무관리", "사고와 표현", "대학영어"];
-  assert.deepEqual(markHeard(plan, courses, false), { takenCourses });
-  assert.deepEqual(markHeard(plan, courses, true), { takenCourses, earned: 98 });
-  assert.equal(markHeard({ ...plan, earned: 195 }, courses, true).earned, 200);
-  // 학년으로 어림한 학점에는 더하지 않는다
-  assert.deepEqual(markHeard({ ...plan, guessed: true }, courses, true), { takenCourses });
-  assert.deepEqual(markHeard({ ...plan, earned: null }, courses, true), { takenCourses });
+  const yes = { courses, skipped: [], addCredits: true };
+  assert.deepEqual(markHeard(plan, { ...yes, addCredits: false }), { takenCourses, heardSkipped: [], earned: 89 });
+  assert.deepEqual(markHeard(plan, yes), { takenCourses, heardSkipped: [], earned: 98 });
+  assert.equal(markHeard({ ...plan, earned: 195 }, yes).earned, 200);
+  // 학년으로 어림했거나 모르는 학점에는 더하지 않는다
+  assert.equal(markHeard({ ...plan, guessed: true }, yes).earned, 89);
+  assert.equal(markHeard({ ...plan, earned: null }, yes).earned, null);
+});
+
+test("학생이 뺀 과목은 같은 학기로 다시 묻지 않고, 다시 들으면 묻는다", () => {
+  const first = spring("재무관리", "대학영어1");
+  const [finance, english] = coursesToMark([first], asStudent("경영학전공", "2024"), "2026-12-22");
+  assert.ok(finance && english);
+  const change = markHeard(DEFAULT_PLAN, { courses: [english], skipped: [finance], addCredits: false });
+  assert.deepEqual(change.heardSkipped, ["2026-1:재무관리"]);
+  // 저장했다 다시 읽어도 남는다
+  const plan = parsePlan({ ...DEFAULT_PLAN, ...change });
+  const student = { major: "경영학전공", admissionYear: "2024", plan };
+  assert.deepEqual(names([first], student, "2026-12-22"), []);
+  const again: Timetable = { ...FALL, classes: [lesson(0, "09:00", "10:15", "재무관리")] };
+  const [retaken] = coursesToMark([again, first], student, "2026-12-22");
+  assert.deepEqual(retaken?.terms, [{ year: 2026, term: "2" }]);
+  assert.deepEqual(mergePlans(DEFAULT_PLAN, plan).heardSkipped, ["2026-1:재무관리"]);
+  assert.deepEqual(parsePlan({ answered: true }).heardSkipped, []);
 });
 
 test("에브리타임 주소만 알아보고, 다른 주소는 받지 않는다", () => {

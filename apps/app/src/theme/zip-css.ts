@@ -848,7 +848,12 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-today .z-past{color:#4F6675}
 .zip .z-today-next{margin-top:10px;font-weight:600} .zip .z-today-next b{display:block;font-size:22px;font-weight:800;line-height:1.35}
 .zip .z-today .z-src{margin-top:12px}
-.zip .z-mark{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 28px} .zip .z-mark>div{flex:1 1 320px} .zip .z-mark h2{font-size:24px} .zip .z-mark .z-mark-ask{margin-top:10px;font-weight:700} .zip .z-mark .z-mark-go{flex:0 1 auto;display:flex;flex-wrap:wrap;gap:10px}
+.zip .z-heard h3{font-size:24px;line-height:1.3} .zip .z-heard>.z-btn{margin-top:18px} .zip .z-heard-later{margin-top:14px}
+.zip .z-heard-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:8px;margin-top:14px;padding:0;list-style:none}
+.zip .z-heard-list button{width:100%;display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:center;min-height:66px;padding:10px 16px;border:0;border-radius:14px;background:var(--mist);color:var(--ink);font-size:15px;line-height:1.4;text-align:left} .zip .z-heard-list button[aria-pressed=true]{background:var(--sage-soft)} .zip .z-heard-list strong{display:block;font-size:18px;font-weight:750}
+.zip .z-heard-ask{margin-top:18px} .zip .z-heard-ask>p:first-child{font-weight:700;line-height:1.5} .zip .z-heard-ask>div{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.zip .z-heard-ask button{min-height:48px;padding:0 18px;border:0;border-radius:12px;background:var(--mist);color:var(--ink);font-size:17px;font-weight:750} .zip .z-heard-ask button[aria-pressed=true]{background:var(--navy);color:#fff}
+.zip .z-import-save>p{flex:1 0 100%;font-size:16px;font-weight:700;line-height:1.4}
 /* 캡처를 읽고 확인하는 칸 */
 .zip .z-import{background:var(--cream);color:var(--deep)} .zip .z-jcard.z-import .z-sub{color:#3F3A2F}
 .zip .z-skipped{margin-bottom:16px;padding:12px 16px;border-radius:14px;background:#FFEFCF;color:#4A2C05;font-weight:650;line-height:1.45}
@@ -909,7 +914,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
   .zip .z-guide-last .z-btn{width:100%} .zip .z-guide-url .z-btn{width:auto;padding:0 18px}
   .zip .z-review{margin-left:-12px;margin-right:-12px;padding:18px 12px;border-radius:0} .zip .z-review>:not(.z-compare,.modal){margin-left:8px;margin-right:8px} .zip .z-compare :is(figcaption,.z-compare-cap){margin-left:8px}
   .zip .z-checks li{gap:14px;padding:12px;align-items:flex-start} .zip .z-checks img{width:96px} .zip .z-checks strong{font-size:17px} .zip .z-checks span{gap:8px 14px}
-  .zip .z-import>.z-import-save{flex-wrap:nowrap;gap:16px;margin:0 -12px -24px;padding:12px 20px max(14px,env(safe-area-inset-bottom));border-radius:0} .zip .z-import-save .z-btn{flex:1 1 auto;padding:0 12px;font-size:19px} .zip .z-import-save .z-quiet{flex:none}
+  .zip .z-import>.z-import-save{flex-wrap:nowrap;gap:16px;margin:0 -12px -24px;padding:12px 20px max(14px,env(safe-area-inset-bottom));border-radius:0} .zip .z-import-save .z-btn{flex:1 1 auto;padding:0 12px;font-size:19px} .zip .z-import-save .z-quiet{flex:none} .zip .z-import>.z-import-save:has(>p){flex-wrap:wrap;gap:8px 16px} .zip .z-import-save:has(>p) .z-btn{flex:1 1 0;min-width:0}
   /* 360px 화면에서도 "종합102호"가 한 줄에 들어가는 폭 */
   .zip .z-week{--hh:58px;grid-template-columns:16px repeat(var(--days),minmax(0,1fr));gap:0 2px} .zip .z-week-day li{left:1px;right:1px}
   .zip .z-week-hours span{font-size:12px} .zip .z-week-day>b{font-size:15px}
