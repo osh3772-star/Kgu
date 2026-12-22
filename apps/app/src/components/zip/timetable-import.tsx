@@ -11,7 +11,7 @@ import {
   type TermKey,
   type Timetable,
 } from "@kgu/shared";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { ClassDialog } from "@/components/zip/class-dialog";
 import { WeekGrid } from "@/components/zip/week-grid";
@@ -55,6 +55,8 @@ export type TimetableImport = ReturnType<typeof useTimetableImport>;
 export function useTimetableImport(consent: boolean, today: string) {
   const [captures, setCaptures] = useState<readonly Capture[]>([]);
   const [link, setLink] = useState<string | null>(null);
+  /** 파일을 화면 위로 끌고 온 동안 true */
+  const [dragging, setDragging] = useState(false);
   const busy = useRef(false);
   const alive = useRef(true);
   const latest = useRef(captures);
@@ -137,9 +139,40 @@ export function useTimetableImport(consent: boolean, today: string) {
     return () => document.removeEventListener("paste", onPaste);
   }, [add]);
 
+  // 화면 어디에 놓아도 받는다. 막지 않으면 주머니 밖에 놓았을 때 브라우저가 파일을 열어 화면이 사라진다
+  useEffect(() => {
+    const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes("Files") ?? false;
+    const onOver = (event: DragEvent): void => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      setDragging(true);
+    };
+    const onLeave = (event: DragEvent): void => {
+      if (event.relatedTarget === null) setDragging(false);
+    };
+    const onDrop = (event: DragEvent): void => {
+      setDragging(false);
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      const files = [...(event.dataTransfer?.files ?? [])];
+      // 이미지가 아닌 파일도 넘겨서 "열 수 없어요"라고 알린다
+      if (files.length > 0) void add(files);
+    };
+    document.addEventListener("dragover", onOver);
+    document.addEventListener("dragleave", onLeave);
+    document.addEventListener("drop", onDrop);
+    return () => {
+      document.removeEventListener("dragover", onOver);
+      document.removeEventListener("dragleave", onLeave);
+      document.removeEventListener("drop", onDrop);
+    };
+  }, [add]);
+
   return {
     captures,
     link,
+    dragging,
     add,
     addSample,
     approve: () => setCaptures((prev) => prev.map((item) => (item.image ? { ...item, approved: true } : item))),
@@ -191,22 +224,8 @@ export function CapturePicker({
 }
 
 export function CapturePocket({ flow, onManual }: { readonly flow: TimetableImport; readonly onManual: () => void }) {
-  const [over, setOver] = useState(false);
-  const drag = (event: DragEvent, on: boolean): void => {
-    event.preventDefault();
-    setOver(on);
-  };
   return (
-    <section
-      className={over ? "z-pocket z-over" : "z-pocket"}
-      aria-labelledby="pocket-title"
-      onDragOver={(event) => drag(event, true)}
-      onDragLeave={(event) => drag(event, false)}
-      onDrop={(event) => {
-        drag(event, false);
-        void flow.add([...event.dataTransfer.files].filter((file) => file.type.startsWith("image/")));
-      }}
-    >
+    <section className={flow.dragging ? "z-pocket z-over" : "z-pocket"} aria-labelledby="pocket-title">
       <h2 id="pocket-title">시간표 캡처를 넣어 주세요</h2>
       <p>요일과 시간이 다 보이게 한 장이면 돼요. 지난 학기까지 여러 장을 한 번에 골라도 돼요.</p>
       <div className="z-pocket-acts">
@@ -220,7 +239,7 @@ export function CapturePocket({ flow, onManual }: { readonly flow: TimetableImpo
           직접 넣기
         </button>
       </div>
-      <p className="z-mouse-only">끌어다 놓거나, 복사한 캡처를 붙여 넣어도(Ctrl+V) 돼요.</p>
+      <p className="z-mouse-only">화면 아무 데나 끌어다 놓거나, 복사한 캡처를 붙여 넣어도(Ctrl+V) 돼요.</p>
     </section>
   );
 }

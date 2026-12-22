@@ -108,6 +108,11 @@ export function TimetableView() {
         </section>
       </header>
 
+      {flow.dragging ? (
+        <div className="z-dropzone" aria-hidden="true">
+          <p>여기에 놓으면 시간표를 읽어요</p>
+        </div>
+      ) : null}
       <main id="main-content" className="z-jmain" tabIndex={-1}>
         {isDemoPreset ? <DemoBanner note="아래 시간표도 예시예요." /> : null}
         <ImportPanel
