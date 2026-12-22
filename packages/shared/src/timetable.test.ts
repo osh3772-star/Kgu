@@ -86,6 +86,33 @@ test("AI가 끝 시각을 50분이나 틀리게 읽어도 잰 칸과 짝을 짓�
   ]);
 });
 
+test("뒤로 갈수록 시각을 일찍 읽는 AI(Qwen)의 답으로도 75분 수업을 맞춘다", () => {
+  // 2026-12-22 운영에서 40분 수업으로 잘못 저장될 뻔한 실제 답
+  const lesson = (day: string, start: string, end: string, name: string) => row(day, start, end, name, "8206");
+  const merged = mergeTimetableReadings({
+    blocks: [
+      { col: 0, from: 1.5, to: 2.75 }, { col: 0, from: 4.5, to: 5.75 },
+      { col: 1, from: 0, to: 1.25 }, { col: 1, from: 6, to: 7.25 },
+      { col: 2, from: 1.5, to: 2.75 }, { col: 2, from: 4.5, to: 5.75 },
+      { col: 3, from: 0, to: 1.25 }, { col: 3, from: 6, to: 7.25 },
+      { col: 4, from: 3, to: 5.83 },
+    ],
+    lineGap: 110,
+    table: table([
+      lesson("월", "10:15", "11:30", "가"), lesson("월", "12:45", "14:00", "나"),
+      lesson("화", "09:00", "10:15", "다"), lesson("화", "13:15", "14:30", "라"),
+      lesson("수", "10:15", "11:30", "가"), lesson("수", "12:45", "14:00", "나"),
+      lesson("목", "09:00", "10:15", "다"), lesson("목", "13:15", "14:30", "라"),
+      lesson("금", "11:30", "14:00", "마"),
+    ]),
+    sheet: sheet(["가", "나", "다", "라", "가", "나", "다", "라", "마"].map((name) => [name, "8206"] as const)),
+  });
+  assert.deepEqual(merged.classes.map((item) => `${item.day} ${item.start}-${item.end} ${item.name}`), [
+    "0 10:30-11:45 가", "0 13:30-14:45 나", "1 09:00-10:15 다", "1 15:00-16:15 라", "2 10:30-11:45 가",
+    "2 13:30-14:45 나", "3 09:00-10:15 다", "3 15:00-16:15 라", "4 12:00-14:50 마",
+  ]);
+});
+
 test("작은 캡처의 몇 px 오차는 정각 시작과 흔한 수업 길이로 바로잡는다", () => {
   // 에브리타임 웹 화면(한 시간 46px)에서 잰 실제 값: 9:00~11:50, 14:00~16:50, 15:00~17:50
   const error = (60 / 46.3) * 3;
