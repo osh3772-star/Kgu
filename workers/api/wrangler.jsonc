@@ -19,7 +19,9 @@
     "TIMETABLE_AI_MODEL_ID": "deepseek/deepseek-v4.1-flash:free",
     "ALLOWED_ORIGIN": "https://team03-app.team03click.workers.dev,https://kgu-calendar.pages.dev",
     // 사이트 문의 알림을 받을 운영자 메일(보내는 키 RESEND_API_KEY는 wrangler secret으로만)
-    "CONTACT_TO": "team03click@gmail.com"
+    "CONTACT_TO": "team03click@gmail.com",
+    // 방문 통계를 읽을 GA4 속성 번호(측정 ID G-MKNY8KB6HQ). 읽는 키 GA4_SERVICE_ACCOUNT_KEY는 wrangler secret으로만
+    "GA4_PROPERTY_ID": "571332410"
   },
   "observability": {
     "enabled": true

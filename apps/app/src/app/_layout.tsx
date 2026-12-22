@@ -1,5 +1,6 @@
 import { Slot } from "expo-router";
 
+import { PageAnalytics } from "@/components/page-analytics";
 import { AppStoreProvider } from "@/state/app-store";
 import { ManagerStoreProvider } from "@/state/manager-store";
 
@@ -11,6 +12,7 @@ export default function RootLayout() {
     <AppStoreProvider>
       <ManagerStoreProvider>
         <Slot />
+        <PageAnalytics />
       </ManagerStoreProvider>
     </AppStoreProvider>
   );

@@ -1,7 +1,6 @@
 import type {
   ScheduleKind,
   ScheduleStatus,
-  SourceKind,
   TargetGpaScale,
   TargetNeedKey,
 } from "@kgu/shared";
@@ -9,33 +8,25 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 
 import { AdminJobsPanel } from "@/components/site/admin-jobs-panel";
 import { Dropdown } from "@/components/site/dropdown";
-import { ExternalLink } from "@/components/site/nav-link";
+import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { CATALOG_LINK_OPTIONS } from "@/content/scholarship-catalog";
 import type { AdminRole } from "@/lib/admin-access";
 import {
-  addOwnerStaffAdmin,
   convertAdminReport,
   createManualSchedule,
-  createOwnerSource,
-  deleteOwnerSource,
   fetchAdminReports,
   fetchAdminSchedules,
-  fetchOwnerOverview,
   formatKstShort,
   kstIsoToParts,
   partsToKstIso,
-  removeOwnerStaffAdmin,
   REPORT_REASON_LABELS,
   REPORT_STATUS_LABELS,
   resolveAdminReport,
   SCHEDULE_KIND_OPTIONS,
   setAdminScheduleStatus,
-  SOURCE_KIND_LABELS,
   updateAdminSchedule,
-  updateOwnerSource,
   type AdminScheduleCounts,
   type AnonymousReportItem,
-  type OwnerOverviewData,
 } from "@/lib/admin-api";
 import {
   formatKstPeriod,
@@ -46,10 +37,10 @@ import {
   type ScheduleTarget,
 } from "@/lib/calendar-engine";
 import { adminFailureMessage, parseScheduleRow } from "@/lib/live-data";
-import { getSupabase } from "@/lib/supabase";
+import { readAccessToken } from "@/lib/supabase";
 import { useAppStore } from "@/state/app-store";
 
-type AdminTab = "create" | "drafts" | "published" | "reports" | "jobs" | "owner";
+type AdminTab = "create" | "drafts" | "published" | "reports" | "jobs";
 type PublishedFilter = "verified" | "expired" | "hidden" | "all";
 
 type ScheduleFormDraft = {
@@ -126,13 +117,6 @@ const STATUS_BADGE_MAP: Readonly<Record<ScheduleStatus, { readonly label: string
   verified: { label: "공개 중", cls: "ok" },
   hidden: { label: "숨김·반려", cls: "gray" },
 };
-
-const SOURCE_KIND_OPTIONS: readonly { readonly value: SourceKind; readonly label: string }[] = [
-  { value: "notice_board", label: "공지 게시판" },
-  { value: "public_data", label: "공공데이터" },
-  { value: "tax_authority", label: "국세청" },
-  { value: "instagram", label: "인스타그램 (비활성)" },
-];
 
 function scheduleToForm(item: CalendarScheduleItem): ScheduleFormDraft {
   const start = kstIsoToParts(item.startsAt);
@@ -622,7 +606,6 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
   const { reloadSchedules } = useAppStore();
 
   const [tab, setTab] = useState<AdminTab>("drafts");
-  const [emergencyToken, setEmergencyToken] = useState("");
   const [loading, setLoading] = useState(false);
   const [globalMsg, setGlobalMsg] = useState<{ readonly tone: "ok" | "err"; readonly text: string } | null>(null);
 
@@ -636,7 +619,6 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
   });
   const [reports, setReports] = useState<AnonymousReportItem[]>([]);
   const [reportFilter, setReportFilter] = useState<"pending" | "all">("pending");
-  const [ownerOverview, setOwnerOverview] = useState<OwnerOverviewData | null>(null);
 
   // 탭 1: 새 공고 등록
   const [createMode, setCreateMode] = useState<"ai" | "manual">("ai");
@@ -664,28 +646,13 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
   const [reportBusyId, setReportBusyId] = useState<string | null>(null);
   const [reportMsg, setReportMsg] = useState<Record<string, { readonly tone: "ok" | "err"; readonly text: string }>>({});
 
-  // 탭 5: 총괄 관리(owner)
-  const [staffEmail, setStaffEmail] = useState("");
-  const [staffLabel, setStaffLabel] = useState("경기대 장학팀");
-  const [srcName, setSrcName] = useState("");
-  const [srcUrl, setSrcUrl] = useState("");
-  const [srcKind, setSrcKind] = useState<SourceKind>("notice_board");
-  const [ownerBusy, setOwnerBusy] = useState(false);
-  const [ownerMsg, setOwnerMsg] = useState<{ readonly tone: "ok" | "err"; readonly text: string } | null>(null);
-
-  const resolveToken = useCallback(async (): Promise<string> => {
-    const manual = emergencyToken.trim();
-    if (manual) return manual;
-    const supabase = getSupabase();
-    if (!supabase) return "";
-    const session = (await supabase.auth.getSession().catch(() => null))?.data.session ?? null;
-    return session?.access_token?.trim() ?? "";
-  }, [emergencyToken]);
+  // 매번 새로 만들면 인턴·취업 탭이 실패 안내를 띄울 때마다 목록을 다시 불러와 끝없이 돈다
+  const notifyJobs = useCallback((tone: "ok" | "err", text: string) => setGlobalMsg({ tone, text }), []);
 
   const loadAll = useCallback(async () => {
     if (!apiBase) return;
     setLoading(true);
-    const token = await resolveToken();
+    const token = await readAccessToken();
     const [schedRes, repRes] = await Promise.all([
       fetchAdminSchedules(apiBase, token, "all"),
       fetchAdminReports(apiBase, token, reportFilter),
@@ -699,12 +666,8 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
     if (repRes.ok) {
       setReports(repRes.value);
     }
-    if (role === "owner") {
-      const ov = await fetchOwnerOverview(apiBase, token);
-      if (ov.ok) setOwnerOverview(ov.value);
-    }
     setLoading(false);
-  }, [apiBase, reportFilter, resolveToken, role]);
+  }, [apiBase, reportFilter]);
 
   useEffect(() => {
     void loadAll();
@@ -738,7 +701,7 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
     });
   }, [allSchedules, nowMs, pubFilter, pubQuery]);
 
-  const pendingReportCount = ownerOverview?.counts.pendingReports ?? reports.filter((r) => r.status === "pending").length;
+  const pendingReportCount = reports.filter((r) => r.status === "pending").length;
 
   const getForm = (item: CalendarScheduleItem): ScheduleFormDraft =>
     edits[item.id] ?? scheduleToForm(item);
@@ -768,7 +731,7 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
       return false;
     }
     setCardBusyId(item.id);
-    const token = await resolveToken();
+    const token = await readAccessToken();
     const res = await updateAdminSchedule(apiBase, token, item.id, {
       kind: form.kind,
       title: form.title.trim(),
@@ -807,7 +770,7 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
       if (!savedOk) return;
     }
     setCardBusyId(item.id);
-    const token = await resolveToken();
+    const token = await readAccessToken();
     const res = await setAdminScheduleStatus(apiBase, token, item.id, "verified");
     setCardBusyId(null);
     if (!res.ok) {
@@ -833,7 +796,7 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
       return;
     }
     setCardBusyId(item.id);
-    const token = await resolveToken();
+    const token = await readAccessToken();
     const res = await setAdminScheduleStatus(apiBase, token, item.id, "hidden", reason);
     setCardBusyId(null);
     if (!res.ok) {
@@ -850,7 +813,7 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
 
   const handleChangeStatus = async (item: CalendarScheduleItem, status: ScheduleStatus, reason?: string) => {
     setCardBusyId(item.id);
-    const token = await resolveToken();
+    const token = await readAccessToken();
     const res = await setAdminScheduleStatus(apiBase, token, item.id, status, reason);
     setCardBusyId(null);
     if (!res.ok) {
@@ -878,7 +841,7 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
     }
     setAiBusy(true);
     setGlobalMsg(null);
-    const token = await resolveToken();
+    const token = await readAccessToken();
     const result = await requestNoticeExtraction(
       {
         title: aiTitle.trim(),
@@ -928,7 +891,7 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
     }
     setManualBusy(true);
     setGlobalMsg(null);
-    const token = await resolveToken();
+    const token = await readAccessToken();
     const res = await createManualSchedule(apiBase, token, {
       kind: manualForm.kind,
       title: manualForm.title.trim(),
@@ -965,7 +928,7 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
 
   const handleConvertReport = async (report: AnonymousReportItem) => {
     setReportBusyId(report.id);
-    const token = await resolveToken();
+    const token = await readAccessToken();
     const res = await convertAdminReport(apiBase, token, report.id);
     setReportBusyId(null);
     if (!res.ok) {
@@ -985,7 +948,7 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
 
   const handleResolveReport = async (report: AnonymousReportItem, status: "resolved" | "dismissed") => {
     setReportBusyId(report.id);
-    const token = await resolveToken();
+    const token = await readAccessToken();
     const res = await resolveAdminReport(apiBase, token, report.id, status, reportNotes[report.id]);
     setReportBusyId(null);
     if (!res.ok) {
@@ -1002,102 +965,25 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
     await loadAll();
   };
 
-  const handleAddStaff = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!staffEmail.trim()) return;
-    setOwnerBusy(true);
-    setOwnerMsg(null);
-    const token = await resolveToken();
-    const res = await addOwnerStaffAdmin(apiBase, token, staffEmail, staffLabel);
-    setOwnerBusy(false);
-    if (!res.ok) {
-      setOwnerMsg({ tone: "err", text: adminFailureMessage(res.reason, res.message) });
-      return;
-    }
-    setStaffEmail("");
-    setOwnerMsg({ tone: "ok", text: `${res.value.label ?? "장학팀"} 계정에 staff 권한을 부여했어요.` });
-    await loadAll();
-  };
-
-  const handleRemoveStaff = async (userId: string) => {
-    setOwnerBusy(true);
-    setOwnerMsg(null);
-    const token = await resolveToken();
-    const res = await removeOwnerStaffAdmin(apiBase, token, userId);
-    setOwnerBusy(false);
-    if (!res.ok) {
-      setOwnerMsg({ tone: "err", text: adminFailureMessage(res.reason, res.message) });
-      return;
-    }
-    setOwnerMsg({ tone: "ok", text: "장학팀(staff) 권한을 회수했어요." });
-    await loadAll();
-  };
-
-  const handleCreateSource = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!srcName.trim()) return;
-    setOwnerBusy(true);
-    setOwnerMsg(null);
-    const token = await resolveToken();
-    const res = await createOwnerSource(apiBase, token, {
-      school: "경기대학교",
-      name: srcName.trim(),
-      kind: srcKind,
-      listUrl: srcKind === "instagram" ? null : srcUrl.trim() || null,
-      crawlEnabled: srcKind !== "instagram",
-    });
-    setOwnerBusy(false);
-    if (!res.ok) {
-      setOwnerMsg({ tone: "err", text: adminFailureMessage(res.reason, res.message) });
-      return;
-    }
-    setSrcName("");
-    setSrcUrl("");
-    setOwnerMsg({ tone: "ok", text: `"${res.value.name}" 수집 출처를 추가했어요.` });
-    await loadAll();
-  };
-
-  const handleToggleSource = async (id: string, nextEnabled: boolean) => {
-    setOwnerBusy(true);
-    const token = await resolveToken();
-    const res = await updateOwnerSource(apiBase, token, id, { crawlEnabled: nextEnabled });
-    setOwnerBusy(false);
-    if (!res.ok) {
-      setOwnerMsg({ tone: "err", text: adminFailureMessage(res.reason, res.message) });
-      return;
-    }
-    await loadAll();
-  };
-
-  const handleDeleteSource = async (id: string) => {
-    setOwnerBusy(true);
-    const token = await resolveToken();
-    const res = await deleteOwnerSource(apiBase, token, id);
-    setOwnerBusy(false);
-    if (!res.ok) {
-      setOwnerMsg({ tone: "err", text: adminFailureMessage(res.reason, res.message) });
-      return;
-    }
-    setOwnerMsg({ tone: "ok", text: "수집 출처를 삭제했어요." });
-    await loadAll();
-  };
-
   return (
     <div className="admin-wrap">
       <div className="card admin-role-bar">
         <div>
-          <span className={`tag ${role === "owner" ? "ok" : "warn"}`}>
-            {role === "owner" ? "웹 총괄 (owner)" : "학교 장학팀 (staff)"}
-          </span>
+          <span className={`tag ${role === "owner" ? "ok" : "warn"}`}>{role === "owner" ? "개발자" : "장학팀"}</span>
           <p className="meta" style={{ marginTop: 6 }}>
-            {role === "owner"
-              ? "전체 공고·익명 제보·장학팀 계정·수집 출처를 총괄 관리해요. 학생 개인 서류·프로필은 Supabase에서만 관리해요."
-              : "장학금 공고 등록·수정·승인·숨김과 익명 학생 제보만 처리해요. 학생 개인 DB와 시스템 설정에는 접근할 수 없어요."}
+            공고를 등록하고, 내용을 확인해 공개하거나 숨기고, 학생 제보를 처리해요. 학생 개인정보는 볼 수 없어요.
           </p>
         </div>
-        <button type="button" className="btn sm" disabled={loading} onClick={() => void loadAll()}>
-          {loading ? "불러오는 중…" : "새로고침"}
-        </button>
+        <div className="row">
+          {role === "owner" ? (
+            <NavLink href="/dev" className="btn sm">
+              개발자 대시보드
+            </NavLink>
+          ) : null}
+          <button type="button" className="btn sm" disabled={loading} onClick={() => void loadAll()}>
+            {loading ? "불러오는 중…" : "새로고침"}
+          </button>
+        </div>
       </div>
 
       {!apiBase ? (
@@ -1131,11 +1017,6 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
         <button type="button" role="tab" aria-selected={tab === "jobs"} onClick={() => setTab("jobs")}>
           인턴·취업 공고
         </button>
-        {role === "owner" ? (
-          <button type="button" role="tab" aria-selected={tab === "owner"} onClick={() => setTab("owner")}>
-            총괄 관리
-          </button>
-        ) : null}
       </div>
 
       {/* ── 탭 1: 새 공고 등록 ─────────────────────────────────────────────── */}
@@ -1665,232 +1546,10 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
         <AdminJobsPanel
           apiBase={apiBase}
           role={role}
-          emergencyToken={emergencyToken}
-          onNotify={(tone, text) => setGlobalMsg({ tone, text })}
+          onNotify={notifyJobs}
         />
       ) : null}
 
-      {/* ── 탭 5: 웹 총괄 관리 (owner 전용) ────────────────────────────────── */}
-      {tab === "owner" && role === "owner" ? (
-        <section className="seg-panel admin-list" role="tabpanel" aria-label="웹 총괄 관리">
-          {ownerMsg ? (
-            <div className={`card admin-msg ${ownerMsg.tone}`} role={ownerMsg.tone === "err" ? "alert" : "status"}>
-              <span>{ownerMsg.text}</span>
-              <button type="button" className="btn sm" onClick={() => setOwnerMsg(null)}>
-                닫기
-              </button>
-            </div>
-          ) : null}
-
-          <div className="card">
-            <h3>운영 현황 (학생 개인정보 미포함)</h3>
-            <div className="admin-stats">
-              <div>
-                <strong>{ownerOverview?.counts.verified ?? counts.verified}</strong>
-                <span>공개 중 일정</span>
-              </div>
-              <div>
-                <strong>{ownerOverview?.counts.expiredVerified ?? counts.expiredVerified}</strong>
-                <span>마감 지남</span>
-              </div>
-              <div>
-                <strong>{ownerOverview?.counts.draft ?? counts.draft}</strong>
-                <span>검수 대기</span>
-              </div>
-              <div>
-                <strong>{ownerOverview?.counts.hidden ?? counts.hidden}</strong>
-                <span>숨김·반려</span>
-              </div>
-              <div>
-                <strong>{ownerOverview?.counts.pendingReports ?? pendingReportCount}</strong>
-                <span>미처리 제보</span>
-              </div>
-              <div>
-                <strong>{ownerOverview?.kosafConfigured ? "연결됨" : "미설정"}</strong>
-                <span>한국장학재단 API</span>
-              </div>
-            </div>
-            <p className="meta small" style={{ marginTop: 10 }}>
-              AI 추출 키: {ownerOverview?.aiConfigured ? "설정됨" : "미설정"} · Firecrawl:{" "}
-              {ownerOverview?.firecrawlConfigured ? "설정됨" : "미설정"}
-            </p>
-          </div>
-
-          <div className="card">
-            <h3>장학팀 권한 관리 (staff 추가·회수)</h3>
-            <p className="meta small">
-              담당자가 먼저 웹에 구글·카카오로 한 번 로그인한 뒤 이메일을 등록하면 장학팀(staff) 권한이 부여돼요.
-            </p>
-            <form onSubmit={(e) => void handleAddStaff(e)} className="admin-inline-form">
-              <label className="field" htmlFor="staff-email">
-                <span>담당자 이메일</span>
-                <input
-                  id="staff-email"
-                  type="email"
-                  required
-                  value={staffEmail}
-                  onChange={(e) => setStaffEmail(e.target.value)}
-                  placeholder="scholar@kyonggi.ac.kr"
-                />
-              </label>
-              <label className="field" htmlFor="staff-label">
-                <span>표시 이름</span>
-                <input
-                  id="staff-label"
-                  type="text"
-                  maxLength={80}
-                  value={staffLabel}
-                  onChange={(e) => setStaffLabel(e.target.value)}
-                  placeholder="경기대 장학팀"
-                />
-              </label>
-              <button type="submit" className="btn sm primary" disabled={ownerBusy}>
-                권한 부여
-              </button>
-            </form>
-            <ul className="admin-simple-list">
-              {(ownerOverview?.admins ?? []).map((admin) => (
-                <li key={admin.userId}>
-                  <div>
-                    <span className={`tag ${admin.role === "owner" ? "ok" : "warn"}`}>
-                      {admin.role === "owner" ? "총괄" : "장학팀"}
-                    </span>{" "}
-                    <b>{admin.label ?? "이름 없음"}</b>
-                    <span className="meta small"> · ID {admin.userId.slice(0, 8)}…</span>
-                  </div>
-                  {admin.role === "staff" ? (
-                    <button
-                      type="button"
-                      className="btn sm danger"
-                      disabled={ownerBusy}
-                      onClick={() => void handleRemoveStaff(admin.userId)}
-                    >
-                      권한 회수
-                    </button>
-                  ) : (
-                    <span className="meta small">회수 불가</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="card">
-            <h3>자동 수집 출처 관리 (sources)</h3>
-            <p className="meta small">
-              경기대 사이트(kyonggi.ac.kr)는 robots.txt 정책으로 자동 수집 출처에 등록할 수 없어요.
-            </p>
-            <form onSubmit={(e) => void handleCreateSource(e)} className="admin-inline-form">
-              <label className="field" htmlFor="src-name">
-                <span>출처 이름</span>
-                <input
-                  id="src-name"
-                  type="text"
-                  required
-                  value={srcName}
-                  onChange={(e) => setSrcName(e.target.value)}
-                  placeholder="예: 한국장학재단 공지"
-                />
-              </label>
-              <label className="field" htmlFor="src-kind">
-                <span>종류</span>
-                <Dropdown
-                  id="src-kind"
-                  value={srcKind}
-                  onChange={(value) => setSrcKind(value as SourceKind)}
-                  options={SOURCE_KIND_OPTIONS}
-                />
-              </label>
-              {srcKind !== "instagram" ? (
-                <label className="field" htmlFor="src-url">
-                  <span>목록 주소</span>
-                  <input
-                    id="src-url"
-                    type="url"
-                    required
-                    value={srcUrl}
-                    onChange={(e) => setSrcUrl(e.target.value)}
-                    placeholder="https://www.kosaf.go.kr/ko/notice.do"
-                  />
-                </label>
-              ) : null}
-              <button type="submit" className="btn sm primary" disabled={ownerBusy}>
-                출처 추가
-              </button>
-            </form>
-            {(ownerOverview?.sources ?? []).length === 0 ? (
-              <p className="meta small" style={{ marginTop: 10 }}>
-                등록된 자동 수집 출처가 없어요.
-              </p>
-            ) : (
-              <ul className="admin-simple-list">
-                {(ownerOverview?.sources ?? []).map((src) => (
-                  <li key={src.id}>
-                    <div>
-                      <span className={`tag ${src.crawlEnabled ? "ok" : "gray"}`}>
-                        {src.crawlEnabled ? "수집 ON" : "OFF"}
-                      </span>{" "}
-                      <b>{src.name}</b>{" "}
-                      <span className="meta small">({SOURCE_KIND_LABELS[src.kind]})</span>
-                      <div className="meta small" style={{ wordBreak: "break-all" }}>
-                        {src.listUrl ?? "URL 없음"} · 최근 확인: {formatKstShort(src.lastCheckedAt)}
-                      </div>
-                    </div>
-                    <div className="row">
-                      <button
-                        type="button"
-                        className="btn sm"
-                        disabled={ownerBusy}
-                        onClick={() => void handleToggleSource(src.id, !src.crawlEnabled)}
-                      >
-                        {src.crawlEnabled ? "끄기" : "켜기"}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn sm danger"
-                        disabled={ownerBusy}
-                        onClick={() => void handleDeleteSource(src.id)}
-                      >
-                        삭제
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="card">
-            <h3>최근 변경·검수 이력</h3>
-            <ul className="admin-simple-list">
-              {(ownerOverview?.recentAudit ?? []).map((entry) => (
-                <li key={entry.id}>
-                  <div>
-                    <span className="tag gray">{entry.status}</span> <b>{entry.title}</b>
-                  </div>
-                  <span className="meta small">
-                    {formatKstShort(entry.updatedAt ?? entry.verifiedAt)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <details className="card admin-sub-details">
-            <summary>비상용 API 키 입력 (총괄 전용)</summary>
-            <label className="field" htmlFor="emergency-token" style={{ marginTop: 10 }}>
-              <span>ADMIN_API_TOKEN (메모리에만 유지, 장학팀 공유 금지)</span>
-              <input
-                id="emergency-token"
-                type="password"
-                value={emergencyToken}
-                onChange={(e) => setEmergencyToken(e.target.value)}
-                autoComplete="off"
-              />
-            </label>
-          </details>
-        </section>
-      ) : null}
     </div>
   );
 }

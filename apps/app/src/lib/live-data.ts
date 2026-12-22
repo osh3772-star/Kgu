@@ -325,7 +325,7 @@ export function adminFailureMessage(reason: AdminFailure, serverMessage?: string
     case "forbidden":
       return "관리자 권한이 없는 계정이에요.";
     case "owner_required":
-      return "웹 총괄 관리자만 사용할 수 있는 기능이에요.";
+      return "개발자 계정만 쓸 수 있는 기능이에요.";
     case "not_configured":
       return "서버에 관리자 인증이 설정되지 않아 관리자 기능을 쓸 수 없어요.";
     case "not_found":

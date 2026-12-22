@@ -15,17 +15,18 @@ export const TOP_MENU: readonly { readonly href: string; readonly label: string;
   { href: "/calendar", label: "캘린더" },
 ];
 
-function AdminItem() {
+function AdminItems() {
   const pathname = usePathname();
   const access = useAdminAccess();
   if (!isAdminAccess(access)) return null;
-  return (
-    <li>
-      <NavLink href="/admin" aria-current={pathname === "/admin" ? "page" : undefined}>
-        {access === "owner" ? "총괄 관리" : "장학팀 관리"}
+  const items = [{ href: "/admin", label: "공고 관리" }, ...(access === "owner" ? [{ href: "/dev", label: "개발자" }] : [])];
+  return items.map((item) => (
+    <li key={item.href}>
+      <NavLink href={item.href} aria-current={pathname === item.href ? "page" : undefined}>
+        {item.label}
       </NavLink>
     </li>
-  );
+  ));
 }
 
 /**
@@ -91,7 +92,7 @@ export function TopMenu({ withAdmin = false }: { readonly withAdmin?: boolean })
             </NavLink>
           </li>
         ))}
-        {withAdmin ? <AdminItem /> : null}
+        {withAdmin ? <AdminItems /> : null}
         {signedIn ? null : (
           <li className="tmenu-login">
             <NavLink href={loginHref} aria-current={onLogin ? "page" : undefined}>

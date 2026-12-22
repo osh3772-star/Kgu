@@ -36,6 +36,12 @@ export function getSupabase(): SupabaseClient | null {
   return cached;
 }
 
+/** 지금 로그인한 계정의 접속 토큰. 관리자 API를 부를 때 헤더에만 넣는다. 로그인하지 않았으면 빈 문자열. */
+export async function readAccessToken(): Promise<string> {
+  const session = (await getSupabase()?.auth.getSession().catch(() => null))?.data.session;
+  return session?.access_token.trim() ?? "";
+}
+
 /**
  * 구글 캘린더 권한만 받을 때 쓰는 클라이언트. 저장 이름과 저장소(이 탭의 sessionStorage)가 달라서
  * 카카오·구글로 로그인한 세션이나 로그인하지 않은 상태를 건드리지 않는다.

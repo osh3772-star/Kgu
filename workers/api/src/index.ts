@@ -7,6 +7,7 @@ import {
   createReportRequestSchema,
   draftPatchSchema,
   explainRequestSchema,
+  inquiryStatusPatchSchema,
   jobPatchSchema,
   JOBS_PAGE_COUNT,
   jobStatusPatchSchema,
@@ -27,6 +28,7 @@ import {
   type JobRecommendStage,
   type JobRecommendStreamEvent,
   type JobSourcesMeta,
+  type OwnerOverview,
   type TimetableReadResponse,
 } from "@kgu/shared";
 
@@ -79,7 +81,9 @@ import { fetchJobAlio, type RunLater } from "./job-alio.ts";
 import { fetchSaraminJobs } from "./job-saramin.ts";
 import { createJobStore, resetDemoJobStoreForTests, type JobStore } from "./job-store.ts";
 import { fetchKosaf } from "./kosaf.ts";
+import { getFeedStatuses, getSystemStatus, listInquiries, setInquiryStatus } from "./owner-ops.ts";
 import { readTimetable, readTimetableAiConfig } from "./timetable-ai.ts";
+import { fetchVisitStats } from "./visits.ts";
 import {
   listYouthPolicies,
   resetDemoYouthPoliciesForTests,
@@ -148,6 +152,10 @@ export interface Env {
   SARAMIN_API_KEY?: string;
   /** 온통청년 청년정책API 키(wrangler secret). 없으면 청년정책 동기화를 건너뛴다. */
   YOUTH_POLICY_API_KEY?: string;
+  /** 방문 통계(Google Analytics 4) 속성 번호. 비밀이 아니라 wrangler.jsonc에 적는다. */
+  GA4_PROPERTY_ID?: string;
+  /** 방문 통계를 읽는 서비스 계정 키(JSON 전체). wrangler secret으로만 넣는다. 없으면 /dev에 통계가 안 나온다. */
+  GA4_SERVICE_ACCOUNT_KEY?: string;
 }
 
 const SCHEDULES_CACHE_KEY = "https://cache.jangak.internal/api/schedules/verified";
@@ -317,7 +325,7 @@ async function requireOwner(
       response: jsonResponse(
         {
           error: "owner_required",
-          message: "웹 총괄 관리자만 사용할 수 있는 기능이에요.",
+          message: "개발자 계정만 쓸 수 있는 기능이에요.",
         },
         403,
         cors,
@@ -2049,9 +2057,79 @@ export default {
       const storeCheck = requireStore(env, cors);
       if (!storeCheck.ok) return storeCheck.response;
 
-      const overview = await getOwnerOverview(env, storeCheck.store, fetch);
+      const [overview, system] = await Promise.all([
+        getOwnerOverview(env, storeCheck.store, fetch),
+        getSystemStatus(env, fetch),
+      ]);
       if (!overview.ok) return opsFailure(overview, cors);
-      return jsonResponse(overview.value, 200, cors);
+      return jsonResponse({ ...overview.value, ...system } satisfies OwnerOverview, 200, cors);
+    }
+
+    if (pathname === "/api/owner/feeds") {
+      if (request.method !== "GET") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "GET" });
+      }
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+      const feeds = await getFeedStatuses(env, (task) => ctx.waitUntil(task), fetch);
+      return jsonResponse({ feeds }, 200, cors);
+    }
+
+    if (pathname === "/api/owner/visits") {
+      if (request.method !== "GET") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "GET" });
+      }
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+      const visits = await fetchVisitStats(env, fetch);
+      if (visits.status === "ok") return jsonResponse({ stats: visits.stats }, 200, cors);
+      if (visits.status === "off") return jsonResponse({ stats: null }, 200, cors);
+      const message = {
+        bad_key: "구글이 서비스 계정 키를 받아 주지 않아요. GA4_SERVICE_ACCOUNT_KEY를 새 키로 바꿔 주세요.",
+        denied: "구글이 통계를 보여 주지 않아요. 애널리틱스 속성에 서비스 계정이 뷰어로 들어 있는지, Google Analytics Data API가 켜져 있는지 확인해 주세요.",
+        failed: "구글에서 방문 통계를 받지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+      }[visits.status];
+      return jsonResponse({ error: `visits_${visits.status}`, message }, 502, cors);
+    }
+
+    if (pathname === "/api/owner/crawl") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "POST" });
+      }
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+      // 한 번 돌 때마다 Firecrawl 크레딧과 AI를 쓴다
+      const limit = checkRateLimit("owner-crawl", 3, 600_000);
+      if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec, cors);
+      return jsonResponse(await runScheduledCrawl(env, fetch, Date.now()), 200, cors);
+    }
+
+    if (pathname === "/api/owner/inquiries") {
+      if (request.method !== "GET") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "GET" });
+      }
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+      const filter = new URL(request.url).searchParams.get("status") === "all" ? "all" : "new";
+      const inquiries = await listInquiries(env, filter, fetch);
+      if (!inquiries.ok) return opsFailure(inquiries, cors);
+      return jsonResponse({ inquiries: inquiries.value }, 200, cors);
+    }
+
+    const ownerInquiryMatch = pathname.match(/^\/api\/owner\/inquiries\/([^/]+)$/);
+    if (ownerInquiryMatch) {
+      if (request.method !== "PATCH") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "PATCH" });
+      }
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+      const parsed = inquiryStatusPatchSchema.safeParse(await readJsonBody(request));
+      if (!parsed.success) {
+        return jsonResponse({ error: "invalid_request", message: "바꿀 상태 형식이 올바르지 않아요." }, 400, cors);
+      }
+      const updated = await setInquiryStatus(env, ownerInquiryMatch[1] ?? "", parsed.data.status, fetch);
+      if (!updated.ok) return opsFailure(updated, cors);
+      return jsonResponse({ inquiry: updated.value }, 200, cors);
     }
 
     if (pathname === "/api/owner/admins") {
@@ -2360,9 +2438,9 @@ export default {
           allow: "POST",
         });
       }
-      const admin = await requireAdmin(request, env, cors);
-      if (!admin.ok) return admin.response;
-      const limit = checkRateLimit(`youth-sync:${admin.userId ?? "token"}`, 10, 60_000);
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+      const limit = checkRateLimit(`youth-sync:${owner.userId ?? "token"}`, 10, 60_000);
       if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec, cors);
 
       const rawBody = await readJsonBody(request);

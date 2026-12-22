@@ -24,12 +24,12 @@ const JOB_ALIO_FRESH_MS = HOUR_MS;
  * 6시간 안이면 지난 목록을 먼저 보여 주고 새 목록은 응답을 보낸 뒤에 받는다. 잡알리오가 느려서
  * (2026-12-22 운영 첫 응답 8~10초) 화면이 기다리지 않게 한다. 평일 새 공고가 하루 30건쯤이라 더 길게 잡으면 많이 빠진다.
  */
-const JOB_ALIO_SHOW_FIRST_MS = 6 * HOUR_MS;
+export const JOB_ALIO_SHOW_FIRST_MS = 6 * HOUR_MS;
 /** 그보다 오래된 목록은 새로 받지 못했을 때만 쓴다. */
 const JOB_ALIO_KEEP_SEC = 72 * 60 * 60;
 
 export type JobAlioOutcome =
-  | { readonly status: "ok"; readonly items: readonly JobPosting[]; readonly stale?: boolean }
+  | { readonly status: "ok"; readonly items: readonly JobPosting[]; readonly fetchedAt: number; readonly stale?: boolean }
   | { readonly status: "not_configured" }
   | { readonly status: "unavailable" };
 
@@ -97,14 +97,14 @@ export async function fetchJobAlio(
   const stored = await readPage(page, nowMs);
   if (stored) {
     const ageMs = nowMs - stored.fetchedAt;
-    if (ageMs < JOB_ALIO_FRESH_MS) return { status: "ok", items: stored.items };
+    if (ageMs < JOB_ALIO_FRESH_MS) return { status: "ok", ...stored };
     if (!runLater || ageMs < JOB_ALIO_SHOW_FIRST_MS) {
       runLater?.(refreshPage(key, page, fetchFn, nowMs, jev, JOB_ALIO_BACKGROUND_TIMEOUT_MS));
-      return { status: "ok", items: stored.items, stale: true };
+      return { status: "ok", ...stored, stale: true };
     }
   }
 
   const items = await refreshPage(key, page, fetchFn, nowMs, jev, JOB_ALIO_TIMEOUT_MS);
-  if (items) return { status: "ok", items };
-  return stored ? { status: "ok", items: stored.items, stale: true } : { status: "unavailable" };
+  if (items) return { status: "ok", items, fetchedAt: nowMs };
+  return stored ? { status: "ok", ...stored, stale: true } : { status: "unavailable" };
 }

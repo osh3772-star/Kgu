@@ -64,14 +64,14 @@ pnpm dev:api      # Workers → http://127.0.0.1:8787/health
 
 | 영역 | 현재 상태 |
 | --- | --- |
-| 웹 앱 `apps/app` | Expo SDK 58 + Expo Router 58 (`output: "static"`, **웹 전용**). 라우트: `/` 대학생zip 첫 화면, `/start` 3단계 빠른 시작, `/my` 내 대학생활(지금 할 일·남은 학점·필수과목·장학금·인턴·마감일), `/info` 내 정보 허브, `/recommend` 장학금·청년정책 추천, `/jobs` 인턴·취업 AI 추천, `/prepare` 신청 준비함, `/vault` 서류함, `/timetable` 시간표, `/calendar` 일정 캘린더, `/contact` 문의하기, `/login` 로그인(구글·카카오), `/admin` 관리자 콘솔(`owner`/`staff`), `/privacy` 개인정보처리방침, `/terms` 이용약관, `404` |
+| 웹 앱 `apps/app` | Expo SDK 58 + Expo Router 58 (`output: "static"`, **웹 전용**). 라우트: `/` 대학생zip 첫 화면, `/start` 3단계 빠른 시작, `/my` 내 대학생활(지금 할 일·남은 학점·필수과목·장학금·인턴·마감일), `/info` 내 정보 허브, `/recommend` 장학금·청년정책 추천, `/jobs` 인턴·취업 AI 추천, `/prepare` 신청 준비함, `/vault` 서류함, `/timetable` 시간표, `/calendar` 일정 캘린더, `/contact` 문의하기, `/login` 로그인(구글·카카오), `/admin` 공고 관리(`owner`/`staff`), `/dev` 개발자 대시보드(`owner`), `/privacy` 개인정보처리방침, `/terms` 이용약관, `404` |
 | 대학생zip | 첫 화면(`/`)·빠른 시작(`/start`)·내 대학생활(`/my`)·인턴 및 취업(`/jobs`)을 한 디자인 톤으로 통합. 경기대 학과·학번별 졸업요건·전공필수·교양표(`packages/scholarship-data`)와 실시간 공고·청년정책을 하나의 프로필(`ManagerProfile.plan`)로 연결 |
 | 추천·서류·준비함 | 대표 장학금 18종 + 서버 검수 공고 + 온통청년 청년정책 API(시군구·연령·신청기간 기준) 병합. 적합도는 **규칙 엔진**(`manager-engine.ts`)이 계산(KST 날짜 기준 D-day, 마감 경과 시 `마감 지남`, 조건 미정 공고 `적합도 중` 제한) |
 | 미래잡끼 전용 도구 | 유형Ⅰ 자격증 227개·학번별 어학 등급표 금액 추정 + 클라이언트 전용 PDF 합치기(`pdf-lib`)·메일 제목/본문 준비, 유형Ⅱ KGU+ 포인트 등급 및 다음 등급까지 남은 점수 계산 (`packages/scholarship-data`) |
 | AI 추천·쉽게 보기 | **Upstage Solar Mini 4.5**(`solar-mini-4-5`, `reasoning_effort: "max"`) + **TypeSafe Jev** 품질 검증 하네스. `/jobs` 인턴·취업 맞춤 추천(비로그인 1회 체험 / 로그인 하루 20회, AI가 실패하면 횟수를 돌려줌, Solar 생성 → Jev 채점 → 재작성/사실 문장 대체). 데모 학생에게는 예시 공고로 미리 받아 둔 결과(`apps/app/src/content/demo-job-ai.ts`)를 보여 줌, `/recommend` 비카탈로그 공고 온디맨드 쉬운 설명(대표 18종은 0원 정적 설명) |
 | 일정·연동 | 검수 완료 일정 월간 캘린더, 내 일정·메모(알림 일수), Google Calendar OAuth(`calendar.events`) 추가·수정·삭제 동기화, 공식 일정 구독 링크(`/api/calendar.ics`), 한국장학재단 공공데이터(`/api/kosaf`) 모집 목록 |
-| 관리자 콘솔 `/admin` | `owner`(웹 총괄) / `staff`(학교 장학팀) 2단계 RBAC. 5개 탭: 새 공고 등록(AI 추출/직접), 검수 대기(원문 대조·조건/제출서류 수정·승인·반려), 공개·숨김, 학생 익명 제보함(`reporter_user_id` 미노출), 총괄 관리(계정·수집 출처·현황·변경 이력) |
-| API `workers/api` | Cloudflare Workers + Wrangler (`placement: gcp:us-central1`). 공개: `/health`, `/api/schedules`, `/api/kosaf`, `/api/calendar.ics` / 학생: `/api/explain`, `/api/reports`, `/api/timetable/read`(시간표 캡처 읽기) / 관리자: `/api/extract`, `/api/admin/me`, `/api/admin/schedules`, `/api/admin/drafts/*`, `/api/admin/reports/*` / 총괄: `/api/owner/*` / 크론 `0 22 * * *`(07:00 KST, 경기대·사설 IP 차단) |
+| 관리자 화면 `/admin`·`/dev` | 역할 2단계: `staff`(학교 장학팀) / `owner`(개발자). `/admin` 공고 관리는 둘 다 쓰며 탭 5개: 새 공고 등록(AI 추출/직접), 검수 대기(원문 대조·조건/제출서류 수정·승인·반려), 공개·숨김, 학생 익명 제보함(`reporter_user_id` 미노출), 인턴·취업 공고. `/dev` 개발자 대시보드는 `owner`만: 확인할 것, 방문 통계(Google Analytics 4 합계), 자동 수집 상태, AI 사용량, 서버 키, 문의함, 장학팀 계정, 공지 수집 출처, 변경 기록. 사람 검수와 자동 공개를 나누는 기준은 [docs/admin.md](docs/admin.md) |
+| API `workers/api` | Cloudflare Workers + Wrangler (`placement: gcp:us-central1`). 공개: `/health`, `/api/schedules`, `/api/kosaf`, `/api/calendar.ics` / 학생: `/api/explain`, `/api/reports`, `/api/timetable/read`(시간표 캡처 읽기) / 관리자: `/api/extract`, `/api/admin/me`, `/api/admin/schedules`, `/api/admin/drafts/*`, `/api/admin/reports/*` / 개발자: `/api/owner/*`(현황·방문 통계·자동 수집 상태·문의함·계정·출처) / 크론 `0 22 * * *`(07:00 KST, 경기대·사설 IP 차단) |
 | DB `supabase/migrations` | 전체 테이블 RLS 활성화. 공개 일정(`schedules`, `sources`, `notices`, `scholarship_rules`), 학생 개인 상태·서류(`manager_states`, `vault_files`, 비공개 `vault` 버킷), 관리자 권한(`admins` `owner`/`staff`), 익명 제보(`schedule_reports` — `service_role` 전용). 졸업요건 테이블(`graduation_requirements`, `graduation_checks`)은 추후 기능 조사를 위해 유지 |
 | 공유 패키지 `packages/shared` | zod 스키마(`scheduleTargetSchema`, `aiNoticeDraftSchema`, `draftPatchSchema`, `manualScheduleCreateSchema` 등), Gemini/Jev 프롬프트·파서, KOSAF 파서, ICS 빌더, 매칭 규칙 |
 | 데이터 패키지 `packages/scholarship-data` | 미래잡끼 자격증·어학·KGU+ 포인트 정적 데이터와 추정 계산 순수 함수 |
@@ -80,21 +80,21 @@ pnpm dev:api      # Workers → http://127.0.0.1:8787/health
 
 ```text
 apps/app/
-  src/app/            _layout, index, info, recommend, prepare, vault, calendar, login, admin, privacy, terms, +not-found, +html
+  src/app/            _layout, index, info, recommend, prepare, vault, calendar, login, admin, dev, privacy, terms, +not-found, +html
   src/components/     site/* (화면별 뷰·모달·AI 패널·미래잡끼 패널·관리자 콘솔), public-scholarships-card, official-sources-card
   src/content/        scholarship-catalog, easy-explanations, official-sources, legal, screens
-  src/lib/            manager-engine, calendar-engine, live-data, admin-api, explain-client, vault-db, vault-remote, google-calendar, pdf-merge
+  src/lib/            manager-engine, calendar-engine, live-data, admin-api, dev-api, dev-status, visit-labels, analytics, explain-client, vault-db, vault-remote, google-calendar, pdf-merge
   src/state/          app-store, manager-store
   src/theme/          tokens, site-css
   public/             _headers(CSP·보안 헤더), _redirects, manifest.webmanifest, 아이콘
   scripts/            after-export-web.mts, serve-web.mts
   tests/              engine·explain·live-data·admin·repo-hygiene·content·theme 테스트
-workers/api/          Cloudflare Workers (wrangler.jsonc, src/index.ts, extract.ts, gemini.ts, jev.ts, store.ts, admin-ops.ts, cron.ts, kosaf.ts)
+workers/api/          Cloudflare Workers (wrangler.jsonc, src/index.ts, extract.ts, gemini.ts, jev.ts, store.ts, admin-ops.ts, owner-ops.ts, visits.ts, cron.ts, kosaf.ts)
 packages/shared/      공유 zod 스키마·Jev·ICS·KOSAF 파서
 packages/scholarship-data/  미래잡끼 유형Ⅰ·Ⅱ 정적 등급표 및 계산 로직
 supabase/migrations/  SQL 마이그레이션 및 RLS 정책
 supabase/tests/       check-migration.mts (PGlite)
-docs/                 architecture.md, design.md, sources.md, deploy.md, testing.md
+docs/                 architecture.md, design.md, sources.md, deploy.md, testing.md, admin.md
 ```
 
 ## 데이터·보안 원칙

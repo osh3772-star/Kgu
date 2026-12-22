@@ -601,10 +601,12 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .pub-wait { margin-top: 10px; }
 .modal-actions .grow { flex: 1; }
 
-/* 관리자 콘솔(총괄 owner / 장학팀 staff) 및 익명 제보함 */
+/* 관리자 화면: 공고 관리(/admin)와 개발자 대시보드(/dev) */
 .admin-wrap { display: flex; flex-direction: column; gap: 16px; }
 .admin-role-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .admin-list { display: flex; flex-direction: column; gap: 14px; }
+.admin-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.admin-card-head h2 { font-size: 21px; }
 .admin-card { display: flex; flex-direction: column; gap: 10px; }
 .admin-card.flagged { border-color: var(--no); }
 .admin-form-stack { display: flex; flex-direction: column; gap: 12px; }
@@ -634,12 +636,87 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .admin-simple-list li:first-child { border-top: 0; }
 @media (max-width: 640px) {
   .admin-role-bar { flex-direction: column; }
+  .admin-card-head h2 { font-size: 19px; }
   .admin-compare { grid-template-columns: minmax(0, 1fr); }
   .admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-simple-list li { flex-direction: column; align-items: flex-start; }
   .admin-inline-form .field { flex: 1 1 100%; }
   .admin-span-2 { grid-column: auto; }
 }
+
+/* 개발자 대시보드(/dev). 크기를 견주는 막대는 남색 한 가지만 쓰고 숫자를 막대 끝에 붙인다. --v는 0~1 비율 */
+.dv-tabs { margin: 0; }
+/* 왼쪽: 방문자 → 관심 화면, 오른쪽: 확인할 것 → 어떤 사람들. 좁으면 한 줄로 쌓고 확인할 것을 방문자 바로 뒤로 올린다 */
+.dv-home { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 16px; align-items: start; }
+.dv-todos .admin-simple-list { margin-top: 4px; }
+.dv-todos .admin-simple-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 8px; }
+.dv-todos .admin-simple-list b { font-weight: 400; }
+.dv-todos .admin-simple-list .meta { grid-column: 1 / 3; }
+.dv-todos .admin-simple-list .btn { grid-column: 3; grid-row: 1 / 3; }
+.dv-figures { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 40px; margin: 14px 0 10px; }
+.dv-figures strong { display: block; font-size: 28px; font-weight: 400; line-height: 1.15; color: var(--ink); }
+.dv-figures span { color: var(--muted); font-size: 15px; }
+.dv-figures .dv-hero strong { font-size: 56px; color: var(--brand); }
+.dv-days { list-style: none; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); height: 190px; margin: 14px 0 34px; padding: 0; }
+.dv-days li { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; padding: 26px 2px 0; border-bottom: 2px solid var(--line-strong); }
+.dv-days i { width: min(24px, 100%); height: calc(100% * var(--v)); border-radius: 4px 4px 0 0; background: var(--brand); }
+.dv-days .today i { background: var(--card); border: 2px solid var(--brand); border-bottom: 0; }
+.dv-days b { font-weight: 400; font-size: 15px; line-height: 1.3; color: var(--ink); margin-top: -20px; }
+.dv-days span { position: absolute; top: calc(100% + 6px); font-size: 13px; color: var(--muted); white-space: nowrap; }
+.dv-days li:first-child span { left: 0; }
+.dv-days li:last-child span { right: 0; }
+.dv-days li:hover::before { content: ""; position: absolute; inset: 0 0 -2px; background: var(--brand); opacity: .07; }
+.dv-days li:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% - 22px); z-index: 2; padding: 3px 9px; border-radius: 8px; background: var(--brand); color: var(--on-brand); font-size: 14px; white-space: nowrap; pointer-events: none; }
+.dv-days li:nth-child(-n+3):hover::after { left: 0; }
+.dv-days li:nth-last-child(-n+3):hover::after { right: 0; }
+.dv-more > summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--brand); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.dv-bar { display: flex; align-items: center; gap: 8px; }
+.dv-bar i { flex: none; width: max(2px, calc((100% - 72px) * var(--v))); height: 14px; border-radius: 0 4px 4px 0; background: var(--brand); }
+.dv-bar b { font-weight: 400; color: var(--ink); white-space: nowrap; }
+.dv-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+.dv-table th, .dv-table td { padding: 9px 14px 9px 0; border-top: 1px solid var(--line); font-weight: 400; text-align: left; vertical-align: middle; }
+.dv-table thead th { padding-top: 0; border-top: 0; color: var(--muted); font-size: 14px; }
+.dv-interest th[scope=row] { width: 30%; }
+.dv-interest td:last-child, .dv-interest thead th:last-child { width: 1%; padding-right: 0; white-space: nowrap; }
+.dv-who section { margin-top: 18px; }
+.dv-who h3 { font-size: 16px; }
+.dv-shares { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.dv-shares li { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 10px; }
+.dv-shares li > span:first-child { overflow-wrap: anywhere; line-height: 1.35; }
+.dv-data td:last-child { padding-right: 0; text-align: right; }
+.dv-data .dv-group th { padding: 20px 0 8px; border-top: 0; color: var(--muted); font-size: 15px; }
+.dv-data .dv-group b { font-weight: 400; color: var(--brand); font-size: 17px; margin-right: 8px; }
+.dv-meter { height: 12px; margin: 16px 0 12px; border-radius: 6px; background: linear-gradient(var(--brand), var(--brand)) 0 / calc(100% * var(--v)) 100% no-repeat var(--brand-soft); }
+.dv-meter.high { background-image: linear-gradient(var(--warn), var(--warn)); }
+.dv-meter.full { background-image: linear-gradient(var(--no), var(--no)); }
+.dv-table code, .admin-simple-list code { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 960px) {
+  .dv-home { display: flex; flex-direction: column; }
+  .dv-home > div { display: contents; }
+  .dv-home .card { width: 100%; }
+  .dv-interest, .dv-who { order: 1; }
+}
+@media (max-width: 640px) {
+  .dv-figures { gap: 8px 26px; }
+  .dv-figures strong { font-size: 24px; }
+  .dv-figures .dv-hero { flex: 1 0 100%; }
+  .dv-figures .dv-hero strong { font-size: 48px; }
+  .dv-days { height: 160px; }
+  .dv-todos .admin-simple-list li { align-items: center; }
+  /* 표를 줄마다 쌓는다: 이름과 상태(또는 머문 시간)가 한 줄, 막대와 설명은 그 아래 */
+  .dv-interest thead, .dv-data thead { display: none; }
+  .dv-interest tr, .dv-data tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .dv-interest th[scope=row], .dv-interest td, .dv-interest td:last-child, .dv-data th, .dv-data td { width: auto; padding: 0; border: 0; }
+  .dv-interest td:nth-child(2) { grid-row: 2; grid-column: 1 / 3; }
+  .dv-interest td:last-child { color: var(--muted); font-size: 15px; }
+  .dv-interest td:last-child::before { content: "평균 "; }
+  .dv-data td:nth-child(2) { text-align: right; }
+  .dv-data td:nth-child(3) { color: var(--muted); font-size: 15px; align-self: center; }
+  .dv-data td:empty { display: none; }
+  .dv-data .dv-group { display: block; border-top: 0; padding: 14px 0 0; }
+  .dv-data .dv-group b { display: block; }
+}
+@media (forced-colors: active) { .dv-days i, .dv-bar i, .dv-meter { forced-color-adjust: none; } }
 
 /* 온통청년 청년정책·지원금 섹션 */
 .yp-section { display: flex; flex-direction: column; gap: 12px; }

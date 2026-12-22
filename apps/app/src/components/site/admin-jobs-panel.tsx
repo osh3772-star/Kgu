@@ -29,7 +29,7 @@ import {
   type AdminJobCounts,
 } from "@/lib/admin-api";
 import { adminFailureMessage } from "@/lib/live-data";
-import { getSupabase } from "@/lib/supabase";
+import { readAccessToken } from "@/lib/supabase";
 
 const STATUS_BADGE: Readonly<Record<JobStatus, { readonly label: string; readonly cls: string }>> = {
   draft: { label: "검수 대기", cls: "warn" },
@@ -45,12 +45,10 @@ const STATUS_BADGE: Readonly<Record<JobStatus, { readonly label: string; readonl
 export function AdminJobsPanel({
   apiBase,
   role,
-  emergencyToken,
   onNotify,
 }: {
   readonly apiBase: string | undefined;
   readonly role: AdminRole;
-  readonly emergencyToken: string;
   readonly onNotify: (tone: "ok" | "err", text: string) => void;
 }) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -85,17 +83,8 @@ export function AdminJobsPanel({
   const [publishImmediately, setPublishImmediately] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const getToken = useCallback(async (): Promise<string> => {
-    const manual = emergencyToken.trim();
-    if (manual) return manual;
-    const client = getSupabase();
-    if (!client) return "";
-    const session = (await client.auth.getSession().catch(() => null))?.data.session ?? null;
-    return session?.access_token?.trim() ?? "";
-  }, [emergencyToken]);
-
   const loadJobs = useCallback(async () => {
-    const token = await getToken();
+    const token = await readAccessToken();
     if (!token) return;
     setLoading(true);
     const result = await fetchAdminJobs(apiBase, token, filter);
@@ -106,7 +95,7 @@ export function AdminJobsPanel({
     }
     setJobs(result.value.jobs);
     setCounts(result.value.counts);
-  }, [apiBase, filter, getToken, onNotify]);
+  }, [apiBase, filter, onNotify]);
 
   useEffect(() => {
     void loadJobs();
@@ -114,7 +103,7 @@ export function AdminJobsPanel({
 
   const handleExtract = async (event: FormEvent) => {
     event.preventDefault();
-    const token = await getToken();
+    const token = await readAccessToken();
     if (!token) {
       onNotify("err", "관리자 인증 토큰이 없어요.");
       return;
@@ -147,7 +136,7 @@ export function AdminJobsPanel({
 
   const handleCreateManual = async (event: FormEvent) => {
     event.preventDefault();
-    const token = await getToken();
+    const token = await readAccessToken();
     if (!token) {
       onNotify("err", "관리자 인증 토큰이 없어요.");
       return;
@@ -205,7 +194,7 @@ export function AdminJobsPanel({
   };
 
   const handleStatus = async (job: JobPosting, next: JobStatus) => {
-    const token = await getToken();
+    const token = await readAccessToken();
     if (!token) return;
     const result = await setAdminJobStatus(apiBase, token, job.id, next);
     if (!result.ok) {
@@ -217,7 +206,7 @@ export function AdminJobsPanel({
   };
 
   const handleDelete = async (job: JobPosting) => {
-    const token = await getToken();
+    const token = await readAccessToken();
     if (!token) return;
     const result = await deleteAdminJob(apiBase, token, job.id);
     setConfirmDeleteId(null);
