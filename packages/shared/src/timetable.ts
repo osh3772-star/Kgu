@@ -370,6 +370,12 @@ const SHORTEST_CLASS = 45;
 /** 이만큼(분) 안쪽이면 같은 칸으로 본다. 시험에서 AI가 읽은 시작은 30분, 끝은 50분까지 어긋났다 */
 const PAIR_START = 45;
 const PAIR_END = 75;
+/**
+ * AI는 시작 시각을 앞 눈금으로 내려 읽지(13:30을 13:00으로) 늦게 읽지는 않는다. 그래서 AI가 늦게 읽은 셈이 되는 축을 세 배로 의심한다.
+ * 양쪽을 똑같이 보면, 수업이 모두 30분에 시작하는 시간표를 정각으로 내려 읽었을 때 전체가 한 시간씩 밀린다(docs/timetable.md).
+ */
+const EARLY_COST = 0.5;
+const LATE_COST = 1.5;
 
 /**
  * 잰 칸이 무슨 요일 몇 시인지 정한다. 칸 하나하나의 AI 시각은 틀려도, 모든 칸을 한꺼번에 가장 잘 맞추는 요일·시각 축은 하나다.
@@ -393,10 +399,10 @@ function alignAxis(blocks: readonly MeasuredBlock[], classes: TableReading["clas
           let off = Infinity;
           classes.forEach((item, at) => {
             if (used.has(at) || TIMETABLE_DAYS.indexOf(item.day) !== block.col + dayShift) return;
-            const atStart = Math.abs(minutesOf(item.start) - base - block.from * scale);
+            const late = minutesOf(item.start) - base - block.from * scale;
             const atEnd = Math.abs(minutesOf(item.end) - base - block.to * scale);
-            const gap = atStart + atEnd / 2;
-            if (atStart <= PAIR_START && atEnd <= PAIR_END && gap < off) {
+            const gap = (late > 0 ? late * LATE_COST : -late * EARLY_COST) + atEnd / 2;
+            if (Math.abs(late) <= PAIR_START && atEnd <= PAIR_END && gap < off) {
               off = gap;
               pick = at;
             }
@@ -410,10 +416,14 @@ function alignAxis(blocks: readonly MeasuredBlock[], classes: TableReading["clas
       }
     }
   }
-  const [best, second] = found.sort((a, b) => b.pairs.size - a.pairs.size || a.error - b.error);
+  const [best] = found.sort((a, b) => b.pairs.size - a.pairs.size || a.error - b.error);
   if (!best) return null;
-  const unsure = second !== undefined && second.pairs.size === best.pairs.size && second.error < best.error * 1.3;
-  return { ...best, pairs: pairRest(blocks, classes, best), unsure };
+  const pairs = pairRest(blocks, classes, best);
+  const rival = found.some(
+    (item) => (item.base !== best.base || item.scale !== best.scale) && item.pairs.size === best.pairs.size && item.error < best.error * 1.3,
+  );
+  // 시각으로는 짝을 못 지어 순서로 맞춘 칸이 있으면, AI가 읽은 시각이 많이 어긋났다는 뜻이다
+  return { ...best, pairs, unsure: rival || pairs.size > best.pairs.size };
 }
 
 /** 시각이 많이 어긋나 짝을 못 지은 칸은, 같은 요일에 남은 수업과 위에서부터 차례로 짝짓는다(수가 같을 때만). */
