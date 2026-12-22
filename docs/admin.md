@@ -44,6 +44,7 @@ Jev(판정형 AI)는 초안을 원문과 다시 맞춰 보고 의심스러운 �
 - 서버는 읽기 전용 서비스 계정으로 구글을 부릅니다. 키가 없으면 화면에 "아직 연결하지 않았어요"가 나옵니다. 연결 순서는 이렇습니다.
   1. Google Cloud에서 Google Analytics Data API를 켜고, 역할 없는 서비스 계정을 만듭니다.
   2. 애널리틱스의 속성 액세스 관리에서 그 계정의 메일 주소를 뷰어로 넣습니다.
+     "이메일이 Google 계정과 일치하지 않습니다"로 거절되면 새 서비스 계정을 화면이 아직 모르는 것입니다(2026-05부터 알려진 구글 쪽 문제). 몇 시간 뒤 다시 하거나, 공식 문서의 [accessBindings.create](https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1alpha/properties.accessBindings/create) 실행 창에서 `predefinedRoles/viewer`로 넣습니다.
   3. 키 파일(JSON) 내용을 `wrangler secret put GA4_SERVICE_ACCOUNT_KEY`로 넣습니다.
 - 성별과 나이는 모으지 않습니다. 구글이 광고 개인 최적화에 동의한 사람의 정보로 짐작하는 값이라, 구글 신호를 켜고 개인정보처리방침 11번("광고에는 쓰지 않아요")을 먼저 고쳐야 합니다. 켜도 방문자가 적으면 구글이 숨깁니다. 값이 오기 시작하면 화면에는 저절로 나옵니다.
 
