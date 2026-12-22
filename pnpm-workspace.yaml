@@ -7,8 +7,11 @@ allowBuilds:
   workerd: true
 # @expo/fingerprint가 쓰는 minimatch 10.x의 보안 권고(GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4)를
 # 피하도록 패치 버전으로 고정한다. 11.x도 CommonJS require와 Minimatch API를 유지한다.
+# simple-plist(Expo CLI의 xcode)가 쓰는 plist 3.x의 보안 권고(GHSA-rwwr-mcmf-whxp)도 패치 버전으로 고정한다.
+# 5.x는 ESM 전용이라 require(esm)이 되는 Node 22.12 이상이 필요하다(engines는 22.19 이상).
 overrides:
   "@expo/fingerprint>minimatch": 11.0.15
+  "simple-plist>plist": 5.2.2
 minimumReleaseAgeExclude:
   - "@cloudflare/workers-types@5.20261216.1"
   - "@cloudflare/workers-utils@0.66.0"
