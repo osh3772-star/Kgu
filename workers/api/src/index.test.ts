@@ -362,7 +362,7 @@ test("GET /api/calendar.ics는 검수 완료 일정만 구독용 ICS로 돌려�
   assert.equal(response.headers.get("cache-control"), "public, max-age=1800");
   const body = await response.text();
   assert.match(body, /^BEGIN:VCALENDAR\r\n/);
-  assert.match(body, /X-WR-CALNAME:장학닷컴 장학금 일정/);
+  assert.match(body, /X-WR-CALNAME:대학생zip 장학금 일정/);
   assert.ok((body.match(/BEGIN:VEVENT/g) ?? []).length >= 1);
   assert.doesNotMatch(body, /AI 추출 초안/);
 

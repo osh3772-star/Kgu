@@ -192,7 +192,7 @@ export function schedulesToExportEvents(
         title: start ? schedule.title : `[마감] ${schedule.title}`,
         start: first,
         end,
-        description: "장학닷컴에서 검수한 일정이에요. 신청 전에 원문 공고를 꼭 확인하세요.",
+        description: "대학생zip에서 검수한 일정이에요. 신청 전에 원문 공고를 꼭 확인하세요.",
         url: schedule.sourceUrl,
         ...(endTimeKst && endTimeKst !== "00:00" ? { endTimeKst } : {}),
       },
@@ -1408,7 +1408,7 @@ export default {
         return storeFailure(error, cors);
       }
       const ics = buildIcs({
-        name: "장학닷컴 장학금 일정",
+        name: "대학생zip 장학금 일정",
         events: schedulesToExportEvents(verified),
         nowMs: Date.now(),
       });
@@ -1417,7 +1417,7 @@ export default {
         headers: {
           ...cors,
           "content-type": "text/calendar; charset=utf-8",
-          "content-disposition": 'inline; filename="jangak-calendar.ics"',
+          "content-disposition": 'inline; filename="daehaksaeng-zip-calendar.ics"',
           "cache-control": "public, max-age=1800",
           "x-content-type-options": "nosniff",
         },

@@ -56,6 +56,7 @@ import {
   type SavedJobStage,
 } from "@/lib/student-plan";
 import { getSupabase } from "@/lib/supabase";
+import { findEntryByRef } from "@/lib/manager-engine";
 import { useManager } from "@/state/manager-store";
 
 type ListTab = "matched" | "deadline" | "saved";
@@ -125,7 +126,7 @@ function markGuestTrialUsedToday(): void {
 
 export function JobsView() {
   const manager = useManager();
-  const { ready, signedIn, state, files, setProfile, addEntry, notify, isDemoPreset, clearDemoStudent } = manager;
+  const { ready, signedIn, state, files, setProfile, addEntry, notify, toast, isDemoPreset, clearDemoStudent } = manager;
   const router = useRouter();
   const { profile } = state;
   const { career, savedJobs } = profile.plan;
@@ -160,6 +161,9 @@ export function JobsView() {
   const [aiDailyExhausted, setAiDailyExhausted] = useState(false);
   const [guestTrialUsed, setGuestTrialUsed] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
+
+  /** 방금 띄운 캘린더 알림 문구. 이 알림에만 '캘린더 보기'를 붙인다 */
+  const [calendarToast, setCalendarToast] = useState("");
 
   const modalCloseRef = useRef<HTMLButtonElement>(null);
 
@@ -217,6 +221,9 @@ export function JobsView() {
       },
     });
   };
+
+  const selectedInCalendar =
+    selectedJob !== null && Boolean(findEntryByRef(state.entries, `job:${selectedJob.job.id}`));
 
   const savedMap = useMemo(
     () => new Map(savedJobs.map((item) => [item.id, item])),
@@ -338,11 +345,16 @@ export function JobsView() {
       ref: `job:${entry.job.id}`,
       reminderDays: [7, 3, 1],
     });
-    if (created) {
-      notify("일정 캘린더에 마감일을 담았어요");
-    } else {
-      notify("이미 캘린더에 담긴 공고예요");
+    if (!created && !findEntryByRef(state.entries, `job:${entry.job.id}`)) {
+      notify("캘린더에 담지 못했어요. 일정이 너무 많으면 지난 일정을 지워 주세요");
+      return;
     }
+    const [, month, date] = day.split("-").map(Number);
+    const message = created
+      ? `${month}월 ${date}일 마감을 캘린더에 담았어요`
+      : "이미 캘린더에 담긴 공고예요";
+    setCalendarToast(message);
+    notify(message);
   };
 
   const handleRunAi = async () => {
@@ -1307,11 +1319,20 @@ export function JobsView() {
             <div className="z-jmodal-foot">
               <button
                 type="button"
-                className="z-btn z-n"
+                className={`z-btn z-n${selectedInCalendar ? " z-jadded" : ""}`}
                 onClick={() => addJobToCalendar(selectedJob)}
                 disabled={!deadlineDateOnly(selectedJob.job.endsAt)}
               >
-                마감일 캘린더에 담기
+                {selectedInCalendar ? (
+                  <>
+                    <svg viewBox="0 0 24 24" width={20} height={20} aria-hidden="true">
+                      <path d="M5 12.5l4.6 4.6L19 7.5" />
+                    </svg>
+                    캘린더에 담겼어요
+                  </>
+                ) : (
+                  "마감일 캘린더에 담기"
+                )}
               </button>
               <ExternalLink className="z-btn z-o" href={selectedJob.job.sourceUrl}>
                 원문 공고 보기
@@ -1320,6 +1341,19 @@ export function JobsView() {
           </div>
         </div>
       ) : null}
+
+      <div className={`z-toast z-jtoast${toast ? " z-on" : ""}`} role="status">
+        {toast ? (
+          <>
+            <span>{toast}</span>
+            {toast === calendarToast ? (
+              <NavLink className="z-jtoast-go" href="/calendar">
+                캘린더 보기
+              </NavLink>
+            ) : null}
+          </>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -1,17 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="KGU 캘린더 앱 아이콘">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2458F5"/>
-      <stop offset="1" stop-color="#143FC7"/>
-    </linearGradient>
-  </defs>
-  <rect width="1024" height="1024" fill="url(#bg)"/>
-  <circle cx="884" cy="132" r="300" fill="#FFFFFF" opacity="0.07"/>
-  <circle cx="108" cy="948" r="330" fill="#071B70" opacity="0.18"/>
-  <g fill="none" stroke="#FFF8EA" stroke-width="116" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M342 292 V732"/>
-    <path d="M404 512 L622 286"/>
-    <path d="M404 512 L634 738"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="대학생zip 아이콘">
+  <rect width="1024" height="1024" rx="0" fill="#F2A136"/>
+  <g transform="translate(512 512) scale(0.94) translate(-530 -520)">
+  <g stroke="#193C61" stroke-width="26" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="#E2C68F" d="M214 800 V436 q0-28 28-28 H352 l44 46 H782 q28 0 28 28 V800 Z"/>
+    <path fill="#FBF4E4" d="M276 516 H838 q32 0 25 31 L808 832 q-6 30 -36 30 H232 q-32 0 -26 -31 L250 540 q5-24 26-24 Z"/>
   </g>
-  <circle cx="760" cy="300" r="52" fill="#F2B33D"/>
+  <path fill="#193C61" d="M336 380 H688 V548 Q600 552 512 690 Q424 552 336 548 Z"/>
+  <path fill="#193C61" stroke="#FBF4E4" stroke-width="12" stroke-linejoin="round" d="M512 166 L836 316 L512 466 L188 316 Z"/>
+<g fill="#193C61"><rect x="490" y="742" width="22" height="20"/><rect x="512" y="762" width="22" height="20"/><rect x="490" y="782" width="22" height="20"/><rect x="512" y="802" width="22" height="20"/><rect x="490" y="822" width="22" height="20"/><rect x="512" y="842" width="22" height="20"/></g><g stroke="#193C61" stroke-width="14" stroke-linejoin="round"><path fill="#F2A136" d="M484 610 h56 l14 118 q0 24 -24 24 h-36 q-24 0 -24-24 Z"/><rect x="497" y="690" width="30" height="36" rx="8" fill="#FBF4E4"/></g>
+<path fill="none" stroke="#193C61" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" d="M512 312 L734 366 V560"/>
+  <path fill="none" stroke="#F2A136" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" d="M512 312 L734 366 V560"/>
+  <path fill="#F2A136" stroke="#193C61" stroke-width="12" stroke-linejoin="round" d="M712 556 H756 L774 676 H694 Z"/><ellipse cx="512" cy="312" rx="32" ry="17" fill="#F2A136"/>
+  </g>
 </svg>

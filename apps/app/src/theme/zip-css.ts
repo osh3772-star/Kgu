@@ -722,6 +722,15 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jvault li.z-ok{background:var(--sage-soft)}
 .zip .z-jmodal-foot{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;padding-top:10px;border-top:2px solid var(--mist)}
 .zip .z-jmodal-foot .z-btn{min-height:52px;padding:0 22px;font-size:17px;border:0}
+/* 캘린더에 담으면 단추가 체크로 바뀌고 위에 알림이 뜬다(아래에 두면 단추를 가린다) */
+.zip .z-jmodal-foot .z-btn.z-jadded{gap:8px;background:var(--sage-soft);color:var(--navy);animation:z-added .34s cubic-bezier(.2,.8,.2,1)}
+.zip .z-jadded svg path{fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:22;animation:z-check .3s .1s ease-out backwards}
+@keyframes z-added{0%{transform:scale(.95)}55%{transform:scale(1.04)}to{transform:none}}
+@keyframes z-check{from{stroke-dashoffset:22}to{stroke-dashoffset:0}}
+.zip .z-toast.z-jtoast{top:max(16px,env(safe-area-inset-top));bottom:auto;translate:-50% -24px;z-index:70;padding:8px 22px}
+.zip .z-toast.z-jtoast.z-on{translate:-50% 0}
+.zip .z-jtoast span{padding-right:0}
+.zip .z-jtoast-go{display:inline-flex;align-items:center;min-height:44px;margin-left:auto;color:#fff;font-weight:800;white-space:nowrap;text-decoration:underline;text-underline-offset:5px}
 @media (max-width:820px){
   .zip .z-start-side{gap:4px}
   .zip .z-quicklinks{gap:2px 14px}

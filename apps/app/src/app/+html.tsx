@@ -95,13 +95,13 @@ export default function Root({ children }: { children: ReactNode }) {
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content={SITE_NAME} />
         <meta property="og:locale" content="ko_KR" />
-        <meta property="og:image" content={`${SITE_ORIGIN}/og.png`} />
+        <meta property="og:image" content={`${SITE_ORIGIN}/og.png?v=2`} />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
         <meta name="twitter:card" content="summary_large_image" />
         <link rel="canonical" href={`${SITE_ORIGIN}/`} />
-        <link rel="icon" type="image/png" href="/favicon.png" />
-        <link rel="apple-touch-icon" href="/brand/jangak-icon-180.png" />
+        <link rel="icon" type="image/png" href="/favicon.png?v=2" />
+        <link rel="apple-touch-icon" href="/brand/zip-icon-180.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="preload" href={fonts.file} as="font" type="font/otf" crossOrigin="anonymous" />
 

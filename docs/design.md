@@ -121,4 +121,5 @@
 - `apps/app/assets/brand/favicon.svg` — 둥근 모서리 파비콘 원본
 - `apps/app/assets/images/icon.png`, `favicon.png` — 위 SVG에서 만든 PNG
 - `apps/app/public/manifest.webmanifest`, `icon-192.png`, `icon-512.png` — 웹 앱 매니페스트와 설치 아이콘(같은 `icon.svg`에서 생성)
-- 앱 안의 `BrandMark` 컴포넌트와 웹 파비콘은 같은 코발트 K + 앰버 점을 씁니다.
+- `apps/app/public/brand/zip-icon-180.png` — 아이폰 홈 화면 아이콘(같은 `icon.svg`에서 생성)
+- 아이콘은 대학생zip 심볼(학사모 + 지퍼 폴더)입니다. 파비콘은 작은 크기에서 읽히도록 지퍼 이빨을 뺀 모양입니다.
