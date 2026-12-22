@@ -781,6 +781,8 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-pocket{position:relative;display:grid;gap:14px;align-content:center;padding:clamp(34px,3.6vw,52px) clamp(28px,3.4vw,48px);border-radius:30px;background:var(--sage-soft);color:var(--deep);transition:background-color .15s}
 .zip .z-pocket:before{content:"";position:absolute;inset:11px;border:2px dashed #7D9C89;border-radius:21px;pointer-events:none}
 .zip .z-pocket.z-over{background:var(--sage)}
+/* 파일을 끌고 온 동안 화면 전체가 받는 곳임을 보여 준다. 놓는 것을 가로채지 않게 누름은 통과시킨다 */
+.zip .z-dropzone{position:fixed;inset:12px;z-index:60;display:grid;place-items:end center;padding:28px;border:4px dashed var(--navy);border-radius:28px;pointer-events:none} .zip .z-dropzone p{padding:12px 24px;border-radius:14px;background:var(--navy);color:#fff;font-size:20px;font-weight:750}
 .zip .z-pocket h2{font-size:clamp(28px,3vw,42px)}
 .zip .z-pocket>p{font-weight:600;text-wrap:pretty}
 .zip .z-pocket-acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;margin-top:10px}
