@@ -9,14 +9,14 @@
 - Supabase는 provider 토큰을 갱신하지 않고 DB에 저장하지도 않는다. 갱신하려면 앱이 `provider_refresh_token`으로 새 액세스 토큰을 받아야 한다. 출처: https://supabase.com/docs/guides/auth/social-login ("Supabase Auth does not manage refreshing the provider token for the user.")
 - 목표: 사용자가 한 번 연결하면 탭·기기와 관계없이 "구글 캘린더" 버튼이 바로 저장되게 한다.
 
-## 2. 지금 구조 (코드로 확인, `main` `6e5bc33`)
+## 2. 지금 구조 (코드로 확인, 이 문서와 같은 PR 기준)
 
 | 위치 | 하는 일 |
 | --- | --- |
-| `apps/app/src/lib/kakao-auth.ts` `connectGoogleCalendar()` | `calendar.events` 스코프, `include_granted_scopes: "true"`, `prompt: "consent"`로 Supabase OAuth 시작. **`access_type: "offline"`은 없음** → 지금은 갱신 토큰을 받지 않는다 |
+| `apps/app/src/lib/kakao-auth.ts` `connectGoogleCalendar()` | 로그인과 분리된 클라이언트(`getCalendarConnectClient()`)로 `calendar.events` 스코프, `include_granted_scopes: "true"`, `prompt: "select_account"` OAuth 시작, `/calendar?gcal=1`로 돌아옴. **`access_type: "offline"`은 없음** → 지금은 갱신 토큰을 받지 않는다 |
 | `apps/app/src/lib/kakao-auth.ts` `read/write/clearSessionGoogleToken` | `sessionStorage` 키 `kgu-gcal-token` |
-| `apps/app/src/state/app-store.tsx` | 콜백 뒤 `session.provider_token`을 `verifyGoogleCalendarAccess()`로 확인 후 상태와 `sessionStorage`에 둠. `clearGoogleCalendarToken()`이 둘 다 비움 |
-| `apps/app/src/lib/google-calendar.ts` | 브라우저가 Google Calendar API를 직접 호출. 401/403 → `auth_required` |
+| `apps/app/src/state/app-store.tsx` | 돌아온 코드를 `exchangeCalendarCode()`로 `provider_token`으로 바꾸고 `checkGoogleCalendarAccess()`로 확인 후 상태와 `sessionStorage`에 둠. 임시 세션은 바로 끝낸다. `clearGoogleCalendarToken()`이 둘 다 비움 |
+| `apps/app/src/lib/google-calendar.ts` | 브라우저가 Google Calendar API를 직접 호출. 401과 권한 관련 403 → `auth_required`, 요청 한도 403 → `error`(연결 유지) |
 | `workers/api/src/explain.ts` `verifySupabaseUser()` | 요청의 Supabase JWT로 `/auth/v1/user`를 불러 로그인 사용자 확인(다른 엔드포인트가 이미 씀, 예: `DELETE /api/me`) |
 | `supabase/migrations/20261223000000_ai_daily_usage.sql` | "RLS 켜고 정책 0개, service_role만" 패턴의 예시 |
 | `workers/api/wrangler.jsonc` | `ALLOWED_ORIGIN`에 웹 주소 2개. 시크릿은 `wrangler secret put`(`docs/deploy.md`) |
@@ -25,8 +25,8 @@
 
 ### 3-1. 갱신 토큰 받기 (앱)
 
-1. `connectGoogleCalendar()`의 `queryParams`에 `access_type: "offline"`을 더한다(`prompt: "consent"`는 이미 있음). 구글은 기본으로 갱신 토큰을 주지 않는다. 출처: https://supabase.com/docs/guides/auth/social-login/auth-google
-2. 콜백 직후 `session.provider_refresh_token`이 있으면 **브라우저에 저장하지 말고** 곧바로 `POST /api/google-calendar/connect`로 보낸다(본문: refresh token, 헤더: Supabase JWT). 보낸 뒤 메모리에서도 버린다.
+1. `connectGoogleCalendar()`의 `queryParams`에 `access_type: "offline"`과 `prompt: "consent select_account"`를 넣는다(지금은 `select_account`만 있다. 이미 허용한 계정은 동의 화면을 다시 거쳐야 갱신 토큰이 온다). 구글은 기본으로 갱신 토큰을 주지 않는다. 출처: https://supabase.com/docs/guides/auth/social-login/auth-google
+2. `exchangeCalendarCode()`가 받은 `session.provider_refresh_token`이 있으면 **브라우저에 저장하지 말고** 곧바로 `POST /api/google-calendar/connect`로 보낸다(본문: refresh token, 헤더: **지금 로그인한 계정**의 Supabase JWT. 연결용 임시 세션의 JWT를 쓰면 카카오 사용자의 토큰이 다른 계정에 저장된다). 보낸 뒤 메모리에서도 버린다.
 3. 액세스 토큰은 지금처럼 `sessionStorage`에 둬도 된다(짧게 사는 값).
 
 ### 3-2. 저장 (Supabase)
@@ -72,7 +72,7 @@ grant all on table public.google_calendar_tokens to service_role;
 2. 로그인 상태면 `POST /api/google-calendar/token`을 **한 번만** 부른다. 성공하면 새 토큰을 상태·`sessionStorage`에 넣고 원래 요청을 **한 번만** 다시 시도한다.
 3. 토큰 엔드포인트가 `invalid_grant`(사용자가 권한 철회, 비밀번호 변경 등)를 받으면 서버가 행을 지우고 `409 reconnect_required`를 돌려준다. 브라우저는 지금처럼 `clearGoogleCalendarToken()` 후 "다시 연결" 안내.
 4. 새 탭을 열었을 때 `sessionStorage`가 비어 있으면, 로그인 상태에서 `token`을 한 번 불러 연결 상태를 복원한다(행이 없으면 미연결로 표시).
-5. 403이 권한 부족이 아니라 할당량 초과(`rateLimitExceeded` 등)일 수 있다. `TODO(확인 필요)`: 403 본문의 `reason`을 보고 할당량이면 연결을 풀지 않게 나눌지.
+5. 403이 요청 한도 때문이면(`rateLimitExceeded` 등) 권한 만료로 보지 않는다. 앱에는 이미 나눠 두었다(`isAuthFailure`).
 
 ## 4. 보안 위험과 체크리스트
 

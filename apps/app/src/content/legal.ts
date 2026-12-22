@@ -14,7 +14,7 @@ export type LegalDoc = {
   readonly sections: readonly LegalSection[];
 };
 
-export const LEGAL_EFFECTIVE_DATE = "2026년 12월 21일";
+export const LEGAL_EFFECTIVE_DATE = "2026년 12월 22일";
 export const LEGAL_CONTACT = "team03click@gmail.com";
 
 export const PRIVACY: LegalDoc = {
@@ -41,7 +41,7 @@ export const PRIVACY: LegalDoc = {
     },
     {
       heading: "5. 구글 캘린더 연동(선택)",
-      body: "사용자가 '구글 캘린더 권한 연결'을 직접 눌렀을 때만 Google Calendar API의 일정 권한(calendar.events)을 요청해요. 사용자가 고른 장학금 일정과 메모를 본인 기본 구글 캘린더에 추가하는 데만 쓰며, 다른 일정을 읽거나 광고·마케팅·AI 학습·제3자 제공에 쓰지 않아요. 구글 액세스 토큰은 현재 브라우저 세션 메모리에만 잠시 두고 DB에 저장하지 않아요. 권한은 Google 계정 보안 설정(myaccount.google.com/permissions)에서 언제든 해제할 수 있어요.",
+      body: "사용자가 '구글 캘린더 권한 연결'을 직접 눌렀을 때만 Google Calendar API의 일정 권한(calendar.events)을 요청해요. 사용자가 고른 장학금 일정과 메모를 본인 기본 구글 캘린더에 추가하고, 고치거나 지운 내용을 맞추는 데만 쓰며, 다른 일정을 읽거나 광고·마케팅·AI 학습·제3자 제공에 쓰지 않아요. 구글 액세스 토큰은 지금 연 브라우저 탭의 임시 저장소(sessionStorage)에만 두고 서버나 DB에 저장하지 않으며, 탭을 닫거나 연결을 해제하거나 로그아웃하면 지워져요. 연결해도 지금 로그인한 계정은 바뀌지 않지만, 구글이 함께 넘겨 주는 이메일·이름·프로필 사진 주소는 로그인 서버(Supabase)에 구글 계정 기록으로 남아요. 이 기록은 그 구글 계정으로 로그인해 회원 탈퇴하거나 문의처로 요청하면 지워요. 권한은 Google 계정 보안 설정(myaccount.google.com/permissions)에서 언제든 해제할 수 있어요.",
     },
     {
       heading: "6. 제출 서류 준비",
@@ -61,11 +61,11 @@ export const PRIVACY: LegalDoc = {
     },
     {
       heading: "10. 개인정보 보호 조치",
-      body: "민감한 정보(소득분위·취약계층 여부·이름·학번·연락처·서류함 파일·구글 계정 데이터)를 지키려고 이렇게 해요. ① 전송 암호화: 사이트·API·데이터베이스와 주고받는 모든 통신은 HTTPS(TLS)로 암호화해요. ② 저장 암호화: 데이터베이스와 파일 저장소(Supabase)는 저장된 데이터를 암호화해 보관해요. ③ 접근 제어: 모든 데이터베이스 표에 행 단위 보안(RLS)을 켜서 로그인한 본인 데이터만 읽고 고칠 수 있고, 서류함 파일은 비공개 저장소에 두어 본인만 열 수 있어요. 운영자 기능은 등록된 관리자 계정만 쓸 수 있어요. ④ 비밀 키 관리: 서버 키와 외부 API 키는 서버 비밀값으로만 두고 웹 화면 코드에는 넣지 않아요. ⑤ 최소 수집·최소 전송: 필요한 정보만 받고, 이름·학번·연락처·서류함 파일은 외부 AI로 보내지 않으며 로그에도 남기지 않아요. ⑥ 구글 데이터: 구글 캘린더 액세스 토큰은 브라우저 메모리에만 잠시 두고 서버·데이터베이스·로그에 저장하지 않으며, 사람이 열람하거나 다른 곳에 주지 않아요. ⑦ 삭제: 회원 탈퇴나 삭제 요청 시 바로 지워요.",
+      body: "민감한 정보(소득분위·취약계층 여부·이름·학번·연락처·서류함 파일·구글 계정 데이터)를 지키려고 이렇게 해요. ① 전송 암호화: 사이트·API·데이터베이스와 주고받는 모든 통신은 HTTPS(TLS)로 암호화해요. ② 저장 암호화: 데이터베이스와 파일 저장소(Supabase)는 저장된 데이터를 암호화해 보관해요. ③ 접근 제어: 모든 데이터베이스 표에 행 단위 보안(RLS)을 켜서 로그인한 본인 데이터만 읽고 고칠 수 있고, 서류함 파일은 비공개 저장소에 두어 본인만 열 수 있어요. 운영자 기능은 등록된 관리자 계정만 쓸 수 있어요. ④ 비밀 키 관리: 서버 키와 외부 API 키는 서버 비밀값으로만 두고 웹 화면 코드에는 넣지 않아요. ⑤ 최소 수집·최소 전송: 필요한 정보만 받고, 이름·학번·연락처·서류함 파일은 외부 AI로 보내지 않으며 로그에도 남기지 않아요. ⑥ 구글 데이터: 구글 캘린더 액세스 토큰은 지금 연 브라우저 탭의 임시 저장소에만 두고 서버·데이터베이스·로그에 저장하지 않으며, 사람이 열람하거나 다른 곳에 주지 않아요. ⑦ 삭제: 회원 탈퇴나 삭제 요청 시 바로 지워요.",
     },
     {
       heading: "11. Google user data (English summary)",
-      body: "대학생zip (Daehaksaeng zip, Kyonggi University student manager) requests the Google Calendar scope https://www.googleapis.com/auth/calendar.events only when a user clicks 'Connect Google Calendar', and uses it only to create the scholarship deadlines and memos the user selects in the user's primary calendar. We do not read other calendar data, and we do not sell, share, or transfer Google user data, use it for advertising, or use it to train AI/ML models. Our use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. Data protection: all traffic is encrypted in transit with HTTPS/TLS; the database and file storage (Supabase) encrypt data at rest; row-level security limits every record to its owner, and admin functions are restricted to registered admin accounts; server keys are kept only as server-side secrets. The Google OAuth access token is held only in browser memory for the session and is never stored on our servers, in our database, or in logs, and no person reads it. Users can revoke access at any time at myaccount.google.com/permissions and can delete their account and stored data from the login page.",
+      body: "대학생zip (Daehaksaeng zip, Kyonggi University student manager) requests the Google Calendar scope https://www.googleapis.com/auth/calendar.events only when a user clicks 'Connect Google Calendar', and uses it only to create, update, and delete the scholarship deadlines and memos the user selects in the user's primary calendar. We do not read other calendar data, and we do not sell, share, or transfer Google user data, use it for advertising, or use it to train AI/ML models. Our use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. Data protection: all traffic is encrypted in transit with HTTPS/TLS; the database and file storage (Supabase) encrypt data at rest; row-level security limits every record to its owner, and admin functions are restricted to registered admin accounts; server keys are kept only as server-side secrets. The Google OAuth access token is held only in the session storage of the current browser tab, is removed when the user closes the tab, disconnects, or signs out, and is never stored on our servers, in our database, or in logs, and no person reads it. The basic profile Google returns on connection (email, name, profile photo URL) is kept as an account record by our sign-in provider (Supabase) and is deleted when the user deletes that account or asks us to. Users can revoke access at any time at myaccount.google.com/permissions and can delete their account and stored data from the login page.",
     },
     {
       heading: "12. 문의처",

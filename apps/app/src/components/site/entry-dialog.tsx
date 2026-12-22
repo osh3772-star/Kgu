@@ -137,6 +137,8 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
     setError("");
     setSaving(true);
 
+    // 연결이 풀린 사이에 고친 일정은 구글에 옛 내용이 남아 있으니, 다시 연결하면 맞추도록 대기로 표시한다.
+    const waitForGoogle = googleCalendarToken ? syncGoogle : editingGoogleEventId !== null;
     const payload = {
       date,
       end: endValue,
@@ -146,7 +148,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
       ref: draft.ref,
       reminderDays,
       googleEventId: editingGoogleEventId,
-      googleSync: (googleCalendarToken && syncGoogle ? "pending_upsert" : existingByRef?.googleSync ?? draft.googleSync ?? null) as GoogleSyncState | null,
+      googleSync: (waitForGoogle ? "pending_upsert" : existingByRef?.googleSync ?? draft.googleSync ?? null) as GoogleSyncState | null,
     };
 
     let savedEntry: CalendarEntry | null = null;

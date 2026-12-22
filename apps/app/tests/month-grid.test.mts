@@ -8,6 +8,7 @@ import {
   eventsOn,
   formatDayTitle,
   kstDay,
+  kstTime,
   shiftMonth,
   todayKst,
   type CalendarEvent,
@@ -29,6 +30,15 @@ test("한국 시간으로 날짜를 자른다(UTC 밤 시간은 다음 날)", ()
   assert.equal(kstDay(null), null);
   assert.equal(kstDay("날짜 아님"), null);
   assert.equal(todayKst(Date.parse("2026-12-19T16:00:00Z")), "2026-12-20");
+});
+
+test("마감 시각은 한국 시간으로 읽고, 시각을 모르는 일정은 비워 둔다", () => {
+  assert.equal(kstTime("2027-01-07T18:00:00+09:00"), "18:00");
+  assert.equal(kstTime("2027-01-07T09:00:00Z"), "18:00");
+  assert.equal(kstTime("2027-01-07"), null);
+  assert.equal(kstTime("2027-01-07T00:00:00+09:00"), null);
+  assert.equal(kstTime("날짜 아님"), null);
+  assert.equal(kstTime(null), null);
 });
 
 test("달은 일요일부터 주 단위로, 앞뒤 달 날짜로 빈칸을 채운다", () => {

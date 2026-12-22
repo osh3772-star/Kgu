@@ -22,6 +22,8 @@ export type CalendarEvent = {
   readonly start: string | null;
   /** 마감일 YYYY-MM-DD. 모르면 null */
   readonly end: string | null;
+  /** 마감 시각 HH:MM(한국 시간). 공지에 시각이 없으면 null */
+  readonly endTime?: string | null;
   readonly href: string | null;
 };
 
@@ -47,6 +49,15 @@ export function kstDay(iso: string | null): string | null {
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return null;
   return new Date(ms + KST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** ISO 시각의 한국 시간(HH:MM). 날짜만 있거나 자정(시각을 모름)이거나 읽을 수 없으면 null. */
+export function kstTime(iso: string | null): string | null {
+  if (!iso || DATE_PATTERN.test(iso)) return null;
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return null;
+  const time = new Date(ms + KST_OFFSET_MS).toISOString().slice(11, 16);
+  return time === "00:00" ? null : time;
 }
 
 /** 지금 한국 날짜 */

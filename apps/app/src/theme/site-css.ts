@@ -535,8 +535,13 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .mcal-sync ul { list-style: none; margin: 8px 0 0; padding: 0; }
 .mcal-sync li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; }
 .mcal-sync li > span { flex: 1 1 260px; }
-@media (max-width: 640px) { .mcal-sync li > span { flex: none; } }
+@media (max-width: 640px) { .mcal-sync li > span { flex: none; } .mcal-sync-btns { justify-content: center; } }
 .mcal-sync code { word-break: break-all; font-size: 13px; }
+.mcal-sync-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.mcal-sync li > .mcal-sync-btns { flex: 0 1 auto; }
+.mcal-sync-msg:not(:empty) { margin-top: 8px; padding: 10px 14px; border-radius: 12px; border: 2px solid var(--line); font-size: 14px; }
+.mcal-sync-msg.ok { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+.mcal-sync-msg.err { background: var(--no-bg); border-color: var(--no); color: var(--no); }
 .pick-list { list-style: none; margin: 12px 0 0; padding: 0; max-height: min(52vh, 460px); overflow: auto; }
 .pick-list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 2px solid var(--line); }
 .pick-list li:first-child { border-top: 0; }

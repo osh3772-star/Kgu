@@ -63,7 +63,7 @@
 | # | 주장 | 판정 | 근거 |
 | --- | --- | --- | --- |
 | V1 | 저장소 `osh3772-star/Kgu` (`main`) | 맞음 (실제 이름은 소문자 `kgu`, GitHub는 대소문자를 구분하지 않음) | 저장소 주소 |
-| V2 | 배포 주소 `team03-app…/calendar`, 구독 `kgu-api…/api/calendar.ics` | 저장소 기록과 일치, 접속은 확인 불가(이 환경에서 해당 주소 접속이 막힘) | `README.md:33-35`, `workers/api/wrangler.jsonc:3`, `month-calendar.tsx` `feedUrl()` |
+| V2 | 배포 주소 `team03-app…/calendar`, 구독 `kgu-api…/api/calendar.ics` | 맞음. 구독 주소는 200으로 열림(2026-12-22 추가 확인, `http`·`https` 모두) | `README.md:33-35`, `workers/api/wrangler.jsonc:3`, `month-calendar.tsx` `feedUrl()` |
 | V3 | `google-calendar.ts` 모듈과 `EntryDialog` 저장 흐름이 이미 있음 | 맞음 | `apps/app/src/lib/google-calendar.ts:237` `upsertGoogleCalendarEvent`, `entry-dialog.tsx:171` |
 | V4 | ① 목록 "구글 캘린더" 버튼이 토큰이 있어도 새 탭 링크(`googleCalendarLink`)만 연다 (`GoogleLink`, `googleFor`) | 맞음 | 수정 전 `month-calendar.tsx:41-43`(`googleFor`), `:429-433`(내 일정), `:515-523`(`GoogleLink`, 공식 일정) |
 | V5 | ② 토큰을 `sessionStorage`에만 둠, 함수는 `app-store.tsx`에 있음 | **부분 틀림**: 보관 방식은 맞음(키 `kgu-gcal-token`), 함수 정의 위치는 `kakao-auth.ts` | `kakao-auth.ts:61,64,74`, `app-store.tsx:21-22,101,134,147` |
@@ -73,7 +73,7 @@
 | V8b | ③ 약 1시간 만료 | 확인 불가 (구글 액세스 토큰의 일반적인 수명이지만 이번에 공식 문서로 수치를 확인하지 못함) | — |
 | V8c | ③ 401/403이면 `clearGoogleCalendarToken()`으로 연결 해제 | 맞음 | `google-calendar.ts:213,270,303` → `auth_required`, `entry-dialog.tsx:106,183`, `month-calendar.tsx`(동기화 버튼) |
 | V9 | §3-2 프로젝트명 `장학닷컴` → `대학생zip` | 부분 맞음: 서비스 이름은 `대학생zip`(`README.md:1`, `legal.ts` 영문 문구). 다만 §2 콘솔 브랜딩 값과 §3-1 영문 사유는 실제 등록값 기록이라 그대로 둠 | `docs/google-calendar-oauth.md:3,39,47,61` |
-| V10 | ④ 2026-12-19 심사 제출, 프로덕션 단계, 한국어 시연 영상 주의 | 저장소 문서와 일치, 구글 콘솔 실제 상태는 확인 불가 | `docs/google-calendar-oauth.md:49-50` |
+| V10 | ④ 2026-12-19 심사 제출, 프로덕션 단계, 한국어 시연 영상 주의 | 맞음. 콘솔에서 확인(2026-12-22): 프로덕션 단계, 사용자 1/100, 12-21 지적 뒤 답장하고 재검토 대기 | `docs/google-calendar-oauth.md:49-50` |
 | V11 | ④ 미인증 앱 최대 100명 | 맞음 | Google Cloud 도움말 "Unverified apps": 미인증 앱 화면 이후 신규 사용자 100명 한도. https://support.google.com/cloud/answer/7454865 |
 | V12 | §2 구글: OAuth 1회 승인 후 바로 저장 가능, API 키만으로는 불가 | 맞음 | 이 저장소가 `calendar.events` OAuth로 쓰기를 구현함(`google-calendar.ts:7`). 사용자 캘린더 쓰기에는 OAuth 토큰이 필요함 |
 | V13 | §2 삼성 캘린더: 서드파티 웹 캘린더 API 없음 | 확인 불가 (공개된 웹 쓰기 API를 찾지 못했지만, "없다"고 적은 삼성 공식 문서도 찾지 못함) | — |
@@ -83,10 +83,25 @@
 
 ### 문서에 없던 추가 발견
 
-- 개인정보처리방침(`apps/app/src/content/legal.ts` 5번·보호 조치·영문 Limited Use 문구)과 구글 심사용 영문 사유(`docs/google-calendar-oauth.md` §3-1)도 "브라우저 (세션) 메모리에만" 보관한다고 적혀 있어 실제 `sessionStorage`와 다르다. 공개 고지·심사 제출 문구라 이 PR에서는 바꾸지 않았다. 표현을 "현재 탭의 브라우저 세션 저장소(sessionStorage)"로 맞출지 사장님이 정하면 된다.
-- 문서 §2 표의 애플 대안 "`webcal://` 구독 링크"는 지금 화면에 애플용 버튼으로는 없다. 있는 것은 구글 구독 링크(`googleSubscribeLink`, 내부적으로 `webcal://`을 `cid`로 넘김)와 `.ics` 파일 받기뿐이다.
+- 개인정보처리방침(`apps/app/src/content/legal.ts` 5번·보호 조치·영문 Limited Use 문구)이 "브라우저 (세션) 메모리에만" 보관한다고 적혀 있어 실제 `sessionStorage`와 달랐다. 실제 동작에 맞게 고쳤다(배포해야 공개된다). 구글에 제출한 영문 사유(`docs/google-calendar-oauth.md` §3-1)는 제출 기록이라 그대로 두었다.
+- 문서 §2 표의 애플 대안 "`webcal://` 구독 링크"가 화면에 없어서 **"애플 캘린더에 구독"** 버튼을 더했다.
+
+### 브라우저로 재현한 문제와 고친 결과 (2026-12-22)
+
+로그인 서버·구글 응답을 가짜로 바꿔 운영 사이트(`main` `6e5bc33`)와 고친 빌드를 같은 순서로 눌러 비교했다. 실제 구글 동의 화면에서 허용까지 누른 확인은 아직 하지 않았다.
+
+| 상황 | 고치기 전 | 고친 뒤 |
+| --- | --- | --- |
+| 카카오 로그인 상태에서 연결 | 구글 계정으로 바뀌고 담은 일정이 사라져 보임, 구글에 들어간 일정 0개 | 카카오 로그인 유지, 담은 일정이 바로 구글에 들어감 |
+| 로그인하지 않은 데모 학생이 연결 | 구글로 로그인되면서 데모 정보·일정이 지워짐 | 데모 그대로, 새로고침해도 연결 유지 |
+| 구글 화면에서 취소하거나 캘린더 권한을 뺌 | 아무 안내 없음 | 이유를 칸 안에 표시 |
+| 구글·카카오 화면에서 뒤로 가기 | 연결 버튼과 로그인 버튼이 잠긴 채 남음 | 다시 누를 수 있음 |
+| 구글이 요청이 많아 잠시 막음(403) | 권한 만료로 보고 연결이 풀림 | 연결 유지, 다시 넣기와 "새 탭에서 넣기"를 함께 표시 |
+| 목록에서 공식 일정 바로 저장 | 마감 시각(18:00)이 빠짐 | "마감 시각: 18:00 (한국 시간)" 포함 |
+| 구독·파일의 "마감 7일 전" 알림(기간 일정) | 시작일 7일 전에 울림 | 마감일 7일 전 오전 9시 |
+| 휴대폰에서 "구글 캘린더에서 구독" | 구글 캘린더 앱이 구독을 지원하지 않아 안 됨(구글 도움말) | "컴퓨터만"이라고 표시, 휴대폰은 연결 뒤 "공식 일정 넣기" |
 
 ### 이 PR에서 한 것 / 안 한 것
 
-- 한 것: §3-1 목록 버튼 바로 저장, §3-2 문서 정정, §3-4 삼성·애플 안내 문구, §3-3 후속 작업 핸드오프(`docs/handoff-google-refresh-token.md`).
+- 한 것: §3-1 목록 버튼 바로 저장, §3-2 문서 정정, §3-4 삼성·애플 안내와 애플 구독 버튼, §3-3 후속 작업 핸드오프(`docs/handoff-google-refresh-token.md`), 위 표의 문제들.
 - 안 한 것: §3-3 갱신 토큰 서버 저장 구현(보안 설계 필요, 핸드오프로 넘김).

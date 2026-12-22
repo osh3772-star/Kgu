@@ -14,10 +14,11 @@ import {
   type CalendarScheduleItem,
   type StudentProfile,
 } from "@/lib/calendar-engine";
-import { verifyGoogleCalendarAccess } from "@/lib/google-calendar";
+import { checkGoogleCalendarAccess } from "@/lib/google-calendar";
+import { finishCalendarConnect, readCalendarReturn } from "@/lib/google-calendar-connect";
 import {
   clearSessionGoogleToken,
-  consumeGoogleCalendarPending,
+  exchangeCalendarCode,
   readSessionGoogleToken,
   writeSessionGoogleToken,
 } from "@/lib/kakao-auth";
@@ -39,10 +40,16 @@ export type DemoUser = {
  */
 export type ScheduleSource = "loading" | "live" | "error" | "demo";
 
+/** 구글 캘린더 연결 화면에서 막 돌아왔을 때의 상태. 달력 화면이 읽어 안내하고 밀린 일정을 보낸 뒤 비운다. */
+export type GoogleCalendarConnectState =
+  | { readonly status: "checking" | "connected" }
+  | { readonly status: "failed"; readonly message: string };
+
 type AppStoreValue = {
   readonly user: DemoUser | null;
   /** calendar.events 권한이 검증된 Google API 액세스 토큰(DB 미저장, sessionStorage만 사용). */
   readonly googleCalendarToken: string | null;
+  readonly googleCalendarConnect: GoogleCalendarConnectState | null;
   readonly profile: StudentProfile;
   readonly scheduleSource: ScheduleSource;
   readonly schedules: readonly CalendarScheduleItem[];
@@ -52,6 +59,7 @@ type AppStoreValue = {
   readonly signIn: (provider: DemoUser["provider"]) => void;
   readonly signOut: () => void;
   readonly clearGoogleCalendarToken: () => void;
+  readonly acknowledgeGoogleCalendarConnect: () => void;
   readonly reloadSchedules: () => void;
   readonly useDemoSchedules: () => void;
   readonly updateProfile: (patch: Partial<StudentProfile>) => void;
@@ -82,6 +90,7 @@ const AppStoreContext = createContext<AppStoreValue | null>(null);
 export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<DemoUser | null>(null);
   const [googleCalendarToken, setGoogleCalendarToken] = useState<string | null>(null);
+  const [googleCalendarConnect, setGoogleCalendarConnect] = useState<GoogleCalendarConnectState | null>(null);
   const [profile, setProfile] = useState<StudentProfile>(DEFAULT_PROFILE);
   const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
   const [scheduleSource, setScheduleSource] = useState<ScheduleSource>(
@@ -96,74 +105,58 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     () => new Set<string>(),
   );
 
-  // 탭이 열려 있는 동안만 유지되는 검증된 구글 캘린더 토큰을 복원한다.
+  // 탭이 열려 있는 동안만 유지되는 구글 캘린더 토큰을 복원하고, 연결 화면에서 막 돌아왔으면 연결을 마무리한다.
   useEffect(() => {
     const saved = readSessionGoogleToken();
     if (saved) {
       setGoogleCalendarToken(saved);
     }
+    const returned = readCalendarReturn(window.location.href);
+    if (returned.kind === "none") return;
+    // 로그인용 클라이언트가 이 주소를 "로그인 아님"으로 먼저 판단하게 한 뒤 주소창을 정리한다.
+    getSupabase();
+    window.history.replaceState(window.history.state, "", returned.cleanUrl);
+    if (returned.kind === "failed") {
+      setGoogleCalendarConnect({ status: "failed", message: returned.message });
+      return;
+    }
+    setGoogleCalendarConnect({ status: "checking" });
+    void finishCalendarConnect(returned.code, exchangeCalendarCode, checkGoogleCalendarAccess).then((result) => {
+      if (result.status === "connected") {
+        writeSessionGoogleToken(result.token);
+        setGoogleCalendarToken(result.token);
+        setGoogleCalendarConnect({ status: "connected" });
+        return;
+      }
+      // 이미 쓴 코드가 남은 주소로 다시 들어온 경우: 연결은 살아 있으니 실패로 알리지 않는다.
+      setGoogleCalendarConnect(saved ? null : result);
+    });
   }, []);
 
-  // 구글·카카오 로그인 세션 수신. 일반 구글 로그인 토큰은 스코프 확인 전까지 캘린더 토큰으로 쓰지 않는다.
+  // 구글·카카오 로그인 세션 수신. 캘린더 권한은 로그인과 따로 받으므로 여기서는 다루지 않는다.
   useEffect(() => {
     const supabase = getSupabase();
     if (!supabase) {
       return undefined;
     }
     let cancelled = false;
-    const readProviderToken = (
-      session: {
-        readonly provider_token?: string | null;
-        readonly user: { readonly app_metadata?: Record<string, unknown> };
-      } | null,
-    ): string | null => {
-      if (!session || session.user.app_metadata?.["provider"] !== "google") {
-        return null;
-      }
-      const token = session.provider_token?.trim();
-      return token ? token : null;
-    };
-
-    const acceptTokenIfGranted = async (token: string | null) => {
-      if (!token || cancelled) return;
-      const requestedCalendar = consumeGoogleCalendarPending();
-      if (requestedCalendar) {
-        const verified = await verifyGoogleCalendarAccess(token);
-        if (cancelled) return;
-        if (verified) {
-          writeSessionGoogleToken(token);
-          setGoogleCalendarToken(token);
-        }
-        return;
-      }
-      // 이미 sessionStorage에 같은 토큰이 있으면 재확인하지 않는다.
-      if (readSessionGoogleToken() === token) {
-        setGoogleCalendarToken(token);
-        return;
-      }
-      // 일반 구글 로그인 토큰이 실제로 calendar.events 스코프를 가졌을 때만 허용한다.
-      const hasScope = await verifyGoogleCalendarAccess(token);
-      if (cancelled || !hasScope) return;
-      writeSessionGoogleToken(token);
-      setGoogleCalendarToken(token);
-    };
-
     void supabase.auth.getSession().then(({ data }) => {
       const found = data.session ? toSessionUser(data.session.user) : null;
       if (!cancelled && found) {
         setUser(found);
       }
-      void acceptTokenIfGranted(readProviderToken(data.session));
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (session) {
         const found = toSessionUser(session.user);
         if (found) {
           setUser(found);
         }
-        void acceptTokenIfGranted(readProviderToken(session));
-      } else {
-        setUser((prev) => (prev?.provider === "demo" ? prev : null));
+        return;
+      }
+      setUser((prev) => (prev?.provider === "demo" ? prev : null));
+      // 로그인하지 않고 캘린더만 연결한 학생도 있으므로, 첫 확인(INITIAL_SESSION)이 아니라 로그아웃일 때만 연결을 푼다.
+      if (event === "SIGNED_OUT") {
         clearSessionGoogleToken();
         setGoogleCalendarToken(null);
       }
@@ -215,6 +208,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       googleCalendarToken,
+      googleCalendarConnect,
       profile,
       scheduleSource,
       schedules,
@@ -242,6 +236,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         clearSessionGoogleToken();
         setGoogleCalendarToken(null);
       },
+      acknowledgeGoogleCalendarConnect: () => setGoogleCalendarConnect(null),
       reloadSchedules,
       useDemoSchedules,
       updateProfile: (patch) => {
@@ -298,6 +293,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     [
       user,
       googleCalendarToken,
+      googleCalendarConnect,
       profile,
       scheduleSource,
       schedules,

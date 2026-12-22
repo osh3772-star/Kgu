@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { usePageRestored } from "@/hooks/use-page-restored";
 import { deleteMyAccount } from "@/lib/account-api";
 import {
   signInWithGoogle,
@@ -56,6 +57,7 @@ export function LoginView({ compact }: LoginViewProps) {
   const kakaoPending = pending === "kakao";
   const googlePending = pending === "google";
   const isRealAccount = Boolean(user && user.provider !== "demo" && signedIn);
+  usePageRestored(() => setPending(null));
 
   const startOAuth = async (
     provider: "kakao" | "google",
