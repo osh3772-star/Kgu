@@ -74,6 +74,7 @@ import {
   buildCareerProfilePayload,
   fetchLiveJobs,
   findMiraeJobkkiBenefitForItem,
+  type JobsFeedResult,
 } from "@/lib/jobs-client";
 import {
   ageRangeFromBirthYear,
@@ -140,11 +141,12 @@ export function MyView() {
 
   useEffect(() => {
     let cancelled = false;
-    void fetchLiveJobs(apiBase).then((result) => {
+    const show = (result: JobsFeedResult) => {
       if (cancelled) return;
       setLiveMode(result.mode);
       setLiveJobs(result.jobs);
-    });
+    };
+    void fetchLiveJobs(apiBase, fetch, show).then(show);
     return () => {
       cancelled = true;
     };
@@ -1258,7 +1260,7 @@ function JobsPane({
           ? "스펙이나 희망 직무를 고르면 맞는 공고를 찾아요"
           : demoMode
           ? `추천 후보 ${rankedJobs.length}곳을 미리 보고 있어요`
-          : `내 조건에 맞는 공고가 ${rankedJobs.length}곳 있어요`}
+          : `진행 중인 공고가 ${rankedJobs.length}곳이에요`}
       </h2>
       <p className="z-sub">
         {demoMode

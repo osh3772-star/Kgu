@@ -535,6 +535,23 @@ export const jobStatusPatchSchema = z
 
 export type JobStatusPatchInput = z.infer<typeof jobStatusPatchSchema>;
 
+/**
+ * 공개 공고 목록을 나눠 받는 쪽 수(`GET /api/jobs?page=1..3`). 한 쪽은 잡알리오 최신순 100건이다.
+ * 한 요청이 한 쪽만 맡아서, 공고를 더 보여 줘도 요청 하나가 쓰는 Workers CPU는 늘지 않는다.
+ * 3쪽인 까닭: 2026-12-22 진행 중 공고 447건 중 정보통신(NCS) 20건이 모두 앞 300건에 있었고, 그 뒤는 거의 병원·의료직이었다.
+ */
+export const JOBS_PAGE_COUNT = 3;
+
+/** 같은 공고는 먼저 나온 것 하나만 남긴다. 쪽을 받는 사이 새 공고가 올라오면 밀린 공고가 다음 쪽에 또 나온다. */
+export function uniqueJobPostings(jobs: readonly JobPosting[]): JobPosting[] {
+  const seen = new Set<string>();
+  return jobs.filter((job) => {
+    if (seen.has(job.id)) return false;
+    seen.add(job.id);
+    return true;
+  });
+}
+
 /** Workers `/api/jobs` 응답 형식. */
 export const jobSourcesMetaSchema = z.object({
   db: z.number().int().min(0),

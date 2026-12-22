@@ -9,6 +9,7 @@ import { buildTodos, myResults } from "../src/lib/campus.ts";
 import { demoJobAiFor, isDemoCareer } from "../src/lib/demo-job-ai.ts";
 import {
   buildCareerProfilePayload,
+  fetchLiveJobs,
   findMiraeJobkkiBenefitForItem,
   requestAiJobRecommendations,
   sanitizeCareerBio,
@@ -417,4 +418,98 @@ test("AI 진행률은 단계가 바뀌면 앞으로 가고, 끝났다는 신호 
   assert.ok(at("rewrite", 600_000) < 100);
   assert.equal(aiProgressPercent({ stage: "write", done: "fresh" }, 0), 100);
   assert.match(aiProgressLabel({ stage: null, done: "cached" }), /받아 둔 결과/);
+});
+
+const LIVE_JOB = { ...getDemoJobPostings()[0]!, source: "job_alio" as const };
+
+/** GET /api/jobs 흉내. 쪽 번호별로 공고 번호 목록이나 실패를 돌려준다. */
+function jobsApi(pages: Readonly<Record<number, readonly string[] | (() => Response)>>, asked: string[] = []): typeof fetch {
+  return (async (input: Parameters<typeof fetch>[0]) => {
+    const url = new URL(String(input));
+    asked.push(`${url.pathname}${url.search}`);
+    const pageNo = Number(url.searchParams.get("page") ?? "1");
+    const page = pages[pageNo] ?? [];
+    if (typeof page === "function") return page();
+    return Response.json({
+      jobs: page.map((id) => ({ ...LIVE_JOB, id, source: id.startsWith("db") ? "curated_db" : "job_alio" })),
+      count: page.length,
+      sources: {
+        db: page.filter((id) => id.startsWith("db")).length,
+        alio: { status: "ok", count: page.filter((id) => id.startsWith("alio")).length },
+        saramin: { status: "not_configured", count: 0 },
+      },
+    });
+  }) as typeof fetch;
+}
+
+test("fetchLiveJobs는 세 쪽을 받아 겹친 공고를 한 번만 남기고, 출처별 건수를 합친 목록에 맞춘다", async () => {
+  const asked: string[] = [];
+  const feed = await fetchLiveJobs(
+    "https://api.test/",
+    jobsApi({ 1: ["db-1", "alio-300", "alio-299"], 2: ["alio-299", "alio-200"], 3: ["alio-100"] }, asked),
+  );
+  assert.deepEqual(asked, ["/api/jobs", "/api/jobs?page=2", "/api/jobs?page=3"]);
+  assert.equal(feed.mode, "live");
+  assert.deepEqual(feed.jobs.map((job) => job.id), ["db-1", "alio-300", "alio-299", "alio-200", "alio-100"]);
+  assert.equal(feed.sources?.db, 1);
+  assert.equal(feed.sources?.alio.count, 4);
+  assert.equal(feed.error, undefined);
+});
+
+test("fetchLiveJobs는 못 받은 쪽이 있으면 받은 쪽만 보여 주고, 하나도 못 받으면 예시와 안내를 보여 준다", async () => {
+  const down = () => new Response("error", { status: 503 });
+  const broken = () => {
+    throw new TypeError("network");
+  };
+  const partial = await fetchLiveJobs("https://api.test", jobsApi({ 1: ["alio-300"], 2: down, 3: broken }));
+  assert.equal(partial.mode, "live");
+  assert.deepEqual(partial.jobs.map((job) => job.id), ["alio-300"]);
+
+  const withoutFirst = await fetchLiveJobs("https://api.test", jobsApi({ 1: down, 2: ["alio-200"] }));
+  assert.equal(withoutFirst.mode, "live");
+  assert.deepEqual(withoutFirst.jobs.map((job) => job.id), ["alio-200"]);
+
+  const none = await fetchLiveJobs("https://api.test", jobsApi({ 1: down, 2: down, 3: down }));
+  assert.equal(none.mode, "demo");
+  assert.ok(none.jobs.every((job) => job.source === "demo"));
+  assert.match(none.error ?? "", /예시 공고/);
+
+  const empty = await fetchLiveJobs("https://api.test", jobsApi({}));
+  assert.equal(empty.mode, "demo");
+  assert.equal(empty.error, undefined);
+});
+
+test("fetchLiveJobs는 늦는 쪽이 있으면 받은 쪽부터 알려 주고, 제때 다 오면 한 번에 돌려준다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const shown: string[][] = [];
+  const show = (feed: { readonly jobs: readonly { readonly id: string }[] }) => {
+    shown.push(feed.jobs.map((job) => job.id));
+  };
+  const pages = { 1: ["alio-300"], 2: ["alio-200"], 3: ["alio-100"] };
+
+  const quick = await fetchLiveJobs("https://api.test", jobsApi(pages), show);
+  t.mock.timers.tick(10_000);
+  assert.equal(quick.jobs.length, 3);
+  assert.deepEqual(shown, []);
+
+  // 2·3쪽은 열어 줄 때까지 답하지 않는다
+  const open: Record<string, () => void> = {};
+  const api = jobsApi(pages);
+  const slow = (async (input: Parameters<typeof fetch>[0]) => {
+    const page = new URL(String(input)).searchParams.get("page");
+    if (page) await new Promise<void>((resolve) => (open[page] = resolve));
+    return api(input);
+  }) as typeof fetch;
+  const loading = fetchLiveJobs("https://api.test", slow, show);
+  await settle();
+  assert.deepEqual(shown, [], "기다리는 시간이 지나기 전에는 알리지 않는다");
+  t.mock.timers.tick(1_500);
+  assert.deepEqual(shown, [["alio-300"]]);
+  open["3"]?.();
+  await settle();
+  assert.deepEqual(shown, [["alio-300"], ["alio-300", "alio-100"]]);
+  open["2"]?.();
+  assert.deepEqual((await loading).jobs.map((job) => job.id), ["alio-300", "alio-200", "alio-100"]);
+  assert.equal(shown.length, 2, "마지막 목록은 돌려주는 값으로만 준다");
 });

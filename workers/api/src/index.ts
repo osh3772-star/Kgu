@@ -8,6 +8,7 @@ import {
   draftPatchSchema,
   explainRequestSchema,
   jobPatchSchema,
+  JOBS_PAGE_COUNT,
   jobStatusPatchSchema,
   manualJobCreateSchema,
   manualScheduleCreateSchema,
@@ -18,6 +19,7 @@ import {
   rankJobPostings,
   resolveReportSchema,
   scheduleStatusPatchSchema,
+  uniqueJobPostings,
   type ExportEvent,
   type JobPosting,
   type JobRecommendStage,
@@ -69,7 +71,7 @@ import {
 } from "./guard.ts";
 import { checkDraftWithJev, checkStudentExplainWithJev, readJevConfig } from "./jev.ts";
 import { extractJobPostingWithGemini, recommendJobsWithGemini } from "./job-ai.ts";
-import { fetchJobAlio } from "./job-alio.ts";
+import { fetchJobAlio, type RunLater } from "./job-alio.ts";
 import { fetchSaraminJobs } from "./job-saramin.ts";
 import { createJobStore, resetDemoJobStoreForTests, type JobStore } from "./job-store.ts";
 import { fetchKosaf } from "./kosaf.ts";
@@ -411,17 +413,29 @@ function requireJobStore(
   return { ok: true, store };
 }
 
-/** DB 검수 공고 + 잡알리오 공공기관 + (선택) 사람인 API를 장애 격리하여 병합한다. */
+/** 공고 목록의 몇 쪽인지(1부터). 없거나 범위를 벗어나면 1쪽. */
+function readJobsPage(request: Request): number {
+  const page = Number(new URL(request.url).searchParams.get("page") ?? "");
+  return Number.isInteger(page) && page >= 1 && page <= JOBS_PAGE_COUNT ? page : 1;
+}
+
+/**
+ * 공개 공고 한 쪽을 모은다. 출처마다 장애를 격리한다.
+ * 1쪽은 DB 검수 공고 + 잡알리오 1쪽 + (선택) 사람인, 2쪽부터는 잡알리오의 그 쪽만 담는다.
+ */
 async function loadPublicJobPool(
   env: Env,
   fetchFn: typeof fetch,
-  nowMs: number = Date.now(),
+  nowMs: number,
+  page: number,
+  runLater?: RunLater,
 ): Promise<{ readonly jobs: JobPosting[]; readonly sources: JobSourcesMeta }> {
-  const jobStore = createJobStore(env, fetchFn);
+  const first = page === 1;
+  const jobStore = first ? createJobStore(env, fetchFn) : null;
   const [dbRes, alioRes, saraminRes] = await Promise.allSettled([
     jobStore ? jobStore.list("verified") : Promise.resolve<JobPosting[]>([]),
-    fetchJobAlio(env.DATA_GO_KR_KEY, fetchFn, nowMs, readJevConfig(env)),
-    fetchSaraminJobs(env.SARAMIN_API_KEY, fetchFn, nowMs, readJevConfig(env)),
+    fetchJobAlio(env.DATA_GO_KR_KEY, fetchFn, nowMs, readJevConfig(env), page, runLater),
+    fetchSaraminJobs(first ? env.SARAMIN_API_KEY : undefined, fetchFn, nowMs, readJevConfig(env)),
   ]);
 
   const dbJobs = dbRes.status === "fulfilled" ? dbRes.value : [];
@@ -433,16 +447,8 @@ async function loadPublicJobPool(
   const alioJobs = alioOutcome.status === "ok" ? alioOutcome.items : [];
   const saraminJobs = saraminOutcome.status === "ok" ? saraminOutcome.items : [];
 
-  const seen = new Set<string>();
-  const merged: JobPosting[] = [];
-  for (const job of [...dbJobs, ...alioJobs, ...saraminJobs]) {
-    if (seen.has(job.id)) continue;
-    seen.add(job.id);
-    merged.push(job);
-  }
-
   return {
-    jobs: merged,
+    jobs: uniqueJobPostings([...dbJobs, ...alioJobs, ...saraminJobs]),
     sources: {
       db: dbJobs.length,
       alio: {
@@ -581,13 +587,17 @@ async function handleJobRecommend(
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
   onStage("collect");
-  const pool = await loadPublicJobPool(env, fetchFn, nowMs);
+  // 학생이 화면에서 본 목록 전체(모든 쪽)에서 고른다. 지난 목록이 있으면 그대로 쓰고, 새로 받는 일은 목록 요청이 맡는다.
+  const pools = await Promise.all(
+    Array.from({ length: JOBS_PAGE_COUNT }, (_, i) => loadPublicJobPool(env, fetchFn, nowMs, i + 1)),
+  );
+  const publicJobs = uniqueJobPostings(pools.flatMap((pool) => pool.jobs));
   // 비로그인 체험에서는 프롬프트 주입을 막기 위해 외부 전달 후보(candidates)를 받지 않는다.
   const usingDemoCandidates =
-    !isGuest && pool.jobs.length === 0 && (parsed.data.candidates?.length ?? 0) > 0;
+    !isGuest && publicJobs.length === 0 && (parsed.data.candidates?.length ?? 0) > 0;
   let candidatePool: readonly JobPosting[] = usingDemoCandidates
     ? (parsed.data.candidates ?? [])
-    : pool.jobs;
+    : publicJobs;
 
   const filters = parsed.data.filters;
   if (filters?.employmentTypes && filters.employmentTypes.length > 0) {
@@ -921,7 +931,7 @@ export default {
   async fetch(
     request: Request,
     env: Env,
-    _ctx: ExecutionContext,
+    ctx: ExecutionContext,
   ): Promise<Response> {
     const { pathname } = new URL(request.url);
     const cors = corsHeadersFor(request, env);
@@ -1104,10 +1114,13 @@ export default {
           allow: "GET",
         });
       }
-      const blocked = enforcePublicLimit(request, "jobs", cors);
+      const page = readJobsPage(request);
+      // 화면 하나가 쪽 수만큼 부르므로 횟수 제한도 쪽마다 따로 센다
+      const blocked = enforcePublicLimit(request, page > 1 ? `jobs-${page}` : "jobs", cors);
       if (blocked) return blocked;
 
-      const cached = await readEdgeCache(JOBS_CACHE_KEY);
+      const cacheKey = page > 1 ? `${JOBS_CACHE_KEY}?p=${page}` : JOBS_CACHE_KEY;
+      const cached = await readEdgeCache(cacheKey);
       if (cached) {
         return new Response(cached.body, {
           status: 200,
@@ -1120,13 +1133,13 @@ export default {
         });
       }
 
-      const pool = await loadPublicJobPool(env, fetch, Date.now());
+      const pool = await loadPublicJobPool(env, fetch, Date.now(), page, (task) => ctx.waitUntil(task));
       const bodyText = JSON.stringify({
         jobs: pool.jobs,
         count: pool.jobs.length,
         sources: pool.sources,
       });
-      await writeEdgeCache(JOBS_CACHE_KEY, bodyText, JOBS_CACHE_TTL_SEC);
+      await writeEdgeCache(cacheKey, bodyText, JOBS_CACHE_TTL_SEC);
       return new Response(bodyText, {
         status: 200,
         headers: {

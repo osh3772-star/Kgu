@@ -12,6 +12,7 @@ import worker, {
   type Env,
 } from "./index.ts";
 import { recommendJobsWithGemini } from "./job-ai.ts";
+import { fetchJobAlio } from "./job-alio.ts";
 
 const envBase: Env = {
   ALLOW_DEMO_STORE: "true",
@@ -1293,4 +1294,198 @@ test("POST /api/jobs/recommend는 단계를 달라고 하면 단계 줄을 먼�
   const invalid = await recommend("{");
   assert.equal(invalid.status, 400);
   assert.match(invalid.headers.get("content-type") ?? "", /application\/json/);
+});
+
+// ── 잡알리오 여러 쪽 ───────────────────────────────────────────────────────────
+
+const ALIO_NOW = Date.parse("2026-12-22T10:00:00+09:00");
+const HOUR_MS = 60 * 60_000;
+
+function alioRow(sn: number, title: string, ncsCdNmLst = "보건.의료") {
+  return {
+    recrutPblntSn: sn,
+    instNm: "테스트공단",
+    recrutPbancTtl: title,
+    pbancBgngYmd: "20261215",
+    pbancEndYmd: "20991231",
+    hireTypeNmLst: "정규직",
+    ncsCdNmLst,
+    workRgnNmLst: "서울",
+    ongoingYn: "Y",
+  };
+}
+
+type AlioPage = readonly ReturnType<typeof alioRow>[] | (() => Response);
+
+const ALIO_PAGES: Readonly<Record<number, AlioPage>> = {
+  1: [alioRow(300, "간호직 채용"), alioRow(299, "물리치료사 채용")],
+  2: [alioRow(200, "전산직 신규 채용", "정보통신")],
+  3: [alioRow(100, "약무직 채용")],
+};
+
+/** 공공데이터포털 흉내. 쪽 번호별로 목록이나 실패를 돌려주고, 부른 쪽을 seen에 남긴다. */
+function alioFetch(pages: Readonly<Record<number, AlioPage>>, seen: number[] = []): typeof fetch {
+  return (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    assert.equal(url.pathname, "/1051000/recruitment/list");
+    assert.equal(url.searchParams.get("numOfRows"), "100");
+    const pageNo = Number(url.searchParams.get("pageNo"));
+    seen.push(pageNo);
+    const page = pages[pageNo] ?? [];
+    if (typeof page === "function") return page();
+    return Response.json({ resultCode: 200, resultMsg: "성공했습니다.", totalCount: 447, result: page });
+  }) as typeof fetch;
+}
+
+const alioEnv: Env = { ...envBase, DATA_GO_KR_KEY: "test-key" };
+
+test("GET /api/jobs는 요청 하나에 잡알리오 한 쪽만 받고, DB 공고는 1쪽에만 담는다", async () => {
+  const seen: number[] = [];
+  globalThis.fetch = alioFetch(ALIO_PAGES, seen);
+  const created = await worker.fetch(
+    new Request("https://api.test/api/admin/jobs", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer test-admin-secret-token-1234" },
+      body: JSON.stringify({
+        company: "수원랩스",
+        title: "백엔드 체험형 인턴",
+        employmentType: "intern_exp",
+        sourceUrl: "https://example.org/suwon-job",
+        publishImmediately: true,
+      }),
+    }),
+    alioEnv,
+    ctx,
+  );
+  const dbId = ((await created.json()) as { job: JobPosting }).job.id;
+
+  const ids = async (query: string) => {
+    const before = seen.length;
+    const response = await worker.fetch(new Request(`https://api.test/api/jobs${query}`), alioEnv, ctx);
+    assert.equal(response.status, 200);
+    const body = (await response.json()) as { jobs: JobPosting[]; count: number };
+    assert.equal(body.count, body.jobs.length);
+    return { ids: body.jobs.map((job) => job.id), upstream: seen.slice(before) };
+  };
+
+  assert.deepEqual(await ids(""), { ids: [dbId, "alio-300", "alio-299"], upstream: [1] });
+  assert.deepEqual(await ids("?page=2"), { ids: ["alio-200"], upstream: [2] });
+  assert.deepEqual(await ids("?page=3"), { ids: ["alio-100"], upstream: [3] });
+  // 쪽마다 캐시가 따로라 다시 불러도 서로 섞이지 않고, 없는 쪽은 1쪽으로 본다
+  assert.deepEqual(await ids("?page=2"), { ids: ["alio-200"], upstream: [] });
+  for (const wrong of ["?page=1", "?page=0", "?page=4", "?page=1.5", "?page=abc"]) {
+    assert.deepEqual(await ids(wrong), { ids: [dbId, "alio-300", "alio-299"], upstream: [] }, wrong);
+  }
+});
+
+/** 잡알리오 2쪽을 부르고 공고 번호만 본다. 응답 뒤로 미룬 일은 later에 쌓인다. */
+async function alioSecondPage(fetchFn: typeof fetch, nowMs: number, later?: Promise<unknown>[]) {
+  const outcome = await fetchJobAlio("test-key", fetchFn, nowMs, null, 2, later ? (task) => later.push(task) : undefined);
+  return outcome.status === "ok"
+    ? { ids: outcome.items.map((job) => job.id), stale: outcome.stale === true }
+    : outcome.status;
+}
+
+test("잡알리오가 느려도 1시간이 지난 목록은 바로 보여 주고, 새 목록은 응답 뒤에 받아 다음 사람에게 보여 준다", { timeout: 5_000 }, async () => {
+  await alioSecondPage(alioFetch(ALIO_PAGES), ALIO_NOW);
+
+  // 상류가 답하지 않는 동안에도 지난 목록이 먼저 나온다
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  const fresh = alioFetch({ 2: [alioRow(201, "전산직 추가 채용", "정보통신"), alioRow(200, "전산직 신규 채용", "정보통신")] });
+  const slow = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    await waiting;
+    return fresh(input, init);
+  }) as typeof fetch;
+  const later: Promise<unknown>[] = [];
+  const nextVisit = ALIO_NOW + 5 * HOUR_MS;
+  assert.deepEqual(await alioSecondPage(slow, nextVisit, later), { ids: ["alio-200"], stale: true });
+  assert.equal(later.length, 1);
+
+  answer();
+  await Promise.all(later);
+  const unused = alioFetch({ 2: () => assert.fail("1시간 안에는 다시 받지 않는다") });
+  assert.deepEqual(await alioSecondPage(unused, nextVisit + HOUR_MS - 1, later), {
+    ids: ["alio-201", "alio-200"],
+    stale: false,
+  });
+  assert.equal(later.length, 1);
+});
+
+test("잡알리오 목록이 6시간을 넘었으면 새로 받을 때까지 기다리고, 미룰 수 없는 AI 추천은 지난 목록을 그대로 쓴다", async () => {
+  await alioSecondPage(alioFetch(ALIO_PAGES), ALIO_NOW);
+  const nextDay = ALIO_NOW + 24 * HOUR_MS;
+  const seen: number[] = [];
+  const fresh = alioFetch({ 2: [alioRow(260, "다음 날 새 공고")] }, seen);
+
+  assert.deepEqual(await alioSecondPage(fresh, nextDay), { ids: ["alio-200"], stale: true });
+  assert.deepEqual(seen, []);
+
+  const later: Promise<unknown>[] = [];
+  assert.deepEqual(await alioSecondPage(fresh, nextDay, later), { ids: ["alio-260"], stale: false });
+  assert.deepEqual([seen, later], [[2], []]);
+});
+
+const ALIO_FAILURES: Readonly<Record<string, () => Response>> = {
+  "HTTP 오류": () => new Response("error", { status: 500 }),
+  "200이지만 오류 문서": () => new Response("<OpenAPI_ServiceResponse/>", { status: 200 }),
+  "형식이 다른 JSON": () => Response.json({ resultCode: 22, resultMsg: "LIMITED_NUMBER_OF_SERVICE_REQUESTS" }),
+  "제한 시간 초과": () => {
+    throw new DOMException("timeout", "TimeoutError");
+  },
+};
+
+for (const [name, failure] of Object.entries(ALIO_FAILURES)) {
+  test(`잡알리오를 새로 받지 못하면(${name}) 지난 목록을 72시간까지 쓰고, 지난 목록이 없으면 unavailable이다`, async () => {
+    const broken = alioFetch({ 2: failure });
+    const later: Promise<unknown>[] = [];
+    assert.equal(await alioSecondPage(broken, ALIO_NOW, later), "unavailable");
+
+    await alioSecondPage(alioFetch(ALIO_PAGES), ALIO_NOW);
+    for (const hours of [2, 71]) {
+      assert.deepEqual(await alioSecondPage(broken, ALIO_NOW + hours * HOUR_MS, later), { ids: ["alio-200"], stale: true });
+      await Promise.all(later);
+    }
+    assert.equal(await alioSecondPage(broken, ALIO_NOW + 73 * HOUR_MS, later), "unavailable");
+  });
+}
+
+test("IT만 고른 학생도 2쪽 공고로 추천을 받고, 어느 쪽에도 없는 직무는 그대로 404다", async () => {
+  const alio = alioFetch(ALIO_PAGES);
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.startsWith("https://apis.data.go.kr/")) return alio(input, init);
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: "11111111-2222-4333-8444-555555555555" });
+    if (url.includes("generativelanguage.googleapis.com")) {
+      const recommendation = {
+        overallSummary: "요약",
+        recommendations: [{ jobId: "alio-200", matchGrade: "추천", matchScore: 80, headlineReason: "전산직이에요", strengths: [], gaps: [], prepTips: [] }],
+        skillRoadmap: [],
+        caution: "원문을 확인해요.",
+      };
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(recommendation) }] } }] });
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const recommend = (category: "it_dev" | "marketing") =>
+    worker.fetch(
+      new Request("https://api.test/api/jobs/recommend", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer header.payload.signature" },
+        body: JSON.stringify({ profile: { major: "컴퓨터공학", targetRoles: [category] }, filters: { categories: [category] } }),
+      }),
+      { ...alioEnv, SUPABASE_SERVICE_ROLE_KEY: "test-service-key" },
+      ctx,
+    );
+
+  const it = await recommend("it_dev");
+  assert.equal(it.status, 200);
+  assert.deepEqual(((await it.json()) as { jobs: JobPosting[] }).jobs.map((job) => job.id), ["alio-200"]);
+
+  const marketing = await recommend("marketing");
+  assert.equal(marketing.status, 404);
+  assert.equal(((await marketing.json()) as { error: string }).error, "no_candidates");
 });

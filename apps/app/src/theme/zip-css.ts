@@ -712,6 +712,10 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jitem .z-jtoggle:hover{background:var(--tape)}
 .zip .z-jsave{border:0;border-radius:12px;background:#fff;color:var(--ink);min-height:44px;padding:0 16px;font-size:15px;font-weight:750}
 .zip .z-jsave.z-on{background:var(--navy);color:#fff}
+.zip .z-jmore{display:block;width:100%;min-height:52px;margin-top:14px}
+.zip .z-jhow{margin-top:6px;font-size:15px}
+.zip .z-jhow summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.zip .z-jhow p{line-height:1.55}
 .zip .z-jempty{margin-top:20px;padding:24px;border-radius:16px;background:var(--mist);font-size:17px;font-weight:650;text-align:center}
 .zip .z-jmodal-bg{position:fixed;inset:0;z-index:60;background:rgba(16,42,70,.56);display:grid;place-items:center;padding:16px;overflow-y:auto}
 .zip .z-jmodal{width:100%;max-width:680px;max-height:92vh;overflow-y:auto;background:#fff;border-radius:26px;padding:26px 28px;display:grid;gap:16px;color:var(--ink)}
@@ -746,6 +750,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
   .zip .z-quicklinks a{font-size:15px}
   .zip .z-jhero{grid-template-columns:minmax(0,1fr)}
   .zip .z-jgrid2,.zip .z-jdl,.zip .z-jvault{grid-template-columns:minmax(0,1fr)}
+  .zip .z-jcard .z-btn{max-width:100%;padding:12px 20px;white-space:normal;text-align:center}
   .zip .z-jitem{grid-template-columns:minmax(0,1fr)}
   .zip .z-jitem-side{justify-items:start;width:100%}
     .zip .z-jsearch{width:100%;flex:1 1 100%}

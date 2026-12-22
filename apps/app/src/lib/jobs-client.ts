@@ -4,7 +4,9 @@ import {
   JOB_RECOMMEND_STREAM_TYPE,
   jobPostingSchema,
   jobRecommendStreamEventSchema,
+  JOBS_PAGE_COUNT,
   jobSourcesMetaSchema,
+  uniqueJobPostings,
   type AiJobRecommendation,
   type AiJobRecommendRequest,
   type CareerProfile,
@@ -102,38 +104,22 @@ const EMPTY_SOURCES: JobSourcesMeta = {
   saramin: { status: "not_configured", count: 0 },
 };
 
-/**
- * Workers API GET /api/jobs 호출. 서버가 미설정이거나 실제 공고가 0건이면
- * 명시적 demo 모드로 DEMO_JOB_POSTINGS를 반환한다(UI에 "예시 체험" 배지 필수 표시).
- */
-export async function fetchLiveJobs(
-  apiBase: string | undefined,
-  fetchImpl: typeof fetch = fetch,
-): Promise<JobsFeedResult> {
-  const base = apiBase?.trim().replace(/\/+$/, "");
-  if (!base) {
-    return { mode: "demo", jobs: getDemoJobPostings(), sources: EMPTY_SOURCES };
-  }
+type JobsPage = { readonly jobs: readonly JobPosting[]; readonly sources: JobSourcesMeta };
+
+/** GET /api/jobs 한 쪽. 실패하면 화면에 보여 줄 안내 문구를 돌려준다. */
+async function fetchJobsPage(
+  base: string,
+  page: number,
+  fetchImpl: typeof fetch,
+): Promise<JobsPage | string> {
   try {
-    const response = await fetchImpl(`${base}/api/jobs`, {
+    const response = await fetchImpl(`${base}/api/jobs${page > 1 ? `?page=${page}` : ""}`, {
       headers: { accept: "application/json" },
     });
-    if (!response.ok) {
-      return {
-        mode: "demo",
-        jobs: getDemoJobPostings(),
-        sources: null,
-        error: "실시간 공고를 불러오지 못해 예시 공고로 보여 드려요.",
-      };
-    }
+    if (!response.ok) return "실시간 공고를 불러오지 못해 예시 공고로 보여 드려요.";
     const raw: unknown = await response.json().catch(() => null);
     if (typeof raw !== "object" || raw === null || !("jobs" in raw)) {
-      return {
-        mode: "demo",
-        jobs: getDemoJobPostings(),
-        sources: null,
-        error: "공고 응답 형식이 올바르지 않아 예시 공고로 보여 드려요.",
-      };
+      return "공고 응답 형식이 올바르지 않아 예시 공고로 보여 드려요.";
     }
     const record = raw as { jobs?: unknown; sources?: unknown };
     const jobs: JobPosting[] = [];
@@ -144,20 +130,72 @@ export async function fetchLiveJobs(
       }
     }
     const parsedSources = jobSourcesMetaSchema.safeParse(record.sources);
-    const sources = parsedSources.success ? parsedSources.data : EMPTY_SOURCES;
-
-    if (jobs.length === 0) {
-      return { mode: "demo", jobs: getDemoJobPostings(), sources };
-    }
-    return { mode: "live", jobs, sources };
+    return { jobs, sources: parsedSources.success ? parsedSources.data : EMPTY_SOURCES };
   } catch {
-    return {
-      mode: "demo",
-      jobs: getDemoJobPostings(),
-      sources: null,
-      error: "네트워크 연결 문제로 예시 공고를 먼저 보여 드려요.",
-    };
+    return "네트워크 연결 문제로 예시 공고를 먼저 보여 드려요.";
   }
+}
+
+/** 지금까지 받은 쪽(아직이면 undefined, 실패면 안내 문구)을 목록 하나로 합친다. */
+function mergeJobsPages(results: readonly (JobsPage | string | undefined)[]): JobsFeedResult {
+  const pages = results.filter((result) => typeof result === "object");
+  const firstPage = pages[0];
+  if (!firstPage) {
+    const error = results.find((result) => typeof result === "string");
+    return { mode: "demo", jobs: getDemoJobPostings(), sources: null, ...(error ? { error } : {}) };
+  }
+  const jobs = uniqueJobPostings(pages.flatMap((page) => page.jobs));
+  // DB·사람인 건수는 1쪽에만 있고, 잡알리오 건수는 합친 목록에서 센다
+  const sources: JobSourcesMeta = {
+    ...firstPage.sources,
+    alio: {
+      ...firstPage.sources.alio,
+      count: jobs.filter((job) => job.source === "job_alio").length,
+    },
+  };
+  if (jobs.length === 0) {
+    return { mode: "demo", jobs: getDemoJobPostings(), sources };
+  }
+  return { mode: "live", jobs, sources };
+}
+
+/** 이만큼 기다려도 안 온 쪽이 있으면 받은 쪽부터 보여 준다. 보통은 그 전에 다 와서 목록이 한 번만 바뀐다. */
+const PARTIAL_AFTER_MS = 1_500;
+
+/**
+ * Workers API GET /api/jobs를 쪽마다 함께 불러 합친다. 늦는 쪽이 있으면 onPartial로 받은 쪽부터 알려 주고,
+ * 끝내 못 받은 쪽은 빼고 돌려준다.
+ * 서버가 미설정이거나 실제 공고가 0건이면 명시적 demo 모드로 DEMO_JOB_POSTINGS를 반환한다
+ * (UI에 "예시 체험" 배지 필수 표시).
+ */
+export async function fetchLiveJobs(
+  apiBase: string | undefined,
+  fetchImpl: typeof fetch = fetch,
+  onPartial: (feed: JobsFeedResult) => void = () => {},
+): Promise<JobsFeedResult> {
+  const base = apiBase?.trim().replace(/\/+$/, "");
+  if (!base) {
+    return { mode: "demo", jobs: getDemoJobPostings(), sources: EMPTY_SOURCES };
+  }
+  const results = new Array<JobsPage | string | undefined>(JOBS_PAGE_COUNT).fill(undefined);
+  let late = false;
+  const showReceived = () => {
+    if (!late || !results.includes(undefined)) return;
+    const feed = mergeJobsPages(results);
+    if (feed.mode === "live") onPartial(feed);
+  };
+  const timer = setTimeout(() => {
+    late = true;
+    showReceived();
+  }, PARTIAL_AFTER_MS);
+  await Promise.all(
+    results.map(async (_, i) => {
+      results[i] = await fetchJobsPage(base, i + 1, fetchImpl);
+      showReceived();
+    }),
+  );
+  clearTimeout(timer);
+  return mergeJobsPages(results);
 }
 
 export type AiDailyUsage = {

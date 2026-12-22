@@ -1,6 +1,7 @@
 import { findKguDepartment } from "@kgu/scholarship-data/departments";
 import {
   computeSkillImpact,
+  JOB_SCORE_PARTS,
   rankJobPostings,
   type AiJobRecommendation,
   type EvaluatedJob,
@@ -48,6 +49,7 @@ import {
   findMiraeJobkkiBenefitForItem,
   requestAiJobRecommendations,
   type AiDailyUsage,
+  type JobsFeedResult,
 } from "@/lib/jobs-client";
 import {
   CAREER_BIO_MAX,
@@ -62,6 +64,9 @@ import { findEntryByRef } from "@/lib/manager-engine";
 import { useManager } from "@/state/manager-store";
 
 type ListTab = "matched" | "deadline" | "saved";
+
+/** 한 번에 펼치는 공고 수. 실제 공고가 300건이라 다 그리면 휴대폰에서 끝없이 길어진다 */
+const LIST_STEP = 30;
 
 const LOGO = <img src="/zip/logo.webp" width={372} height={107} alt={ZIP_NAME} />;
 
@@ -150,6 +155,7 @@ export function JobsView() {
   const [listTab, setListTab] = useState<ListTab>("matched");
   const [typeFilter, setTypeFilter] = useState<JobEmploymentType | "all">("all");
   const [searchText, setSearchText] = useState("");
+  const [shownCount, setShownCount] = useState(LIST_STEP);
   const [selectedJob, setSelectedJob] = useState<EvaluatedJob | null>(null);
 
   /** 지금 도는 AI 분석. 없으면 null */
@@ -185,18 +191,22 @@ export function JobsView() {
   useEffect(() => {
     let cancelled = false;
     setFeedLoading(true);
-    void fetchLiveJobs(apiBase).then((result) => {
+    const show = (result: JobsFeedResult) => {
       if (cancelled) return;
       setLiveMode(result.mode);
       setLiveJobs(result.jobs);
       setLiveSources(result.sources);
       setLiveError(result.error ?? null);
       setFeedLoading(false);
-    });
+    };
+    void fetchLiveJobs(apiBase, fetch, show).then(show);
     return () => {
       cancelled = true;
     };
   }, [apiBase]);
+
+  // 보는 기준을 바꾸면 처음부터 다시 펼친다
+  useEffect(() => setShownCount(LIST_STEP), [listTab, typeFilter, searchText]);
 
   useEffect(() => {
     if (!selectedJob) return undefined;
@@ -1034,6 +1044,14 @@ export function JobsView() {
                   ? "불러오는 중…"
                   : `예시 체험 ${jobs.length}건`}
             </p>
+            <details className="z-jhow">
+              <summary>적합도 점수는 이렇게 매겨요</summary>
+              <p>
+                {JOB_SCORE_PARTS.map((part) => `${part.label} ${part.max}점`).join(" + ")} = 100점이에요. AI가 아니라 정해 둔
+                규칙으로 매기고, 합격 가능성을 뜻하지 않아요. AI는 점수가 높은 공고를 골라 맞는 이유와 준비할 것을 글로 풀어
+                줘요.
+              </p>
+            </details>
           </div>
 
           <div className="z-jfilters">
@@ -1101,7 +1119,7 @@ export function JobsView() {
             </p>
           ) : (
             <ol className="z-jlist">
-              {filteredJobs.map((entry) => {
+              {filteredJobs.slice(0, shownCount).map((entry) => {
                 const { job } = entry;
                 const saved = savedMap.get(job.id);
                 const hot = entry.phase !== "closed" && entry.daysLeft !== null && entry.daysLeft <= 7;
@@ -1174,6 +1192,15 @@ export function JobsView() {
               })}
             </ol>
           )}
+          {filteredJobs.length > shownCount ? (
+            <button
+              type="button"
+              className="z-jtoggle z-jmore"
+              onClick={() => setShownCount((count) => count + LIST_STEP)}
+            >
+              공고 {filteredJobs.length - shownCount}개 더 보기
+            </button>
+          ) : null}
         </section>
 
         <footer className="z-own">

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { parseJobAlioResponse } from "./job-alio.ts";
-import { computeSkillImpact, evaluateJobForStudent, rankJobPostings } from "./job-matching.ts";
+import { computeSkillImpact, evaluateJobForStudent, JOB_SCORE_PARTS, rankJobPostings } from "./job-matching.ts";
 import { parseSaraminResponse } from "./job-saramin.ts";
 import {
   AI_JOB_EXTRACT_JSON_SCHEMA,
@@ -347,4 +347,21 @@ test("부분 일치 오탐을 막고 별칭·기타 지역·잡알리오/사람�
     endsAt: "2027-01-01T18:00:00+09:00",
   });
   assert.equal(badRange.success, false);
+});
+
+test("화면에 보여 주는 점수 구성은 합이 100점이고, 조건이 다 맞으면 실제로 100점이 나온다", () => {
+  assert.equal(JOB_SCORE_PARTS.reduce((sum, part) => sum + part.max, 0), 100);
+  const job = SAMPLE_JOBS[0];
+  assert.ok(job);
+  const perfect: CareerProfile = {
+    ...DEV_PROFILE,
+    major: "컴퓨터공학전공",
+    specs: ["folio"],
+    skills: ["React", "TypeScript"],
+    targetRoles: ["it_dev"],
+    employmentTypes: ["intern_exp"],
+    preferredRegions: ["seoul"],
+    availability: "vacation",
+  };
+  assert.equal(evaluateJobForStudent(job, perfect, NOW).score, 100);
 });

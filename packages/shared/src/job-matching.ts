@@ -182,10 +182,16 @@ function computePhase(job: JobPosting, nowIso: string): { phase: JobPhase; daysL
   return { phase: "open", daysLeft: null };
 }
 
-/**
- * 공고 하나와 학생의 비식별 커리어 프로필을 비교해 적합도와 갭을 계산한다.
- * - 희망 직무군(30) + 채용 유형(15) + 전공·계열(15) + 스펙·자격증·어학·기술(25) + 지역·시기(15) = 100점
- */
+/** 적합도 100점의 구성. 화면에서 점수 근거로 그대로 보여 주므로, 아래 계산을 바꾸면 같이 고친다. */
+export const JOB_SCORE_PARTS: readonly { readonly label: string; readonly max: number }[] = [
+  { label: "희망 직무", max: 30 },
+  { label: "채용 유형", max: 15 },
+  { label: "전공·계열", max: 15 },
+  { label: "스펙·자격증·어학·기술", max: 25 },
+  { label: "지역·시기", max: 15 },
+];
+
+/** 공고 하나와 학생의 비식별 커리어 프로필을 비교해 적합도(JOB_SCORE_PARTS)와 갭을 계산한다. */
 export function evaluateJobForStudent(
   job: JobPosting,
   profile: CareerProfile,
