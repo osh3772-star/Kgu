@@ -150,6 +150,9 @@ export function AiExplainPanel({
             </div>
           ) : null}
 
+          <p>
+            <span className="tag">AI로 생성됨</span>
+          </p>
           <p>{result.explanation.summary}</p>
           <ol className="ai-steps">
             {result.explanation.steps.map((step) => (

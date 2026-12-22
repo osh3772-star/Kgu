@@ -1,8 +1,30 @@
-# 대학생zip (경기대 대학생활 통합 웹 매니저)
+# 대학생zip
 
-경기대학교 학생을 위한 **웹 전용** 졸업요건·장학금·청년정책·인턴 및 취업·학사 일정 통합 관리 서비스입니다.
+경기대생은 학기마다 장학금, 졸업 학점, 마감일을 따로따로 찾다가 때를 놓칩니다. 대학생zip은 내 정보를 한 번 넣으면 조건을 대신 맞춰 보고, 받을 수 있는 장학금과 남은 학점, 마감일을 한 화면에 보여 주는 웹 서비스입니다.
 
-> **2026-12-21 기준.** 한 번의 정보 입력(`/start`·`/info`)으로 남은 학점·필수과목·졸업인증제(`/my`), 규칙 기반 장학금 추천(상·중·하·준비하면 가능) 및 전국 청년정책 맞춤 탐색(`/recommend`), 미래잡끼 유형Ⅰ·Ⅱ 추정 및 PDF 병합·메일 문구 준비(`/prepare`), 비공개 서류함(`/vault`), Google Calendar·`.ics` 일정 관리(`/calendar`), NCS 16개 직무 기반 인턴·취업 AI 추천 + Jev 품질 검증 하네스(`/jobs`, 비로그인 1회 체험 / 로그인 하루 20회), 비카탈로그 공고 AI 쉽게 보기(`Upstage Solar Mini 4.5 + TypeSafe Jev`), 2단계 관리자 콘솔(`/admin`) 및 사이트 문의(`/contact`)를 운영 중입니다.
+**바로 보기:** https://kgu-calendar.pages.dev 에서 "데모 학생으로 바로 보기"를 누르면 로그인 없이 결과 화면까지 볼 수 있습니다.
+
+## 핵심 기능 3개
+
+| 기능 | 하는 일 | 화면 |
+| --- | --- | --- |
+| 장학금 판정 | 내 조건과 장학금 조건을 규칙 코드로 비교해 상·중·하로 나누고, 무엇이 맞고 무엇을 더 확인해야 하는지 보여 줍니다 | `/recommend`, `/my` |
+| 마감·신청 준비 | 마감일을 한 달력에 모으고, 필요한 서류와 제출용 메일 문구까지 챙깁니다 | `/calendar`, `/prepare`, `/vault` |
+| AI 쉽게 보기와 추천 | 어려운 공고를 쉬운 말로 풀고, 내 스펙에 맞는 인턴·채용 공고와 보강할 스펙을 알려 줍니다 | `/recommend`, `/jobs` |
+
+## AI가 맡는 일
+
+자격이 되는지는 AI가 정하지 않습니다. 판정은 규칙 코드가 하고, AI는 글을 쓰고 그 글을 검사합니다.
+
+| 맡는 쪽 | 하는 일 |
+| --- | --- |
+| 규칙 코드 | 장학금 상·중·하, 공고 적합도 점수, 남은 학점, 마감까지 남은 날 계산 |
+| Upstage Solar (`solar-mini-4-5`) | 공고를 쉬운 말로 풀기, 인턴·취업 추천 글 쓰기, 관리자가 넣은 공고에서 초안 뽑기 |
+| TypeSafe Jev (`jev-1.16.0`) | Solar가 쓴 추천이 뻔하거나 없는 사실을 지어냈는지 검사, 초안을 원문과 대조, 공고 직무 분류 |
+
+Jev 검사에 걸린 추천은 Solar가 한 번 다시 쓰고, 그래도 걸리면 코드가 계산한 사실로 만든 문장으로 바꿉니다. AI가 쓴 글에는 "AI로 생성됨"을 붙입니다.
+
+**가상 데이터로 시연합니다.** 데모 학생과 그 학생이 보는 인턴 공고는 모두 지어낸 예시이고, 실제 학생의 이름·학번·연락처는 AI로 보내지 않습니다.
 
 ## 배포 주소
 
@@ -37,13 +59,15 @@ pnpm dev:api      # Workers → http://127.0.0.1:8787/health
 
 ## 지금 있는 것
 
+2026-12-22 기준입니다.
+
 | 영역 | 현재 상태 |
 | --- | --- |
 | 웹 앱 `apps/app` | Expo SDK 58 + Expo Router 58 (`output: "static"`, **웹 전용**). 라우트: `/` 대학생zip 첫 화면, `/start` 3단계 빠른 시작, `/my` 내 대학생활(지금 할 일·남은 학점·필수과목·장학금·인턴·마감일), `/info` 내 정보 허브, `/recommend` 장학금·청년정책 추천, `/jobs` 인턴·취업 AI 추천, `/prepare` 신청 준비함, `/vault` 서류함, `/calendar` 일정 캘린더, `/contact` 문의하기, `/login` 로그인(구글·카카오), `/admin` 관리자 콘솔(`owner`/`staff`), `/privacy` 개인정보처리방침, `/terms` 이용약관, `404` |
 | 대학생zip | 첫 화면(`/`)·빠른 시작(`/start`)·내 대학생활(`/my`)·인턴 및 취업(`/jobs`)을 한 디자인 톤으로 통합. 경기대 학과·학번별 졸업요건·전공필수·교양표(`packages/scholarship-data`)와 실시간 공고·청년정책을 하나의 프로필(`ManagerProfile.plan`)로 연결 |
 | 추천·서류·준비함 | 대표 장학금 18종 + 서버 검수 공고 + 온통청년 청년정책 API(시군구·연령·신청기간 기준) 병합. 적합도는 **규칙 엔진**(`manager-engine.ts`)이 계산(KST 날짜 기준 D-day, 마감 경과 시 `마감 지남`, 조건 미정 공고 `적합도 중` 제한) |
 | 미래잡끼 전용 도구 | 유형Ⅰ 자격증 227개·학번별 어학 등급표 금액 추정 + 클라이언트 전용 PDF 합치기(`pdf-lib`)·메일 제목/본문 준비, 유형Ⅱ KGU+ 포인트 등급 및 다음 등급까지 남은 점수 계산 (`packages/scholarship-data`) |
-| AI 추천·쉽게 보기 | **Upstage Solar Mini 4.5**(`solar-mini-4-5`, `reasoning_effort: "max"`) + **TypeSafe Jev** 품질 검증 하네스. `/jobs` 인턴·취업 맞춤 추천(비로그인 1회 체험 / 로그인 하루 20회, Solar 생성 → Jev 채점 → 재작성/사실 문장 대체), `/recommend` 비카탈로그 공고 온디맨드 쉬운 설명(대표 18종은 0원 정적 설명) |
+| AI 추천·쉽게 보기 | **Upstage Solar Mini 4.5**(`solar-mini-4-5`, `reasoning_effort: "max"`) + **TypeSafe Jev** 품질 검증 하네스. `/jobs` 인턴·취업 맞춤 추천(비로그인 1회 체험 / 로그인 하루 20회, AI가 실패하면 횟수를 돌려줌, Solar 생성 → Jev 채점 → 재작성/사실 문장 대체). 데모 학생에게는 예시 공고로 미리 받아 둔 결과(`apps/app/src/content/demo-job-ai.ts`)를 보여 줌, `/recommend` 비카탈로그 공고 온디맨드 쉬운 설명(대표 18종은 0원 정적 설명) |
 | 일정·연동 | 검수 완료 일정 월간 캘린더, 내 일정·메모(알림 일수), Google Calendar OAuth(`calendar.events`) 추가·수정·삭제 동기화, 공식 일정 구독 링크(`/api/calendar.ics`), 한국장학재단 공공데이터(`/api/kosaf`) 모집 목록 |
 | 관리자 콘솔 `/admin` | `owner`(웹 총괄) / `staff`(학교 장학팀) 2단계 RBAC. 5개 탭: 새 공고 등록(AI 추출/직접), 검수 대기(원문 대조·조건/제출서류 수정·승인·반려), 공개·숨김, 학생 익명 제보함(`reporter_user_id` 미노출), 총괄 관리(계정·수집 출처·현황·변경 이력) |
 | API `workers/api` | Cloudflare Workers + Wrangler (`placement: gcp:us-central1`). 공개: `/health`, `/api/schedules`, `/api/kosaf`, `/api/calendar.ics` / 학생: `/api/explain`, `/api/reports` / 관리자: `/api/extract`, `/api/admin/me`, `/api/admin/schedules`, `/api/admin/drafts/*`, `/api/admin/reports/*` / 총괄: `/api/owner/*` / 크론 `0 22 * * *`(07:00 KST, 경기대·사설 IP 차단) |

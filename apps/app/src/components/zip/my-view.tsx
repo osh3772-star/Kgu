@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
+import { DemoBanner } from "@/components/zip/demo-banner";
 import { FitBoard } from "@/components/zip/fit-board";
 import { DeskCalendar, GradZipper, Sticker, TermList, useNow, ZipStyle } from "@/components/zip/parts";
 import { DEMO_JOB_POSTINGS, JOB_EMPLOYMENT_TYPE_LABELS, JOB_SOURCE_LABELS } from "@/content/job-catalog";
@@ -68,6 +69,7 @@ import {
   type Todo,
   type TodoGroup,
 } from "@/lib/campus";
+import { isDemoCareer } from "@/lib/demo-job-ai";
 import {
   buildCareerProfilePayload,
   fetchLiveJobs,
@@ -116,8 +118,6 @@ export function MyView() {
     retrySave,
     pendingMerge,
     resolveMerge,
-    isDemoPreset,
-    clearDemoStudent,
   } = useManager();
   const { schedules } = useAppStore();
   const { profile, prepared } = state;
@@ -129,9 +129,8 @@ export function MyView() {
   const [tab, setTab] = useState<Tab>("todo");
   const [undo, setUndo] = useState<Todo | null>(null);
   const [wiping, setWiping] = useState(false);
-  const [demoBusy, setDemoBusy] = useState(false);
-  const [jobFeedMode, setJobFeedMode] = useState<"live" | "demo">("demo");
-  const [jobList, setJobList] = useState<readonly JobPosting[]>(DEMO_JOB_POSTINGS);
+  const [liveMode, setLiveMode] = useState<"live" | "demo">("demo");
+  const [liveJobs, setLiveJobs] = useState<readonly JobPosting[]>(DEMO_JOB_POSTINGS);
   const workRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLHeadingElement>(null);
@@ -143,8 +142,8 @@ export function MyView() {
     let cancelled = false;
     void fetchLiveJobs(apiBase).then((result) => {
       if (cancelled) return;
-      setJobFeedMode(result.mode);
-      setJobList(result.jobs);
+      setLiveMode(result.mode);
+      setLiveJobs(result.jobs);
     });
     return () => {
       cancelled = true;
@@ -206,14 +205,19 @@ export function MyView() {
     [catalog, state.received, profile, now],
   );
 
+  const careerProfile = useMemo(() => buildCareerProfilePayload(profile), [profile]);
+  // 데모 학생은 /jobs와 같은 예시 공고로 본다
+  const demoStudent = !signedIn && isDemoCareer(careerProfile);
+  const jobFeedMode = demoStudent ? "demo" : liveMode;
+  const jobList = demoStudent ? DEMO_JOB_POSTINGS : liveJobs;
   const rankedJobs = useMemo(
     () =>
       rankJobPostings(
         jobList,
-        buildCareerProfilePayload(profile),
+        careerProfile,
         now === null ? "2026-12-20T09:00:00+09:00" : new Date(now).toISOString(),
       ),
-    [jobList, profile, now],
+    [jobList, careerProfile, now],
   );
   const openRankedJobs = useMemo(
     () => rankedJobs.filter((entry) => entry.phase !== "closed"),
@@ -358,38 +362,7 @@ export function MyView() {
             ) : null}
           </div>
         ) : null}
-        {isDemoPreset ? (
-          <div
-            role="status"
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
-              padding: "10px 14px",
-              marginTop: 10,
-              borderRadius: 12,
-              background: "#FFF4CC",
-              border: "1px solid #D9A400",
-              color: "#5C3A00",
-              fontSize: 14,
-            }}
-          >
-            <span>데모 학생(경기대 3학년 예시)으로 체험 중이에요.</span>
-            <button
-              type="button"
-              className="z-did"
-              disabled={demoBusy}
-              onClick={() => {
-                setDemoBusy(true);
-                void clearDemoStudent().finally(() => setDemoBusy(false));
-              }}
-            >
-              {demoBusy ? "초기화 중…" : "데모 초기화"}
-            </button>
-          </div>
-        ) : null}
+        <DemoBanner />
         <section className="z-now" aria-live="polite" aria-labelledby="screen-title-my">
           <div>
             <h1 id="screen-title-my" tabIndex={-1} ref={headRef}>

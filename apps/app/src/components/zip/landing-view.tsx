@@ -1,9 +1,11 @@
+import { useRouter, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
 import { NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
 import { FitBoard } from "@/components/zip/fit-board";
 import { BagMouth, DeskCalendar, Sticker, TermList, useNow, ZipStyle } from "@/components/zip/parts";
+import { OFFICIAL_SOURCES } from "@/content/official-sources";
 import { SCHOLARSHIP_CATALOG } from "@/content/scholarship-catalog";
 import {
   CAREER_SPECS,
@@ -56,6 +58,10 @@ const DOES: Readonly<Record<TopicKey, string>> = {
   calendar: "놓치면 안 되는 마감일을 모아 줘요",
 };
 
+/** 비교 숫자의 근거: 일정 캘린더 화면에 모아 둔 공식 페이지를 기관별로 센다 */
+const pagesOf = (group: (typeof OFFICIAL_SOURCES)[number]["group"]): number =>
+  OFFICIAL_SOURCES.filter((source) => source.group === group).length;
+
 /**
  * 대학생zip 첫 화면. 약속 한 줄과 예시 학생의 숫자 세 개를 먼저 보여 주고, 단추 하나로 시작 질문(/start)에 보낸다.
  * 예시 결과는 카드 한 장에 모으고, 줄을 누르면 그 자리에서 펼친다.
@@ -64,7 +70,9 @@ const DOES: Readonly<Record<TopicKey, string>> = {
 export function LandingView() {
   const rootRef = useRef<HTMLDivElement>(null);
   const [student, setStudent] = useState<DemoStudent>(DEMO_STUDENT);
-  const { ready, state } = useManager();
+  const { ready, signedIn, hasUserData, state, loadDemoStudent } = useManager();
+  const router = useRouter();
+  const [demoBusy, setDemoBusy] = useState(false);
   const { schedules } = useAppStore();
   const now = useNow();
   useScreenTitle(ZIP_META.title, { full: true });
@@ -129,6 +137,14 @@ export function LandingView() {
   );
 
   const change = (patch: Partial<DemoStudent>): void => setStudent((prev) => ({ ...prev, ...patch }));
+  // 이 브라우저에 넣어 둔 정보가 있으면 덮어쓰지 않게 데모 단추를 숨긴다
+  const canTryDemo = !signedIn && !hasUserData;
+  const openDemo = async (): Promise<void> => {
+    if (!ready || demoBusy) return;
+    setDemoBusy(true);
+    if (await loadDemoStudent()) router.push("/my" as Href);
+    setDemoBusy(false);
+  };
   const answered = ready && state.profile.plan.answered;
   const cta = (
     <NavLink className="z-btn z-n" href={answered ? "/my" : "/start"}>
@@ -167,7 +183,9 @@ export function LandingView() {
             <h1 id="screen-title-zip" tabIndex={-1}>
               {"정보 한 번 넣으면\n대학생활이 세팅돼요"}
             </h1>
-            <p className="z-lead">남은 학점, 장학금, 인턴·취업, 마감일을 한 화면에 모아 줘요.</p>
+            <p className="z-lead">
+              경기대생은 학기마다 장학금, 졸업 학점, 마감일을 따로따로 찾다가 때를 놓쳐요.
+            </p>
             <div className="z-peek">
               <p className="z-tag">
                 예시 학생 · {major.name} {student.year}학년
@@ -186,6 +204,11 @@ export function LandingView() {
             </div>
             <div className="z-cta" data-cta>
               {cta}
+              {canTryDemo ? (
+                <button type="button" className="z-btn z-line" disabled={demoBusy} onClick={() => void openDemo()}>
+                  {demoBusy ? "불러오는 중…" : "데모 학생으로 바로 보기"}
+                </button>
+              ) : null}
               <a className="z-next z-peek-next" href="#example" data-next>
                 뭘 해 주는지 보기
                 <i aria-hidden="true" />
@@ -202,6 +225,28 @@ export function LandingView() {
             ))}
             <BagMouth falling />
           </div>
+          <dl className="z-versus">
+            <div>
+              <dt>기존엔</dt>
+              <dd>학교 공지, 한국장학재단, 채용 사이트를 하나씩 열어 조건을 직접 맞춰 봤어요.</dd>
+            </div>
+            <div>
+              <dt>대학생zip은</dt>
+              <dd>조건을 대신 맞춰 보고 받을 수 있는 장학금과 남은 학점, 마감일을 한 화면에 보여 줘요.</dd>
+            </div>
+            <div>
+              <dt>챙겨 볼 공식 페이지</dt>
+              <dd>
+                <strong>
+                  {OFFICIAL_SOURCES.length}곳 → 1곳
+                </strong>
+                <small>
+                  경기대 {pagesOf("school")}곳, 한국장학재단 {pagesOf("national")}곳, 국세청 {pagesOf("tax")}곳을{" "}
+                  <NavLink href="/calendar">캘린더</NavLink>에 모았어요.
+                </small>
+              </dd>
+            </div>
+          </dl>
         </section>
 
         <section className="z-demo" id="example" aria-labelledby="zip-example">
@@ -417,7 +462,7 @@ export function LandingView() {
               <li>주민등록번호, 계좌번호, 실제 소득 금액도 묻지 않아요.</li>
               <li>모르는 질문은 건너뛰어도 돼요. 아는 만큼만 채워져요.</li>
               <li>
-                <NavLink href="/login">로그인</NavLink>하면 폰·PC 어디서든 이어 보고, 인턴·취업 AI 분석도 열려요.
+                <NavLink href="/login">로그인</NavLink>하면 폰·PC 어디서든 이어 보고, 인턴·취업 AI 추천도 하루 20회까지 받아요.
               </li>
             </ul>
           </div>

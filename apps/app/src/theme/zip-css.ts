@@ -612,7 +612,11 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jhero .z-when{margin-top:12px;font-size:19px;color:var(--soft);max-width:38em}
 .zip .z-jmain{max-width:calc(1300px + 2*var(--pad));margin:0 auto;padding:28px var(--pad) 64px;display:grid;grid-template-columns:minmax(0,1fr);gap:22px;outline:0}
 .zip .z-jnotice{background:#fff;border-left:6px solid var(--navy);border-radius:16px;padding:14px 20px;font-size:16px;font-weight:650}
-.zip .z-jnotice.z-demo{border-left-color:var(--orange);background:var(--cream);color:var(--deep)}
+.zip .z-jnotice.z-sample{border-left-color:var(--orange);background:var(--cream);color:var(--deep)}
+/* 데모 학생으로 보고 있다는 띠(/my, /jobs) */
+.zip .z-demobar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;max-width:1300px;margin:10px max(var(--pad),calc((100% - 1300px)/2)) 0;padding:8px 8px 8px 16px;border:1px solid #D9A400;border-radius:14px;background:#FFF4CC;color:#5C3A00;font-size:15px;font-weight:600}
+.zip .z-jmain>.z-demobar{margin:0}
+.zip .z-demobar .z-did{min-height:44px;padding:0 16px;border-radius:11px;font-size:16px}
 .zip .z-jcard{background:#fff;border-radius:28px;padding:clamp(22px,2.8vw,38px)}
 .zip .z-jcard.z-jai{background:var(--cream);color:var(--deep)}
 .zip .z-jnear{display:block;margin:4px 0 6px;font-size:14px;font-weight:700;color:var(--soft)}
@@ -640,12 +644,14 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jtextarea{width:100%;border:0;border-radius:14px;background:var(--mist);color:var(--ink);font:inherit;font-size:16px;padding:12px 16px;resize:vertical}
 .zip .z-jhint{font-size:15px;color:var(--soft);margin-top:6px;line-height:1.45}
 .zip .z-jcard.z-jai .z-jhint{color:#4D4638}
+.zip .z-jmade{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0}
+.zip .z-jmade b{padding:3px 10px;border-radius:999px;background:var(--deep);color:#fff;font-size:14px;font-weight:750;white-space:nowrap}
 .zip .z-jconsent{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:14px 16px;border-radius:14px;background:#fff;font-size:15px;font-weight:600;line-height:1.45;cursor:pointer}
 .zip .z-jconsent input{width:20px;height:20px;margin-top:2px;flex:none}
 .zip .z-jerr{margin-top:14px;padding:12px 16px;border-radius:12px;background:#FBE8E6;color:#7A1F18;font-size:16px;font-weight:700}
 .zip .z-jai-body{margin-top:20px;display:grid;gap:18px}
 .zip .z-jai-summary{font-size:20px;font-weight:750;line-height:1.45}
-.zip .z-jai-list{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.zip .z-jai-list{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
 .zip .z-jai-item{background:#fff;border-radius:20px;padding:20px;display:grid;gap:8px;align-content:start}
 .zip .z-jai-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .zip .z-jai-scores{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
@@ -682,7 +688,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jitem.z-closed{opacity:.62}
 .zip .z-jbadges{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
 .zip .z-jb-type,.zip .z-jb-src,.zip .z-jb-saved,.zip .z-jdday{display:inline-flex;align-items:center;padding:2px 9px;border-radius:8px;font-size:13px;font-weight:750;background:#fff;color:var(--ink)}
-.zip .z-jb-src.z-demo{background:var(--cream);color:var(--deep)}
+.zip .z-jb-src.z-sample{background:var(--cream);color:var(--deep)}
 .zip .z-jb-saved{background:var(--navy);color:#fff}
 .zip .z-jdday.z-hot{background:var(--orange);color:var(--deep)}
 .zip .z-jitem h3{font-size:21px;font-weight:800;line-height:1.3}
@@ -725,6 +731,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
   .zip .z-jitem{grid-template-columns:minmax(0,1fr)}
   .zip .z-jitem-side{justify-items:start;width:100%}
     .zip .z-jsearch{width:100%;flex:1 1 100%}
+  .zip .z-jfilters .z-seg{width:100%} .zip .z-jfilters .z-seg button{flex:1 1 auto;padding:0 8px}
   .zip .z-jmodal{padding:20px 18px}
 }
 /* 천과 지퍼의 색 */
@@ -771,9 +778,9 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip.z-land{background:var(--fabric);color:var(--deep)}
 .zip .z-lbar{display:flex;align-items:center;justify-content:space-between;gap:20px;max-width:calc(1300px + 2*var(--pad));margin:auto;padding:18px var(--pad) 0}
 .zip .z-lbar img{width:clamp(128px,11vw,158px);height:auto}
-.zip .z-hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(28px,4vw,72px);align-items:center;max-width:calc(1300px + 2*var(--pad));margin:auto;padding:clamp(24px,4svh,56px) var(--pad) clamp(40px,6svh,80px)}
+.zip .z-hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(24px,4svh,44px) clamp(28px,4vw,72px);align-items:center;max-width:calc(1300px + 2*var(--pad));margin:auto;padding:clamp(24px,4svh,56px) var(--pad) clamp(40px,6svh,80px)}
 .zip .z-hero h1{white-space:pre-line;font-size:clamp(40px,5.4vw,84px);line-height:1.14}
-.zip .z-lead{font-size:clamp(18px,1.5vw,22px);font-weight:600;margin-top:16px;color:var(--soft)}
+.zip .z-lead{font-size:clamp(18px,1.5vw,22px);font-weight:600;margin-top:16px;color:var(--soft);text-wrap:balance}
 .zip .z-peek{margin-top:clamp(22px,3svh,34px);background:#fff;border-radius:22px;padding:14px 18px 16px;box-shadow:0 0 0 2px var(--line)}
 .zip .z-tag{display:inline-block;font-size:14px;font-weight:750;background:var(--mist);border-radius:999px;padding:3px 11px}
 .zip .z-peek dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
@@ -783,6 +790,16 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-cta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:clamp(18px,2.6svh,28px)}
 .zip .z-cta .z-btn{min-height:64px;padding:0 34px}
 .zip .z-cta p{font-size:16px;font-weight:650;color:var(--soft)}
+.zip .z-cta .z-btn.z-line{border:0;background:transparent;color:var(--navy);box-shadow:inset 0 0 0 2px var(--navy)}
+.zip .z-cta .z-btn.z-line:hover{background:rgba(255,255,255,.6)}
+/* 기존 방식과 비교: 가방 아래 한 줄. 좁은 화면에서는 가방이 아래 주황과 이어지게 가방보다 먼저 온다 */
+.zip .z-versus{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.25fr) minmax(0,1fr);background:var(--tape);border-radius:22px}
+.zip .z-versus>div{padding:18px clamp(18px,1.9vw,28px)}
+.zip .z-versus>div+div{border-left:2px dashed var(--line)}
+.zip .z-versus dt{font-size:15px;font-weight:750;color:var(--soft)}
+.zip .z-versus dd{margin-top:4px;font-size:18px;font-weight:650;line-height:1.5}
+.zip .z-versus strong{display:block;font-size:26px;font-weight:800;line-height:1.3}
+.zip .z-versus small{display:block;margin-top:2px;font-size:15px;font-weight:550;line-height:1.45;color:var(--soft);text-wrap:balance}
 /* 열린 가방: 칸 너비(cqw)에 맞춰 그림이 같이 커진다 */
 .zip .z-bag{display:block;position:relative;container-type:inline-size;aspect-ratio:10/7;background:var(--lining);border-radius:0 0 46px 46px;overflow:hidden}
 .zip .z-bag>img{position:absolute;height:auto;filter:drop-shadow(0 3px 0 rgba(16,42,70,.2))}
@@ -893,7 +910,8 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-rail a.z-need strong{font-size:18px}
 @media (max-width:1080px){
 .zip .z-hero{grid-template-columns:minmax(0,1fr)}
-.zip .z-hero .z-bag{max-width:560px;width:100%;justify-self:center}
+.zip .z-hero .z-bag{max-width:560px;width:100%;justify-self:center;order:2}
+.zip .z-versus{order:1}
 }
 @media (max-width:820px){
 .zip .z-lbar{padding-top:14px}
@@ -905,6 +923,10 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-cta{margin-top:16px}
 .zip .z-cta .z-btn{width:100%;min-height:58px}
 .zip .z-cta p{width:100%;text-align:center;font-size:15px}
+.zip .z-versus{grid-template-columns:minmax(0,1fr)}
+.zip .z-versus>div{padding:14px 16px}
+.zip .z-versus>div+div{border-left:0;border-top:2px dashed var(--line)}
+.zip .z-versus dd{font-size:17px} .zip .z-versus strong{font-size:24px}
 /* 휴대폰: 가방은 화면 끝까지, 아래 주황(예시 카드)과 이어진다 */
 .zip .z-hero .z-bag{max-width:none;width:auto;justify-self:stretch;margin:0 calc(-1*var(--pad));border-radius:0}
 .zip .z-demo{padding-top:8px}

@@ -1,15 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { badDemoText, demoAiInputHash } from "../scripts/demo-job-ai-check.mts";
+import { DEMO_JOB_AI } from "../src/content/demo-job-ai.ts";
+import { createDemoStudentProfile } from "../src/content/demo-student.ts";
 import { getDemoJobPostings } from "../src/content/job-catalog.ts";
 import { buildTodos, myResults } from "../src/lib/campus.ts";
+import { demoJobAiFor, isDemoCareer } from "../src/lib/demo-job-ai.ts";
 import {
   buildCareerProfilePayload,
   findMiraeJobkkiBenefitForItem,
   requestAiJobRecommendations,
   sanitizeCareerBio,
 } from "../src/lib/jobs-client.ts";
-import { DEFAULT_PROFILE, type ManagerProfile } from "../src/lib/manager-engine.ts";
+import {
+  DEFAULT_PROFILE,
+  DEFAULT_STATE,
+  parseManagerState,
+  type ManagerProfile,
+} from "../src/lib/manager-engine.ts";
 import { sanitizeReturnTo } from "../src/lib/return-to.ts";
 import { DEFAULT_CAREER_PLAN, DEFAULT_PLAN, mergePlans, parsePlan } from "../src/lib/student-plan.ts";
 
@@ -210,6 +219,73 @@ test("aiConsent 병합은 최신 타임스탬프의 철회를 보존하고, 예�
     if (job.endsAt) {
       assert.ok(Date.parse(job.endsAt) > futureMs, `${job.id} should be in the future`);
     }
+  }
+});
+
+test("데모 학생 판단은 저장했다 다시 읽거나 공고를 저장해도 그대로이고, 커리어 정보를 바꾸면 풀린다", () => {
+  const demo = createDemoStudentProfile();
+  const career = (profile: ManagerProfile) => buildCareerProfilePayload(profile);
+  assert.equal(isDemoCareer(career(demo)), true);
+  assert.equal(isDemoCareer(career(DEFAULT_PROFILE)), false);
+
+  // 새로고침: 이 브라우저에 저장한 값을 다시 읽어도 데모 학생이다
+  const reloaded = parseManagerState(JSON.parse(JSON.stringify({ ...DEFAULT_STATE, profile: demo })));
+  assert.equal(isDemoCareer(career(reloaded.profile)), true);
+
+  const savedJob = {
+    ...demo,
+    plan: {
+      ...demo.plan,
+      savedJobs: [
+        {
+          id: "demo-frontend-intern",
+          company: "예시 · IT 플랫폼",
+          title: "프론트엔드 개발 체험형 인턴",
+          sourceUrl: "https://job.kyonggi.ac.kr/ko/intro/notice",
+          deadline: "2027-01-08",
+          stage: "saved" as const,
+          savedAt: "2026-12-22T00:00:00.000Z",
+        },
+      ],
+    },
+  };
+  assert.equal(isDemoCareer(career(savedJob)), true);
+  assert.equal(demoJobAiFor(career(savedJob)), DEMO_JOB_AI);
+
+  assert.equal(demoJobAiFor(career({ ...demo, major: "경영학전공" })), null);
+  assert.equal(demoJobAiFor(career({ ...demo, certs: [] })), null);
+});
+
+test("저장해 둔 데모 AI 결과는 지금 데모 학생·예시 공고로 만든 것이고, 날짜가 지나도 틀린 말이 되지 않는다", () => {
+  assert.equal(DEMO_JOB_AI.inputHash, demoAiInputHash(), "데모 학생이나 예시 공고가 바뀌었어요. scripts/demo-job-ai.mts를 다시 돌리세요.");
+  const ids = new Set(getDemoJobPostings(NOW).map((job) => job.id));
+  assert.ok(DEMO_JOB_AI.recommendation.recommendations.length > 0);
+  for (const rec of DEMO_JOB_AI.recommendation.recommendations) assert.ok(ids.has(rec.jobId), rec.jobId);
+  assert.deepEqual(badDemoText(DEMO_JOB_AI.recommendation), []);
+});
+
+test("badDemoText는 저장해 두면 틀리게 되는 날짜와 잘린 글만 골라낸다", () => {
+  const withReason = (headlineReason: string) => ({
+    overallSummary: "React 경험이 강점이에요.",
+    recommendations: [
+      {
+        jobId: "demo-frontend-intern",
+        matchGrade: "추천" as const,
+        matchScore: 80,
+        headlineReason,
+        strengths: [],
+        gaps: [],
+        prepTips: [],
+      },
+    ],
+    skillRoadmap: [],
+    caution: "원문을 확인해요.",
+  });
+  for (const text of ["마감: 2027-01-09(18일 남음)", "1월 9일까지예요", "D-18이라 서둘러요", "18일 안에 내요", "SQL이 부족…"]) {
+    assert.equal(badDemoText(withReason(text)).length, 1, text);
+  }
+  for (const text of ["3학년에게 맞아요", "토익 820점이 있어요", "정보처리기사 1개가 있어요"]) {
+    assert.deepEqual(badDemoText(withReason(text)), [], text);
   }
 });
 

@@ -10,11 +10,13 @@ import {
   type JobRegion,
   type JobSourcesMeta,
 } from "@kgu/shared";
+import { useRouter, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { DepartmentPicker } from "@/components/site/department-picker";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
+import { DemoBanner } from "@/components/zip/demo-banner";
 import { Sticker, useNow, ZipStyle } from "@/components/zip/parts";
 import {
   CAREER_AVAILABILITY_OPTIONS,
@@ -37,6 +39,7 @@ import { CAREER_NOTICE_URL, CAREER_SPECS, JOBS_META, ZIP_NAME } from "@/content/
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
 import { specLabel, specsOf, toggleSpec } from "@/lib/campus";
+import { demoJobAiFor, isDemoCareer } from "@/lib/demo-job-ai";
 import {
   buildCareerProfilePayload,
   fetchLiveJobs,
@@ -79,6 +82,11 @@ function toggleList<T extends string>(
   return [...list, value];
 }
 
+/** AI가 문장으로 쓴 것은 띄어쓰기로, 낱말로 쓴 것은 쉼표로 잇는다 */
+function joinNotes(notes: readonly string[]): string {
+  return notes.map((note, i) => (i < notes.length - 1 && !/[.!?…]$/.test(note) ? `${note},` : note)).join(" ");
+}
+
 function deadlineDateOnly(iso: string | null): string | null {
   if (!iso) return null;
   const ms = Date.parse(iso);
@@ -117,17 +125,18 @@ function markGuestTrialUsedToday(): void {
 
 export function JobsView() {
   const manager = useManager();
-  const { ready, signedIn, state, files, setProfile, addEntry, notify } = manager;
+  const { ready, signedIn, state, files, setProfile, addEntry, notify, isDemoPreset, clearDemoStudent } = manager;
+  const router = useRouter();
   const { profile } = state;
   const { career, savedJobs } = profile.plan;
   const now = useNow();
   const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
 
-  const [feedMode, setFeedMode] = useState<"live" | "demo">("demo");
+  const [liveMode, setLiveMode] = useState<"live" | "demo">("demo");
   const [feedLoading, setFeedLoading] = useState(true);
-  const [feedError, setFeedError] = useState<string | null>(null);
-  const [sources, setSources] = useState<JobSourcesMeta | null>(null);
-  const [jobs, setJobs] = useState<readonly JobPosting[]>(DEMO_JOB_POSTINGS);
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const [liveSources, setLiveSources] = useState<JobSourcesMeta | null>(null);
+  const [liveJobs, setLiveJobs] = useState<readonly JobPosting[]>(DEMO_JOB_POSTINGS);
 
   // 이미 내 정보로 알고 있으면 조건 칸은 접고 요약만 보여 준다(다시 넣게 하지 않는다)
   const [profileOpenChoice, setProfileOpenChoice] = useState<boolean | null>(null);
@@ -170,10 +179,10 @@ export function JobsView() {
     setFeedLoading(true);
     void fetchLiveJobs(apiBase).then((result) => {
       if (cancelled) return;
-      setFeedMode(result.mode);
-      setJobs(result.jobs);
-      setSources(result.sources);
-      setFeedError(result.error ?? null);
+      setLiveMode(result.mode);
+      setLiveJobs(result.jobs);
+      setLiveSources(result.sources);
+      setLiveError(result.error ?? null);
       setFeedLoading(false);
     });
     return () => {
@@ -215,6 +224,15 @@ export function JobsView() {
   );
 
   const careerProfile = useMemo(() => buildCareerProfilePayload(profile), [profile]);
+  // 데모 학생에게는 예시 공고만 보여 준다. 미리 받아 둔 AI 결과와 목록이 맞고, 시연에 가상 데이터만 쓰게 된다
+  const demoStudent = !signedIn && isDemoCareer(careerProfile);
+  const feedMode = demoStudent ? "demo" : liveMode;
+  const jobs = demoStudent ? DEMO_JOB_POSTINGS : liveJobs;
+  const sources = demoStudent ? null : liveSources;
+  const feedError = demoStudent ? null : liveError;
+  /** 방금 받은 결과가 없을 때만 보여 주는, 데모 학생용으로 미리 받아 둔 결과 */
+  const storedAi = demoStudent && aiRec === null ? demoJobAiFor(careerProfile) : null;
+  const shownRec = aiRec ?? storedAi?.recommendation ?? null;
   const specs = specsOf(profile);
   const nowIso = now === null ? "2026-12-20T09:00:00+09:00" : new Date(now).toISOString();
 
@@ -393,6 +411,11 @@ export function JobsView() {
     setAiRec(outcome.recommendation);
   };
 
+  const startWithMyInfo = async () => {
+    await clearDemoStudent();
+    router.push("/start" as Href);
+  };
+
   const handleRevokeAiConsent = () => {
     setCareer({ aiConsent: false, aiConsentUpdatedAt: new Date().toISOString() });
     setConsentChecked(false);
@@ -475,12 +498,23 @@ export function JobsView() {
       </header>
 
       <main id="main-content" className="z-jmain" tabIndex={-1}>
-        {feedError ? (
+        {isDemoPreset ? (
+          <DemoBanner
+            note="공고도 예시예요. 내 정보를 넣으면 실제 공고가 나와요."
+            onCleared={() => setMajorDraft("")}
+          />
+        ) : demoStudent ? (
+          <div className="z-jnotice z-sample" role="status">
+            <span>
+              데모 학생 정보라서 예시 공고를 보여 줘요. <NavLink href="/info">내 정보로 바꾸면</NavLink> 실제 공고가 나와요.
+            </span>
+          </div>
+        ) : feedError ? (
           <div className="z-jnotice" role="status">
             <span>{feedError}</span>
           </div>
         ) : feedMode === "demo" && !feedLoading ? (
-          <div className="z-jnotice z-demo" role="status">
+          <div className="z-jnotice z-sample" role="status">
             <span>
               <strong>예시 공고 체험 모드</strong>예요. 실제 공고가 등록·연동되면 바로 이 자리에 표시돼요.{" "}
               <ExternalLink href={CAREER_NOTICE_URL}>경기대 인재개발처 공지</ExternalLink>
@@ -752,7 +786,17 @@ export function JobsView() {
                 내 조건에 맞는 상위 공고 중에서 전공·경험과 가장 잘 맞는 곳과 보강할 스펙을 골라 줘요.
               </p>
             </div>
-            {signedIn ? (
+            {storedAi ? (
+              isDemoPreset ? (
+                <button type="button" className="z-btn z-o" onClick={() => void startWithMyInfo()}>
+                  내 정보로 추천 받기
+                </button>
+              ) : (
+                <NavLink className="z-btn z-o" href="/info">
+                  내 정보로 바꾸기
+                </NavLink>
+              )
+            ) : signedIn ? (
               <button
                 type="button"
                 className="z-btn z-o"
@@ -777,7 +821,7 @@ export function JobsView() {
             )}
           </div>
 
-          {!career.aiConsent && !aiRec && (signedIn || !guestTrialUsed) ? (
+          {!career.aiConsent && !shownRec && (signedIn || !guestTrialUsed) ? (
             <label className="z-jconsent">
               <input
                 type="checkbox"
@@ -790,7 +834,7 @@ export function JobsView() {
             </label>
           ) : null}
 
-          {career.aiConsent && (signedIn || !guestTrialUsed || aiRec) ? (
+          {career.aiConsent && !storedAi && (signedIn || !guestTrialUsed || aiRec) ? (
             <p className="z-jhint">
               외부 AI 전송에 동의한 상태예요.{" "}
               <button
@@ -804,7 +848,7 @@ export function JobsView() {
             </p>
           ) : null}
 
-          {!signedIn ? (
+          {!signedIn && !storedAi ? (
             <p className="z-jhint">
               {guestTrialUsed
                 ? "비로그인 1회 체험을 마쳤어요. 로그인하면 하루 20회까지 AI 맞춤 분석을 계속 쓸 수 있어요."
@@ -818,21 +862,31 @@ export function JobsView() {
             </p>
           ) : null}
 
-          {aiRec ? (
+          {shownRec ? (
             <div className="z-jai-body" aria-live="polite">
-              <p className="z-jai-summary">{aiRec.overallSummary}</p>
-              <p className="z-jhint">
-                모델: {aiModel ?? "solar-mini-4-5"}
-                {aiCached ? " · 캐시 결과" : ""}
-                {aiDemo ? " · 예시 공고 후보 기반 분석" : ""}
-                {aiDailyUsage
-                  ? !signedIn
-                    ? " · 비로그인 1회 체험 완료"
-                    : aiDailyUsage.used >= aiDailyUsage.limit
-                      ? ` · 오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회(모두 사용)`
-                      : ` · 오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회 사용`
-                  : ""}
+              <p className="z-jhint z-jmade">
+                <b>AI로 생성됨</b>
+                {storedAi ? (
+                  <span>
+                    데모 학생과 예시 공고로 {storedAi.generatedAt.replaceAll("-", ".")}에 미리 받아 둔 결과예요 · 모델:{" "}
+                    {storedAi.model}, 검사: Jev
+                  </span>
+                ) : (
+                  <span>
+                    모델: {aiModel ?? "solar-mini-4-5"}
+                    {aiCached ? " · 캐시 결과" : ""}
+                    {aiDemo ? " · 예시 공고 후보 기반 분석" : ""}
+                    {aiDailyUsage
+                      ? !signedIn
+                        ? " · 비로그인 1회 체험 완료"
+                        : aiDailyUsage.used >= aiDailyUsage.limit
+                          ? ` · 오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회(모두 사용)`
+                          : ` · 오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회 사용`
+                      : ""}
+                  </span>
+                )}
               </p>
+              <p className="z-jai-summary">{shownRec.overallSummary}</p>
               {signedIn && aiDailyExhausted && !aiError ? (
                 <p className="z-jerr" role="status">
                   오늘 AI 맞춤 분석 횟수({aiDailyUsage?.limit ?? 20}회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요. 아래 조건별 추천 공고는 제한 없이 볼 수 있어요.
@@ -840,7 +894,7 @@ export function JobsView() {
               ) : null}
 
               <ol className="z-jai-list">
-                {aiRec.recommendations.map((rec) => {
+                {shownRec.recommendations.map((rec) => {
                   const matchedEntry = jobById.get(rec.jobId);
                   if (!matchedEntry) return null;
                   return (
@@ -851,7 +905,7 @@ export function JobsView() {
                             AI {rec.matchGrade}
                           </span>
                           <span className="z-jcond-chip">
-                            조건 일치 {matchedEntry.score}%
+                            적합도 {matchedEntry.score}점
                           </span>
                         </div>
                         <span className="z-jdday">{ddayText(matchedEntry)}</span>
@@ -861,12 +915,12 @@ export function JobsView() {
                       <p className="z-jai-why">{rec.headlineReason}</p>
                       {rec.strengths.length > 0 ? (
                         <p className="z-jai-line">
-                          <strong>맞는 점</strong> {rec.strengths.join(", ")}
+                          <strong>맞는 점</strong> {joinNotes(rec.strengths)}
                         </p>
                       ) : null}
                       {rec.gaps.length > 0 ? (
                         <p className="z-jai-line">
-                          <strong>확인할 점</strong> {rec.gaps.join(", ")}
+                          <strong>확인할 점</strong> {joinNotes(rec.gaps)}
                         </p>
                       ) : null}
                       {rec.prepTips.length > 0 ? (
@@ -893,11 +947,11 @@ export function JobsView() {
                 })}
               </ol>
 
-              {aiRec.skillRoadmap.length > 0 ? (
+              {shownRec.skillRoadmap.length > 0 ? (
                 <div className="z-jroad">
                   <h3>지금 보강하면 좋은 스펙</h3>
                   <ul>
-                    {aiRec.skillRoadmap.map((step) => {
+                    {shownRec.skillRoadmap.map((step) => {
                       const benefit = findMiraeJobkkiBenefitForItem(step.item);
                       return (
                         <li key={step.item}>
@@ -915,7 +969,7 @@ export function JobsView() {
                   </ul>
                 </div>
               ) : null}
-              <p className="z-jhint">{aiRec.caution}</p>
+              <p className="z-jhint">{shownRec.caution}</p>
             </div>
           ) : skillImpacts.length > 0 ? (
             <div className="z-jroad">
@@ -1033,7 +1087,7 @@ export function JobsView() {
                     <div className="z-jitem-main">
                       <div className="z-jbadges">
                         <span className="z-jb-type">{JOB_EMPLOYMENT_TYPE_LABELS[job.employmentType]}</span>
-                        <span className={`z-jb-src${job.source === "demo" ? " z-demo" : ""}`}>
+                        <span className={`z-jb-src${job.source === "demo" ? " z-sample" : ""}`}>
                           {JOB_SOURCE_LABELS[job.source]}
                         </span>
                         <span className={`z-jdday${hot ? " z-hot" : ""}`}>{ddayText(entry)}</span>
@@ -1068,9 +1122,9 @@ export function JobsView() {
                     <div className="z-jitem-side">
                       <strong
                         className="z-jscore"
-                        aria-label={entry.phase === "closed" ? "종료" : `조건 일치 ${entry.score}%`}
+                        aria-label={entry.phase === "closed" ? "종료" : `적합도 ${entry.score}점`}
                       >
-                        {entry.phase === "closed" ? "종료" : `${entry.score}%`}
+                        {entry.phase === "closed" ? "종료" : `${entry.score}점`}
                       </strong>
                       <div className="z-jacts">
                         <button
@@ -1131,7 +1185,7 @@ export function JobsView() {
                   <span className="z-jb-type">
                     {JOB_EMPLOYMENT_TYPE_LABELS[selectedJob.job.employmentType]}
                   </span>
-                  <span className={`z-jb-src${selectedJob.job.source === "demo" ? " z-demo" : ""}`}>
+                  <span className={`z-jb-src${selectedJob.job.source === "demo" ? " z-sample" : ""}`}>
                     {JOB_SOURCE_LABELS[selectedJob.job.source]}
                   </span>
                   <span className="z-jdday">{ddayText(selectedJob)}</span>
@@ -1152,7 +1206,7 @@ export function JobsView() {
             <p className="z-jmodal-sum">{selectedJob.job.summary}</p>
             {(() => {
               const selectedAiRec =
-                aiRec?.recommendations.find((item) => item.jobId === selectedJob.job.id) ?? null;
+                shownRec?.recommendations.find((item) => item.jobId === selectedJob.job.id) ?? null;
               return (
                 <>
                   <dl className="z-jdl">
@@ -1176,8 +1230,8 @@ export function JobsView() {
                       </dd>
                     </div>
                     <div>
-                      <dt>조건 일치</dt>
-                      <dd>{selectedJob.score}%</dd>
+                      <dt>적합도</dt>
+                      <dd>{selectedJob.score}점</dd>
                     </div>
                     {selectedAiRec ? (
                       <div>
