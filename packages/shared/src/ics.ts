@@ -82,10 +82,14 @@ export function googleCalendarLink(event: Omit<ExportEvent, "uid">): string | nu
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
-/** 구글 캘린더에서 .ics 주소를 구독하는 화면 주소 */
+/** 애플 기기에서 누르면 캘린더 앱의 구독 창이 열리는 주소(webcal://) */
+export function appleSubscribeLink(icsUrl: string): string {
+  return icsUrl.replace(/^https?:\/\//i, "webcal://");
+}
+
+/** 구글 캘린더에서 .ics 주소를 구독하는 화면 주소. 구글 캘린더 앱에서는 안 되고 컴퓨터 웹에서만 된다. */
 export function googleSubscribeLink(icsUrl: string): string {
-  const webcal = icsUrl.replace(/^https?:\/\//i, "webcal://");
-  return `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`;
+  return `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(appleSubscribeLink(icsUrl))}`;
 }
 
 /** TEXT 값 이스케이프(RFC 5545 3.3.11) */
@@ -118,6 +122,16 @@ export function foldIcsLine(line: string): string {
   }
   parts.push(current);
   return parts.join("\r\n ");
+}
+
+/**
+ * "마감 며칠 전" 알림 시각. 하루짜리는 그날을 기준으로 건다. 기간 일정에 같은 값을 쓰면 시작일 기준이 되어
+ * 마감 전에 울리지 않으므로, 마감일에서 그만큼 앞선 날의 한국 시간 오전 9시(UTC 0시)로 정해 준다.
+ */
+function alarmTrigger(range: { readonly start: string; readonly end: string }, days: number): string {
+  if (range.start === range.end) return days === 0 ? "TRIGGER:PT9H" : `TRIGGER:-P${days}D`;
+  const day = new Date(Date.parse(`${range.end}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10);
+  return `TRIGGER;VALUE=DATE-TIME:${compact(day)}T000000Z`;
 }
 
 function stamp(nowMs: number): string {
@@ -156,12 +170,11 @@ export function buildIcs(options: {
     if (event.url && /^https?:\/\/\S+$/i.test(event.url)) lines.push(`URL:${event.url}`);
     lines.push("TRANSP:TRANSPARENT");
     for (const days of normalizeReminderDays(event.reminderDays)) {
-      const trigger = days === 0 ? "PT9H" : `-P${days}D`;
       const alarmLabel = days === 0 ? "오늘 마감" : `마감 ${days}일 전`;
       lines.push(
         "BEGIN:VALARM",
         "ACTION:DISPLAY",
-        `TRIGGER:${trigger}`,
+        alarmTrigger(range, days),
         `DESCRIPTION:${escapeIcsText(`${event.title} (${alarmLabel})`)}`,
         "END:VALARM",
       );

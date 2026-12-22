@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  appleSubscribeLink,
   buildIcs,
   DEFAULT_REMINDER_DAYS,
   escapeIcsText,
@@ -43,6 +44,10 @@ test("구글 캘린더 링크는 종일 일정으로, 끝 날짜는 다음 날�
 test("구독 링크는 webcal 주소를 cid로 넘긴다", () => {
   const link = googleSubscribeLink("https://kgu-api.example.dev/api/calendar.ics");
   assert.equal(new URL(link).searchParams.get("cid"), "webcal://kgu-api.example.dev/api/calendar.ics");
+  assert.equal(
+    appleSubscribeLink("https://kgu-api.example.dev/api/calendar.ics"),
+    "webcal://kgu-api.example.dev/api/calendar.ics",
+  );
 });
 
 test("ICS 글자는 쉼표·세미콜론·줄바꿈을 이스케이프한다", () => {
@@ -85,10 +90,24 @@ test("buildIcs는 날짜가 맞는 일정만 VEVENT로 넣는다", () => {
   assert.match(ics, /DTEND;VALUE=DATE:20270108\r\n/);
   assert.match(ics, /DTSTAMP:20261219T000000Z/);
   assert.match(ics, /URL:https:\/\/www\.kosaf\.go\.kr/);
-  assert.match(ics, /BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-P7D\r\n/);
-  assert.match(ics, /TRIGGER:-P3D\r\n/);
-  assert.match(ics, /TRIGGER:-P1D\r\n/);
+  assert.match(ics, /BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;VALUE=DATE-TIME:20261231T000000Z\r\n/);
+  assert.match(ics, /TRIGGER;VALUE=DATE-TIME:20270104T000000Z\r\n/);
+  assert.match(ics, /TRIGGER;VALUE=DATE-TIME:20270106T000000Z\r\n/);
   assert.doesNotMatch(ics, /날짜 없음/);
+});
+
+test("기간 일정의 마감 알림은 시작일이 아니라 마감일 기준으로 울린다", () => {
+  const ics = buildIcs({
+    name: "대학생zip",
+    nowMs: Date.parse("2026-12-22T00:00:00Z"),
+    events: [
+      { uid: "nat", title: "국가장학금 1차", start: "2026-11-24", end: "2027-01-07", description: "", url: null, reminderDays: [7, 0] },
+    ],
+  });
+  // 1월 7일 마감의 7일 전(12월 31일)과 당일, 한국 시간 오전 9시
+  assert.match(ics, /TRIGGER;VALUE=DATE-TIME:20261231T000000Z\r\n/);
+  assert.match(ics, /TRIGGER;VALUE=DATE-TIME:20270107T000000Z\r\n/);
+  assert.doesNotMatch(ics, /TRIGGER:-P/);
 });
 
 test("buildIcs는 reminderDays와 마감 시각을 반영하고 빈 배열이면 알림을 생략한다", () => {
