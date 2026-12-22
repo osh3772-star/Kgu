@@ -14,6 +14,7 @@ import {
   SITE_NAME,
 } from "../src/content/screens.ts";
 import { PRIVACY, TERMS } from "../src/content/legal.ts";
+import { DEMO_TAP_SCRIPT } from "../src/lib/demo-tap.ts";
 import { JOBS_META, MY_META, SITE_ORIGIN, START_META, ZIP_FABRIC, ZIP_META } from "../src/content/zip.ts";
 
 /**
@@ -175,6 +176,10 @@ function assertStaticMarkers() {
       if (!html.includes(marker)) {
         throw new Error(`${file}에 ${marker} 표식이 없습니다.`);
       }
+    }
+    // 코드가 다 오기 전에 누른 데모 단추를 기억하려면 단추 표시와 짧은 스크립트가 둘 다 HTML에 있어야 한다.
+    if (file === "index.html" && !(/<button\b[^>]*\bdata-demo-open\b/.test(html) && html.includes(DEMO_TAP_SCRIPT))) {
+      throw new Error(`${file}에 일찍 누른 데모 단추를 기억하는 표식이 없습니다.`);
     }
     if (file !== "index.html" && !html.includes('href="#main-content"')) {
       throw new Error(`${file}에 본문 건너뛰기 링크(href="#main-content")가 없습니다.`);

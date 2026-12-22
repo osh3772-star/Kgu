@@ -2,6 +2,7 @@ import { useServerDocumentContext } from "expo-router/html";
 import type { ReactNode } from "react";
 
 import { HOME_META, SITE_NAME } from "@/content/screens";
+import { DEMO_TAP_SCRIPT } from "@/lib/demo-tap";
 import { SITE_CSS } from "@/theme/site-css";
 import { colors, fonts } from "@/theme/tokens";
 import { SITE_ORIGIN } from "@/content/zip";
@@ -105,6 +106,7 @@ export default function Root({ children }: { children: ReactNode }) {
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="preload" href={fonts.file} as="font" type="font/otf" crossOrigin="anonymous" />
 
+        <script dangerouslySetInnerHTML={{ __html: DEMO_TAP_SCRIPT }} />
         {headNodes}
         <style dangerouslySetInnerHTML={{ __html: GLOBAL_CSS + SITE_CSS }} />
       </head>

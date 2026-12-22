@@ -815,6 +815,15 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-cta p{font-size:16px;font-weight:650;color:var(--soft)}
 .zip .z-cta .z-btn.z-line{border:0;background:transparent;color:var(--navy);box-shadow:inset 0 0 0 2px var(--navy)}
 .zip .z-cta .z-btn.z-line:hover{background:rgba(255,255,255,.6)}
+/* 데모 단추를 누르고 기다리는 동안. 코드가 다 오기 전에 누른 것(html[data-demo-tap="early"])도 같은 모습이다(lib/demo-tap.ts) */
+.zip [data-demo-open]{position:relative;overflow:hidden}
+.zip [data-demo-open] .z-wait{display:none}
+html[data-demo-tap="early"] .zip [data-demo-open] span,.zip [data-demo-open][aria-busy="true"] span{display:none}
+html[data-demo-tap="early"] .zip [data-demo-open] .z-wait,.zip [data-demo-open][aria-busy="true"] .z-wait{display:inline}
+html[data-demo-tap="early"] .zip .z-cta [data-demo-open],.zip .z-cta [data-demo-open][aria-busy="true"]{opacity:1;background:rgba(255,255,255,.6);cursor:progress}
+html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][aria-busy="true"]::after{content:"";position:absolute;left:0;bottom:0;width:40%;height:6px;background:var(--orange);animation:z-wait 1.2s linear infinite}
+@keyframes z-wait{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@media (prefers-reduced-motion:reduce){html .zip [data-demo-open]::after{width:100%!important;animation:none!important}}
 /* 기존 방식과 비교: 가방 아래 한 줄. 좁은 화면에서는 가방이 아래 주황과 이어지게 가방보다 먼저 온다 */
 .zip .z-versus{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.25fr) minmax(0,1fr);background:var(--tape);border-radius:22px}
 .zip .z-versus>div{padding:18px clamp(18px,1.9vw,28px)}

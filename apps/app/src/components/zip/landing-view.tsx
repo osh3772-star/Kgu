@@ -1,5 +1,5 @@
 import { useRouter, type Href } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Dropdown } from "@/components/site/dropdown";
 import { NavLink } from "@/components/site/nav-link";
@@ -41,6 +41,7 @@ import {
   specLabel,
   splitTerms,
 } from "@/lib/campus";
+import { demoTapStep, takeDemoTap } from "@/lib/demo-tap";
 import { analyze } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
 import { LOADS } from "@/lib/student-plan";
@@ -73,11 +74,34 @@ export function LandingView() {
   const [student, setStudent] = useState<DemoStudent>(DEMO_STUDENT);
   const { ready, signedIn, hasUserData, state, loadDemoStudent } = useManager();
   const router = useRouter();
-  const [demoBusy, setDemoBusy] = useState(false);
+  const [demoWanted, setDemoWanted] = useState(false);
+  const demoOpening = useRef(false);
   const { schedules } = useAppStore();
   const now = useNow();
   useScreenTitle(ZIP_META.title, { full: true });
   useFocusTitleOnNavigate("screen-title-zip");
+
+  // 코드가 다 오기 전에 누른 데모 단추를 넘겨받는다. 단추 글자가 깜빡이지 않게 화면을 그리기 전에 한다
+  useLayoutEffect(() => {
+    if (takeDemoTap(document.documentElement)) setDemoWanted(true);
+  }, []);
+
+  // 데모 단추를 누른 뒤 저장된 정보를 다 읽으면 한 번만 연다. 열리면 화면이 바뀌므로 그때까지 "불러오는 중…"을 둔다
+  useEffect(() => {
+    if (!demoWanted || demoOpening.current) return;
+    const step = demoTapStep({ ready, signedIn, hasUserData });
+    if (step === "wait") return;
+    demoOpening.current = true;
+    const open = async (): Promise<void> => {
+      if (step === "open" || (await loadDemoStudent())) {
+        router.push("/my" as Href);
+        return;
+      }
+      demoOpening.current = false;
+      setDemoWanted(false);
+    };
+    void open();
+  }, [demoWanted, ready, signedIn, hasUserData, loadDemoStudent, router]);
 
   // 휴대폰: 첫 단추가 화면 밖으로 나가면 같은 단추를 아래에 띄우고, 마지막 단추가 보이면 내린다
   useEffect(() => {
@@ -140,12 +164,6 @@ export function LandingView() {
   const change = (patch: Partial<DemoStudent>): void => setStudent((prev) => ({ ...prev, ...patch }));
   // 이 브라우저에 넣어 둔 정보가 있으면 덮어쓰지 않게 데모 단추를 숨긴다
   const canTryDemo = !signedIn && !hasUserData;
-  const openDemo = async (): Promise<void> => {
-    if (!ready || demoBusy) return;
-    setDemoBusy(true);
-    if (await loadDemoStudent()) router.push("/my" as Href);
-    setDemoBusy(false);
-  };
   const answered = ready && state.profile.plan.answered;
   const cta = (
     <NavLink className="z-btn z-n" href={answered ? "/my" : "/start"}>
@@ -205,9 +223,17 @@ export function LandingView() {
             </div>
             <div className="z-cta" data-cta>
               {cta}
-              {canTryDemo ? (
-                <button type="button" className="z-btn z-line" disabled={demoBusy} onClick={() => void openDemo()}>
-                  {demoBusy ? "불러오는 중…" : "데모 학생으로 바로 보기"}
+              {canTryDemo || demoWanted ? (
+                <button
+                  type="button"
+                  className="z-btn z-line"
+                  data-demo-open=""
+                  disabled={demoWanted}
+                  aria-busy={demoWanted}
+                  onClick={() => setDemoWanted(true)}
+                >
+                  <span>데모 학생으로 바로 보기</span>
+                  <span className="z-wait">불러오는 중…</span>
                 </button>
               ) : null}
               <a className="z-next z-peek-next" href="#example" data-next>

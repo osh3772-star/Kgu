@@ -1,18 +1,22 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { DEMO_TAP_SCRIPT } from "../src/lib/demo-tap.ts";
+
 const scriptPath = join(dirname(fileURLToPath(import.meta.url)), "after-export-web.mts");
 
 const SCREENS = ["info", "recommend", "prepare", "vault", "calendar", "login"] as const;
 type Screen = (typeof SCREENS)[number];
 
+const DEMO_TAP_HASH = createHash("sha256").update(DEMO_TAP_SCRIPT, "utf8").digest("base64");
 const CSP =
-  "default-src 'self'; script-src 'self' 'sha256-67fhrP0+BkBqmgGGXTtgiVO/9EQs3QruYNU/7fnRkI8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+  `default-src 'self'; script-src 'self' 'sha256-67fhrP0+BkBqmgGGXTtgiVO/9EQs3QruYNU/7fnRkI8=' 'sha256-${DEMO_TAP_HASH}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`;
 
 const head = `<!DOCTYPE html><html lang="ko"><head>
 <title>대학생zip</title>
@@ -38,7 +42,7 @@ const screenHtml = (current: Screen | (typeof LEGAL)[number], extraBody = "") =>
 <footer>꼬리말</footer></div>
 </body></html>`;
 
-const homeHtml = `${head}<main id="main-content" tabindex="-1"><h1 id="screen-title-home" tabindex="-1">처음 화면</h1></main></body></html>`;
+const homeHtml = `${head}<main id="main-content" tabindex="-1"><h1 id="screen-title-home" tabindex="-1">처음 화면</h1><button type="button" data-demo-open="">데모</button></main><script>${DEMO_TAP_SCRIPT}</script></body></html>`;
 const zipHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-my" tabindex="-1">내 대학생활</h1></main></body></html>`;
 const jobsHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-jobs" tabindex="-1">인턴·취업 AI 추천</h1></main></body></html>`;
 const notFoundHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-not-found" tabindex="-1">없음</h1></main></body></html>`;
@@ -214,6 +218,17 @@ test("인라인 스크립트 해시가 CSP와 다르면 실패한다", (t) => {
   const result = runScript(root);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /CSP 해시/);
+});
+
+test("일찍 누른 데모 단추를 기억하는 표식이 빠지면 실패한다", (t) => {
+  for (const broken of [homeHtml.replace(' data-demo-open=""', ""), homeHtml.replace(`<script>${DEMO_TAP_SCRIPT}</script>`, "")]) {
+    assert.notEqual(broken, homeHtml);
+    const root = makeDist(pages({ "index.html": broken }));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const result = runScript(root);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /index\.html에 일찍 누른 데모 단추/);
+  }
 });
 
 test("_headers 파일이 없거나 보안 헤더가 빠지면 실패한다", (t) => {
