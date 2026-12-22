@@ -856,16 +856,37 @@ export function JobsView() {
           </div>
 
           {!career.aiConsent && !shownRec && (signedIn || !guestTrialUsed) ? (
-            <label className="z-jconsent">
-              <input
-                type="checkbox"
-                checked={consentChecked}
-                onChange={(event) => setConsentChecked(event.target.checked)}
-              />
-              <span>
-                비식별 커리어 조건(전공·계열·학년·학적·평점·자격증·어학 성적·스펙·희망 직무·채용 유형·근무 지역·근무 가능 시기·보유 기술·경험 메모)만 외부 AI(Upstage Solar·TypeSafe Jev)로 보내는 데 동의해요. 메모 속 이메일·전화번호 패턴은 자동 가림 처리하며, 이름·학번·연락처·소득분위는 보내지 않아요.
-              </span>
-            </label>
+            <div className="z-jconsent">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={consentChecked}
+                  onChange={(event) => setConsentChecked(event.target.checked)}
+                />
+                <span>
+                  <b>내 조건만 AI로 보내는 데 동의해요</b>
+                  <small>이름·학번·연락처·소득분위는 보내지 않아요.</small>
+                </span>
+              </label>
+              <details>
+                <summary>보내는 항목 자세히 보기</summary>
+                <ul>
+                  <li>
+                    <b>보내는 것</b> 전공·계열·학년·학적·평점, 자격증·어학 성적·스펙, 희망 직무·채용 유형·근무 지역·근무
+                    가능 시기, 보유 기술·경험 메모
+                  </li>
+                  <li>
+                    <b>보내는 곳</b> 외부 AI(Upstage Solar·TypeSafe Jev)
+                  </li>
+                  <li>
+                    <b>가리는 것</b> 메모 속 이메일·전화번호는 자동으로 가려요.
+                  </li>
+                  <li>
+                    <b>안 보내는 것</b> 이름·학번·연락처·소득분위
+                  </li>
+                </ul>
+              </details>
+            </div>
           ) : null}
 
           {career.aiConsent && !storedAi && (signedIn || !guestTrialUsed || aiRec) ? (
@@ -1008,8 +1029,9 @@ export function JobsView() {
               <p className="z-jhint">{shownRec.caution}</p>
             </div>
           ) : skillImpacts.length > 0 ? (
-            <div className="z-jroad">
+            <div className="z-jroad z-jroad-mini">
               <h3>지금 하나만 더하면 유리해지는 스펙</h3>
+              <p>보유 기술·스펙에 추가하면 추천 순위에 바로 반영돼요.</p>
               <ul>
                 {skillImpacts.slice(0, 3).map((impact) => {
                   const benefit = findMiraeJobkkiBenefitForItem(impact.label);
@@ -1022,9 +1044,7 @@ export function JobsView() {
                         <NavLink className="z-jmirae" href={benefit.href}>
                           {benefit.label} →
                         </NavLink>
-                      ) : (
-                        <em>보유 기술·스펙에 추가하면 추천 순위에 바로 반영돼요.</em>
-                      )}
+                      ) : null}
                     </li>
                   );
                 })}

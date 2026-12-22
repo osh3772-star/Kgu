@@ -646,8 +646,19 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jcard.z-jai .z-jhint{color:#4D4638}
 .zip .z-jmade{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0}
 .zip .z-jmade b{padding:3px 10px;border-radius:999px;background:var(--deep);color:#fff;font-size:14px;font-weight:750;white-space:nowrap}
-.zip .z-jconsent{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:14px 16px;border-radius:14px;background:#fff;font-size:15px;font-weight:600;line-height:1.45;cursor:pointer}
-.zip .z-jconsent input{width:20px;height:20px;margin-top:2px;flex:none}
+.zip .z-jconsent{margin-top:16px;padding:14px 16px;border-radius:14px;background:#fff;line-height:1.45}
+.zip .z-jconsent label{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.zip .z-jconsent input{width:24px;height:24px;margin-top:1px;flex:none;accent-color:var(--navy)}
+.zip .z-jconsent label span{display:grid;gap:2px}
+.zip .z-jconsent label b{font-size:17px;font-weight:800}
+.zip .z-jconsent label small{font-size:15px;font-weight:600;color:var(--soft)}
+.zip .z-jconsent details{margin:10px 0 0 36px}
+.zip .z-jconsent summary{display:inline-flex;align-items:center;gap:6px;min-height:36px;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:4px;cursor:pointer;list-style:none}
+.zip .z-jconsent summary::-webkit-details-marker{display:none}
+.zip .z-jconsent summary:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.zip .z-jconsent details[open] summary:after{transform:translateY(2px) rotate(-135deg)}
+.zip .z-jconsent details ul{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px;font-size:15px;font-weight:550}
+.zip .z-jconsent details li b{display:block;font-size:14px;font-weight:800;color:var(--soft)}
 .zip .z-jerr{margin-top:14px;padding:12px 16px;border-radius:12px;background:#FBE8E6;color:#7A1F18;font-size:16px;font-weight:700}
 /* AI 분석 진행 막대. 지난 만큼 지퍼가 잠긴다 */
 .zip .z-jprog{margin-top:20px;display:grid;gap:10px}
@@ -1054,4 +1065,68 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-pile span{white-space:normal;word-break:keep-all;overflow-wrap:anywhere;height:auto;min-height:max(42px,calc(var(--c)*17px));padding-bottom:8px}
 .zip .z-credits .z-pile span{min-height:max(42px,calc(var(--c)*8px))}
 .zip.z-land .z-credits .z-pile span{min-height:max(42px,calc(var(--c)*6px))}
+/* 상·중·하 판: 개수는 크게, 모바일에선 세 판을 같은 모양으로 */
+.zip .z-tier>header .z-cnt{display:flex;align-items:baseline;gap:2px;margin-left:auto;padding:6px 16px;border-radius:999px;background:rgba(255,255,255,.55);color:var(--deep);font-size:18px;line-height:1}
+.zip .z-tier>header .z-cnt b{font-size:34px;font-weight:850;line-height:1}
+@media (max-width:820px){
+.zip .z-fits .z-tier>header{display:grid;grid-template-columns:84px minmax(0,1fr) auto;align-items:center;gap:12px;flex-wrap:nowrap}
+.zip .z-fits .z-tier>header img{width:84px;margin:-26px 0 -4px -6px}
+.zip .z-fits .z-tier h3{font-size:17px;line-height:1.3}
+.zip .z-fits .z-tier h3 span{display:block;font-size:42px;line-height:1.05;margin:0}
+.zip .z-fits .z-tier>header .z-cnt{padding:6px 14px;font-size:16px}
+.zip .z-fits .z-tier>header .z-cnt b{font-size:30px}
+.zip .z-fits .z-tier ul{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin-top:18px}
+.zip .z-fits .z-tier li{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding-top:16px;border-top:2px dashed rgba(16,42,70,.22)}
+.zip .z-fits .z-tier li:first-child{padding-top:0;border-top:0}
+.zip .z-fits .z-tier li b{order:0;font-size:23px;font-weight:850;text-align:left}
+.zip .z-fits .z-tier li strong{order:1;font-size:17px;font-weight:700;text-align:left;margin:0}
+.zip .z-fits .z-tier li span{display:block;order:2;font-size:15px;color:inherit}
+.zip .z-fits .z-tier li em{order:3;grid-column:auto;font-size:15px}
+.zip .z-fits .z-tier .z-none{margin-top:16px;font-size:17px}
+}
+/* 휴대폰 첫 화면: 지퍼 가방을 비교 상자보다 먼저 보여 줘서 들어오자마자 보이게 한다 */
+@media (max-width:820px){
+.zip .z-hero{padding-bottom:36px;row-gap:0}
+.zip .z-hero-text{display:contents}
+.zip .z-hero .z-bag{order:1;width:auto;margin:18px 0 0;justify-self:stretch;border-radius:28px;box-shadow:0 0 0 2px var(--line),0 12px 28px rgba(16,42,70,.12)}
+.zip .z-hero .z-bag .z-cloth{fill:var(--tape)}
+/* 시작 단추는 가방 아래로. 화면 밖이면 아래에 같은 단추가 뜬다 */
+.zip .z-hero .z-cta{order:2;margin-top:20px}
+.zip .z-hero .z-versus{order:3;margin-top:24px}
+.zip .z-cta .z-peek-next{min-height:36px}
+.zip .z-cta p{margin-top:0}
+}
+/* 첫 화면 가방: 들어올 때 손잡이가 지퍼를 따라 왼쪽에서 오른쪽으로 가며 입이 열린다 */
+.zip .z-hero .z-fall{animation-duration:1.15s;animation-delay:.35s}
+.zip .z-hero .z-hang{animation:z-pull 1.15s cubic-bezier(.6,0,.3,1) .35s both}
+.zip .z-hero .z-hang .z-tab{animation-delay:1.45s}
+@keyframes z-pull{
+0%{transform:translate(-77.8cqw,-2.2cqw)}
+22%{transform:translate(-61cqw,-10cqw)}
+45%{transform:translate(-43.3cqw,-12.8cqw)}
+72%{transform:translate(-19.4cqw,-10cqw)}
+100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.zip .z-hero .z-hang{animation:none}}
+/* 남은 학점 학기 칸(휴대폰·PC 같게): 학기 이름이 위, 과목 칸은 모두 같은 높이로 한 줄을 채운다 */
+.zip .z-terms{align-items:start}
+.zip .z-terms li{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:0 10px}
+.zip .z-terms li b{order:-2;margin:0 0 10px}
+.zip .z-terms li small{order:-1}
+.zip .z-terms .z-pile{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.zip .z-terms .z-pile span,.zip .z-terms .z-pile span:nth-child(n),.zip .z-credits .z-terms .z-pile span,.zip.z-land .z-credits .z-terms .z-pile span{height:auto;min-height:50px;margin:0;padding:8px 14px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:16px;line-height:1.3;border-radius:12px;white-space:normal;word-break:keep-all}
+/* 장학금 상·중·하(PC): 칸이 좁아도 낱말 중간에서 줄이 바뀌지 않게, 세 판 머리를 같은 모양으로 */
+.zip .z-tier :is(h3,li b,li strong,li em,.z-none){word-break:keep-all;overflow-wrap:break-word}
+@media (min-width:821px){
+.zip .z-fits .z-tier>header,.zip .z-fits .z-t-high>header{display:grid;grid-template-columns:clamp(96px,9vw,132px) minmax(0,1fr) auto;align-items:center;gap:16px}
+.zip .z-fits .z-tier>header img,.zip .z-fits .z-t-high>header img{width:100%;margin:-30px 0 -6px -6px}
+.zip .z-fits .z-tier h3{font-size:clamp(18px,1.5vw,22px);line-height:1.3}
+.zip .z-fits .z-tier h3 span{display:block;font-size:clamp(38px,3vw,50px);line-height:1.05;margin:0}
+.zip .z-fits .z-t-high ul{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.zip .z-fits .z-t-high li b{font-size:clamp(23px,1.9vw,30px)}
+}
+/* 유리해지는 스펙: 같은 설명은 한 번만, 항목은 한 줄씩 짧게 */
+.zip .z-jroad-mini>p{margin:-4px 0 12px;font-size:15px;color:var(--soft)}
+.zip .z-jroad-mini li{padding:12px 16px}
+.zip .z-jroad-mini li strong{font-size:18px}
+@media (max-width:820px){.zip .z-jroad-mini ul{grid-template-columns:minmax(0,1fr);gap:8px}}
 `;
