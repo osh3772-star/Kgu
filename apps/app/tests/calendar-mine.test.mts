@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
 import {
   entriesOn,
+  entriesToSync,
   entryToExport,
   hasPublicMatching,
   mergeManagerStates,
@@ -11,6 +12,7 @@ import {
   publicToEntryDraft,
   regionTokens,
   scheduleToExport,
+  upcomingToExport,
 } from "../src/lib/calendar-mine.ts";
 import type { PublicScholarship } from "../src/lib/live-data.ts";
 import { DEFAULT_STATE, ENTRY_MAX, entryDraftFor, parseEntries, parseManagerState } from "../src/lib/manager-engine.ts";
@@ -180,6 +182,33 @@ test("scheduleToExport는 마감만 있는 일정에 [마감]을 붙이고 날�
   assert.equal(scheduleToExport({ ...base, start: null, end: "2026-12-31" })?.title, "[마감] 근로장려금");
   assert.equal(scheduleToExport({ ...base, start: "2026-12-01", end: "2026-12-31" })?.start, "2026-12-01");
   assert.equal(scheduleToExport({ ...base, start: null, end: null }), null);
+});
+
+test("공식 일정을 내보낼 때 마감 시각이 빠지지 않는다", () => {
+  const base = { id: "s1", title: "국가장학금 1차", label: "국가장학금", href: null, start: "2026-11-24", end: "2027-01-07" };
+  assert.equal(scheduleToExport({ ...base, endTime: "18:00" })?.endTimeKst, "18:00");
+  assert.equal(scheduleToExport({ ...base, endTime: null })?.endTimeKst, undefined);
+});
+
+test("upcomingToExport는 끝난 공식 일정과 날짜 없는 일정을 뺀다", () => {
+  const base = { title: "일정", label: "장학", href: null };
+  const events = [
+    { ...base, id: "past", start: "2026-12-01", end: "2026-12-11" },
+    { ...base, id: "today", start: null, end: "2026-12-22" },
+    { ...base, id: "open", start: "2026-11-24", end: "2027-01-07" },
+    { ...base, id: "none", start: null, end: null },
+  ];
+  assert.deepEqual(upcomingToExport(events, "2026-12-22").map((event) => event.uid), ["today@jangak", "open@jangak"]);
+});
+
+test("entriesToSync는 구글에 아직 맞추지 않은 일정만 고른다", () => {
+  const parsed = parseEntries([
+    entry({ id: "new" }),
+    entry({ id: "done", googleEventId: "g1", googleSync: "synced" }),
+    entry({ id: "edited", googleEventId: "g2", googleSync: "pending_upsert" }),
+    entry({ id: "gone", googleEventId: "g3", googleSync: "pending_delete", deleted: true }),
+  ]);
+  assert.deepEqual(entriesToSync(parsed).map((item) => item.id).sort(), ["edited", "gone", "new"]);
 });
 
 test("entryToExport는 reminderDays를 전달하고 entriesOn은 삭제 대기 일정을 숨긴다", () => {

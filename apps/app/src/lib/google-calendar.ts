@@ -164,21 +164,41 @@ function readCreatedFields(payload: unknown): {
   return { id, htmlLink };
 }
 
-/** 실제 토큰에 calendar.events 권한이 부여되었는지 가볍게 확인한다(일반 구글 로그인 오인 방지). */
-export async function verifyGoogleCalendarAccess(
+/** granted: 권한 있음 · denied: 권한이 없거나 만료 · unreachable: 지금은 확인하지 못함 */
+export type GoogleCalendarAccess = "granted" | "denied" | "unreachable";
+
+/** 구글이 요청이 많아 잠시 막은 403의 이유(권한 문제가 아니다). 공식 오류 문서의 usageLimits 항목. */
+const RATE_LIMIT_REASONS: ReadonlySet<string> = new Set(["rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded"]);
+
+/** 401·403이 권한 문제인지. 403이라도 요청 한도 때문이면 연결을 풀지 않는다. */
+async function isAuthFailure(response: Response): Promise<boolean> {
+  if (response.status === 401) return true;
+  if (response.status !== 403) return false;
+  const payload: unknown = await response.json().catch(() => null);
+  const errors = (payload as { error?: { errors?: unknown } } | null)?.error?.errors;
+  if (!Array.isArray(errors)) return true;
+  return !errors.some((item: unknown) => {
+    const reason = (item as { reason?: unknown } | null)?.reason;
+    return typeof reason === "string" && RATE_LIMIT_REASONS.has(reason);
+  });
+}
+
+/** 토큰에 일정 권한이 있는지 확인한다. 응답 종류(kind)만 받아 사용자의 일정 내용은 읽지 않는다. */
+export async function checkGoogleCalendarAccess(
   accessToken: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<boolean> {
+): Promise<GoogleCalendarAccess> {
   const token = accessToken.trim();
-  if (!token) return false;
+  if (!token) return "denied";
   try {
-    const response = await fetchImpl(`${GOOGLE_CALENDAR_EVENTS_ENDPOINT}?maxResults=1&singleEvents=true`, {
+    const response = await fetchImpl(`${GOOGLE_CALENDAR_EVENTS_ENDPOINT}?maxResults=1&fields=kind`, {
       method: "GET",
       headers: { Authorization: `Bearer ${token}` },
     });
-    return response.ok;
+    if (response.ok) return "granted";
+    return (await isAuthFailure(response)) ? "denied" : "unreachable";
   } catch {
-    return false;
+    return "unreachable";
   }
 }
 
@@ -210,7 +230,7 @@ export async function findGoogleEventByJangakUid(
   } catch {
     return { status: "error", message: "구글 캘린더 서버에 연결하지 못했어요." };
   }
-  if (response.status === 401 || response.status === 403) {
+  if (await isAuthFailure(response)) {
     return { status: "auth_required", message: "구글 캘린더 권한이 만료되었거나 허용되지 않았어요. 다시 연결해 주세요." };
   }
   if (!response.ok) {
@@ -233,12 +253,34 @@ export async function findGoogleEventByJangakUid(
   return { status: "none" };
 }
 
-/** 사용자의 기본 구글 캘린더에 일정 1건을 Idempotent하게 추가/갱신(PATCH/POST)한다. */
+/** 지금 저장 중인 일정(uid별) */
+const saving = new Map<string, Promise<unknown>>();
+
+/**
+ * 사용자의 기본 구글 캘린더에 일정 1건을 Idempotent하게 추가/갱신(PATCH/POST)한다.
+ * 같은 일정을 동시에 두 번 보내면 둘 다 "아직 없음"으로 보고 새로 만들어 겹친다. 그래서 앞선 저장이 끝난 뒤에 이어서 한다.
+ */
 export async function upsertGoogleCalendarEvent(
   accessToken: string,
   event: ExportEvent,
   existingEventId?: string | null,
   fetchImpl: typeof fetch = fetch,
+): Promise<GoogleCalendarUpsertResult> {
+  const run = () => upsertOne(accessToken, event, existingEventId, fetchImpl);
+  const current = (saving.get(event.uid) ?? Promise.resolve()).then(run, run);
+  saving.set(event.uid, current);
+  try {
+    return await current;
+  } finally {
+    if (saving.get(event.uid) === current) saving.delete(event.uid);
+  }
+}
+
+async function upsertOne(
+  accessToken: string,
+  event: ExportEvent,
+  existingEventId: string | null | undefined,
+  fetchImpl: typeof fetch,
 ): Promise<GoogleCalendarUpsertResult> {
   const token = accessToken.trim();
   if (!token) {
@@ -267,7 +309,7 @@ export async function upsertGoogleCalendarEvent(
         },
         body: JSON.stringify(body),
       });
-      if (patchRes.status === 401 || patchRes.status === 403) {
+      if (await isAuthFailure(patchRes)) {
         return {
           status: "auth_required",
           message: "구글 캘린더 권한이 만료되었거나 허용되지 않았어요. 다시 연결해 주세요.",
@@ -300,7 +342,7 @@ export async function upsertGoogleCalendarEvent(
         },
         body: JSON.stringify(body),
       });
-      if (patchRes.status === 401 || patchRes.status === 403) {
+      if (await isAuthFailure(patchRes)) {
         return {
           status: "auth_required",
           message: "구글 캘린더 권한이 만료되었거나 허용되지 않았어요. 다시 연결해 주세요.",
@@ -347,7 +389,7 @@ export async function deleteGoogleCalendarEvent(
   } catch {
     return { status: "error", message: "구글 캘린더 서버에 연결하지 못했어요." };
   }
-  if (response.status === 401 || response.status === 403) {
+  if (await isAuthFailure(response)) {
     return {
       status: "auth_required",
       message: "구글 캘린더 권한이 만료되었거나 허용되지 않았어요. 다시 연결해 주세요.",
@@ -400,7 +442,7 @@ export async function insertGoogleCalendarEvent(
     };
   }
 
-  if (response.status === 401 || response.status === 403) {
+  if (await isAuthFailure(response)) {
     return {
       status: "auth_required",
       message: "구글 캘린더 권한이 만료되었거나 허용되지 않았어요. 다시 연결해 주세요.",
@@ -507,4 +549,63 @@ export async function syncGoogleCalendarEntries(
   }
 
   return { created, updated, deleted, failed, authRequired: false, syncedIds, removedIds, failedIds };
+}
+
+/** 동기화 결과를 알리는 문장. justConnected는 구글 연결을 막 마치고 자동으로 보낸 경우 */
+export function googleSyncMessage(result: GoogleCalendarSyncResult, justConnected: boolean): string {
+  if (result.authRequired) return "구글 캘린더 권한이 만료됐어요. 다시 연결해 주세요.";
+  const sent = result.created + result.updated;
+  const parts = [
+    sent > 0 ? `일정 ${sent}개를 구글 캘린더에 넣었어요.` : "",
+    result.deleted > 0 ? `지운 일정 ${result.deleted}개는 구글에서도 지웠어요.` : "",
+    result.failed > 0 ? `${result.failed}개는 맞추지 못했어요. 잠시 뒤 '지금 동기화'를 눌러 주세요.` : "",
+  ].filter(Boolean);
+  if (parts.length === 0) parts.push("이미 모두 맞춰져 있어요.");
+  return [justConnected ? "연결했어요." : "", ...parts].filter(Boolean).join(" ");
+}
+
+/** 목록의 "구글 캘린더" 버튼으로 바로 저장한 결과를 화면에 어떻게 알릴지 정한다. */
+export type GoogleSaveOutcome = {
+  /** 구글에 저장됐는지 */
+  readonly saved: boolean;
+  /** 저장된 구글 일정 id(내 일정이면 동기화 표시에 쓴다) */
+  readonly googleEventId: string | null;
+  /** 토큰이 만료·거부되어 연결을 풀어야 하는지 */
+  readonly clearToken: boolean;
+  /** 저장에 실패해 새 탭 링크로 대신 넣게 해야 하는지 */
+  readonly fallbackToLink: boolean;
+  readonly message: string;
+};
+
+export function googleSaveOutcome(result: GoogleCalendarUpsertResult, title: string): GoogleSaveOutcome {
+  const name = title.trim() || "일정";
+  if (result.status === "created" || result.status === "updated") {
+    return {
+      saved: true,
+      googleEventId: result.id,
+      clearToken: false,
+      fallbackToLink: false,
+      message:
+        result.status === "updated"
+          ? `구글 캘린더에 이미 있던 "${name}"을(를) 최신 내용으로 고쳤어요`
+          : `"${name}"을(를) 구글 캘린더에 바로 넣었어요`,
+    };
+  }
+  if (result.status === "auth_required") {
+    return {
+      saved: false,
+      googleEventId: null,
+      clearToken: true,
+      fallbackToLink: true,
+      message: "구글 캘린더 권한이 만료됐어요. 다시 연결하거나 버튼을 한 번 더 눌러 새 탭에서 넣어 주세요",
+    };
+  }
+  const reason = "message" in result ? result.message : "구글 캘린더에 넣지 못했어요.";
+  return {
+    saved: false,
+    googleEventId: null,
+    clearToken: false,
+    fallbackToLink: true,
+    message: `${reason} 옆의 "새 탭에서 넣기"로 넣을 수 있어요`,
+  };
 }

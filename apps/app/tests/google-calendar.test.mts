@@ -3,9 +3,12 @@ import { test } from "node:test";
 
 import { PRIVACY } from "../src/content/legal.ts";
 import {
+  checkGoogleCalendarAccess,
   deleteGoogleCalendarEvent,
   findGoogleEventByJangakUid,
   GOOGLE_CALENDAR_EVENTS_ENDPOINT,
+  googleSaveOutcome,
+  googleSyncMessage,
   GOOGLE_CALENDAR_EVENTS_SCOPE,
   insertGoogleCalendarEvent,
   insertGoogleCalendarEvents,
@@ -13,7 +16,6 @@ import {
   syncGoogleCalendarEntries,
   toGoogleCalendarEventBody,
   upsertGoogleCalendarEvent,
-  verifyGoogleCalendarAccess,
 } from "../src/lib/google-calendar.ts";
 
 const sampleEvent = {
@@ -146,10 +148,71 @@ test("toGoogleCalendarEventBody는 reminderDays와 endTimeKst를 반영한다", 
   });
 });
 
-test("verifyGoogleCalendarAccess와 findGoogleEventByJangakUid", async () => {
-  assert.equal(await verifyGoogleCalendarAccess("tok", async () => new Response("{}", { status: 200 })), true);
-  assert.equal(await verifyGoogleCalendarAccess("tok", async () => new Response("{}", { status: 403 })), false);
-  assert.equal(await verifyGoogleCalendarAccess("  ", async () => new Response("{}", { status: 200 })), false);
+/** 구글 공식 오류 문서의 403 본문 모양 */
+function forbidden(reason: string): Response {
+  return new Response(JSON.stringify({ error: { code: 403, errors: [{ domain: "usageLimits", reason }] } }), { status: 403 });
+}
+
+test("checkGoogleCalendarAccess는 권한 없음과 지금 확인 못 함을 나누고, 일정 내용은 읽지 않는다", async () => {
+  let asked = "";
+  const granted = await checkGoogleCalendarAccess("tok", async (input) => {
+    asked = String(input);
+    return new Response("{}", { status: 200 });
+  });
+  assert.equal(granted, "granted");
+  assert.equal(new URL(asked).searchParams.get("fields"), "kind");
+  assert.equal(await checkGoogleCalendarAccess("tok", async () => new Response("{}", { status: 401 })), "denied");
+  assert.equal(await checkGoogleCalendarAccess("tok", async () => forbidden("insufficientPermissions")), "denied");
+  assert.equal(await checkGoogleCalendarAccess("  ", async () => new Response("{}", { status: 200 })), "denied");
+  assert.equal(await checkGoogleCalendarAccess("tok", async () => forbidden("rateLimitExceeded")), "unreachable");
+  assert.equal(await checkGoogleCalendarAccess("tok", async () => new Response("{}", { status: 503 })), "unreachable");
+  assert.equal(
+    await checkGoogleCalendarAccess("tok", async () => {
+      throw new TypeError("Failed to fetch");
+    }),
+    "unreachable",
+  );
+});
+
+test("구글이 요청이 많아 잠시 막은 403은 권한 만료로 보지 않아 연결을 풀지 않는다", async () => {
+  const limited: typeof fetch = async () => forbidden("userRateLimitExceeded");
+  assert.equal((await insertGoogleCalendarEvent("tok", sampleEvent, limited)).status, "error");
+  assert.equal((await upsertGoogleCalendarEvent("tok", sampleEvent, "g-1", limited)).status, "error");
+  assert.equal((await deleteGoogleCalendarEvent("tok", "g-1", limited)).status, "error");
+  assert.equal((await findGoogleEventByJangakUid("tok", sampleEvent.uid, limited)).status, "error");
+  const denied: typeof fetch = async () => forbidden("insufficientPermissions");
+  assert.equal((await upsertGoogleCalendarEvent("tok", sampleEvent, "g-1", denied)).status, "auth_required");
+});
+
+test("같은 일정을 동시에 두 번 저장해도 구글에는 하나만 생긴다", async () => {
+  const stored: string[] = [];
+  const fetchMock: typeof fetch = async (_input, init) => {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const method = init?.method ?? "GET";
+    if (method === "GET") {
+      return new Response(JSON.stringify({ items: stored.map((id) => ({ id, status: "confirmed" })) }), { status: 200 });
+    }
+    if (method === "POST") stored.push(`g-${stored.length + 1}`);
+    return new Response(JSON.stringify({ id: stored[0] }), { status: 200 });
+  };
+  const results = await Promise.all([
+    upsertGoogleCalendarEvent("tok", sampleEvent, null, fetchMock),
+    upsertGoogleCalendarEvent("tok", sampleEvent, null, fetchMock),
+  ]);
+  assert.deepEqual(stored, ["g-1"]);
+  assert.deepEqual(results.map((result) => result.status), ["created", "updated"]);
+});
+
+test("googleSyncMessage는 넣은 수·실패·권한 만료를 구분해 알린다", () => {
+  const base = { created: 0, updated: 0, deleted: 0, failed: 0, authRequired: false, syncedIds: {}, removedIds: [], failedIds: [] };
+  assert.equal(googleSyncMessage({ ...base, created: 2, updated: 1 }, true), "연결했어요. 일정 3개를 구글 캘린더에 넣었어요.");
+  assert.match(googleSyncMessage({ ...base, created: 1, failed: 2 }, false), /1개를 .*2개는 맞추지 못했어요/);
+  assert.match(googleSyncMessage({ ...base, deleted: 1 }, false), /지운 일정 1개/);
+  assert.match(googleSyncMessage(base, false), /이미 모두/);
+  assert.match(googleSyncMessage({ ...base, created: 1, authRequired: true }, true), /다시 연결/);
+});
+
+test("findGoogleEventByJangakUid는 취소된 일정을 건너뛴다", async () => {
 
   const found = await findGoogleEventByJangakUid("tok", "entry-1@jangak-mine", async () =>
     new Response(JSON.stringify({ items: [{ id: "old", status: "cancelled" }, { id: "live-1", status: "confirmed" }] }), { status: 200 }),
@@ -224,4 +287,51 @@ test("개인정보처리방침에 데이터 보호 조치와 구글 사용자 �
   for (const phrase of ["개인정보 보호 조치", "HTTPS", "암호화", "RLS", "Limited Use", "encrypted in transit", "at rest"]) {
     assert.ok(joined.includes(phrase), `방침에 '${phrase}'가 없어요`);
   }
+});
+
+test("목록 버튼 바로 저장: 새로 넣거나 고치면 저장됨으로 알리고 구글 일정 id를 돌려준다", () => {
+  const created = googleSaveOutcome({ status: "created", id: "g-1", htmlLink: null }, "국가장학금 1차 마감");
+  assert.equal(created.saved, true);
+  assert.equal(created.googleEventId, "g-1");
+  assert.equal(created.clearToken, false);
+  assert.equal(created.fallbackToLink, false);
+  assert.match(created.message, /바로 넣었어요/);
+
+  const updated = googleSaveOutcome({ status: "updated", id: "g-1", htmlLink: null }, "국가장학금 1차 마감");
+  assert.equal(updated.saved, true);
+  assert.match(updated.message, /고쳤어요/);
+});
+
+test("목록 버튼 바로 저장: 권한이 만료되면 연결을 풀고 새 탭 링크로 돌아간다", () => {
+  const outcome = googleSaveOutcome({ status: "auth_required", message: "만료" }, "메모");
+  assert.equal(outcome.saved, false);
+  assert.equal(outcome.clearToken, true);
+  assert.equal(outcome.fallbackToLink, true);
+});
+
+test("목록 버튼 바로 저장: 다른 오류면 연결은 두고 새 탭 링크를 보여 준다", () => {
+  const outcome = googleSaveOutcome({ status: "error", message: "구글 캘린더 서버에 연결하지 못했어요." }, " ");
+  assert.equal(outcome.saved, false);
+  assert.equal(outcome.clearToken, false);
+  assert.equal(outcome.fallbackToLink, true);
+  assert.match(outcome.message, /새 탭에서 넣기/);
+});
+
+test("목록 버튼 바로 저장: 같은 일정을 다시 누르면 jangakUid로 찾아 고치고 새로 만들지 않는다", async () => {
+  const calls: { method: string; url: string }[] = [];
+  const fetchImpl = (async (url: string, init?: RequestInit) => {
+    calls.push({ method: init?.method ?? "GET", url });
+    if ((init?.method ?? "GET") === "GET") {
+      return new Response(JSON.stringify({ items: [{ id: "g-9", status: "confirmed" }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ id: "g-9", htmlLink: null }), { status: 200 });
+  }) as typeof fetch;
+  const result = await upsertGoogleCalendarEvent("token", sampleEvent, null, fetchImpl);
+  const outcome = googleSaveOutcome(result, sampleEvent.title);
+  assert.equal(outcome.saved, true);
+  assert.equal(outcome.googleEventId, "g-9");
+  assert.deepEqual(
+    calls.map((call) => call.method),
+    ["GET", "PATCH"],
+  );
 });

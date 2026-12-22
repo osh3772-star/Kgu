@@ -38,7 +38,7 @@ import {
   findEntryByRef,
   scheduleToScholarship,
 } from "@/lib/manager-engine";
-import { kstDay, type CalendarEvent } from "@/lib/month-grid";
+import { kstDay, kstTime, type CalendarEvent } from "@/lib/month-grid";
 import { openExternalUrl } from "@/lib/open-external-url";
 import { getSupabase } from "@/lib/supabase";
 import { AI_CHECK_LOW, percent, type AiCheck } from "@kgu/shared/ai-check";
@@ -73,6 +73,7 @@ function toCalendarEvent(item: CalendarScheduleItem): CalendarEvent {
     label: KIND_LABELS[item.kind],
     start: kstDay(item.startsAt),
     end: kstDay(item.endsAt),
+    endTime: kstTime(item.endsAt),
     href: item.sourceUrl || null,
   };
 }

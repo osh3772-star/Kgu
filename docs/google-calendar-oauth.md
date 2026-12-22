@@ -1,6 +1,8 @@
 # Google Calendar 직접 연동(OAuth) 및 심사 인계 문서 (웹 전용)
 
-이 문서는 **장학닷컴(웹 전용, `apps/app`)**에 Google Calendar API 직접 연동을 붙이고 Google OAuth 민감 범위(Sensitive scope) 심사를 통과하기 위해 현재 완료된 코드 작업과, 다음 AI·개발자가 이어서 처리할 항목을 정리한 기준 문서다.
+이 문서는 **대학생zip(웹 전용, `apps/app`, 예전 이름 장학닷컴)**에 Google Calendar API 직접 연동을 붙이고 Google OAuth 민감 범위(Sensitive scope) 심사를 통과하기 위해 현재 완료된 코드 작업과, 다음 AI·개발자가 이어서 처리할 항목을 정리한 기준 문서다.
+
+> 이름 주의(2026-12-22): 서비스 이름은 `대학생zip`(README·개인정보처리방침 영문 문구 기준)이다. 아래 §2의 Google Cloud Console 브랜딩 앱 이름 `장학닷컴`과 §3-1 영문 사유의 `Jangak.com (장학닷컴)`은 2026-12-19에 콘솔에 등록·제출한 값을 그대로 적은 기록이라 바꾸지 않았다. 콘솔 앱 이름을 `대학생zip`으로 바꿀지는 콘솔에서 따로 정해야 한다(바꾸면 브랜딩 재검증이 필요할 수 있다, `TODO(확인 필요)`).
 
 ## 1. 구현 완료 상태 (코드 · 테스트)
 
@@ -9,16 +11,24 @@
   - 전체 캘린더 설정을 읽고 바꾸는 `calendar` 스코프는 쓰지 않는다.
 - **증분 권한 요청(Incremental Authorization)**
   - 일반 로그인(`signInWithGoogle()` in `apps/app/src/lib/kakao-auth.ts`)에는 민감 스코프를 붙이지 않아, 일반 로그인 시 "확인되지 않은 앱" 경고가 뜨지 않는다.
-  - 사용자가 캘린더 화면에서 **"구글 캘린더 권한 연결"**을 눌렀을 때만 `connectGoogleCalendar()`가 `scopes: "https://www.googleapis.com/auth/calendar.events"`, `queryParams: { include_granted_scopes: "true", prompt: "consent" }`로 Supabase PKCE OAuth를 시작한다.
+  - 사용자가 캘린더 화면에서 **"구글 캘린더 권한 연결"**을 눌렀을 때만 `connectGoogleCalendar()`가 `scopes: "https://www.googleapis.com/auth/calendar.events"`, `queryParams: { include_granted_scopes: "true", prompt: "select_account" }`로 Supabase PKCE OAuth를 시작한다. 동의 화면을 매번 강제하지 않으므로(`prompt: "consent"` 아님) 한 번 허용한 계정은 다시 연결할 때 계정만 고르면 된다.
+- **로그인과 분리된 연결(2026-12-22)**
+  - 연결은 로그인이 아니다. `apps/app/src/lib/supabase.ts`의 `getCalendarConnectClient()`(저장 이름 `kgu-gcal-connect`, 이 탭의 `sessionStorage`)로 따로 진행하고, 돌아오는 주소 `/calendar?gcal=1`은 로그인용 클라이언트가 읽지 않는다(`isCalendarReturn`). 그래서 카카오로 로그인했거나 로그인하지 않은(데모) 학생도 지금 상태 그대로 연결된다.
+  - 돌아오면 `apps/app/src/state/app-store.tsx`가 코드를 토큰으로 바꾸고(`exchangeCalendarCode`) 임시 세션은 바로 끝낸다(`signOut({ scope: "local" })`). 취소·권한 누락·연결 실패는 이유를 달력 아래 칸에 남기고, 성공하면 밀린 일정을 바로 동기화한다.
+  - 남는 것: Supabase Auth에는 연결한 구글 계정의 사용자 기록(이메일·이름·사진 주소)이 생긴다. 예전 방식도 같았다. 개인정보처리방침 5번에 적어 두었다.
 - **토큰 보관 정책 (DB 미저장)**
-  - `apps/app/src/state/app-store.tsx`에서 Supabase OAuth 콜백 직후 `session.provider_token`을 React 메모리 상태(`googleCalendarToken`)에만 잠시 보관하고, 로그아웃 또는 401/403 응답 시 즉시 비운다.
+  - `session.provider_token`을 `checkGoogleCalendarAccess()`로 `calendar.events` 권한을 확인한 뒤(응답 종류만 받아 일정 내용은 읽지 않음) React 상태(`googleCalendarToken`)와 브라우저 **`sessionStorage`**(키 `kgu-gcal-token`)에 보관한다. 읽기·쓰기·지우기 함수는 `apps/app/src/lib/kakao-auth.ts`의 `readSessionGoogleToken` / `writeSessionGoogleToken` / `clearSessionGoogleToken`이다.
+  - 그래서 같은 탭에서 새로고침해도 연결이 유지되지만, 탭을 닫거나 새 탭·다른 기기에서 열면 연결이 없다. 서버·DB에는 저장하지 않는다.
+  - 로그아웃(`signOut`), "연결 해제", 또는 Google API가 권한 문제(401, 권한 관련 403)로 거절하면 `clearGoogleCalendarToken()`으로 React 상태와 `sessionStorage`를 함께 비운다. 요청이 많아 잠시 막은 403(`rateLimitExceeded`·`userRateLimitExceeded`·`quotaExceeded`)은 연결을 풀지 않는다.
+  - Supabase는 `provider_token`을 갱신하지 않으므로 액세스 토큰이 만료되면(보통 약 1시간) 다시 "구글 캘린더 권한 연결"이 필요하다. 서버에 갱신 토큰을 두는 후속 설계는 `docs/handoff-google-refresh-token.md` 참고.
 - **Google Calendar API v3 호출 모듈**
   - 파일: `apps/app/src/lib/google-calendar.ts`
   - 엔드포인트: `POST https://www.googleapis.com/calendar/v3/calendars/primary/events`
   - 종일 일정 변환(`toGoogleCalendarEventBody`): Google Calendar API 규칙에 맞춰 `end.date`를 끝나는 날 다음 날(exclusive)로 계산하고, 향후 중복 방지(upsert)에 쓸 수 있게 `extendedProperties.private.jangakUid`를 함께 저장한다.
-  - 단건(`insertGoogleCalendarEvent`) 및 일괄(`insertGoogleCalendarEvents`) 전송을 지원하며 `401/403`은 `auth_required`로 분리한다.
+  - 단건(`insertGoogleCalendarEvent`) 및 일괄(`insertGoogleCalendarEvents`) 전송을 지원하며, 권한 문제는 `auth_required`로 분리한다. 같은 일정을 동시에 저장하면 앞선 저장이 끝난 뒤 이어서 해 중복을 막는다(`upsertGoogleCalendarEvent`).
 - **UI 연동 위치**
-  - `apps/app/src/components/site/month-calendar.tsx` (`CalendarSync`): **"구글 캘린더 권한 연결"** → 연결 후 **"구글 캘린더에 바로 보내기 (N개)"** 버튼. 기존 공식 일정 ICS 구독과 `.ics` 파일 내려받기도 그대로 유지.
+  - `apps/app/src/components/site/month-calendar.tsx` (`CalendarSync`, "다른 캘린더로 보기"): **"구글 캘린더 권한 연결"** → 연결되면 자동 동기화, 이후 **"지금 동기화"**·**"공식 일정 넣기"**·**"연결 해제"**. 애플은 `webcal://` 구독 버튼, 삼성은 구글 계정 동기화 안내, 구글 구독은 컴퓨터 전용(구글 캘린더 앱은 새 구독을 지원하지 않는다: https://support.google.com/calendar/answer/37100), 내 일정은 `.ics` 파일로도 받는다.
+  - `apps/app/src/components/site/month-calendar.tsx` (`GoogleSaveButton`, 2026-12-22): 날짜를 눌러 나온 목록(내 일정·공식 일정)의 **"구글 캘린더"** 버튼은 권한이 연결돼 있으면 새 탭 없이 `upsertGoogleCalendarEvent()`로 바로 저장한다(`jangakUid`로 찾아 있으면 고쳐서 중복 없음). 연결이 없으면 예전 새 탭 링크를 쓰고, 저장에 실패하면 버튼을 그대로 둔 채 "새 탭에서 넣기" 링크를 옆에 함께 보여 준다. 권한 문제일 때만 연결을 푼다.
   - `apps/app/src/components/site/entry-dialog.tsx` (`EntryDialog`): 권한이 연결되어 있으면 **"구글 캘린더에 바로 추가"** 버튼 표시, 미연결 시 기존 새 탭 링크("구글 캘린더에도 넣기") 유지.
 - **CSP 보안 헤더 허용 (`apps/app/public/_headers`)**
   - 배포 환경에서 브라우저가 Google Calendar API를 직접 호출할 수 있도록 `Content-Security-Policy`의 `connect-src`에 `https://www.googleapis.com`을 추가했다.
@@ -48,6 +58,7 @@
     2. *(해결됨, 2026-12-19)* team03-app 워커에 dist-web 배포 후 Search Console 소유권 확인 완료. 원래 설명: 홈페이지 URL(`https://team03-app.team03click.workers.dev/`) 소유권 확인용 `<meta name="google-site-verification" content="gQCr4YsD0z1tdSV2sA00CUxY20cKg0sgjgxn8AAZtPM" />`를 `apps/app/src/app/+html.tsx`에 추가 완료. 배포 후 Search Console에서 "확인" 버튼 클릭 필요(소유권 확인 후 최대 24시간 반영 대기 안내).
 - **대상(Audience)**: **프로덕션 단계** (외부 사용자, 미인증 상태 OAuth 사용자 한도 `1 / 100` 사용 중). 이미 프로덕션 단계이므로 테스트 사용자 별도 등록 없이 100명까지는 "확인되지 않은 앱" 경고를 거쳐 바로 연동 테스트 가능.
 - **2026-12-19 진행 결과**: Search Console 소유권 확인 → 브랜딩 재인증·게시 완료 → 데이터 액세스에 시연 영상(https://youtu.be/vTLj747Ik60, 일부 공개) 입력 후 **심사 제출 완료**("앱의 데이터 액세스를 검토하는 중"). 결과는 team03click 메일로 온다. 동의 화면이 한국어로 찍혀 영어 화면을 다시 요구받을 수 있다.
+- **2026-12-22 확인**: 12-21에 구글이 "개인정보처리방침에 데이터 보호 조치가 없다"고 지적 → 방침을 고쳐 배포하고 같은 날 메일로 답장함 → 구글 답을 기다리는 중(인증 센터 "검토하는 중"). 홈페이지·앱 기능·브랜드·최소 범위 항목에는 지적이 없었다. 사용자 한도 1/100.
 - **배포 주소 주의**: `team03-app` 워커는 이제 302 넘겨주기가 아니라 `apps/app/dist-web`을 정적 자산으로 직접 서빙한다(홈페이지 소유권 확인 때문). 배포는 저장소 밖 assets 전용 wrangler 설정으로 `wrangler deploy`.
 - **인증 센터(Verification Center) 절차 (아래 1~3 모두 완료)**:
   1. **Search Console 소유권 확인 + 배포**: `https://team03-app.team03click.workers.dev/` 소유권 확인 파일/태그와 새 `/privacy` 고지를 함께 배포.
@@ -79,6 +90,7 @@
 
 ## 4. 다음 AI를 위한 후속 작업 (`TODO`)
 
-- `TODO(확인 필요)`: **중복 등록 방지(Idempotent Upsert)** — 현재 `toGoogleCalendarEventBody`가 `extendedProperties.private.jangakUid`를 함께 넣고 있으므로, `insertGoogleCalendarEvent` 전에 `GET /calendars/primary/events?privateExtendedProperty=jangakUid%3D<uid>`로 기존 일정을 조회해 있으면 `PATCH`로 갱신하도록 확장하면 같은 일정을 여러 번 눌러도 중복이 생기지 않는다.
-- `TODO(확인 필요)`: **세션 새로고침 시 토큰 유지 범위** — Supabase는 `provider_token`을 자동 갱신하지 않으므로, 사용자가 페이지를 새로고침하면 다시 "구글 캘린더 권한 연결"을 눌러야 한다. 장기 백그라운드 동기화가 필요해지면 Cloudflare Workers(`workers/api`)에서 `provider_refresh_token`을 암호화해 다루는 서버 프록시로 확장한다(현재는 DB 미저장으로 심사·보안 부담을 최소화한 설계).
+- **중복 등록 방지(Idempotent Upsert)** — 구현됨. `upsertGoogleCalendarEvent()`가 `privateExtendedProperty=jangakUid=<uid>`로 기존 일정을 찾아 있으면 `PATCH`, 없으면 `POST` 한다.
+- `TODO(정할 것)`: **기간 일정의 구글 알림** — Google Calendar API 알림은 시작일 기준으로만 걸 수 있다("minutes before the start of the event"). 11/24~1/7 같은 기간 일정은 "마감 7일 전"을 구글에 정확히 걸 수 없다. `.ics`(구독·파일)는 마감일 기준 시각으로 고쳤다.
+- `TODO(확인 필요)`: **세션 새로고침 시 토큰 유지 범위** — Supabase는 `provider_token`을 자동 갱신하지 않는다. 지금은 토큰을 탭의 `sessionStorage`에 두므로 같은 탭 새로고침은 유지되지만, 탭을 닫거나 새 탭을 열거나 액세스 토큰이 만료되면(보통 약 1시간) 다시 "구글 캘린더 권한 연결"을 눌러야 한다. 후속 설계: `docs/handoff-google-refresh-token.md`. 장기 백그라운드 동기화가 필요해지면 Cloudflare Workers(`workers/api`)에서 `provider_refresh_token`을 암호화해 다루는 서버 프록시로 확장한다(현재는 DB 미저장으로 심사·보안 부담을 최소화한 설계).
 - `TODO(확인 필요)`: **커스텀 도메인 및 실제 배포 주소 왕복 검증** — `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`가 들어간 배포 빌드에서 `/privacy` 공개 접근 및 Google Calendar OAuth 왕복 테스트.

@@ -42,6 +42,13 @@ export function entryToExport(entry: CalendarEntry): ExportEvent {
   };
 }
 
+/** 구글 캘린더에 아직 맞추지 않은 내 일정(새로 담음·고침·지움 대기) */
+export function entriesToSync(entries: readonly CalendarEntry[]): CalendarEntry[] {
+  return entries.filter(
+    (entry) => entry.deleted === true || entry.googleSync === "pending_upsert" || !entry.googleEventId,
+  );
+}
+
 /** 계정 데이터와 로컬 데이터를 합친다(계정 값 우선 + 빈 칸 보완 + 목록 중복 제거 합집합). */
 export function mergeManagerStates(remote: ManagerState, local: ManagerState): ManagerState {
   const profile = { ...remote.profile };
@@ -103,7 +110,15 @@ export function scheduleToExport(event: CalendarEvent): ExportEvent | null {
     end: event.end,
     description: `${event.label} · 대학생zip에서 검수한 일정이에요. 신청 전에 원문을 확인하세요.`,
     url: event.href,
+    ...(event.endTime ? { endTimeKst: event.endTime } : {}),
   };
+}
+
+/** 구글 캘린더에 한 번에 넣을 공식 일정: 아직 끝나지 않은 것만 */
+export function upcomingToExport(events: readonly CalendarEvent[], today: string): ExportEvent[] {
+  return events
+    .filter((event) => (event.end ?? event.start ?? "") >= today)
+    .flatMap((event) => scheduleToExport(event) ?? []);
 }
 
 // ── 공공데이터(한국장학재단 학자금지원정보) 맞추기 ─────────────────────────────
