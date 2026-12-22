@@ -518,6 +518,7 @@ export function LandingView() {
           <NavLink href="/recommend">장학·지원금</NavLink>
           <NavLink href="/jobs">인턴·취업 AI</NavLink>
           <NavLink href="/vault">서류함</NavLink>
+          <NavLink href="/timetable">시간표</NavLink>
           <NavLink href="/calendar">일정 캘린더</NavLink>
           <NavLink href="/privacy">개인정보처리방침</NavLink>
           <NavLink href="/terms">이용약관</NavLink>

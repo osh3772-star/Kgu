@@ -14,7 +14,7 @@ export type LegalDoc = {
   readonly sections: readonly LegalSection[];
 };
 
-export const LEGAL_EFFECTIVE_DATE = "2026년 12월 22일";
+export const LEGAL_EFFECTIVE_DATE = "2026년 12월 23일";
 export const LEGAL_CONTACT = "team03click@gmail.com";
 
 export const PRIVACY: LegalDoc = {
@@ -25,7 +25,7 @@ export const PRIVACY: LegalDoc = {
   sections: [
     {
       heading: "1. 받는 정보",
-      body: "구글·카카오로 로그인하면 그 회사가 넘겨 주는 이메일 주소(있을 때), 이름이나 닉네임, 프로필 사진 주소를 받아요. 학생이 직접 넣는 학년·학기 수·평점·소득분위(선택)·거주지·출생연도(선택, 온통청년 청년정책 연령 판정용) 같은 내 정보, 내 대학생활(/my)에서 답한 들은 학점·스펙·수강한 필수과목·졸업요건 체크 상태·다 한 일 표시, 인턴·취업(/jobs)에서 입력한 희망 직무·채용 유형·근무 지역·근무 가능 시기·보유 기술·경험 메모(최대 300자)·저장 공고 및 지원 현황, 서류함에 올린 파일(자기소개서·성적증명서·자격증 등), AI 일일 사용량 집계(계정 식별자·날짜·횟수)도 저장해요. 제출 서류 준비를 쓰는 학생은 이름·학번·연락처·캠퍼스를 선택해서 넣을 수 있어요. 문의하기(/contact)로 문의를 보내면 문의 내용과, 적은 경우 답장 받을 메일 주소를 받아요(로그인했으면 계정과 함께 저장해요).",
+      body: "구글·카카오로 로그인하면 그 회사가 넘겨 주는 이메일 주소(있을 때), 이름이나 닉네임, 프로필 사진 주소를 받아요. 학생이 직접 넣는 학년·학기 수·평점·소득분위(선택)·거주지·출생연도(선택, 온통청년 청년정책 연령 판정용) 같은 내 정보, 내 대학생활(/my)에서 답한 들은 학점·스펙·수강한 필수과목·졸업요건 체크 상태·다 한 일 표시, 인턴·취업(/jobs)에서 입력한 희망 직무·채용 유형·근무 지역·근무 가능 시기·보유 기술·경험 메모(최대 300자)·저장 공고 및 지원 현황, 시간표(/timetable)의 강의명·강의실·요일·시간·학기 기간, 서류함에 올린 파일(자기소개서·성적증명서·자격증 등), AI 일일 사용량 집계(계정 식별자·날짜·횟수)도 저장해요. 제출 서류 준비를 쓰는 학생은 이름·학번·연락처·캠퍼스를 선택해서 넣을 수 있어요. 문의하기(/contact)로 문의를 보내면 문의 내용과, 적은 경우 답장 받을 메일 주소를 받아요(로그인했으면 계정과 함께 저장해요).",
     },
     {
       heading: "2. 받지 않는 정보",
@@ -33,11 +33,11 @@ export const PRIVACY: LegalDoc = {
     },
     {
       heading: "3. 쓰는 곳",
-      body: "로그인 확인, 졸업학점·필수과목 확인, 내 조건에 맞는 장학금·온통청년 청년정책 맞춤 추천, 신청 준비함과 서류함 보여 주기, 장학금 제출 서류 준비(예: 미래잡끼 메일 제목·본문·첨부파일 이름 채우기), 인턴·취업 공고 맞춤 추천과 저장·지원 현황 관리에만 써요. 광고·마케팅·판매에는 쓰지 않아요.",
+      body: "로그인 확인, 졸업학점·필수과목 확인, 내 조건에 맞는 장학금·온통청년 청년정책 맞춤 추천, 신청 준비함과 서류함 보여 주기, 장학금 제출 서류 준비(예: 미래잡끼 메일 제목·본문·첨부파일 이름 채우기), 인턴·취업 공고 맞춤 추천과 저장·지원 현황 관리, 주간 시간표와 캘린더에 수업 보여 주기, 방문 통계(11번)에만 써요. 광고·마케팅·판매에는 쓰지 않아요.",
     },
     {
       heading: "4. 저장 위치",
-      body: "로그인하기 전에는 이 브라우저에만 저장돼요. 로그인하면 내 정보와 서류함 파일이 Supabase(데이터베이스·비공개 파일 저장소)에 내 계정으로 저장되고, 본인만 읽고 고칠 수 있게 막혀 있어요. 사이트와 API는 Cloudflare에서 돌아가요. 문의는 Supabase에 운영자만 볼 수 있게 저장하고, 새 문의 알림 메일은 Resend(메일 발송 서비스)를 거쳐 운영자 메일로 보내요.",
+      body: "로그인하기 전에는 직접 넣은 정보가 이 브라우저에만 저장돼요. 로그인하면 내 정보와 서류함 파일이 Supabase(데이터베이스·비공개 파일 저장소)에 내 계정으로 저장되고, 본인만 읽고 고칠 수 있게 막혀 있어요. 사이트와 API는 Cloudflare에서 돌아가요. 문의는 Supabase에 운영자만 볼 수 있게 저장하고, 새 문의 알림 메일은 Resend(메일 발송 서비스)를 거쳐 운영자 메일로 보내요.",
     },
     {
       heading: "5. 구글 캘린더 연동(선택)",
@@ -49,26 +49,30 @@ export const PRIVACY: LegalDoc = {
     },
     {
       heading: "7. AI 사용",
-      body: "대표 장학금 18종의 '쉽게 보기'는 미리 써 둔 정적 설명이라 AI를 부르지 않아요. 그 밖의 신규 공고·직접 추가 장학금·공공데이터 공고에서 로그인한 학생이 'AI로 쉽게 풀어 보기'를 직접 누를 때만, 공고 내용과 이름·학번이 없는 조건 요약(학적·학년·평점·이수학점·소득구간·거주지 등, 동의한 경우)을 Upstage Solar와 TypeSafe Jev로 보내 쉬운 설명과 지원 포인트를 만들어요. 인턴·취업 AI 추천(/jobs)을 직접 누를 때는 동의한 경우에 한해 공고 후보 정보와 비식별 커리어 조건(전공·계열·학년·학적·평점·보유 자격증·어학 성적·스펙·희망 직무·채용 유형·근무 지역·근무 가능 시기·보유 기술·경험 메모)을 Upstage Solar로 보내 추천을 만들고, 추천 문장의 정확도·구체성을 확인하기 위해 공고 요약과 충족·부족 항목 및 AI 초안을 TypeSafe Jev(미국)로 보내 재확인해요. 경험 메모에 포함된 이메일·전화번호 패턴은 전송 전 자동으로 가리고, 이름·학번·연락처·캠퍼스·이메일·소득분위·취약계층 정보·서류함 파일은 절대 보내지 않아요. 장학금 AI 설명은 조건 요약을 빼고 공고 내용만 보낼 수 있고, 인턴·취업 AI 전송 동의는 /jobs 화면에서 언제든 철회할 수 있어요. 관리자가 공지 초안을 추출할 때도 공지 원문만 AI로 보내며, 외부 AI 업체 전송과 보관·학습 정책은 각 업체의 API 약관을 따릅니다.",
+      body: "대표 장학금 18종의 '쉽게 보기'는 미리 써 둔 정적 설명이라 AI를 부르지 않아요. 그 밖의 신규 공고·직접 추가 장학금·공공데이터 공고에서 로그인한 학생이 'AI로 쉽게 풀어 보기'를 직접 누를 때만, 공고 내용과 이름·학번이 없는 조건 요약(학적·학년·평점·이수학점·소득구간·거주지 등, 동의한 경우)을 Upstage Solar와 TypeSafe Jev로 보내 쉬운 설명과 지원 포인트를 만들어요. 인턴·취업 AI 추천(/jobs)을 직접 누를 때는 동의한 경우에 한해 공고 후보 정보와 비식별 커리어 조건(전공·계열·학년·학적·평점·보유 자격증·어학 성적·스펙·희망 직무·채용 유형·근무 지역·근무 가능 시기·보유 기술·경험 메모)을 Upstage Solar로 보내 추천을 만들고, 추천 문장의 정확도·구체성을 확인하기 위해 공고 요약과 충족·부족 항목 및 AI 초안을 TypeSafe Jev(미국)로 보내 재확인해요. 경험 메모에 포함된 이메일·전화번호 패턴은 전송 전 자동으로 가리고, 이름·학번·연락처·캠퍼스·이메일·소득분위·취약계층 정보·서류함 파일은 절대 보내지 않아요. 장학금 AI 설명은 조건 요약을 빼고 공고 내용만 보낼 수 있고, 인턴·취업 AI 전송 동의는 /jobs 화면에서 언제든 철회할 수 있어요. 시간표 캡처(/timetable)는 학생이 보낼 그림을 확인하고 동의한 뒤에만, 브라우저에서 시간표 표만 잘라 낸 그림과 수업 칸을 모은 그림을 Vaaya(미국)를 거쳐 DeepSeek V4.1 Flash 모델로 보내 강의명·강의실을 읽고, 같은 칸 그림을 TypeSafe Jev(미국)로 보내 맞게 읽었는지 확인해요. 표를 찾지 못하면 이미지 전체를 보내도 되는지 먼저 물어봐요. 그림에 교수 이름이 적혀 있으면 함께 가지만, 그림과 교수 이름은 우리 서버·데이터베이스·로그에 남기지 않아요. Vaaya는 받은 내용을 AI 학습에 쓰지 않는다고 밝히고 있어요(2026년 12월 22일 확인). 관리자가 공지 초안을 추출할 때도 공지 원문만 AI로 보내며, 외부 AI 업체 전송과 보관·학습 정책은 각 업체의 API 약관을 따릅니다.",
     },
     {
       heading: "8. 보관 기간과 삭제",
-      body: "서류함 파일은 언제든 직접 지울 수 있어요. 계정과 저장된 정보(프로필·신청 준비함·서류함 파일·내 대학생활 및 인턴 저장 목록)를 모두 지우고 싶으면 로그인(/login) 화면의 '내 계정 → 회원 탈퇴'에서 바로 삭제할 수 있어요. 보낸 문의와 답장 메일은 응대 완료 후 최대 1년간 보관하며 삭제를 요청하면 바로 지워요. 회원 탈퇴 시 계정에 저장된 프로필·서류함·준비함 데이터는 즉시 삭제되고, 이미 보낸 문의는 계정 연결이 해제돼요(문의 내용 삭제는 문의처로 요청). AI 일일 사용량 집계는 일일 상한 관리 목적 달성 후 정리해요.",
+      body: "서류함 파일은 언제든 직접 지울 수 있어요. 계정과 저장된 정보(프로필·신청 준비함·서류함 파일·내 대학생활 및 인턴 저장 목록·시간표)를 모두 지우고 싶으면 로그인(/login) 화면의 '내 계정 → 회원 탈퇴'에서 바로 삭제할 수 있어요. 보낸 문의와 답장 메일은 응대 완료 후 최대 1년간 보관하며 삭제를 요청하면 바로 지워요. 회원 탈퇴 시 계정에 저장된 프로필·서류함·준비함 데이터는 즉시 삭제되고, 이미 보낸 문의는 계정 연결이 해제돼요(문의 내용 삭제는 문의처로 요청). AI 일일 사용량 집계는 일일 상한 관리 목적 달성 후 정리해요.",
     },
     {
       heading: "9. 처리위탁 및 국외 이전",
-      body: "법에 따라 요청받은 경우가 아니면 다른 사람이나 회사에 판매·제공하지 않아요. 다만 서비스 운영과 사용자가 직접 요청한 기능을 위해 아래 수탁사에 필요한 범위만 처리위탁·전송해요: (주)업스테이지(Upstage · 대한민국 · 사용자가 직접 요청·동의한 경우 Solar API로 공고·비식별 조건 설명 및 인턴·취업 맞춤 추천), TypeSafe(미국 국외 · 장학금 AI 설명 요청 및 인턴·취업 AI 추천 품질 검사 시 Jev API로 공고·조건 일치 재확인), Supabase Inc.(미국 등 국외 · 회원 인증·DB·비공개 서류함 저장), Cloudflare, Inc.(미국·글로벌 엣지 국외 · 웹 호스팅·API 운영), Resend, Inc.(미국 국외 · 문의 접수 시 운영자 알림 메일 발송). 각 수탁사는 해당 업무 목적 달성 또는 계약 종료 시까지 보관해요.",
+      body: "법에 따라 요청받은 경우가 아니면 다른 사람이나 회사에 판매·제공하지 않아요. 다만 서비스 운영과 사용자가 직접 요청한 기능을 위해 아래 수탁사에 필요한 범위만 처리위탁·전송해요: (주)업스테이지(Upstage · 대한민국 · 사용자가 직접 요청·동의한 경우 Solar API로 공고·비식별 조건 설명 및 인턴·취업 맞춤 추천), TypeSafe(미국 국외 · 장학금 AI 설명 요청 및 인턴·취업 AI 추천 품질 검사 시 Jev API로 공고·조건 일치 재확인, 동의한 시간표 캡처의 글자 확인), Vaaya Inc.(미국 · 동의한 시간표 캡처를 DeepSeek V4.1 Flash 모델로 읽기), Google LLC(미국 · 사이트를 방문할 때 Google Analytics 4로 방문 통계 집계, 자세한 내용은 11번), Supabase Inc.(미국 등 국외 · 회원 인증·DB·비공개 서류함 저장), Cloudflare, Inc.(미국·글로벌 엣지 국외 · 웹 호스팅·API 운영), Resend, Inc.(미국 국외 · 문의 접수 시 운영자 알림 메일 발송). 각 수탁사는 해당 업무 목적 달성 또는 계약 종료 시까지 보관해요.",
     },
     {
       heading: "10. 개인정보 보호 조치",
-      body: "민감한 정보(소득분위·취약계층 여부·이름·학번·연락처·서류함 파일·구글 계정 데이터)를 지키려고 이렇게 해요. ① 전송 암호화: 사이트·API·데이터베이스와 주고받는 모든 통신은 HTTPS(TLS)로 암호화해요. ② 저장 암호화: 데이터베이스와 파일 저장소(Supabase)는 저장된 데이터를 암호화해 보관해요. ③ 접근 제어: 모든 데이터베이스 표에 행 단위 보안(RLS)을 켜서 로그인한 본인 데이터만 읽고 고칠 수 있고, 서류함 파일은 비공개 저장소에 두어 본인만 열 수 있어요. 운영자 기능은 등록된 관리자 계정만 쓸 수 있어요. ④ 비밀 키 관리: 서버 키와 외부 API 키는 서버 비밀값으로만 두고 웹 화면 코드에는 넣지 않아요. ⑤ 최소 수집·최소 전송: 필요한 정보만 받고, 이름·학번·연락처·서류함 파일은 외부 AI로 보내지 않으며 로그에도 남기지 않아요. ⑥ 구글 데이터: 구글 캘린더 액세스 토큰은 지금 연 브라우저 탭의 임시 저장소에만 두고 서버·데이터베이스·로그에 저장하지 않으며, 사람이 열람하거나 다른 곳에 주지 않아요. ⑦ 삭제: 회원 탈퇴나 삭제 요청 시 바로 지워요.",
+      body: "민감한 정보(소득분위·취약계층 여부·이름·학번·연락처·서류함 파일·구글 계정 데이터)를 지키려고 이렇게 해요. ① 전송 암호화: 사이트·API·데이터베이스와 주고받는 모든 통신은 HTTPS(TLS)로 암호화해요. ② 저장 암호화: 데이터베이스와 파일 저장소(Supabase)는 저장된 데이터를 암호화해 보관해요. ③ 접근 제어: 모든 데이터베이스 표에 행 단위 보안(RLS)을 켜서 로그인한 본인 데이터만 읽고 고칠 수 있고, 서류함 파일은 비공개 저장소에 두어 본인만 열 수 있어요. 운영자 기능은 등록된 관리자 계정만 쓸 수 있어요. ④ 비밀 키 관리: 서버 키와 외부 API 키는 서버 비밀값으로만 두고 웹 화면 코드에는 넣지 않아요. ⑤ 최소 수집·최소 전송: 필요한 정보만 받고, 이름·학번·연락처·서류함 파일은 외부 AI로 보내지 않으며 로그에도 남기지 않아요. 시간표 캡처는 표 바깥에 찍힌 이름이 빠지도록 브라우저에서 먼저 잘라요. ⑥ 구글 데이터: 구글 캘린더 액세스 토큰은 지금 연 브라우저 탭의 임시 저장소에만 두고 서버·데이터베이스·로그에 저장하지 않으며, 사람이 열람하거나 다른 곳에 주지 않아요. ⑦ 삭제: 회원 탈퇴나 삭제 요청 시 바로 지워요.",
     },
     {
-      heading: "11. Google user data (English summary)",
+      heading: "11. 쿠키와 방문 통계(Google Analytics 4)",
+      body: "어떤 화면을 많이 쓰는지 알아보려고 Google Analytics 4를 써요. 사이트를 열면 방문자를 구분하는 임의의 번호가 담긴 쿠키(_ga, _ga_로 시작하는 쿠키)가 브라우저에 저장되고, 방문 기록이 암호화된 통신으로 Google LLC(미국)에 전송돼요. ① 모으는 것: 방문한 화면의 주소(?와 # 뒤는 떼고 보내요)와 제목, 방문 시각과 머문 시간, 들어온 경로(다른 사이트는 도메인만), 브라우저·기기 종류와 화면 크기·언어, 대략적인 지역. 지역과 스팸을 판단하는 데 IP 주소가 쓰이며, 구글은 이를 방문자 번호와 연결하지 않고 쓴 뒤 지운다고 밝히고 있어요. ② 보내지 않는 것: 이름·학번·연락처·성적·소득 정보. ③ 쓰는 곳: 방문 통계에만 쓰고 광고에는 쓰지 않아요. ④ 보관 기간: 쿠키는 최대 2년(크롬은 최대 400일), 구글 서버의 방문 기록은 2개월이에요. 다시 방문하면 방문자 번호의 보관 기간은 새로 셀 수 있고, 개인을 구분하지 않는 합계 통계는 더 오래 남을 수 있어요. ⑤ 거부 방법: 브라우저 설정에서 쿠키를 지우거나 막고, 컴퓨터에서는 Google 애널리틱스 차단 부가기능(tools.google.com/dlpage/gaoptout)을 설치할 수 있어요. 모든 쿠키를 막으면 로그인과 브라우저 저장도 안 될 수 있어요. 구글이 정보를 다루는 방법은 policies.google.com/technologies/partner-sites에서 볼 수 있어요.",
+    },
+    {
+      heading: "12. Google user data (English summary)",
       body: "대학생zip (Daehaksaeng zip, Kyonggi University student manager) requests the Google Calendar scope https://www.googleapis.com/auth/calendar.events only when a user clicks 'Connect Google Calendar', and uses it only to create, update, and delete the scholarship deadlines and memos the user selects in the user's primary calendar. We do not read other calendar data, and we do not sell, share, or transfer Google user data, use it for advertising, or use it to train AI/ML models. Our use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. Data protection: all traffic is encrypted in transit with HTTPS/TLS; the database and file storage (Supabase) encrypt data at rest; row-level security limits every record to its owner, and admin functions are restricted to registered admin accounts; server keys are kept only as server-side secrets. The Google OAuth access token is held only in the session storage of the current browser tab, is removed when the user closes the tab, disconnects, or signs out, and is never stored on our servers, in our database, or in logs, and no person reads it. The basic profile Google returns on connection (email, name, profile photo URL) is kept as an account record by our sign-in provider (Supabase) and is deleted when the user deletes that account or asks us to. Users can revoke access at any time at myaccount.google.com/permissions and can delete their account and stored data from the login page.",
     },
     {
-      heading: "12. 문의처",
+      heading: "13. 문의처",
       body: `개인정보 문의: ${LEGAL_CONTACT}`,
     },
   ],

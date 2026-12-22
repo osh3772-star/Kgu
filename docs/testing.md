@@ -19,6 +19,7 @@ pnpm export:web  # 정적 웹 내보내기 + HTML·헤더·CSP·매니페스트 
 | 변경 감지 (`notices.content_hash`) | `notices_reset_schedules_on_hash_change` 트리거 | `check-migration.mts`의 해시 변경 시 `draft` 전환·`verified_by`/`verified_at` 초기화 검사 |
 | 한국 시간 기준 | `APP_TIME_ZONE = "Asia/Seoul"`, `timestamptz`, cron `0 22 * * *` | `index.test.ts`의 cron 설정 검사, `schemas.test.ts`의 오프셋 있는 시각 검사 |
 | 성적표 원본·과목 목록 비저장 | `graduation_checks.result`만 허용 | `check-migration.mts`의 민감정보 컬럼 부재·컬럼 화이트리스트 검사 |
+| 시간표 캡처: 그림·교수 이름 비저장, 요일·시간은 잰 값 | `timetable-vision.ts`, `packages/shared/src/timetable.ts`, `workers/api/src/timetable-ai.ts` | `timetable-vision.test.mts`·`timetable-plan.test.mts`·`timetable.test.ts`(공유·API). 진짜 AI로 잰 정확도는 `docs/timetable.md` |
 | 비밀값 커밋 금지, `.env.example` 키 이름만 | `.gitignore`, `.env.example` | `repo-hygiene.test.mts`의 키 빈 값·`EXPO_PUBLIC_*` 시크릿 이름 차단·비밀값 파일 부재 검사, `pnpm audit` |
 | `any` 없는 공유 타입·zod 스키마 | `packages/shared/src/*` | `schemas.test.ts` 20개, `check-migration.mts`의 DB 행·컬럼 집합 계약 검사 |
 | 정적 웹 보안 헤더·CSP | `apps/app/public/_headers`, `after-export-web.mts` | `after-export-web.test.mts`, `serve-web.test.mts`, `pnpm export:web` |

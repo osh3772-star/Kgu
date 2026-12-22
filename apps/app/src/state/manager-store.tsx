@@ -251,7 +251,8 @@ function hasMeaningfulLocalData(local: { state: ManagerState; saved: boolean }, 
     p.plan.answered ||
     p.plan.career.targetRoles.length > 0 ||
     p.plan.career.skills.length > 0 ||
-    p.plan.savedJobs.length > 0;
+    p.plan.savedJobs.length > 0 ||
+    p.plan.timetables.length > 0;
   return (
     hasProfile ||
     local.state.custom.length > 0 ||

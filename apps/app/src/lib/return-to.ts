@@ -10,6 +10,7 @@ const ALLOWED_RETURN_PATHS: ReadonlySet<string> = new Set([
   "/",
   "/my",
   "/jobs",
+  "/timetable",
   "/recommend",
   "/info",
   "/prepare",

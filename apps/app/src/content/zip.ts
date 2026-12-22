@@ -45,6 +45,11 @@ export const JOBS_META = {
   description: "내 전공·스펙·희망 직무에 맞는 인턴과 채용 공고를 AI가 골라 주고 부족한 스펙까지 알려 줘요.",
 } as const;
 
+export const TIMETABLE_META = {
+  title: `시간표 · ${ZIP_NAME}`,
+  description: "시간표 캡처를 올리면 강의명과 강의실을 읽어 주간 시간표와 캘린더에 넣어 줘요. 지난 학기까지 한 번에 올릴 수 있어요.",
+} as const;
+
 export type TopicKey = "credits" | "books" | "coins" | "career" | "calendar";
 
 export type Topic = {

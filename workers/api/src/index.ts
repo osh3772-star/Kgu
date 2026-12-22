@@ -19,18 +19,22 @@ import {
   rankJobPostings,
   resolveReportSchema,
   scheduleStatusPatchSchema,
+  TIMETABLE_IMAGE_MAX,
+  timetableReadRequestSchema,
   uniqueJobPostings,
   type ExportEvent,
   type JobPosting,
   type JobRecommendStage,
   type JobRecommendStreamEvent,
   type JobSourcesMeta,
+  type TimetableReadResponse,
 } from "@kgu/shared";
 
 import { deleteUserAccount } from "./account-delete.ts";
 import { createInquiry } from "./contact.ts";
 import {
   consumeAiDailyBudget,
+  DEFAULT_GUEST_LIMIT_TIMETABLE,
   DEFAULT_GUEST_TRIAL_LIMIT_JOBS,
   refundAiDailyBudget,
   resetAiBudgetForTests,
@@ -75,6 +79,7 @@ import { fetchJobAlio, type RunLater } from "./job-alio.ts";
 import { fetchSaraminJobs } from "./job-saramin.ts";
 import { createJobStore, resetDemoJobStoreForTests, type JobStore } from "./job-store.ts";
 import { fetchKosaf } from "./kosaf.ts";
+import { readTimetable, readTimetableAiConfig } from "./timetable-ai.ts";
 import {
   listYouthPolicies,
   resetDemoYouthPoliciesForTests,
@@ -111,7 +116,13 @@ export interface Env {
   /** 선택: AI 일일 예산 상한(비우면 설명 20회·채용 추천 10회·전체 300회). */
   AI_DAILY_USER_LIMIT_EXPLAIN?: string;
   AI_DAILY_USER_LIMIT_JOBS?: string;
+  AI_DAILY_USER_LIMIT_TIMETABLE?: string;
   AI_DAILY_GLOBAL_LIMIT?: string;
+  /** 시간표 캡처를 읽는 이미지 AI(DeepSeek V4.1 Flash) 키. 없으면 POST /api/timetable/read는 503. wrangler secret으로만 넣는다. */
+  TIMETABLE_AI_API_KEY?: string;
+  /** 선택: OpenAI 형식 주소와 모델 이름(비우면 timetable-ai.ts의 기본값) */
+  TIMETABLE_AI_URL?: string;
+  TIMETABLE_AI_MODEL_ID?: string;
   FIRECRAWL_API_KEY?: string;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
@@ -148,6 +159,8 @@ const MAX_JOB_RECOMMEND_BODY_BYTES = 48 * 1024;
 const EXPLAIN_CACHE_TTL_SEC = 24 * 60 * 60;
 const FIRECRAWL_TIMEOUT_MS = 10_000;
 const MAX_EXPLAIN_BODY_BYTES = 32 * 1024;
+/** 표 그림과 확대 칸 그림 두 장, 칸 위치까지 */
+const MAX_TIMETABLE_BODY_BYTES = 2 * TIMETABLE_IMAGE_MAX + 20_000;
 
 /** 모든 JSON 응답에 공통으로 붙이는 헤더. */
 const JSON_HEADERS: Record<string, string> = {
@@ -521,6 +534,26 @@ function streamJobRecommend(
   });
 }
 
+/** 로그인했으면 계정으로, 아니면 주소(IP)를 뭉갠 값으로 부른 사람을 가른다. 로그인 없이는 우리 사이트에서만 부를 수 있다. */
+async function identifyCaller(
+  request: Request,
+  env: Env,
+  fetchFn: typeof fetch,
+): Promise<
+  | { readonly ok: true; readonly actorId: string; readonly isGuest: boolean }
+  | { readonly ok: false; readonly status: number; readonly error: string; readonly message: string }
+> {
+  if (request.headers.get("authorization")?.trim()) {
+    const auth = await verifySupabaseUser(request, env, fetchFn);
+    return auth.ok ? { ok: true, actorId: auth.userId, isGuest: false } : auth;
+  }
+  if (request.headers.get("origin") && !isAllowedOrigin(request, env)) {
+    return { ok: false, status: 403, error: "forbidden_origin", message: "허용되지 않은 사이트에서의 요청이에요." };
+  }
+  const actorId = `guest:${(await sha256Hex(readClientIp(request))).slice(0, 24)}`;
+  return { ok: true, actorId, isGuest: true };
+}
+
 /** 인턴·취업 AI 맞춤 추천(로그인 하루 20회, 비로그인 1회 체험). */
 async function handleJobRecommend(
   request: Request,
@@ -532,25 +565,9 @@ async function handleJobRecommend(
   const fail = (status: number, error: string, message: string) =>
     jsonResponse({ status: "error", error, message }, status, cors);
 
-  const authHeader = request.headers.get("authorization")?.trim() ?? "";
-  let actorId: string;
-  let isGuest = false;
-
-  if (authHeader.length > 0) {
-    const auth = await verifySupabaseUser(request, env, fetchFn);
-    if (!auth.ok) {
-      return fail(auth.status, auth.error, auth.message);
-    }
-    actorId = auth.userId;
-  } else {
-    const origin = request.headers.get("origin");
-    if (origin && !isAllowedOrigin(request, env)) {
-      return fail(403, "forbidden_origin", "허용되지 않은 사이트에서의 요청이에요.");
-    }
-    isGuest = true;
-    const ip = readClientIp(request);
-    actorId = `guest:${(await sha256Hex(ip)).slice(0, 24)}`;
-  }
+  const caller = await identifyCaller(request, env, fetchFn);
+  if (!caller.ok) return fail(caller.status, caller.error, caller.message);
+  const { actorId, isGuest } = caller;
 
   const perMin = checkRateLimit(
     isGuest ? `jobrec:guest:min:${actorId}` : `jobrec:min:${actorId}`,
@@ -794,6 +811,72 @@ async function handleJobRecommend(
     );
   }
   return jsonResponse(payload, 200, cors);
+}
+
+/**
+ * 시간표 캡처 읽기(로그인 하루 30회, 비로그인 20회).
+ * 이미지는 이 요청이 끝나면 버린다. 저장하지 않고, 이미지나 읽은 글을 로그·오류 문구에 남기지 않는다.
+ */
+async function handleTimetableRead(
+  request: Request,
+  env: Env,
+  cors: Record<string, string>,
+  fetchFn: typeof fetch,
+): Promise<Response> {
+  const reply = (body: TimetableReadResponse, status = 200, headers: Record<string, string> = {}) =>
+    jsonResponse(body, status, { ...cors, ...headers });
+  const fail = (status: number, error: string, message: string) => reply({ status: "error", error, message }, status);
+
+  const caller = await identifyCaller(request, env, fetchFn);
+  if (!caller.ok) return fail(caller.status, caller.error, caller.message);
+  const { actorId, isGuest } = caller;
+  const perMin = checkRateLimit(`timetable:min:${actorId}`, 10, 60_000);
+  if (!perMin.ok) return rateLimitedResponse(perMin.retryAfterSec, cors);
+  const perHour = checkRateLimit(`timetable:hr:${actorId}`, 60, 3_600_000);
+  if (!perHour.ok) return rateLimitedResponse(perHour.retryAfterSec, cors);
+
+  if (Number(request.headers.get("content-length") ?? "0") > MAX_TIMETABLE_BODY_BYTES) {
+    return fail(413, "too_large", "이미지가 너무 커요. 시간표만 보이게 잘라서 올려 주세요.");
+  }
+  const parsed = timetableReadRequestSchema.safeParse(await readJsonBody(request));
+  if (!parsed.success) return fail(400, "invalid_request", "이미지를 읽을 수 없는 형식이에요. 다른 캡처로 다시 해 주세요.");
+
+  const config = readTimetableAiConfig(env);
+  if (!config) return fail(503, "ai_not_configured", "지금은 캡처를 읽을 수 없어요. 수업을 직접 넣어 주세요.");
+
+  const nowMs = Date.now();
+  const budget = await consumeAiDailyBudget(
+    env,
+    {
+      userId: actorId,
+      feature: "timetable",
+      nowMs,
+      ...(isGuest ? { isGuest: true, userLimitOverride: DEFAULT_GUEST_LIMIT_TIMETABLE } : {}),
+    },
+    fetchFn,
+  );
+  if (!budget.ok) {
+    return reply(
+      { status: "error", error: budget.error, message: budget.message },
+      budget.status,
+      budget.retryAfterSec ? { "retry-after": String(budget.retryAfterSec) } : {},
+    );
+  }
+
+  const outcome = await readTimetable(parsed.data, config, readJevConfig(env), fetchFn);
+  if (outcome.status === "failed") {
+    await refundAiDailyBudget(env, { userId: actorId, feature: "timetable", userCount: budget.userCount, nowMs }, fetchFn);
+    if (outcome.code === "daily_limit") {
+      return fail(503, "ai_daily_limit", "오늘 AI가 읽을 수 있는 양을 모두 썼어요. 내일 다시 하거나 수업을 직접 넣어 주세요.");
+    }
+    return outcome.code === "http_429"
+      ? fail(503, "ai_busy", "지금은 읽기 요청이 꽉 찼어요. 잠시 뒤 다시 하거나 수업을 직접 넣어 주세요.")
+      : fail(502, "ai_failed", "캡처를 읽지 못했어요. 잠시 뒤 다시 하거나 수업을 직접 넣어 주세요.");
+  }
+  if (outcome.status === "not_timetable") {
+    return fail(422, "not_timetable", "이 이미지에서 시간표를 찾지 못했어요. 요일과 시간이 모두 보이는 시간표 화면을 올려 주세요.");
+  }
+  return reply({ ...outcome, model: config.model });
 }
 
 /** 로그인한 학생에게 장학금 하나를 쉬운 말로 설명해 준다(24시간 서버 캐시 + 유저당 레이트 리밋). */
@@ -1162,6 +1245,13 @@ export default {
         return streamJobRecommend((onStage) => handleJobRecommend(request, env, cors, fetch, onStage), cors);
       }
       return handleJobRecommend(request, env, cors, fetch);
+    }
+
+    if (pathname === "/api/timetable/read") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "POST" });
+      }
+      return handleTimetableRead(request, env, cors, fetch);
     }
 
     if (pathname === "/api/admin/jobs/extract") {

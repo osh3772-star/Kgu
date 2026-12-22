@@ -484,7 +484,8 @@ export function MyView() {
               <button
                 type="button"
                 onClick={() => {
-                  setProfile({ plan: DEFAULT_PLAN });
+                  // 시간표는 이 화면에서 답한 것이 아니라 남긴다(지우기는 /timetable에 따로 있다)
+                  setProfile({ plan: { ...DEFAULT_PLAN, timetables: plan.timetables, timetableAiConsent: plan.timetableAiConsent } });
                   setWiping(false);
                 }}
               >

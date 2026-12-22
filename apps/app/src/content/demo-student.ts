@@ -4,13 +4,14 @@ import {
 } from "@kgu/scholarship-data/departments";
 
 import { DEFAULT_PROFILE, type ManagerProfile } from "../lib/manager-engine.ts";
+import { SAMPLE_TIMETABLE } from "./timetable-sample.ts";
 
 /**
  * 1클릭 데모 학생 프리셋(체험 전용).
  *
  * 보안·개인정보 원칙:
  * - 실제 개인식별정보(이름·학번·연락처)는 비워 둔다.
- * - 외부 AI 전송 동의(aiExplainConsent, career.aiConsent)는 절대 자동 켜지 않는다.
+ * - 외부 AI 전송 동의(aiExplainConsent, career.aiConsent, timetableAiConsent)는 절대 자동 켜지 않는다.
  */
 
 export const DEMO_STUDENT_SUMMARY = "경기대 컴퓨터공학 3학년 예시 학생";
@@ -75,6 +76,8 @@ export function createDemoStudentProfile(): ManagerProfile {
         aiConsentUpdatedAt: null,
       },
       savedJobs: [],
+      timetables: [SAMPLE_TIMETABLE],
+      timetableAiConsent: false,
     },
   };
 }

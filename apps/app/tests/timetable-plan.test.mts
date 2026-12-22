@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { overlappingClasses, type Timetable, type TimetableClass } from "@kgu/shared";
+
+import { createDemoStudentProfile } from "../src/content/demo-student.ts";
+import { SAMPLE_CLASSES, SAMPLE_TIMETABLE } from "../src/content/timetable-sample.ts";
+import { sanitizeReturnTo } from "../src/lib/return-to.ts";
+import { DEFAULT_PLAN, mergePlans, parsePlan } from "../src/lib/student-plan.ts";
+import { everytimeLink, parseReading, requestTimetableRead, toReadRequest, type PreparedImage } from "../src/lib/timetable-client.ts";
+import {
+  classTone,
+  clockKst,
+  coursesToMark,
+  freeTerm,
+  mainTimetable,
+  nextClass,
+  putTimetable,
+  shortRoom,
+  weekLayout,
+} from "../src/lib/timetable-plan.ts";
+
+const lesson = (day: TimetableClass["day"], start: string, end: string, name: string, room = "5103 강의실"): TimetableClass => ({ day, start, end, name, room });
+const FALL: Timetable = {
+  year: 2026,
+  term: "2",
+  from: "2026-09-01",
+  to: "2026-12-14",
+  classes: [lesson(0, "09:00", "10:15", "중급회계1"), lesson(0, "13:30", "14:45", "회계이론"), lesson(4, "12:00", "14:50", "세무회계 Ⅱ")],
+};
+const SPRING: Timetable = { year: 2026, term: "1", from: "2026-03-03", to: "2026-06-15", classes: [lesson(1, "09:00", "10:15", "경영학원론")] };
+
+test("같은 학기는 새것으로 바꾸고, 여러 학기는 최근 것부터 둔다", () => {
+  const both = putTimetable(putTimetable([], SPRING), FALL);
+  assert.deepEqual(both.map((item) => item.term), ["2", "1"]);
+  const replaced = putTimetable(both, { ...FALL, classes: [lesson(2, "15:00", "16:15", "조세법개론")] });
+  assert.equal(replaced.length, 2);
+  assert.equal(replaced[0]?.classes[0]?.name, "조세법개론");
+});
+
+test("먼저 보여 줄 학기는 지금 학기, 방학이면 가장 최근 학기다", () => {
+  assert.equal(mainTimetable([FALL, SPRING], "2026-04-10")?.term, "1");
+  assert.equal(mainTimetable([FALL, SPRING], "2026-08-01")?.term, "1");
+  assert.equal(mainTimetable([FALL, SPRING], "2026-12-22")?.term, "2");
+  assert.equal(mainTimetable([], "2026-12-22"), null);
+});
+
+test("학기를 못 읽은 캡처는 지금 학기부터 거슬러 빈 학기를 채운다", () => {
+  assert.deepEqual(freeTerm([], "2026-12-22"), { year: 2026, term: "2" });
+  assert.deepEqual(freeTerm([FALL, SPRING], "2026-12-22"), { year: 2025, term: "2" });
+});
+
+test("다음 수업: 끝난 수업은 건너뛰고, 공휴일과 방학에는 없다", () => {
+  // 2026-09-07은 월요일
+  assert.equal(nextClass([FALL], "2026-09-07", "10:00")?.item.name, "중급회계1");
+  assert.equal(nextClass([FALL], "2026-09-07", "10:15")?.item.name, "회계이론");
+  assert.deepEqual(nextClass([FALL], "2026-09-07", "18:00"), { date: "2026-09-11", item: FALL.classes[2] });
+  // 10월 5일(월)은 대체공휴일, 9일(금)은 한글날이라 그다음 월요일 수업이 다음이다
+  assert.equal(nextClass([FALL], "2026-10-03", "09:00")?.date, "2026-10-12");
+  assert.equal(nextClass([FALL], "2026-12-22", "09:00"), null);
+  assert.equal(clockKst(Date.parse("2026-12-22T15:05:00Z")), "00:05");
+});
+
+test("달력 칸에는 강의실의 호수까지만 쓴다", () => {
+  assert.equal(shortRoom("5103 회계세무학 전공강의실(VTR실)"), "5103");
+  assert.equal(shortRoom("종합102호"), "종합102호");
+  assert.equal(shortRoom("8206 강의실"), "8206");
+  assert.equal(shortRoom("온라인"), "온라인");
+  assert.equal(shortRoom(""), "");
+});
+
+test("주간 표는 월~금과 9~17시를 기본으로, 주말·저녁 수업이 있으면 늘린다", () => {
+  assert.deepEqual(weekLayout(FALL.classes), { days: [0, 1, 2, 3, 4], fromHour: 9, toHour: 17 });
+  assert.deepEqual(weekLayout([lesson(5, "08:30", "21:20", "가")]), { days: [0, 1, 2, 3, 4, 5], fromHour: 8, toHour: 22 });
+  assert.equal(classTone(SAMPLE_CLASSES, "데이터베이스"), 0);
+  assert.equal(new Set(SAMPLE_CLASSES.map((item) => classTone(SAMPLE_CLASSES, item.name))).size, 5);
+});
+
+test("지난 학기에 들은 공식 필수과목만, 표기가 조금 달라도 찾아 묻는다", () => {
+  const major = "회계세무학전공";
+  assert.deepEqual(coursesToMark([FALL, SPRING], major, [], "2026-12-22"), ["경영학원론", "중급회계1", "회계이론", "세무회계2"]);
+  // 이미 표시한 과목과, 아직 안 끝난 학기의 과목은 묻지 않는다
+  assert.deepEqual(coursesToMark([FALL, SPRING], major, ["회계이론"], "2026-12-14"), ["경영학원론"]);
+  assert.deepEqual(coursesToMark([FALL], "없는 전공", [], "2026-12-22"), []);
+});
+
+test("에브리타임 주소만 알아보고, 다른 주소는 받지 않는다", () => {
+  assert.equal(everytimeLink(" https://everytime.kr/@AbCdEfGh1234 "), "https://everytime.kr/@AbCdEfGh1234");
+  assert.equal(everytimeLink("everytime.kr/@AbCdEfGh1234/"), "https://everytime.kr/@AbCdEfGh1234");
+  for (const bad of ["https://everytime.kr/timetable", "https://everytime.kr.evil.test/@AbCd1234", "javascript:alert(1)", "https://everytime.kr/@ab/../x", ""]) {
+    assert.equal(everytimeLink(bad), null, bad);
+  }
+});
+
+const TABLE: PreparedImage = {
+  kind: "table",
+  table: "data:image/jpeg;base64,/9j/AAAA",
+  sheet: "data:image/jpeg;base64,/9j/BBBB",
+  blocks: [{ col: 0, from: 0, to: 1.25 }],
+  cells: ["data:image/jpeg;base64,/9j/CCCC"],
+  lineGap: 60,
+  tooSmall: false,
+};
+const GOOD = { name: "회계이론", room: "5103", day: 3, start: "15:00", end: "17:50", check: ["room", "엉뚱"], otherRoom: "5108", cell: 1 };
+
+test("화면에만 쓰는 칸 그림은 서버로 보내지 않는다", () => {
+  assert.deepEqual(toReadRequest(TABLE), { table: TABLE.table, sheet: "data:image/jpeg;base64,/9j/BBBB", blocks: [{ col: 0, from: 0, to: 1.25 }], lineGap: 60 });
+  assert.deepEqual(toReadRequest({ kind: "whole", table: "x" }), { table: "x", sheet: null, blocks: [], lineGap: 0 });
+});
+
+test("서버 답에서 틀린 수업은 버리고, 하나도 안 남으면 실패로 본다", () => {
+  const reading = parseReading({ status: "ok", measured: true, semester: { year: 2025, term: "2" }, classes: [GOOD, { ...GOOD, start: "25:00" }, null] });
+  assert.deepEqual(reading, {
+    measured: true,
+    semester: { year: 2025, term: "2" },
+    classes: [{ name: "회계이론", room: "5103", day: 3, start: "15:00", end: "17:50", check: ["room"], otherRoom: "5108", cell: 1 }],
+  });
+  assert.equal(parseReading({ status: "ok", classes: [{ ...GOOD, name: "" }] }), null);
+  assert.equal(parseReading({ status: "error", message: "x" }), null);
+});
+
+test("읽기 요청: 로그인했으면 열쇠를 싣고, 실패하면 학생이 할 일을 알려 준다", async () => {
+  let sent: { readonly url: string; readonly init: RequestInit | undefined } | null = null;
+  const answer = (status: number, body: unknown) =>
+    (async (url: string, init?: RequestInit) => {
+      sent = { url, init };
+      return new Response(JSON.stringify(body), { status });
+    }) as unknown as typeof fetch;
+
+  const ok = await requestTimetableRead("https://api.example.test/", "token-1", TABLE, answer(200, { status: "ok", measured: true, semester: null, classes: [GOOD] }));
+  assert.equal(ok.ok, true);
+  const request = sent as { readonly url: string; readonly init: RequestInit | undefined } | null;
+  assert.equal(request?.url, "https://api.example.test/api/timetable/read");
+  assert.equal(new Headers(request?.init?.headers).get("authorization"), "Bearer token-1");
+
+  assert.deepEqual(await requestTimetableRead("https://api.example.test", null, TABLE, answer(422, { status: "error", message: "시간표를 찾지 못했어요." })), {
+    ok: false,
+    message: "시간표를 찾지 못했어요.",
+  });
+  const broken = await requestTimetableRead("https://api.example.test", null, TABLE, answer(200, "이상한 답"));
+  assert.ok(!broken.ok && broken.message.includes("직접 넣어"));
+  const offline = await requestTimetableRead("https://api.example.test", null, TABLE, (async () => {
+    throw new TypeError("fetch failed");
+  }) as unknown as typeof fetch);
+  assert.ok(!offline.ok && offline.message.includes("연결"));
+  assert.equal((await requestTimetableRead(undefined, null, TABLE)).ok, false);
+});
+
+test("저장: 로그인하면 계정 것과 이 기기 것을 학기별로 합치고, 옛 저장값도 읽는다", () => {
+  assert.deepEqual(parsePlan({ answered: true }).timetables, []);
+  assert.equal(parsePlan({ timetableAiConsent: "yes" }).timetableAiConsent, false);
+  const remote = parsePlan({ ...DEFAULT_PLAN, timetables: [FALL] });
+  const local = parsePlan({ ...DEFAULT_PLAN, timetables: [{ ...FALL, classes: [] }, SPRING], timetableAiConsent: true });
+  const merged = mergePlans(remote, local);
+  assert.deepEqual(merged.timetables.map((item) => [item.term, item.classes.length]), [["2", 3], ["1", 1]]);
+  assert.equal(merged.timetableAiConsent, true);
+});
+
+test("예시 시간표는 형식에 맞고 겹치지 않으며, 데모 학생은 AI 전송에 동의한 것으로 두지 않는다", () => {
+  assert.deepEqual(putTimetable([], SAMPLE_TIMETABLE)[0]?.classes.length, SAMPLE_CLASSES.length);
+  assert.equal(overlappingClasses(SAMPLE_CLASSES).size, 0);
+  const { plan } = createDemoStudentProfile();
+  assert.equal(plan.timetables.length, 1);
+  assert.equal(plan.timetableAiConsent, false);
+  assert.equal(sanitizeReturnTo("/timetable"), "/timetable");
+});

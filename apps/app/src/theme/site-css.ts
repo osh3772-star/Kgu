@@ -504,7 +504,7 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
   .mcal-day-btn { min-height: 46px; padding: 3px 2px; border-radius: 10px; align-items: center; }
   .mcal-day-btn .num { align-self: center; font-size: 13px; line-height: 22px; }
   .mcal-day-btn.today .num { min-width: 22px; height: 22px; }
-  .mcal-ev, .mcal-more { display: none; }
+  .mcal-ev, .mcal-more, .mcal-day-btn .mcal-class { display: none; }
   .mcal-dots { display: flex; justify-content: center; }
   .mcal-day-head { gap: 6px; }
   .mcal-day-head h3 { width: 100%; }
@@ -527,6 +527,20 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .mcal-ev.is-mine { border-left-color: var(--warn); background: var(--warn-bg); }
 .mcal-dots i.is-mine { background: var(--warn); }
 .mcal-key.is-mine { background: var(--warn); }
+/* 수업: 마감·시작보다 옅게. 한 줄에 다 안 들어가면 강의실을 아랫줄로 내린다 */
+.mcal-class { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; font-size: 12px; line-height: 1.5; padding: 1px 5px; border-radius: 6px; background: #DCE8DF; color: var(--ink); }
+.mcal-class b, .mcal-class i { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: inherit; font-style: normal; }
+.mcal-class i { color: var(--muted); }
+.mcal-dots i.is-class { width: 14px; height: 4px; margin-top: 1.5px; border-radius: 2px; background: #6F9A80; }
+.mcal-key.is-class { background: #A9C2B2; }
+.mcal-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+.mcal-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--brand); }
+.mcal-legend a { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.mcal-day .tag.lesson { background: #DCE8DF; color: var(--ink); }
+.mcal-lessons .at { color: var(--ink); font-variant-numeric: tabular-nums; }
+.mcal-lessons .room { color: var(--muted); }
+.mcal-lessons-more { padding: 4px 0 10px; border-bottom: 2px solid var(--line); }
+.mcal-lessons-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
 .mcal-day-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .mcal-mine li .tag.mine { background: var(--warn-bg); color: var(--warn); }
 .mcal-day .memo { display: block; color: var(--muted); font-size: 14px; white-space: pre-line; }

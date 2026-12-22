@@ -35,7 +35,7 @@ const LEGAL = ["privacy", "terms", "admin"] as const;
 
 const screenHtml = (current: Screen | (typeof LEGAL)[number], extraBody = "") => `${head}
 <div class="site"><a class="skip" href="#main-content">본문으로 건너뛰기</a>
-<header class="site-header"><nav class="tmenu" aria-label="주요 화면"><ul><li><a href="/my">내 대학생활</a></li><li><a href="/jobs">인턴·취업</a></li>${SCREENS.map(
+<header class="site-header"><nav class="tmenu" aria-label="주요 화면"><ul><li><a href="/my">내 대학생활</a></li><li><a href="/jobs">인턴·취업</a></li><li><a href="/timetable">시간표</a></li>${SCREENS.map(
   (key) => `<li><a href="/${key}"${key === current ? ' aria-current="page"' : ""}>${key}</a></li>`,
 ).join("")}</ul></nav></header>
 <main id="main-content" tabindex="-1"><h1 id="screen-title-${current}" tabindex="-1">화면 제목</h1>${extraBody}</main>
@@ -45,6 +45,7 @@ const screenHtml = (current: Screen | (typeof LEGAL)[number], extraBody = "") =>
 const homeHtml = `${head}<main id="main-content" tabindex="-1"><h1 id="screen-title-home" tabindex="-1">처음 화면</h1><button type="button" data-demo-open="">데모</button></main><script>${DEMO_TAP_SCRIPT}</script></body></html>`;
 const zipHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-my" tabindex="-1">내 대학생활</h1></main></body></html>`;
 const jobsHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-jobs" tabindex="-1">인턴·취업 AI 추천</h1></main></body></html>`;
+const timetableHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-timetable" tabindex="-1">시간표</h1></main></body></html>`;
 const notFoundHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-not-found" tabindex="-1">없음</h1></main></body></html>`;
 
 const officialLinks = Array.from(
@@ -60,6 +61,7 @@ function pages(overrides: Partial<Record<string, string | null>> = {}): Record<s
     "contact.html": zipHtml,
     "my.html": zipHtml,
     "jobs.html": jobsHtml,
+    "timetable.html": timetableHtml,
     "+not-found.html": notFoundHtml,
     "_sitemap.html": homeHtml,
   };
@@ -131,6 +133,7 @@ test("정적 HTML을 확인하고 화면별 메타와 404.html을 만든다", (t
   assert.match(readFileSync(join(dist, "start.html"), "utf8"), /<title>내 정보 넣기 · 대학생zip<\/title>/);
   assert.match(readFileSync(join(dist, "my.html"), "utf8"), /<title>내 대학생활 · 대학생zip<\/title>/);
   assert.match(readFileSync(join(dist, "jobs.html"), "utf8"), /<title>인턴·취업 AI 추천 · 대학생zip<\/title>/);
+  assert.match(readFileSync(join(dist, "timetable.html"), "utf8"), /<title>시간표 · 대학생zip<\/title>/);
 
   const info = readFileSync(join(dist, "info.html"), "utf8");
   assert.match(info, /<title>내 정보 · 대학생zip<\/title>/);
