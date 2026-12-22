@@ -128,6 +128,56 @@ function PreviewDialog({ file, onClose }: { readonly file: VaultFileMeta | null;
   );
 }
 
+const CUSTOM_DOC_TYPE = "__custom";
+
+/** 서류 종류 고르기. 카테고리와 같은 드롭다운을 쓰고, 목록에 없는 서류는 "직접 입력"으로 적는다. */
+function DocTypeField({
+  cat,
+  value,
+  onChange,
+}: {
+  readonly cat: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}) {
+  const [typing, setTyping] = useState(false);
+  const names = DOC_SUGGESTIONS[cat] ?? [];
+  const custom = typing || (value !== "" && !names.includes(value));
+
+  return (
+    <div className="field">
+      <label className="field">
+        <span>서류 종류</span>
+        <Dropdown
+          value={custom ? CUSTOM_DOC_TYPE : value}
+          onChange={(next) => {
+            setTyping(next === CUSTOM_DOC_TYPE);
+            onChange(next === CUSTOM_DOC_TYPE ? "" : next);
+          }}
+          options={[
+            { value: "", label: "선택 안 함" },
+            ...names.map((name) => ({ value: name, label: name })),
+            { value: CUSTOM_DOC_TYPE, label: "직접 입력" },
+          ]}
+        />
+      </label>
+      {custom ? (
+        <input
+          type="text"
+          aria-label="서류 종류 직접 입력"
+          placeholder="예: 수상 증명서"
+          autoFocus={typing}
+          value={value}
+          onChange={(event) => {
+            setTyping(true);
+            onChange(event.target.value);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function EditDialog({ file, onClose }: { readonly file: VaultFileMeta | null; readonly onClose: () => void }) {
   const { state, updateFile, notify } = useManager();
   const [cat, setCat] = useState(file?.cat ?? "etc");
@@ -173,15 +223,7 @@ function EditDialog({ file, onClose }: { readonly file: VaultFileMeta | null; re
               options={state.cats.map((item) => ({ value: item.id, label: item.name }))}
             />
           </label>
-          <label className="field">
-            <span>서류 종류</span>
-            <input type="text" list="edit-doc-types" value={docType} onChange={(event) => setDocType(event.target.value)} />
-            <datalist id="edit-doc-types">
-              {(DOC_SUGGESTIONS[cat] ?? []).map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
-          </label>
+          <DocTypeField key={`${file?.id ?? ""}-${cat}`} cat={cat} value={docType} onChange={setDocType} />
           <label className="field">
             <span>발급일</span>
             <input type="date" value={issued} max={todayKst()} onChange={(event) => setIssued(event.target.value)} />
@@ -342,21 +384,7 @@ export function VaultView() {
                   options={state.cats.map((cat) => ({ value: cat.id, label: cat.name }))}
                 />
               </label>
-              <label className="field">
-                <span>서류 종류</span>
-                <input
-                  type="text"
-                  list="upload-doc-types"
-                  placeholder={(DOC_SUGGESTIONS[uploadCat] ?? [])[0] ?? "예: 수상 증명서"}
-                  value={docType}
-                  onChange={(event) => setDocType(event.target.value)}
-                />
-                <datalist id="upload-doc-types">
-                  {(DOC_SUGGESTIONS[uploadCat] ?? []).map((name) => (
-                    <option key={name} value={name} />
-                  ))}
-                </datalist>
-              </label>
+              <DocTypeField key={uploadCat} cat={uploadCat} value={docType} onChange={setDocType} />
               <label className="field">
                 <span>발급일</span>
                 <input type="date" value={issued} max={todayKst()} onChange={(event) => setIssued(event.target.value)} />

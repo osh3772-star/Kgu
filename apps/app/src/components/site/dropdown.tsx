@@ -34,6 +34,8 @@ type DropdownProps = {
   /** 글자 폭만큼만 차지한다 */
   readonly auto?: boolean;
   readonly "aria-describedby"?: string;
+  /** 이름표(<label>)가 없을 때 쓴다. 고른 값도 함께 읽어 준다 */
+  readonly "aria-label"?: string;
 };
 
 const PANEL_MAX = 320;
@@ -48,6 +50,7 @@ export function Dropdown({
   required,
   auto,
   "aria-describedby": describedBy,
+  "aria-label": ariaLabel,
 }: DropdownProps) {
   const [inner, setInner] = useState(defaultValue ?? options[0]?.value ?? "");
   const current = value ?? inner;
@@ -142,11 +145,14 @@ export function Dropdown({
     document.addEventListener("mousedown", outside, true);
     document.addEventListener("keydown", onDocKeyDown, true);
     window.addEventListener("scroll", onScroll, true);
+    // 조상이 움직이며 나타나는 중에 열렸으면, 다 움직인 뒤 자리를 다시 맞춘다.
+    document.addEventListener("transitionend", onScroll, true);
     window.addEventListener("resize", onResize);
     return () => {
       document.removeEventListener("mousedown", outside, true);
       document.removeEventListener("keydown", onDocKeyDown, true);
       window.removeEventListener("scroll", onScroll, true);
+      document.removeEventListener("transitionend", onScroll, true);
       window.removeEventListener("resize", onResize);
     };
   }, [open, close, placePanel]);
@@ -206,6 +212,7 @@ export function Dropdown({
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
         aria-required={required || undefined}
         aria-describedby={describedBy}
+        aria-label={ariaLabel ? `${ariaLabel} ${label}` : undefined}
         onClick={() => (open ? close(false) : openPanel())}
         onKeyDown={onKeyDown}
       >
@@ -227,6 +234,7 @@ export function Dropdown({
           id={listId}
           className="dd-panel"
           role="listbox"
+          aria-label={ariaLabel}
           style={style}
           onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => event.preventDefault()}

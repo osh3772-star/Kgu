@@ -1,6 +1,7 @@
 import { useRouter, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
+import { Dropdown } from "@/components/site/dropdown";
 import { NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
 import { FitBoard } from "@/components/zip/fit-board";
@@ -255,31 +256,23 @@ export function LandingView() {
               <h2 id="zip-example">이런 걸 대신 챙겨 줘요</h2>
               <p className="z-pick">
                 예시{" "}
-                <select
+                <Dropdown
+                  auto
                   aria-label="예시 전공"
                   value={student.major}
-                  onChange={(event) => change({ major: event.target.value })}
-                >
-                  {DEMO_MAJORS.map((item) => (
-                    <option key={item.key} value={item.key}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>{" "}
-                <select
+                  onChange={(major) => change({ major })}
+                  options={DEMO_MAJORS.map((item) => ({ value: item.key, label: item.name }))}
+                />{" "}
+                <Dropdown
+                  auto
                   aria-label="예시 학년"
-                  value={student.year}
-                  onChange={(event) => {
-                    const year = Number(event.target.value);
+                  value={String(student.year)}
+                  onChange={(value) => {
+                    const year = Number(value);
                     change({ year, earned: TYPICAL_EARNED[year] ?? student.earned });
                   }}
-                >
-                  {[1, 2, 3, 4].map((year) => (
-                    <option key={year} value={year}>
-                      {year}학년
-                    </option>
-                  ))}
-                </select>{" "}
+                  options={[1, 2, 3, 4].map((year) => ({ value: String(year), label: `${year}학년` }))}
+                />{" "}
                 학생이라면
               </p>
             </div>

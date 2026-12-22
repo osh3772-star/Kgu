@@ -837,8 +837,13 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-demo{background:var(--lining);padding:clamp(48px,7vw,104px) var(--pad)}
 .zip .z-demo-in{max-width:860px;margin:auto}
 .zip .z-demo h2{font-size:clamp(30px,3.6vw,52px);line-height:1.3}
-.zip .z-demo select{appearance:none;width:auto;max-width:100%;field-sizing:content;font:inherit;letter-spacing:inherit;line-height:1.15;min-height:1.3em;color:inherit;border:0;border-bottom:.075em solid var(--deep);border-radius:0;padding:0 .62em .02em 0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 7l6 6 6-6' fill='none' stroke='%23102A46' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right .08em top 58%/.44em;cursor:pointer}
-.zip .z-demo option{font-size:18px}
+/* 예시 문장 속 전공·학년: 글자처럼 밑줄만 두고, 목록은 사이트 드롭다운(.dd)을 쓴다 */
+.zip .z-pick .dd{display:inline-block;width:auto;min-width:0;max-width:100%;margin:0;vertical-align:baseline}
+.zip .z-pick .dd-btn{display:inline-flex;gap:.35em;width:auto;max-width:100%;min-height:44px;padding:0 .1em;border:0;border-bottom:2px solid var(--deep);border-radius:0;background:none;color:inherit;font:inherit;letter-spacing:inherit}
+.zip .z-pick .dd-btn:focus-visible{outline:3px solid var(--deep);outline-offset:3px;border-radius:6px}
+.zip .z-pick .dd-tri{width:.55em;height:.55em;color:var(--deep)}
+.zip .z-pick .dd-panel{font-size:18px;font-weight:700;line-height:1.4}
+.zip .z-pick .dd-opt{display:flex;align-items:center;min-height:48px;padding:8px 16px;white-space:nowrap}
 .zip .z-receipt{list-style:none;padding:0;margin-top:clamp(22px,3vw,36px);background:var(--tape);border-radius:28px;overflow:hidden}
 .zip .z-receipt>li+li{border-top:2px dashed var(--line)}
 .zip .z-receipt a{display:grid;grid-template-columns:clamp(56px,6vw,76px) minmax(0,1fr);gap:18px;align-items:center;min-height:100px;padding:14px clamp(16px,2.4vw,30px);text-decoration:none;color:inherit}
