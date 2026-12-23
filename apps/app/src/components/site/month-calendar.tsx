@@ -1,6 +1,6 @@
 import { classesOn } from "@kgu/shared";
 import { cellTitle, googleCalendarLink, type ExportEvent } from "@kgu/shared/ics";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CalendarSync } from "@/components/site/calendar-sync";
 import { EntryDialog, entryToDraft, ScholarshipPicker, type EntryDraft } from "@/components/site/entry-dialog";
@@ -16,7 +16,7 @@ import {
   googleSaveOutcome,
   upsertGoogleCalendarEvent,
 } from "@/lib/google-calendar";
-import { findEntryByRef } from "@/lib/manager-engine";
+import { findEntryByRef, type CalendarEntry } from "@/lib/manager-engine";
 import { useAppStore } from "@/state/app-store";
 import {
   buildMonth,
@@ -47,12 +47,43 @@ const CLASS_LIMIT = 3;
 
 function dayLabel(date: string, events: readonly DayEvent[], mine: number, lessons: number): string {
   const counts = (["end", "start"] as const)
-    .map((mark) => ({ mark, n: events.filter((event) => event.mark === mark).length }))
-    .filter((item) => item.n > 0)
-    .map((item) => `${MARK_LABEL[item.mark]} ${item.n}개`);
+    .map((mark) => ({ mark, names: events.filter((item) => item.mark === mark).map((item) => cellTitle(item.event.title)) }))
+    .filter((item) => item.names.length > 0)
+    .map((item) => `${MARK_LABEL[item.mark]} ${item.names.length}개(${item.names.join(", ")})`);
   if (mine > 0) counts.push(`내 일정·메모 ${mine}개`);
   if (lessons > 0) counts.push(`수업 ${lessons}개`);
   return `${formatDayTitle(date)}${counts.length > 0 ? `, ${counts.join(", ")}` : ", 일정 없음"}`;
+}
+
+type Chip = { readonly key: string; readonly kind: string; readonly title: string; readonly cls: "is-end" | "is-mine" | "is-start" };
+
+/** 그날 칸에 적을 것. 마감이 가장 급하므로 맨 앞에 둔다. 색만으로 뜻을 전하지 않게 "마감·시작"을 글자로도 적는다 */
+function chipsOf(marks: readonly DayEvent[], mine: readonly CalendarEntry[], date: string): Chip[] {
+  const official = (mark: DayMark, cls: Chip["cls"]): Chip[] =>
+    marks
+      .filter((item) => item.mark === mark)
+      .map((item) => ({ key: item.event.id, kind: MARK_LABEL[mark], title: cellTitle(item.event.title), cls }));
+  return [
+    ...official("end", "is-end"),
+    ...mine.map((entry): Chip => ({
+      key: entry.id,
+      kind: entry.end && entry.end !== entry.date ? (entry.date === date ? "시작" : "끝") : entry.ref ? "일정" : "메모",
+      title: cellTitle(entryTitle(entry)),
+      cls: "is-mine",
+    })),
+    ...official("start", "is-start"),
+  ];
+}
+
+/** 날짜 옆에 붙이는 이름표. 같은 종류는 하나로 모아 개수를 적는다 */
+function tagsOf(chips: readonly Chip[]): { readonly cls: Chip["cls"]; readonly kind: string; readonly n: number }[] {
+  const tags: { cls: Chip["cls"]; kind: string; n: number }[] = [];
+  for (const chip of chips) {
+    const same = tags.find((tag) => tag.cls === chip.cls && tag.kind === chip.kind);
+    if (same) same.n += 1;
+    else tags.push({ cls: chip.cls, kind: chip.kind, n: 1 });
+  }
+  return tags;
 }
 
 /**
@@ -69,6 +100,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
   const [showClasses, setShowClasses] = useState(true);
   const [draft, setDraft] = useState<EntryDraft | null>(null);
   const [picking, setPicking] = useState(false);
+  const dayPanel = useRef<HTMLDivElement>(null);
   // 정적 HTML에도 달력을 그려 두려고 정해 둔 기준일로 시작하고, 화면이 뜨면 오늘로 바꾼다(그래야 뜰 때 화면이 밀리지 않는다)
   const [today, setToday] = useState<string | null>(FIRST_DAY);
   const [view, setView] = useState<{ readonly year: number; readonly month: number } | null>(monthOf(FIRST_DAY));
@@ -98,6 +130,11 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
   const dayEntries = entriesOn(entries, selected);
   const upcoming = nextDeadline(events, selected);
   const dayClasses = classesOn(timetables, selected);
+  // 휴대폰에서는 칸에 이름이 안 들어가므로 이번 달 것을 달력 바로 아래에 목록으로 적는다
+  const agenda = weeks
+    .flat()
+    .filter((day) => day.inMonth)
+    .flatMap(({ date }) => chipsOf(eventsOn(events, date), entriesOn(entries, date), date).map((chip) => ({ ...chip, date })));
   const move = (delta: number) => {
     const next = shiftMonth(view.year, view.month, delta);
     setView(next);
@@ -109,13 +146,13 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
   return (
     <section className="card mcal" aria-labelledby="mcal-title">
       <div className="mcal-head">
-        <button type="button" className="btn sm" onClick={() => move(-1)} aria-label="이전 달">
+        <button type="button" className="btn sm nav" onClick={() => move(-1)} aria-label="이전 달">
           ‹
         </button>
         <h2 id="mcal-title" aria-live="polite">
           {view.year}년 {view.month}월
         </h2>
-        <button type="button" className="btn sm" onClick={() => move(1)} aria-label="다음 달">
+        <button type="button" className="btn sm nav" onClick={() => move(1)} aria-label="다음 달">
           ›
         </button>
         <span className="grow" />
@@ -134,20 +171,11 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
         <span>
           이번 달 시작·마감 {inMonth}개{mineInMonth > 0 ? ` · 내 일정 ${mineInMonth}개` : ""}
         </span>
-        {/* 휴대폰 칸에는 점만 찍히므로 점의 뜻을 적는다. PC 칸에는 글자로 적혀 있어 숨긴다 */}
-        <span className="mcal-keyname">
-          <i className="mcal-key is-end" aria-hidden="true" /> 마감
-        </span>
-        <span className="mcal-keyname">
-          <i className="mcal-key is-start" aria-hidden="true" /> 시작
-        </span>
-        <span className="mcal-keyname">
-          <i className="mcal-key is-mine" aria-hidden="true" /> 내 일정·메모
-        </span>
         {timetables.length > 0 ? (
           <label className="mcal-toggle">
             <input type="checkbox" checked={showClasses} onChange={(event) => setShowClasses(event.target.checked)} />
-            <i className="mcal-key is-class" aria-hidden="true" /> 수업도 보기
+            <span className="mcal-line" aria-hidden="true" />
+            수업도 보기
           </label>
         ) : (
           <NavLink href="/timetable">시간표를 넣으면 강의실까지 같이 떠요</NavLink>
@@ -174,26 +202,14 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                 const marks = eventsOn(events, day.date);
                 const mine = entriesOn(entries, day.date);
                 const lessons = showClasses ? classesOn(timetables, day.date) : [];
-                const chips = [
-                  // 마감이 가장 급하므로 맨 위에 둔다. 색만으로 뜻을 전하지 않게 "마감·시작"을 글자로도 적는다
-                  ...marks
-                    .filter((item) => item.mark === "end")
-                    .map((item) => ({ key: item.event.id, kind: "마감", title: cellTitle(item.event.title), cls: "is-end" })),
-                  ...mine.map((entry) => ({
-                    key: entry.id,
-                    kind: entry.end && entry.end !== entry.date ? (entry.date === day.date ? "시작" : "끝") : entry.ref ? "내 일정" : "메모",
-                    title: cellTitle(entryTitle(entry)),
-                    cls: "is-mine",
-                  })),
-                  ...marks
-                    .filter((item) => item.mark === "start")
-                    .map((item) => ({ key: item.event.id, kind: "시작", title: cellTitle(item.event.title), cls: "is-start" })),
-                ];
+                const chips = chipsOf(marks, mine, day.date);
+                const tags = tagsOf(chips);
                 const classes = [
                   "mcal-day-btn",
                   day.inMonth ? "" : "out",
                   day.weekday === 0 ? "sun" : "",
                   day.date === today ? "today" : "",
+                  day.inMonth && chips[0] ? chips[0].cls.replace("is-", "has-") : "",
                 ]
                   .filter(Boolean)
                   .join(" ");
@@ -210,12 +226,21 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                         if (!day.inMonth) setView(monthOf(day.date));
                       }}
                     >
-                      <span className="num" aria-hidden="true">
-                        {day.day}
+                      <span className="mcal-top" aria-hidden="true">
+                        <span className="num">{day.day}</span>
+                        {tags.map((tag) => (
+                          <span key={`${tag.cls}-${tag.kind}`} className={`mcal-tag ${tag.cls}`}>
+                            {tag.kind}
+                            {tag.n > 1 ? <i> {tag.n}</i> : null}
+                          </span>
+                        ))}
                       </span>
                       {chips.slice(0, CELL_LIMIT).map((chip) => (
                         <span key={chip.key} className={`mcal-ev ${chip.cls}`} aria-hidden="true">
-                          <b>{chip.kind}</b> {screenText(chip.title)}
+                          <span>
+                            {tags.length > 1 ? <b>{chip.kind} </b> : null}
+                            {screenText(chip.title)}
+                          </span>
                         </span>
                       ))}
                       {chips.length > CELL_LIMIT ? (
@@ -234,14 +259,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                           수업 {lessons.length - CLASS_LIMIT}개 더
                         </span>
                       ) : null}
-                      {chips.length > 0 || lessons.length > 0 ? (
-                        <span className="mcal-dots" aria-hidden="true">
-                          {chips.slice(0, 3).map((chip) => (
-                            <i key={chip.key} className={chip.cls} />
-                          ))}
-                          {lessons.length > 0 ? <i className="is-class" /> : null}
-                        </span>
-                      ) : null}
+                      {lessons.length > 0 ? <span className="mcal-line" aria-hidden="true" /> : null}
                     </button>
                   </td>
                 );
@@ -251,7 +269,28 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
         </tbody>
       </table>
 
-      <div className="mcal-day" aria-live="polite">
+      {agenda.length > 0 ? (
+        <ul className="mcal-agenda" aria-label={`${view.month}월 일정`}>
+          {agenda.map((item) => (
+            <li key={`${item.date}-${item.key}-${item.kind}`}>
+              <button
+                type="button"
+                className={item.date < today ? "past" : undefined}
+                onClick={() => {
+                  setSelected(item.date);
+                  dayPanel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                }}
+              >
+                <span className={`mcal-tag ${item.cls}`}>{item.kind}</span>
+                <span className="d">{formatDayTitle(item.date).replace(/^\d+월 /, "")}</span>
+                <span className="t">{screenText(item.title)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="mcal-day" aria-live="polite" ref={dayPanel}>
         <div className="mcal-day-head">
           <h3>{formatDayTitle(selected)}</h3>
           <span className="grow" />
