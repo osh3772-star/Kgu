@@ -106,7 +106,7 @@ test("필수교양도 찾는다: 띄어쓰기와 단계 번호가 달라도 같�
 });
 
 test("핵심교양도 찾아서 어떤 과목인지 구분을 붙인다", () => {
-  const classes = ["재무관리", "사고와표현", "삶과 철학", "Introduction to Globalization", "유라시아공동체의이해"];
+  const classes = ["재무관리", "사고와표현", "삶과 철학", "Introduction to Globalization", "유라시아공동체의이해", "공학윤리", "실용요가 Ⅰ"];
   const found = coursesToMark([spring(...classes)], asStudent("경영학전공", "2024"), "2026-12-22");
   assert.deepEqual(
     found.map((course) => [course.kind, course.name, course.credits]),
@@ -116,21 +116,23 @@ test("핵심교양도 찾아서 어떤 과목인지 구분을 붙인다", () => 
       ["핵심교양", "삶과철학", 3],
       ["핵심교양", "Introduction to Globalization", 3],
       ["핵심교양", "유라시아공동체의이해", 2],
+      ["핵심교양", "공학윤리", 3],
+      ["핵심교양", "실용요가1", 3],
     ],
   );
   // 영역이 다른 2022학번과 필수 영역이 없는 2023학번에는 이 과목표를 대지 않는다
   for (const year of ["2022", "2023"]) assert.deepEqual(names([spring("삶과철학")], asStudent("경영학전공", year), "2026-12-22"), [], year);
-  // 과목 목록을 확인하지 못한 영역은 넘겨짚지 않는다
-  assert.deepEqual(names([spring("생명윤리", "영화의이해")], asStudent("경영학전공", "2024"), "2026-12-22"), []);
+  // 비슷해도 목록에 없는 이름은 넘겨짚지 않는다
+  assert.deepEqual(names([spring("생명윤리", "영화의이해", "삶과철학2")], asStudent("경영학전공", "2024"), "2026-12-22"), []);
 });
 
 test("과목 이름은 저장했다 읽어도 잘리지 않는다", () => {
-  const all = KGU_CORE_AREAS.flatMap((area) => area.courses ?? []).map((course) => course.name);
+  const all = KGU_CORE_AREAS.flatMap((area) => area.courses).map((course) => course.name);
   for (let at = 0; at < all.length; at += TAKEN_COURSES_MAX) {
     const takenCourses = all.slice(at, at + TAKEN_COURSES_MAX);
     assert.deepEqual(parsePlan({ ...DEFAULT_PLAN, takenCourses }).takenCourses, takenCourses);
   }
-  const heardSkipped = all.map((name) => `2026-winter:${name}`).slice(0, 79);
+  const heardSkipped = all.map((name) => `2026-winter:${name}`).slice(0, 100);
   assert.deepEqual(parsePlan({ ...DEFAULT_PLAN, heardSkipped }).heardSkipped, heardSkipped);
 });
 

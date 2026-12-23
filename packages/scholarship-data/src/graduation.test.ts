@@ -183,22 +183,22 @@ test("필수교양은 이름을 확인한 과목만 세고, 나머지는 학점�
   assert.deepEqual(uncountedGeneralEducation(KGU_GENERAL_EDUCATION["2022"].C).at(-1), { name: "핵심교양(2영역+)", credits: 6 });
 });
 
-test("핵심교양 과목표는 6개 영역이고, 확인한 과목은 코드와 이름이 겹치지 않는다", () => {
+test("핵심교양 과목표는 책자처럼 6개 영역 122과목이고, 코드와 이름이 겹치지 않는다", () => {
   assert.deepEqual(
-    KGU_CORE_AREAS.map((area) => [area.name, area.courses?.length ?? null]),
+    KGU_CORE_AREAS.map((area) => [area.name, area.courses.length]),
     [
       ["인간의 본성과 공동체의 가치", 18],
       ["사회와 정치·경제적 현실", 20],
       ["역사와 다원적 세계", 22],
-      // 받은 목록에 과목코드가 없어 확인하지 못한 영역(docs/sources.md 12절). 채우면 이 줄을 고친다
-      ["과학기술과 현대문명", null],
-      ["심미적 공감과 삶의 토대", null],
+      ["과학기술과 현대문명", 20],
+      ["심미적 공감과 삶의 토대", 23],
       ["학제적 융합과 분석·추론", 19],
     ],
   );
-  const courses = KGU_CORE_AREAS.flatMap((area) => area.courses ?? []);
+  const courses = KGU_CORE_AREAS.flatMap((area) => area.courses);
+  assert.equal(courses.length, 122);
   for (const course of courses) {
-    assert.match(course.code ?? "", /^A[ST]\d{3}$/, course.name);
+    assert.match(course.code ?? "", /^[A-Z]{2}\d{3}$/, course.name);
     assert.ok(course.name.trim() === course.name && course.name.length > 1, course.name);
   }
   assert.equal(new Set(courses.map((course) => course.code)).size, courses.length);
@@ -221,7 +221,13 @@ test("핵심교양 영역 기준은 6개 영역을 쓰는 학번에만 댄다", 
   // 2021학번까지는 기준표가 없고, 2022학번은 5개 영역, 2023학번은 필수 영역이 없다
   for (const year of ["2021", "2022", "2023"]) assert.equal(rule("컴퓨터공학전공", year), null, year);
   assert.equal(rule("자유전공학부", "2025"), null);
-  // 공학인증 대상자는 들을 과목이 정해져 있어 화면에서 같이 알려 준다
-  assert.match(coreRequirementFor("컴퓨터공학전공", "2024")?.note ?? "", /공학윤리·특허와기술개발 6학점$/);
-  assert.equal(coreRequirementFor("경영학전공", "2024")?.note, undefined);
+  // 공학인증 대상자용 과목은 둘 다 실제 핵심교양 과목이고, 같은 영역에 있다
+  const accredited = coreRequirementFor("컴퓨터공학전공", "2024")?.accredited ?? [];
+  assert.deepEqual(accredited, ["공학윤리", "특허와기술개발"]);
+  assert.deepEqual(
+    KGU_CORE_AREAS.filter((area) => area.courses.some((course) => accredited.includes(course.name))).map((area) => area.name),
+    ["과학기술과 현대문명"],
+  );
+  assert.deepEqual(coreRequirementFor("경영학전공", "2024")?.accredited, []);
+  assert.deepEqual(coreRequirementFor("컴퓨터공학전공", "2026")?.accredited, []);
 });

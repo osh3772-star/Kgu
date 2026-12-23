@@ -1,17 +1,15 @@
 import type { CourseItem } from "./kgu-graduation.ts";
 
 /**
- * 핵심교양 6개 영역의 과목. 경기대 2025학년도 교육과정 책자 24~29쪽 표를 사람이 옮긴 목록이다(2026-12-23 받음, docs/sources.md 12절).
+ * 핵심교양 6개 영역의 과목 122개. 경기대 2025학년도 교육과정 책자 24~29쪽 표를 사람이 원문과 대조해 옮긴 목록이다
+ * (2026-12-23, docs/sources.md 12절). 2026학년도 책자도 같은 6개 영역을 쓴다.
  *
- * - 6개 영역은 2023학번 교양 안내부터 쓴다. 2022학번(BARUN 5개 영역)에는 이 표를 대지 않는다.
- * - TODO(확인 필요): 과학기술·심미 영역은 받은 목록에 과목코드가 없고 책자와 다른 흔적이 있어 null로 둔다.
- *   학제적 융합 영역은 받은 목록에 20과목이라 적혀 있지만 이름은 19개다. 책자 쪽을 확인하면 채운다.
+ * 6개 영역은 2023학번 교양 안내부터 쓴다. 2022학번(BARUN 5개 영역)에는 이 표를 대지 않는다.
  */
 export type CoreArea = {
   readonly id: "human" | "society" | "history" | "science" | "aesthetic" | "fusion";
   readonly name: string;
-  /** 확인한 과목. null=아직 확인하지 못함(지어내지 않는다) */
-  readonly courses: readonly CourseItem[] | null;
+  readonly courses: readonly CourseItem[];
 };
 
 export const KGU_CORE_BASIS = "2025학년도 교육과정 책자";
@@ -80,7 +78,7 @@ export const KGU_CORE_AREAS: readonly CoreArea[] = [
     id: "history",
     name: "역사와 다원적 세계",
     courses: table(`
-      AS421 명지와문화콘텐츠읽기
+      AS421 명저와문화콘텐츠읽기
       AS416 상호문화사회의이해
       AS298 서유럽사회와문화
       AS673 세계화와국제관계
@@ -106,12 +104,57 @@ export const KGU_CORE_AREAS: readonly CoreArea[] = [
   {
     id: "science",
     name: "과학기술과 현대문명",
-    courses: null,
+    courses: table(`
+      AT001 4차산업혁명과무역물류
+      AS469 4차산업혁명시대의문화
+      AS467 AI논리입문
+      AT008 반도체이야기
+      AS402 4차산업혁명시대의혁신방법론
+      AS403 디지털시대의언어
+      AS808 생명의신비
+      AS962 현대사회와윤리
+      AT045 현대정보기술의이해
+      AS021 환경과인간
+      AT046 4차산업혁명과사회과학
+      AT102 기술의가치와경영
+      AT048 식생활과건강
+      AT049 이공계학부생을위한바이오기술의이해
+      AT050 지속가능한ESG환경경영
+      AS287 특허와기술개발
+      AT051 환경디자인과지역사회안전
+      AS916 공학윤리
+      AT052 인문사회과학전공자를위한파이썬활용
+      AT003 인간과미생물
+    `),
   },
   {
     id: "aesthetic",
     name: "심미적 공감과 삶의 토대",
-    courses: null,
+    courses: table(`
+      AT053 디지털시대의이미지와미학
+      AS410 문학과영화
+      AS488 문화콘텐츠와비평
+      AS420 삶과철학의미학
+      HJ099 실용요가1
+      AS508 인문학과예술치료의만남
+      HJ098 힐링요가1
+      AS781 20세기음악의이해
+      AS117 인간과디자인
+      AS500 클래식음악이야기
+      AT055 글로벌시대의문화예술공연
+      AT056 놀이와상상력의미학
+      AT103 대중음악의이해와감상
+      AT058 명상과자기성찰
+      AT059 삶과예술
+      AT060 영화와문명의상상력
+      AT061 영상예술의이해
+      AT062 음악과문화
+      AT063 조각·입체예술의세계
+      AT064 종교와예술
+      AT065 현대미술의이해
+      AT066 환경디자인과공공예술
+      AT067 힐링과예술
+    `),
   },
   {
     id: "fusion",

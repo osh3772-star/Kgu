@@ -130,7 +130,7 @@ export function coursesToMark(
     ...ofKind("학부기초선택", spec.facultyElective?.courses),
     ...ofKind("지정 전공선택", spec.designatedElectives?.courses),
     ...ofKind("필수교양", generalRequiredCoursesFor(student.major, student.admissionYear)),
-    ...ofKind("핵심교양", coreRequirementFor(student.major, student.admissionYear)?.areas.flatMap((area) => area.courses ?? [])),
+    ...ofKind("핵심교양", coreRequirementFor(student.major, student.admissionYear)?.areas.flatMap((area) => area.courses)),
   ];
   const seen = new Set(student.plan.takenCourses.map(courseKey));
   const skipped = new Set(student.plan.heardSkipped);

@@ -153,6 +153,8 @@ export type GeneralRequirement = {
   readonly courses?: readonly GeneralCourse[];
   /** 핵심교양: KGU_CORE_AREAS 6개 영역 중 서로 다른 몇 개 영역에서 1과목씩 들어야 하는지. 영역이 다른 2022학번에는 적지 않는다 */
   readonly coreAreas?: number;
+  /** 공학인증 대상자가 영역을 채우는 대신 듣는 핵심교양 과목. 둘 다 같은 영역이라 영역으로만 세면 모자라 보인다 */
+  readonly accredited?: readonly string[];
 };
 
 export type GeneralEducationSpec = {
@@ -292,7 +294,13 @@ export const KGU_GENERAL_EDUCATION: Readonly<
         { name: "진성애인성", credits: 3, courses: [GE_CHARACTER] },
         { name: "지역문제의창의적해결", credits: 3, courses: [GE_LOCAL] },
         ...GE_COMMON_LANG,
-        { name: "핵심교양(2영역+)", credits: 6, coreAreas: 2, note: "공학인증 대상자는 공학윤리·특허와기술개발 6학점" },
+        {
+          name: "핵심교양(2영역+)",
+          credits: 6,
+          coreAreas: 2,
+          accredited: ["공학윤리", "특허와기술개발"],
+          note: "공학인증 대상자는 공학윤리·특허와기술개발 6학점",
+        },
       ],
       sourceUrl: KGU_GE_2024_URL,
     },
@@ -2041,8 +2049,8 @@ export type CoreRequirement = {
   /** 핵심교양에서 모두 들어야 하는 학점 */
   readonly credits: number;
   readonly areas: readonly CoreArea[];
-  /** 공학인증 대상자처럼 따로 정해진 과목이 있는 경우 */
-  readonly note?: string;
+  /** 공학인증 대상자가 영역을 채우는 대신 듣는 과목 */
+  readonly accredited: readonly string[];
 };
 
 /** 학과·입학년도의 핵심교양 영역 기준. 영역이 다른 2022학번, 필수 영역이 없는 2023학번, 교양 기준을 모르는 학과는 null */
@@ -2052,7 +2060,7 @@ export function coreRequirementFor(
 ): CoreRequirement | null {
   const item = generalEducationFor(major, admissionYear)?.required.find((entry) => entry.coreAreas !== undefined);
   if (!item?.coreAreas) return null;
-  return { needed: item.coreAreas, credits: item.credits, areas: KGU_CORE_AREAS, ...(item.note ? { note: item.note } : {}) };
+  return { needed: item.coreAreas, credits: item.credits, areas: KGU_CORE_AREAS, accredited: item.accredited ?? [] };
 }
 
 /** 여기서 셀 수 없는 필수교양(외국어영역, 2022학번 핵심교양 등)과 그 학점. 학생이 직접 확인하도록 알려 준다. */

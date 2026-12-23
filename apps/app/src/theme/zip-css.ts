@@ -406,6 +406,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-grad-checklist strong{display:block;font-size:17px;font-weight:750}
 .zip .z-grad-checklist em{display:block;font-size:14px;color:var(--soft);line-height:1.45;margin-top:2px;font-style:normal}
 .zip .z-grad-checklist .z-grad-hint{color:var(--deep);font-weight:750}
+.zip .z-core-accredited{margin:0;padding:12px 16px;border-radius:14px;background:#FFEFCF;color:#4A2C05;font-size:16px;font-weight:650;line-height:1.5}
 .zip .z-core-more{margin:0} .zip .z-core-more h4{margin:14px 0 8px;font-size:16px;font-weight:800}
 .zip .z-pool-chips{display:flex;flex-wrap:wrap;gap:8px}
 .zip .z-pool-chips button{min-height:44px;padding:6px 14px;border:0;border-radius:12px;background:#fff;color:var(--ink);font-size:15px;font-weight:700;cursor:pointer}

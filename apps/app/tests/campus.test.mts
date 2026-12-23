@@ -219,7 +219,7 @@ test("핵심교양 영역은 직접 체크할 수 있고, 끄면 그 영역 과�
     return found;
   };
   const before = student({ admissionYear: "2024" }, { takenCourses: ["재무관리", "삶과철학"], gradChecksDone: ["thesis"] });
-  // 과목 목록이 아직 없는 영역도 체크할 수 있다
+  // 목록에 없는 예전 과목을 들었으면 영역만 체크할 수 있다
   const on = { ...before, plan: { ...before.plan, ...toggleCoreArea(before.plan, areaOf(before, "science")) } };
   assert.deepEqual([on.plan.gradChecksDone, on.plan.takenCourses], [["thesis", "core:science"], ["재무관리", "삶과철학"]]);
   assert.equal(areaOf(on, "science").done, true);
@@ -228,6 +228,23 @@ test("핵심교양 영역은 직접 체크할 수 있고, 끄면 그 영역 과�
   assert.deepEqual(off.plan, before.plan);
   const none = toggleCoreArea(before.plan, areaOf(before, "human"));
   assert.deepEqual([none.gradChecksDone, none.takenCourses], [["thesis"], ["재무관리"]]);
+});
+
+test("공학인증 대상자용 과목을 다 들었으면, 영역이 모자라도 대상자면 채웠다고 알려 준다", () => {
+  const cs = { major: "컴퓨터공학전공", admissionYear: "2024" };
+  const core = (takenCourses: readonly string[], year = cs.admissionYear) => {
+    const found = coreEducation(student({ ...cs, admissionYear: year }, { takenCourses }));
+    return found && [found.done, found.left, found.accreditedDone];
+  };
+  assert.deepEqual(core(["공학윤리"]), [1, 1, false]);
+  assert.deepEqual(core(["공학윤리", "특허와기술개발"]), [1, 1, true]);
+  // 영역 2개를 채웠으면 대상자인지와 상관없이 다 들은 것이다
+  assert.deepEqual(core(["공학윤리", "특허와기술개발", "삶과철학"]), [2, 0, false]);
+  // 이 기준이 적힌 2024학번 표에만 댄다
+  assert.deepEqual(core(["공학윤리", "특허와기술개발"], "2026"), [1, 1, false]);
+  const all = remainingRequiredCourses(student(cs)).map((item) => item.name);
+  const { books } = myResultStates(student(cs, { takenCourses: [...all, "공학윤리", "특허와기술개발"] }), null, [], null);
+  assert.deepEqual([books.value, books.detail], ["핵심 1영역", "공학인증 대상자면 다 채웠어요"]);
 });
 
 test("필수과목을 다 들었어도 핵심교양이 남았으면 완료라고 하지 않는다", () => {

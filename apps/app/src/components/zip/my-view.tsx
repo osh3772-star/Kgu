@@ -975,7 +975,7 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
   const generalTaken = generalCourses.filter((item) => takenSet.has(item.name)).length;
   const uncounted = general ? uncountedGeneralEducation(general) : [];
   const core = coreEducation(profile);
-  const coreUnlisted = (core?.areas ?? []).filter(({ area }) => area.courses === null).map(({ area }) => area.name);
+  const accredited = core?.accredited.join("·") ?? "";
   const officialRemaining = officialList.filter((item) => !takenSet.has(item.name)).length;
   const facElecTaken = spec?.facultyElective
     ? spec.facultyElective.courses.filter((item) => takenSet.has(item.name)).length
@@ -994,9 +994,11 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
           : officialList.length > 0 || generalCourses.length > 0
             ? core === null || core.left === 0
               ? "공식 필수과목을 다 챙겼어요"
-              : core.done > 0
-                ? `핵심교양이 ${core.left}영역 남았어요`
-                : "필수과목은 다 챙겼어요. 핵심교양도 체크해 주세요"
+              : core.accreditedDone
+                ? "공학인증 대상자면 필수과목을 다 챙겼어요"
+                : core.done > 0
+                  ? `핵심교양이 ${core.left}영역 남았어요`
+                  : "필수과목은 다 챙겼어요. 핵심교양도 체크해 주세요"
             : "남은 필수과목을 적어 주세요"}
       </h2>
       <p className="z-sub">
@@ -1101,7 +1103,7 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
           </div>
           <p className="z-grad-note">
             {core.needed === core.areas.length ? "영역마다 1과목 이상" : `${core.areas.length}개 영역 중 ${core.needed}개에서 1과목 이상씩`}, 합쳐서 {core.credits}학점 이상 들어야
-            해요. {core.note ? `${core.note}을 들어야 해요. ` : ""}들은 영역을 누르거나 아래에서 과목을 골라 주세요.
+            해요. {accredited ? `공학인증 대상자는 그 대신 ${accredited}${objectParticle(accredited)} 들어요. ` : ""}들은 영역을 누르거나 아래에서 과목을 골라 주세요.
           </p>
           <ul className="z-courses">
             {core.areas.map((item) => (
@@ -1111,7 +1113,7 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
                   <span>
                     <strong>{item.area.name}</strong>
                     <span className="z-course-meta">
-                      {item.heard.length > 0 ? item.heard.join(", ") : item.done ? "직접 체크했어요" : item.area.courses ? `고를 과목 ${item.area.courses.length}개` : "과목 목록 확인 중"}
+                      {item.heard.length > 0 ? item.heard.join(", ") : item.done ? "직접 체크했어요" : `고를 과목 ${item.area.courses.length}개`}
                     </span>
                   </span>
                   <em>{item.done ? "이수 완료" : core.left > 0 ? "미이수" : "선택"}</em>
@@ -1119,26 +1121,28 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
               </li>
             ))}
           </ul>
+          {core.accreditedDone ? (
+            <p className="z-core-accredited">
+              {accredited}{objectParticle(accredited)} 모두 들었어요. 공학인증 대상자면 핵심교양을 다 채운 거예요. 아니면 다른 영역에서 {core.left}과목이 더 필요해요.
+            </p>
+          ) : null}
           <details className="z-core-more">
             <summary>들은 과목 이름으로 고르기</summary>
-            {core.areas.map(({ area }) =>
-              area.courses ? (
-                <div key={area.id}>
-                  <h4>{area.name}</h4>
-                  <div className="z-pool-chips">
-                    {area.courses.map((course) => (
-                      <button key={course.name} type="button" aria-pressed={takenSet.has(course.name)} onClick={() => toggleTaken(course.name)}>
-                        {course.name}
-                      </button>
-                    ))}
-                  </div>
+            {core.areas.map(({ area }) => (
+              <div key={area.id}>
+                <h4>{area.name}</h4>
+                <div className="z-pool-chips">
+                  {area.courses.map((course) => (
+                    <button key={course.name} type="button" aria-pressed={takenSet.has(course.name)} onClick={() => toggleTaken(course.name)}>
+                      {course.name}
+                    </button>
+                  ))}
                 </div>
-              ) : null,
-            )}
+              </div>
+            ))}
           </details>
           <p className="z-grad-note">
-            {coreUnlisted.length > 0 ? `${coreUnlisted.join(", ")} 영역은 과목 목록을 확인하는 중이라, 들었으면 영역을 직접 눌러 주세요. ` : ""}
-            학기마다 열리는 과목이 달라요. 어느 영역으로 인정되는지는 KUTIS에서 확인해 주세요.
+            학기마다 열리는 과목이 달라요. 목록에 없는 과목을 들었으면 영역을 직접 눌러 주세요. 어느 영역으로 인정되는지는 KUTIS에서 확인해 주세요.
           </p>
           <ExternalLink className="z-src" href={KGU_CURRICULUM_URL} label="학교 교육과정 원문 보기 (새 탭)">
             학교 교육과정 원문 보기
