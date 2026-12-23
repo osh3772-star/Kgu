@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dropdown } from "@/components/site/dropdown";
 import { NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
+import { CertThread } from "@/components/zip/cert-path";
 import { FitBoard } from "@/components/zip/fit-board";
 import { DeskCalendar, HeroBag, Sticker, TermList, useNow, ZipStyle } from "@/components/zip/parts";
 import { SCHOLARSHIP_CATALOG } from "@/content/scholarship-catalog";
@@ -31,6 +32,7 @@ import {
   buildDates,
   demoCredits,
   demoMajor,
+  demoCertificate,
   demoProfile,
   demoRemaining,
   demoResults,
@@ -41,6 +43,7 @@ import {
   specLabel,
   splitTerms,
 } from "@/lib/campus";
+import { certPath } from "@/lib/cert-path";
 import { demoTapStep, takeDemoTap } from "@/lib/demo-tap";
 import { analyze } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
@@ -388,7 +391,7 @@ export function LandingView() {
                         })
                       }
                     >
-                      {fact.label}
+                      {fact.key === "cert" ? `${demoCertificate(student)} 있음` : fact.label}
                     </button>
                   );
                 })}
@@ -397,7 +400,13 @@ export function LandingView() {
                 장학·지원금 전체 보기
               </NavLink>
             </div>
-            <FitBoard groups={groups} />
+            <div>
+              <FitBoard groups={groups} linked={["mj1", "mj2"]} />
+              <section className="z-path z-path-row" aria-labelledby="zip-cert-path">
+                <h3 id="zip-cert-path">자격증 하나가 여기까지 이어져요</h3>
+                <CertThread steps={certPath(example)} brief />
+              </section>
+            </div>
           </div>
           {nextLink("#jobs", "인턴·취업")}
         </section>

@@ -252,6 +252,12 @@ export const DEMO_MAJORS: readonly DemoMajor[] = [
     required: ["경영학원론", "회계원리", "마케팅원론", "경영통계학", "조직행동론", "재무관리", "생산운영관리", "경영전략"],
   },
   {
+    key: "acc",
+    name: "회계세무학전공",
+    short: "회계 전공",
+    required: ["경영학원론", "원가회계", "중급회계1", "조세법개론", "회계이론", "세무회계2"],
+  },
+  {
     key: "cs",
     name: "컴퓨터공학전공",
     short: "컴퓨터 전공",
@@ -276,6 +282,8 @@ export type DemoJob = {
 export const DEMO_JOBS: readonly DemoJob[] = [
   { id: "public", title: "공공기관 체험형 인턴", needs: ["cert", "lang"] },
   { id: "audit", title: "회계법인 시즌 인턴", major: "biz", needs: ["cert", "lang"] },
+  { id: "tax", title: "세무법인 결산 인턴", major: "acc", needs: ["cert"] },
+  { id: "ledger", title: "회계팀 신입", major: "acc", needs: ["cert", "intern"] },
   { id: "plan", title: "IT 서비스 기획 인턴", needs: ["folio"] },
   { id: "front", title: "프론트엔드 개발 인턴", major: "cs", needs: ["folio"] },
   { id: "brand", title: "브랜드 디자인 인턴", major: "vis", needs: ["folio", "award"] },
@@ -301,6 +309,7 @@ export const DEMO_FACTS: readonly { readonly key: DemoFactKey; readonly label: s
   { key: "gpa", label: "지난 학기 평점 3.8" },
   { key: "credits", label: "이수학점 18학점" },
   { key: "bracket", label: "지원구간 5구간" },
+  // 화면에는 고른 전공의 자격증 이름을 앞에 붙인다("SQLD 있음")
   { key: "cert", label: "자격증 있음" },
 ];
 
@@ -319,6 +328,6 @@ export const DEMO_STUDENT: DemoStudent = {
   year: 3,
   earned: 89,
   load: 18,
-  facts: ["bracket", "gpa", "credits"],
+  facts: ["bracket", "gpa", "credits", "cert"],
   specs: ["cert", "folio"],
 };

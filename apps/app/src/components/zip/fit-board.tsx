@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { NavLink } from "@/components/site/nav-link";
 import { FIT_GROUPS, objectParticle, quickNeeds, type FitGroups, type FitItem } from "@/lib/campus";
@@ -43,7 +43,17 @@ function FitRow({ item, small, later }: { readonly item: FitItem; readonly small
  * 장학금을 상·중·하로 나눠, 잘 맞을수록 크게 보여 준다.
  * 판정은 장학닷컴 추천과 같은 규칙(manager-engine)이 한다. 정보가 바뀌면 장학금이 새 자리로 옮겨 간다.
  */
-export function FitBoard({ groups }: { readonly groups: FitGroups }) {
+export function FitBoard({
+  groups,
+  linked = [],
+  children,
+}: {
+  readonly groups: FitGroups;
+  /** children이 따로 보여 주는 장학금. "다음 신청을 준비해요" 줄에 또 적지 않는다 */
+  readonly linked?: readonly string[];
+  /** "하" 바로 아래에 붙는 판. 하는 몇 개뿐이라 넓은 화면에서 그 아래가 빈다 */
+  readonly children?: ReactNode;
+}) {
   const [kind, setKind] = useState<Kind>("전체");
   const [wide, setWide] = useState<readonly string[]>([]);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -51,7 +61,7 @@ export function FitBoard({ groups }: { readonly groups: FitGroups }) {
   const keep = (items: readonly FitItem[], by: Kind = kind): readonly FitItem[] =>
     by === "전체" ? items : items.filter((item) => item.kind === by);
   const count = (by: Kind): number => FIT_GROUPS.reduce((sum, group) => sum + keep(groups[group.key], by).length, 0);
-  const ready = keep(groups.준비);
+  const ready = keep(groups.준비).filter((item) => !linked.includes(item.id));
   const types = keep(groups.유형);
   const { labels } = quickNeeds(groups);
 
@@ -80,6 +90,57 @@ export function FitBoard({ groups }: { readonly groups: FitGroups }) {
     places.current = next;
   }, [groups, kind, wide]);
 
+  const tiers = FIT_GROUPS.map((group) => {
+    const items = keep(groups[group.key]);
+    const all = wide.includes(group.key);
+    const more = items.length - FIRST[group.tone];
+    return (
+      <section key={group.key} className={`z-tier z-t-${group.tone}`} aria-label={`적합도 ${group.key}`}>
+        <header>
+          <img {...PURSE[group.tone === "high" && items.length === 0 ? "low" : group.tone]} alt="" />
+          <h3>
+            <span>{group.key}</span> {group.text}
+          </h3>
+          <p className="z-cnt">
+            <b>{items.length}</b>개
+          </p>
+        </header>
+        {items.length > 0 ? (
+          <>
+            <ul>
+              {items.map((item, index) => (
+                <FitRow
+                  key={item.id}
+                  item={item}
+                  small={group.tone === "low"}
+                  later={!all && index >= FIRST[group.tone]}
+                />
+              ))}
+            </ul>
+            {more > 0 ? (
+              <button
+                type="button"
+                className="z-more"
+                aria-expanded={all}
+                onClick={() =>
+                  setWide((keys) => (all ? keys.filter((key) => key !== group.key) : [...keys, group.key]))
+                }
+              >
+                {all ? "접기" : `${more}개 더 보기`}
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <p className="z-none">
+            {group.tone === "high" && labels.length > 0
+              ? `${labels.join(", ")}${objectParticle(labels[labels.length - 1] ?? "")} 알려 주면 여기로 올라와요.`
+              : "지금은 없어요."}
+          </p>
+        )}
+      </section>
+    );
+  });
+
   return (
     <div className="z-fits" ref={boxRef}>
       <div className="z-seg z-kinds" role="group" aria-label="교내·교외 고르기">
@@ -89,56 +150,17 @@ export function FitBoard({ groups }: { readonly groups: FitGroups }) {
           </button>
         ))}
       </div>
-      {FIT_GROUPS.map((group) => {
-        const items = keep(groups[group.key]);
-        const all = wide.includes(group.key);
-        const more = items.length - FIRST[group.tone];
-        return (
-          <section key={group.key} className={`z-tier z-t-${group.tone}`} aria-label={`적합도 ${group.key}`}>
-            <header>
-              <img {...PURSE[group.tone === "high" && items.length === 0 ? "low" : group.tone]} alt="" />
-              <h3>
-                <span>{group.key}</span> {group.text}
-              </h3>
-              <p className="z-cnt">
-                <b>{items.length}</b>개
-              </p>
-            </header>
-            {items.length > 0 ? (
-              <>
-                <ul>
-                  {items.map((item, index) => (
-                    <FitRow
-                      key={item.id}
-                      item={item}
-                      small={group.tone === "low"}
-                      later={!all && index >= FIRST[group.tone]}
-                    />
-                  ))}
-                </ul>
-                {more > 0 ? (
-                  <button
-                    type="button"
-                    className="z-more"
-                    aria-expanded={all}
-                    onClick={() =>
-                      setWide((keys) => (all ? keys.filter((key) => key !== group.key) : [...keys, group.key]))
-                    }
-                  >
-                    {all ? "접기" : `${more}개 더 보기`}
-                  </button>
-                ) : null}
-              </>
-            ) : (
-              <p className="z-none">
-                {group.tone === "high" && labels.length > 0
-                  ? `${labels.join(", ")}${objectParticle(labels[labels.length - 1] ?? "")} 알려 주면 여기로 올라와요.`
-                  : "지금은 없어요."}
-              </p>
-            )}
-          </section>
-        );
-      })}
+      {children ? (
+        <>
+          {tiers.slice(0, -1)}
+          <div className="z-side">
+            {tiers.slice(-1)}
+            {children}
+          </div>
+        </>
+      ) : (
+        tiers
+      )}
       {ready.length > 0 ? (
         <p className="z-ready">
           <b>다음 신청을 준비해요</b> {ready.map((item) => screenText(item.name)).join(", ")}
