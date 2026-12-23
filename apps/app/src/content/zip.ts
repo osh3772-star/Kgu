@@ -50,6 +50,18 @@ export const TIMETABLE_META = {
   description: "시간표 캡처를 올리면 강의명과 강의실을 읽어 주간 시간표와 캘린더에 넣어 줘요. 지난 학기까지 한 번에 올릴 수 있어요.",
 } as const;
 
+/** 첫 화면 비교("기존엔 8곳")에 보여 주는 곳. 숫자는 이 목록을 세어 쓴다. 이 사이트에서 대신 챙기는 일과 이어진 곳만 넣는다 */
+export const USUAL_PLACES = [
+  "경기대 장학지원팀",
+  "경기대 학사일정",
+  "경기대 BARUN",
+  "경기대 인재개발처 공지",
+  "한국장학재단",
+  "에브리타임",
+  "취업 사이트",
+  "인턴 사이트",
+] as const;
+
 export type TopicKey = "credits" | "books" | "coins" | "career" | "calendar";
 
 export type Topic = {
