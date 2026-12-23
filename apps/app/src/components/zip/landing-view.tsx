@@ -193,7 +193,10 @@ export function LandingView() {
         {answered ? MY_CTA : START_CTA}
       </a>
       <header className="z-lbar">
-        {LOGO}
+        {/* 이미 첫 화면이라 NavLink로는 아무 일도 없다. 일반 링크로 새로고침한다 */}
+        <a href="/" aria-label={`${ZIP_NAME} 새로고침`}>
+          {LOGO}
+        </a>
         <TopMenu />
       </header>
 
