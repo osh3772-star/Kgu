@@ -56,7 +56,7 @@ export function HeardCourses({
                 <span className="z-check-box" aria-hidden="true">{on ? "✓" : ""}</span>
                 <span>
                   <strong>{course.name}</strong>
-                  {course.kind} · {course.terms.map(termLabel).join(", ")}
+                  {[...course.heardAs, course.kind, ...course.terms.map(termLabel)].join(" · ")}
                   {course.credits !== null ? ` · ${course.credits}학점` : ""}
                 </span>
               </button>

@@ -97,8 +97,10 @@ test("필수교양도 찾는다: 띄어쓰기와 단계 번호가 달라도 같�
   for (const year of ["", "2022", "2023", "2024", "2025", "2026"]) {
     assert.deepEqual(found(year, "재무관리", "사고와표현", "대학영어1"), ["재무관리", "사고와 표현", "대학영어"], year);
   }
-  // 대학영어를 두 번 들어도 필수는 한 번이다
-  assert.deepEqual(found("2024", "대학영어Ⅰ", "대학영어 2"), ["대학영어"]);
+  // 대학영어2~5와 제2외국어는 외국어영역이고, 여러 과목을 들어도 요건은 한 번이다
+  assert.deepEqual(found("2024", "대학영어Ⅰ", "대학영어 2"), ["대학영어", "외국어영역"]);
+  assert.deepEqual(found("2024", "대학영어3(생활영어)"), ["외국어영역"]);
+  assert.deepEqual(found("2024", "대학영어2", "일본어입문"), ["외국어영역"]);
   // 이름을 확인하지 못한 교양과 비슷한 이름은 넘겨짚지 않는다
   assert.deepEqual(found("2024", "영어회화", "기초일본어", "사고와토론"), []);
   // 교양 기준표가 없는 학번에는 다른 해의 표를 대지 않는다
@@ -106,24 +108,27 @@ test("필수교양도 찾는다: 띄어쓰기와 단계 번호가 달라도 같�
 });
 
 test("핵심교양도 찾아서 어떤 과목인지 구분을 붙인다", () => {
-  const classes = ["재무관리", "사고와표현", "삶과 철학", "Introduction to Globalization", "유라시아공동체의이해", "공학윤리", "실용요가 Ⅰ"];
+  const classes = ["재무관리", "사고와표현", "일본어입문", "삶과 철학", "Introduction to Globalization", "유라시아공동체의이해", "공학윤리", "호모나랜스 : 이야기하는 인간", "경제ㆍ사회지표의 이해와 활용"];
   const found = coursesToMark([spring(...classes)], asStudent("경영학전공", "2024"), "2026-12-22");
   assert.deepEqual(
-    found.map((course) => [course.kind, course.name, course.credits]),
+    found.map((course) => [course.kind, course.name, course.credits, ...course.heardAs]),
     [
       ["전공필수", "재무관리", 3],
       ["필수교양", "사고와 표현", 3],
+      // 요건 이름과 다르면 시간표에 적힌 이름을 같이 보여 준다
+      ["필수교양", "외국어영역", 3, "일본어입문"],
       ["핵심교양", "삶과철학", 3],
       ["핵심교양", "Introduction to Globalization", 3],
       ["핵심교양", "유라시아공동체의이해", 2],
       ["핵심교양", "공학윤리", 3],
-      ["핵심교양", "실용요가1", 3],
+      ["핵심교양", "호모나랜스:이야기하는인간", 3],
+      ["핵심교양", "경제·사회지표의이해와활용", 3],
     ],
   );
   // 영역이 다른 2022학번과 필수 영역이 없는 2023학번에는 이 과목표를 대지 않는다
   for (const year of ["2022", "2023"]) assert.deepEqual(names([spring("삶과철학")], asStudent("경영학전공", year), "2026-12-22"), [], year);
   // 비슷해도 목록에 없는 이름은 넘겨짚지 않는다
-  assert.deepEqual(names([spring("생명윤리", "영화의이해", "삶과철학2")], asStudent("경영학전공", "2024"), "2026-12-22"), []);
+  assert.deepEqual(names([spring("생명윤리", "현대사회와법치", "삶과철학2")], asStudent("경영학전공", "2024"), "2026-12-22"), []);
 });
 
 test("과목 이름은 저장했다 읽어도 잘리지 않는다", () => {

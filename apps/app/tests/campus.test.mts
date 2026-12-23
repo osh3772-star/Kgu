@@ -186,14 +186,14 @@ test("공식 필수과목과 직접 추가한 과목이 중복 없이 합쳐지�
 test("필수교양도 남은 필수과목에 들어가고, 표시하면 빠진다", () => {
   const before = student({ admissionYear: "2024" });
   const after = student({ admissionYear: "2024" }, { takenCourses: ["재무관리", "사고와 표현", "대학영어"] });
-  assert.equal(remainingRequiredCourses(before).length, 14);
-  assert.equal(remainingRequiredCourses(after).length, 11);
+  assert.equal(remainingRequiredCourses(before).length, 15);
+  assert.equal(remainingRequiredCourses(after).length, 12);
   assert.deepEqual(
     remainingRequiredCourses(after).filter((item) => item.kind === "general").map((item) => item.name),
-    ["진성애인성", "지역문제의창의적해결", "소프트웨어기초"],
+    ["진성애인성", "지역문제의창의적해결", "외국어영역", "소프트웨어기초"],
   );
   // 직접 적어 둔 같은 과목은 두 번 세지 않는다
-  assert.equal(remainingRequiredCourses(student({ admissionYear: "2024" }, { required: ["사고와표현"] })).length, 14);
+  assert.equal(remainingRequiredCourses(student({ admissionYear: "2024" }, { required: ["사고와표현"] })).length, 15);
 });
 
 test("핵심교양은 영역별로 세고, 남은 필수과목 수에는 넣지 않는다", () => {
@@ -240,7 +240,8 @@ test("공학인증 대상자용 과목을 다 들었으면, 영역이 모자라�
   assert.deepEqual(core(["공학윤리", "특허와기술개발"]), [1, 1, true]);
   // 영역 2개를 채웠으면 대상자인지와 상관없이 다 들은 것이다
   assert.deepEqual(core(["공학윤리", "특허와기술개발", "삶과철학"]), [2, 0, false]);
-  // 이 기준이 적힌 2024학번 표에만 댄다
+  // 이 기준이 적힌 2024·2025학번 표에만 댄다
+  assert.deepEqual(core(["공학윤리", "특허와기술개발"], "2025"), [1, 1, true]);
   assert.deepEqual(core(["공학윤리", "특허와기술개발"], "2026"), [1, 1, false]);
   const all = remainingRequiredCourses(student(cs)).map((item) => item.name);
   const { books } = myResultStates(student(cs, { takenCourses: [...all, "공학윤리", "특허와기술개발"] }), null, [], null);
