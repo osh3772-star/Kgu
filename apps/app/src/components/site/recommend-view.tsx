@@ -54,6 +54,7 @@ import {
   withoutReceived,
 } from "@/lib/manager-engine";
 import { screenText } from "@/lib/sentences";
+import { sourceLinkText } from "@/lib/source-link";
 import { makeId, useManager } from "@/state/manager-store";
 import { layout } from "@/theme/tokens";
 
@@ -515,8 +516,8 @@ function ScholarshipDetailDialog({
           </button>
         )}
         {item.sourceUrl ? (
-          <ExternalLink href={item.sourceUrl} className="btn sm" label={`${item.sourceLabel} 공고 원문 보기 (새 탭)`}>
-            공고 원문 보기
+          <ExternalLink href={item.sourceUrl} className="btn sm" label={`${item.sourceLabel} ${sourceLinkText(item.sourceUrl, "공고 원문 보기")} (새 탭)`}>
+            {sourceLinkText(item.sourceUrl, "공고 원문 보기")}
           </ExternalLink>
         ) : (
           <span className="meta small">{item.sourceLabel}</span>

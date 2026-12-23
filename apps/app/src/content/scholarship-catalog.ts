@@ -24,6 +24,8 @@ const KOSAF_URL = "https://www.kosaf.go.kr";
 /** 한국장학재단 "지원대상" 화면. 심사 기준(학점·백분위·구간)이 적혀 있다 */
 const KOSAF_TYPE1_URL = "https://www.kosaf.go.kr/ko/scholar.do?pg=scholarship05_12_01_01&tab=1";
 const KOSAF_MULTICHILD_URL = "https://www.kosaf.go.kr/ko/scholar.do?pg=scholarship05_12_10";
+/** 대통령과학·국가우수(이공계)·인문100년을 모아 둔 "국가우수 장학금" 안내 */
+const KOSAF_MERIT_URL = "https://www.kosaf.go.kr/ko/scholar.do?pg=scholarship_submain03&naviParam=JH,04,00,00";
 const KOSAF_WORK_URL = "https://www.kosaf.go.kr/ko/scholar.do?pg=scholarship05_04_01";
 /** 경기대 장학지원팀 교내장학금 안내(선발 기준·지급액 표) */
 const KGU_SCHOLARSHIP_URL = "https://www.kyonggi.ac.kr/scholarship/contents.do?key=3067";
@@ -167,7 +169,7 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     prepHint:
       "성적증명서·자기소개서·추천서 초안을 미리 정리해 두면 학교 추천 마감에 맞추기 쉬워요.",
     desc: "성적이 우수한 학생을 학교가 추천하고 재단이 뽑아요. 이공계는 신입생과 3학년, 인문·사회계열(인문100년장학금)은 1학년과 3학년이 대상이에요. 인문100년 3학년은 총 평균 3.6/4.5 이상이 기준이에요.",
-    sourceUrl: KOSAF_URL,
+    sourceUrl: KOSAF_MERIT_URL,
     sourceLabel: "한국장학재단",
     generic: true,
     confirm: "학교 추천을 받아야 해요. 올해 공고에서 성적 기준과 추천 일정을 확인해 주세요",

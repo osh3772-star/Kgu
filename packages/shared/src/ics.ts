@@ -1,7 +1,8 @@
 /**
  * 일정을 다른 캘린더(구글 캘린더 등)로 보내는 순수 함수들.
  * - googleCalendarLink: 로그인·OAuth 없이 구글 캘린더의 "일정 만들기" 화면을 미리 채워 여는 주소
- * - buildIcs: iCalendar(.ics, RFC 5545) 문서. kgu-api의 구독 주소와 웹의 "파일로 받기"가 같이 쓴다.
+ * - buildIcs: iCalendar(.ics, RFC 5545) 문서. kgu-api의 구독 주소와 웹의 "일정 넣기"가 같이 쓴다.
+ * - scheduleMarks: 신청 기간을 시작하는 날과 마감하는 날로 나눈다. 이름·링크·알림이 앱과 구독 파일에서 갈리지 않게 여기 한 곳에만 둔다.
  * 날짜는 한국 시간 기준 YYYY-MM-DD이고, 모두 종일 일정으로 만든다.
  */
 
@@ -65,6 +66,52 @@ export function eventRange(start: string, end: string | null): { readonly start:
   if (!isDate(start)) return null;
   const last = isDate(end) && end >= start ? end : start;
   return { start, end: last };
+}
+
+/**
+ * 달력에 넣는 짧은 이름. 앞에 붙은 연도·학기와 맨 뒤 괄호·"신청/모집/선발/마감"을 뺀다.
+ * "마감"이나 "시작"은 따로 적으므로 이름은 어느 장학금인지만 알려 주면 된다.
+ */
+export function cellTitle(title: string): string {
+  const short = title
+    .replace(/\s+마감$/, "")
+    .replace(/\s*\([^()]*\)\s*$/, "")
+    .replace(/^20\d\d(?:년도|학년도|년)?\s+(?:[12]학기\s+)?/, "")
+    .replace(/\s+(?:신청|모집|선발|접수)$/, "")
+    .trim();
+  return short || title.trim();
+}
+
+const KOSAF_NOTICE_LIST_URL = "https://www.kosaf.go.kr/ko/notice.do";
+/** 한국장학재단 "2027년 1학기 국가장학금 1차 신청 일정 및 신청매뉴얼 안내"(신청 1/7 18시, 서류·가구원 동의 1/14 18시) */
+export const KOSAF_FIRST_NOTICE_URL = `${KOSAF_NOTICE_LIST_URL}?mode=view&seqNo=21508`;
+
+/** 국가장학금 1차 일정이 공지 목록을 가리키면 실제 공지로 보낸다 */
+export function scheduleSourceUrl(title: string, url: string): string {
+  return url === KOSAF_NOTICE_LIST_URL && title.startsWith("국가장학금 1차 신청 (2027년 1학기)") ? KOSAF_FIRST_NOTICE_URL : url;
+}
+
+/**
+ * 공식 일정 하나를 캘린더에 넣을 일정으로 바꾼다. 시작하는 날과 마감하는 날을 하루짜리로 나누고, 날짜가 없으면 빈 목록이다.
+ * 신청 기간을 그대로 넣으면 몇 주짜리 막대가 매일 보여서 마감이 묻힌다.
+ */
+export function scheduleMarks(schedule: {
+  readonly id: string;
+  readonly title: string;
+  readonly start: string | null;
+  readonly end: string | null;
+  readonly endTimeKst?: string | null;
+  readonly note: string;
+  readonly url: string | null;
+}): ExportEvent[] {
+  const { id, title, start, end, endTimeKst, note, url } = schedule;
+  const name = cellTitle(title);
+  const period = start && end && start !== end ? `신청 기간: ${start} ~ ${end}` : "";
+  const day = { end: null, url, description: [title, period, note].filter(Boolean).join("\n") };
+  const marks: ExportEvent[] = [];
+  if (start && start !== end) marks.push({ ...day, uid: `${id}-start@jangak`, title: `${name} 시작`, start, reminderDays: [0] });
+  if (end) marks.push({ ...day, uid: `${id}@jangak`, title: `${name} 마감`, start: end, ...(endTimeKst ? { endTimeKst } : {}) });
+  return marks;
 }
 
 /** 구글 캘린더 "일정 만들기" 화면 주소. 날짜가 틀리면 null. */
@@ -134,6 +181,12 @@ function alarmTrigger(range: { readonly start: string; readonly end: string }, d
   return `TRIGGER;VALUE=DATE-TIME:${compact(day)}T000000Z`;
 }
 
+/** 알림 문구. 하루짜리는 제목에 "마감"이나 "시작"이 이미 있으니 며칠 전인지만 적는다(시작하는 날에 "오늘 마감"이라고 뜨지 않게) */
+function alarmLabel(range: { readonly start: string; readonly end: string }, days: number): string {
+  if (range.start === range.end) return days === 0 ? "오늘" : `${days}일 전`;
+  return days === 0 ? "오늘 마감" : `마감 ${days}일 전`;
+}
+
 function stamp(nowMs: number): string {
   return `${new Date(nowMs).toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`;
 }
@@ -170,12 +223,11 @@ export function buildIcs(options: {
     if (event.url && /^https?:\/\/\S+$/i.test(event.url)) lines.push(`URL:${event.url}`);
     lines.push("TRANSP:TRANSPARENT");
     for (const days of normalizeReminderDays(event.reminderDays)) {
-      const alarmLabel = days === 0 ? "오늘 마감" : `마감 ${days}일 전`;
       lines.push(
         "BEGIN:VALARM",
         "ACTION:DISPLAY",
         alarmTrigger(range, days),
-        `DESCRIPTION:${escapeIcsText(`${event.title} (${alarmLabel})`)}`,
+        `DESCRIPTION:${escapeIcsText(`${event.title} (${alarmLabel(range, days)})`)}`,
         "END:VALARM",
       );
     }

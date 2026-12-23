@@ -1,10 +1,12 @@
 import { parseAiCheck } from "@kgu/shared/ai-check";
+import { scheduleSourceUrl } from "@kgu/shared/ics";
 import type { TargetGpaScale, TargetNeedKey } from "@kgu/shared";
 import type {
   CalendarScheduleItem,
   ScheduleKind,
   ScheduleTarget,
 } from "./calendar-engine.ts";
+import { repairKosafUrl } from "./source-link.ts";
 
 /**
  * 서버에서 받은 일정·공공데이터를 화면에 쓰기 전에 검사한다.
@@ -163,7 +165,8 @@ export function parseScheduleRow(
   }
   const id = text(raw["id"]);
   const title = text(raw["title"]);
-  const sourceUrl = httpUrl(raw["sourceUrl"]);
+  const listedUrl = httpUrl(raw["sourceUrl"]);
+  const sourceUrl = title && listedUrl ? scheduleSourceUrl(title, listedUrl) : listedUrl;
   const kind = raw["kind"];
   const rawStatus = raw["status"];
   const validStatus =
@@ -544,6 +547,7 @@ export function parsePublicScholarships(
     if (!name || !end) {
       continue;
     }
+    const link = httpUrl(raw["link"]);
     items.push({
       name,
       org: text(raw["org"]),
@@ -554,7 +558,7 @@ export function parsePublicScholarships(
       support: text(raw["support"]),
       income: text(raw["income"]),
       grade: text(raw["grade"]),
-      link: httpUrl(raw["link"]),
+      link: link ? repairKosafUrl(link) : null,
     });
   }
   return {

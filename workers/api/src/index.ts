@@ -20,6 +20,8 @@ import {
   parseStudentJevCheck,
   rankJobPostings,
   resolveReportSchema,
+  scheduleMarks,
+  scheduleSourceUrl,
   scheduleStatusPatchSchema,
   TIMETABLE_IMAGE_MAX,
   timetableReadRequestSchema,
@@ -198,7 +200,7 @@ function kstTime(iso: string | null): string | null {
   return new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);
 }
 
-/** 검수 완료 일정을 구독용 종일 일정으로 바꾼다. 날짜가 하나도 없는 일정(상시)은 뺀다. */
+/** 검수 완료 일정을 구독용 종일 일정으로 바꾼다. 날짜가 하나도 없는 일정(상시)은 빠진다. */
 export function schedulesToExportEvents(
   schedules: readonly {
     id: string;
@@ -209,22 +211,16 @@ export function schedulesToExportEvents(
   }[],
 ): ExportEvent[] {
   return schedules.flatMap((schedule) => {
-    const start = kstDate(schedule.startsAt);
-    const end = kstDate(schedule.endsAt);
-    const first = start ?? end;
-    if (!first) return [];
-    const endTimeKst = kstTime(schedule.endsAt);
-    return [
-      {
-        uid: `${schedule.id}@jangak`,
-        title: start ? schedule.title : `[마감] ${schedule.title}`,
-        start: first,
-        end,
-        description: "대학생zip에서 검수한 일정이에요. 신청 전에 원문 공고를 꼭 확인하세요.",
-        url: schedule.sourceUrl,
-        ...(endTimeKst && endTimeKst !== "00:00" ? { endTimeKst } : {}),
-      },
-    ];
+    const endTime = kstTime(schedule.endsAt);
+    return scheduleMarks({
+      id: schedule.id,
+      title: schedule.title,
+      start: kstDate(schedule.startsAt),
+      end: kstDate(schedule.endsAt),
+      endTimeKst: endTime === "00:00" ? null : endTime,
+      note: "대학생zip에서 검수한 일정이에요. 신청 전에 원문 공고를 꼭 확인하세요.",
+      url: scheduleSourceUrl(schedule.title, schedule.sourceUrl),
+    });
   });
 }
 

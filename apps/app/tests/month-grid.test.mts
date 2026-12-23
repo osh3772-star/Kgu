@@ -6,6 +6,7 @@ import {
   buildMonth,
   countInMonth,
   eventsOn,
+  nextDeadline,
   formatDayTitle,
   kstDay,
   kstTime,
@@ -61,7 +62,7 @@ test("달을 넘기면 해가 바뀐다", () => {
   assert.deepEqual(shiftMonth(2026, 5, 12), { year: 2027, month: 5 });
 });
 
-test("그날 일정: 마감 → 시작 → 신청 기간 중 순서, 범위 밖은 없음", () => {
+test("그날 일정: 시작하는 날과 마감하는 날만 뜨고, 신청 기간 사이의 날에는 뜨지 않는다", () => {
   const events = [
     event({ id: "national", start: "2026-11-24", end: "2027-01-07" }),
     event({ id: "dream", start: "2026-12-19", end: "2026-12-30" }),
@@ -72,9 +73,11 @@ test("그날 일정: 마감 → 시작 → 신청 기간 중 순서, 범위 밖�
   assert.deepEqual(on, [
     ["close", "end"],
     ["dream", "start"],
-    ["national", "during"],
   ]);
+  assert.deepEqual(eventsOn(events, "2026-12-25"), []);
   assert.deepEqual(eventsOn(events, "2027-01-08"), []);
+  assert.equal(nextDeadline(events, "2026-12-25")?.id, "dream");
+  assert.equal(nextDeadline(events, "2027-01-07"), null);
   // 시작일만 있거나 마감일만 있으면 그날만 표시한다.
   assert.deepEqual(
     eventsOn([event({ id: "only-end", end: "2027-03-15" })], "2027-03-14"),

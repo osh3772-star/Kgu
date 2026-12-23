@@ -50,6 +50,7 @@ import {
   type ScholarshipKind,
 } from "./manager-engine.ts";
 import { kstDay, todayKst } from "./month-grid.ts";
+import { jobSourceUrl } from "./source-link.ts";
 
 /** 이 날수 안에 끝나면 급한 일로 보고 주황으로 표시한다 */
 export const HOT_DAYS = 7;
@@ -780,7 +781,7 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
       to: saved.deadline,
       until: "까지",
       action: { label: "인턴·취업 열기", href: "/jobs", external: false },
-      sourceUrl: saved.sourceUrl,
+      sourceUrl: jobSourceUrl(saved),
     });
   }
 

@@ -1,29 +1,22 @@
 import { classesOn } from "@kgu/shared";
-import { appleSubscribeLink, buildIcs, googleCalendarLink, googleSubscribeLink, type ExportEvent } from "@kgu/shared/ics";
-import { useEffect, useRef, useState } from "react";
+import { cellTitle, googleCalendarLink, type ExportEvent } from "@kgu/shared/ics";
+import { useEffect, useState } from "react";
 
+import { CalendarSync } from "@/components/site/calendar-sync";
 import { EntryDialog, entryToDraft, ScholarshipPicker, type EntryDraft } from "@/components/site/entry-dialog";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
-import { usePageRestored } from "@/hooks/use-page-restored";
 import {
   entriesInMonth,
   entriesOn,
-  entriesToSync,
   entryTitle,
   entryToExport,
-  scheduleToExport,
-  upcomingToExport,
+  marksToExport,
 } from "@/lib/calendar-mine";
 import {
   googleSaveOutcome,
-  googleSyncMessage,
-  syncGoogleCalendarEntries,
   upsertGoogleCalendarEvent,
-  type SyncEntryInput,
 } from "@/lib/google-calendar";
-import { isAppleDevice } from "@/lib/google-calendar-connect";
-import { connectGoogleCalendar } from "@/lib/kakao-auth";
-import { activeEntries, findEntryByRef, type CalendarEntry } from "@/lib/manager-engine";
+import { findEntryByRef } from "@/lib/manager-engine";
 import { useAppStore } from "@/state/app-store";
 import {
   buildMonth,
@@ -31,6 +24,7 @@ import {
   eventsOn,
   formatDayTitle,
   monthOf,
+  nextDeadline,
   shiftMonth,
   todayKst,
   WEEKDAYS,
@@ -42,16 +36,17 @@ import { shortRoom } from "@/lib/timetable-plan";
 import { useManager } from "@/state/manager-store";
 import { DEMO_CLOCK } from "@/content/zip";
 import { screenText } from "@/lib/sentences";
+import { sourceLinkText } from "@/lib/source-link";
 
-const MARK_LABEL: Readonly<Record<DayMark, string>> = { end: "마감", start: "시작", during: "신청 기간" };
-const MARK_TAG: Readonly<Record<DayMark, string>> = { end: "tag no", start: "tag ok", during: "tag gray" };
+const MARK_LABEL: Readonly<Record<DayMark, string>> = { end: "마감", start: "시작" };
+const MARK_TAG: Readonly<Record<DayMark, string>> = { end: "tag no", start: "tag ok" };
 /** 큰 화면에서 칸마다 보여 줄 일정 수. 나머지는 "+n" */
-const CELL_LIMIT = 2;
+const CELL_LIMIT = 3;
 /** 큰 화면에서 칸마다 보여 줄 수업 수. 마감이 묻히지 않게 일정 아래에 따로 센다 */
 const CLASS_LIMIT = 3;
 
 function dayLabel(date: string, events: readonly DayEvent[], mine: number, lessons: number): string {
-  const counts = (["end", "start", "during"] as const)
+  const counts = (["end", "start"] as const)
     .map((mark) => ({ mark, n: events.filter((event) => event.mark === mark).length }))
     .filter((item) => item.n > 0)
     .map((item) => `${MARK_LABEL[item.mark]} ${item.n}개`);
@@ -60,268 +55,8 @@ function dayLabel(date: string, events: readonly DayEvent[], mine: number, lesso
   return `${formatDayTitle(date)}${counts.length > 0 ? `, ${counts.join(", ")}` : ", 일정 없음"}`;
 }
 
-/** 내 일정·메모를 .ics 파일로 내려받게 한다(구글 캘린더 → 설정 → 가져오기). */
-function downloadMine(entries: readonly CalendarEntry[]): void {
-  const ics = buildIcs({ name: "대학생zip 내 일정", events: entries.map(entryToExport), nowMs: Date.now() });
-  const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "daehaksaeng-zip-calendar.ics";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-/** 공식 일정 구독 주소(kgu-api). 주소가 없으면 null */
-function feedUrl(): string | null {
-  const base = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-  return base && /^https:\/\//.test(base) ? `${base}/api/calendar.ics` : null;
-}
-
-function toSyncInput(entry: CalendarEntry): SyncEntryInput {
-  return {
-    id: entry.id,
-    event: entryToExport(entry),
-    googleEventId: entry.googleEventId ?? null,
-    deleted: entry.deleted === true,
-  };
-}
-
-/** 삼성전자서비스의 구글 계정 일정 동기화 안내(2026-12-22 확인) */
-const SAMSUNG_SYNC_GUIDE = "https://www.samsungsvc.co.kr/solution/40173";
-
-function CalendarSync({
-  entries,
-  events,
-  today,
-}: {
-  readonly entries: readonly CalendarEntry[];
-  readonly events: readonly CalendarEvent[];
-  readonly today: string;
-}) {
-  const { ready, markEntrySynced, removeEntry, notify } = useManager();
-  const {
-    googleCalendarToken,
-    googleCalendarConnect,
-    acknowledgeGoogleCalendarConnect,
-    clearGoogleCalendarToken,
-  } = useAppStore();
-  const [syncing, setSyncing] = useState(false);
-  const [connecting, setConnecting] = useState(false);
-  // 알림(토스트)은 3초 뒤 사라져 놓치기 쉬우므로 연결·동기화 결과는 이 칸 안에 남겨 둔다.
-  const [result, setResult] = useState<{ readonly ok: boolean; readonly text: string } | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const feed = feedUrl();
-  const active = activeEntries(entries);
-  const waiting = entriesToSync(entries);
-  const official = upcomingToExport(events, today);
-  const checking = googleCalendarConnect?.status === "checking";
-
-  usePageRestored(() => setConnecting(false));
-
-  const returned = googleCalendarConnect !== null;
-  useEffect(() => {
-    if (returned) box.current?.scrollIntoView({ block: "center" });
-  }, [returned]);
-
-  const handleConnect = async () => {
-    setResult(null);
-    setConnecting(true);
-    const started = await connectGoogleCalendar();
-    if (started.status === "redirecting") return;
-    setConnecting(false);
-    setResult({
-      ok: false,
-      text:
-        started.status === "error"
-          ? started.message
-          : "지금은 구글 캘린더를 바로 연결할 수 없어요. 아래 다른 방법으로 옮겨 주세요.",
-    });
-  };
-
-  const send = async (items: readonly SyncEntryInput[], justConnected = false) => {
-    if (!googleCalendarToken) return;
-    setResult(null);
-    setSyncing(true);
-    const done = await syncGoogleCalendarEntries(googleCalendarToken, items);
-    for (const [id, googleEventId] of Object.entries(done.syncedIds)) {
-      markEntrySynced(id, googleEventId, "synced");
-    }
-    for (const id of done.removedIds) {
-      removeEntry(id);
-    }
-    setSyncing(false);
-    if (done.authRequired) clearGoogleCalendarToken();
-    setResult({ ok: !done.authRequired && done.failed === 0, text: googleSyncMessage(done, justConnected) });
-  };
-
-  // 구글에서 막 돌아왔으면 결과를 알리고, 연결됐으면 밀린 일정을 바로 보낸다(내 일정을 다 불러온 뒤 한 번만).
-  useEffect(() => {
-    if (googleCalendarConnect?.status === "failed") {
-      acknowledgeGoogleCalendarConnect();
-      setResult({ ok: false, text: googleCalendarConnect.message });
-      return;
-    }
-    if (googleCalendarConnect?.status !== "connected" || !ready || !googleCalendarToken) return;
-    acknowledgeGoogleCalendarConnect();
-    if (waiting.length > 0) {
-      void send(waiting.map(toSyncInput), true);
-    } else {
-      setResult({ ok: true, text: "연결했어요. 이제 일정을 담으면 구글 캘린더에도 같이 들어가요." });
-    }
-  }, [googleCalendarConnect, ready, googleCalendarToken]);
-
-  return (
-    <div className="mcal-sync" ref={box}>
-      <h3>다른 캘린더로 보기</h3>
-      <p className={`mcal-sync-msg${result ? (result.ok ? " ok" : " err") : ""}`} role="status">
-        {result?.text}
-      </p>
-      <ul>
-        <li>
-          <span>
-            <b>구글 캘린더</b> {googleCalendarToken ? <span className="tag ok">연결됨</span> : null}{" "}
-            {googleCalendarToken && waiting.length > 0 ? (
-              <span className="tag warn">동기화 대기 {waiting.length}건</span>
-            ) : null}
-            <span className="meta small">
-              {" "}
-              · 연결하면 담은 일정이 구글에도 들어가고, 고치거나 지운 것도 맞춰져요. 지금 로그인한 계정은 바뀌지 않아요.
-            </span>
-          </span>
-          {googleCalendarToken ? (
-            <span className="mcal-sync-btns">
-              <button
-                type="button"
-                className="btn sm primary"
-                disabled={syncing || entries.length === 0}
-                onClick={() => void send(entries.map(toSyncInput))}
-              >
-                {syncing
-                  ? "동기화 중…"
-                  : entries.length === 0
-                    ? "담은 일정 없음"
-                    : waiting.length > 0
-                      ? `지금 동기화 (${waiting.length}건 대기)`
-                      : `지금 동기화 (${active.length}개)`}
-              </button>
-              {official.length > 0 ? (
-                <button
-                  type="button"
-                  className="btn sm"
-                  disabled={syncing}
-                  onClick={() => void send(official.map((event) => ({ id: event.uid, event })))}
-                >
-                  공식 일정 넣기 ({official.length}개)
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="btn sm"
-                disabled={syncing}
-                onClick={() => {
-                  clearGoogleCalendarToken();
-                  setResult({ ok: true, text: "구글 캘린더 연결을 해제했어요. 이미 넣은 일정은 구글에 그대로 있어요." });
-                }}
-              >
-                연결 해제
-              </button>
-            </span>
-          ) : (
-            <button
-              type="button"
-              className="btn sm primary"
-              disabled={connecting || checking}
-              onClick={() => void handleConnect()}
-            >
-              {checking ? "연결을 확인하는 중…" : connecting ? "구글로 이동하는 중…" : "구글 캘린더 권한 연결"}
-            </button>
-          )}
-        </li>
-        {feed ? (
-          <li>
-            <span>
-              <b>애플 캘린더</b>
-              <span className="meta small">
-                {" "}
-                · 아이폰·아이패드·맥에서 누르면 공식 일정을 구독해요. 새 일정이 생기면 따라 들어와요.
-              </span>
-            </span>
-            <a
-              href={appleSubscribeLink(feed)}
-              className="btn sm"
-              onClick={(event) => {
-                if (isAppleDevice(window.navigator.userAgent)) return;
-                event.preventDefault();
-                setResult({ ok: false, text: "애플 캘린더 구독은 아이폰·아이패드·맥에서 눌러야 열려요." });
-              }}
-            >
-              애플 캘린더에 구독
-            </a>
-          </li>
-        ) : null}
-        <li>
-          <span>
-            <b>삼성 캘린더</b>
-            <span className="meta small">
-              {" "}
-              · 구글 캘린더에 넣은 일정이 함께 보여요. 안 보이면 휴대폰 설정 → 계정 및 백업 → 계정 관리 → 구글 계정 → 계정
-              동기화에서 캘린더를 켜 주세요.
-            </span>
-          </span>
-          <ExternalLink href={SAMSUNG_SYNC_GUIDE} className="btn sm" label="삼성 안내 보기 (새 탭)">
-            삼성 안내 보기
-          </ExternalLink>
-        </li>
-        {feed ? (
-          <li>
-            <span>
-              <b>구글에서 공식 일정 구독 (컴퓨터만)</b>
-              <span className="meta small">
-                {" "}
-                · 휴대폰의 구글 캘린더 앱은 구독을 지원하지 않아요. 컴퓨터에서 구독하면 새 일정이 생길 때 따라 바뀌어요(바로는
-                아니고 시간이 걸려요).
-              </span>
-            </span>
-            <ExternalLink href={googleSubscribeLink(feed)} className="btn sm" label="구글 캘린더에서 공식 일정 구독하기 (새 탭)">
-              구글 캘린더에서 구독
-            </ExternalLink>
-          </li>
-        ) : null}
-        <li>
-          <span>
-            <b>내 일정·메모 파일로 받기</b>
-            <span className="meta small">
-              {" "}
-              · 연결 없이 옮기는 방법이에요. 아이폰·삼성은 받은 파일(.ics)을 열고 앱에서 "추가"를 한 번 더 눌러 주세요.
-            </span>
-          </span>
-          <button
-            type="button"
-            className="btn sm"
-            disabled={active.length === 0}
-            onClick={() => {
-              downloadMine(active);
-              notify(`내 일정 ${active.length}개를 파일로 받았어요`);
-            }}
-          >
-            {active.length === 0 ? "넣은 일정 없음" : `파일로 받기 (${active.length}개)`}
-          </button>
-        </li>
-      </ul>
-      {feed ? (
-        <p className="meta small">
-          구독이 안 열리면 이 주소를 직접 넣어요. 애플은 캘린더 추가 → 구독 캘린더 추가, 구글은 컴퓨터에서 다른 캘린더 + → URL로
-          추가: <code>{feed}</code>
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 /**
- * 월 달력. 날짜를 누르면 그날 시작·마감하는 일정과 신청 기간 중인 일정을 아래에 보여 준다.
+ * 월 달력. 날짜를 누르면 그날 시작하거나 마감하는 일정만 아래에 보여 준다.
  * 오늘 날짜는 브라우저에서 정한다(정적 HTML에는 달력 칸을 그리지 않아 빌드 날짜와 섞이지 않는다).
  */
 /** 화면이 뜨기 전에 쓸 날(빌드와 첫 그림이 같아야 한다) */
@@ -361,6 +96,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
   const mineInMonth = entriesInMonth(entries, view.year, view.month);
   const dayEvents = eventsOn(events, selected);
   const dayEntries = entriesOn(entries, selected);
+  const upcoming = nextDeadline(events, selected);
   const dayClasses = classesOn(timetables, selected);
   const move = (delta: number) => {
     const next = shiftMonth(view.year, view.month, delta);
@@ -398,19 +134,20 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
         <span>
           이번 달 시작·마감 {inMonth}개{mineInMonth > 0 ? ` · 내 일정 ${mineInMonth}개` : ""}
         </span>
-        <span>
+        {/* 휴대폰 칸에는 점만 찍히므로 점의 뜻을 적는다. PC 칸에는 글자로 적혀 있어 숨긴다 */}
+        <span className="mcal-keyname">
           <i className="mcal-key is-end" aria-hidden="true" /> 마감
         </span>
-        <span>
+        <span className="mcal-keyname">
           <i className="mcal-key is-start" aria-hidden="true" /> 시작
         </span>
-        <span>
+        <span className="mcal-keyname">
           <i className="mcal-key is-mine" aria-hidden="true" /> 내 일정·메모
         </span>
         {timetables.length > 0 ? (
           <label className="mcal-toggle">
             <input type="checkbox" checked={showClasses} onChange={(event) => setShowClasses(event.target.checked)} />
-            <i className="mcal-key is-class" aria-hidden="true" /> 수업
+            <i className="mcal-key is-class" aria-hidden="true" /> 수업도 보기
           </label>
         ) : (
           <NavLink href="/timetable">시간표를 넣으면 강의실까지 같이 떠요</NavLink>
@@ -434,13 +171,23 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
           {weeks.map((week) => (
             <tr key={week[0]?.date ?? "week"}>
               {week.map((day) => {
-                const found = eventsOn(events, day.date);
-                const marks = found.filter((item) => item.mark !== "during");
+                const marks = eventsOn(events, day.date);
                 const mine = entriesOn(entries, day.date);
                 const lessons = showClasses ? classesOn(timetables, day.date) : [];
                 const chips = [
-                  ...mine.map((entry) => ({ key: entry.id, title: entryTitle(entry), cls: "is-mine" })),
-                  ...marks.map((item) => ({ key: item.event.id, title: item.event.title, cls: `is-${item.mark}` })),
+                  // 마감이 가장 급하므로 맨 위에 둔다. 색만으로 뜻을 전하지 않게 "마감·시작"을 글자로도 적는다
+                  ...marks
+                    .filter((item) => item.mark === "end")
+                    .map((item) => ({ key: item.event.id, kind: "마감", title: cellTitle(item.event.title), cls: "is-end" })),
+                  ...mine.map((entry) => ({
+                    key: entry.id,
+                    kind: entry.end && entry.end !== entry.date ? (entry.date === day.date ? "시작" : "끝") : entry.ref ? "내 일정" : "메모",
+                    title: cellTitle(entryTitle(entry)),
+                    cls: "is-mine",
+                  })),
+                  ...marks
+                    .filter((item) => item.mark === "start")
+                    .map((item) => ({ key: item.event.id, kind: "시작", title: cellTitle(item.event.title), cls: "is-start" })),
                 ];
                 const classes = [
                   "mcal-day-btn",
@@ -456,7 +203,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                       type="button"
                       className={classes}
                       aria-pressed={day.date === selected}
-                      aria-label={dayLabel(day.date, found, mine.length, lessons.length)}
+                      aria-label={dayLabel(day.date, marks, mine.length, lessons.length)}
                       aria-current={day.date === today ? "date" : undefined}
                       onClick={() => {
                         setSelected(day.date);
@@ -468,12 +215,12 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                       </span>
                       {chips.slice(0, CELL_LIMIT).map((chip) => (
                         <span key={chip.key} className={`mcal-ev ${chip.cls}`} aria-hidden="true">
-                          {screenText(chip.title)}
+                          <b>{chip.kind}</b> {screenText(chip.title)}
                         </span>
                       ))}
                       {chips.length > CELL_LIMIT ? (
                         <span className="mcal-more" aria-hidden="true">
-                          +{chips.length - CELL_LIMIT}
+                          {chips.length - CELL_LIMIT}개 더
                         </span>
                       ) : null}
                       {lessons.slice(0, CLASS_LIMIT).map((item) => (
@@ -484,7 +231,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                       ))}
                       {lessons.length > CLASS_LIMIT ? (
                         <span className="mcal-more" aria-hidden="true">
-                          수업 +{lessons.length - CLASS_LIMIT}
+                          수업 {lessons.length - CLASS_LIMIT}개 더
                         </span>
                       ) : null}
                       {chips.length > 0 || lessons.length > 0 ? (
@@ -553,9 +300,9 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                   <span className="tag mine">{entry.ref ? "내 일정" : "메모"}</span>
                   {isSubmitted ? <span className="tag ok">제출 완료</span> : null}
                   {entry.googleSync === "synced" ? (
-                    <span className="tag ok">구글 연동됨</span>
+                    <span className="tag ok">구글에도 있음</span>
                   ) : entry.googleSync === "pending_upsert" ? (
-                    <span className="tag warn">동기화 대기</span>
+                    <span className="tag warn">구글에 보내기 전</span>
                   ) : null}
                   <span className="t">
                     {entryTitle(entry)}
@@ -576,8 +323,8 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                     onSaved={(googleEventId) => markEntrySynced(entry.id, googleEventId, "synced")}
                   />
                   {entry.url ? (
-                    <ExternalLink href={entry.url} className="btn sm" label={`${entryTitle(entry)} 원문 보기 (새 탭)`}>
-                      원문 보기
+                    <ExternalLink href={entry.url} className="btn sm" label={`${entryTitle(entry)} ${sourceLinkText(entry.url, "원문 보기")} (새 탭)`}>
+                      {sourceLinkText(entry.url, "원문 보기")}
                     </ExternalLink>
                   ) : null}
                 </li>
@@ -587,9 +334,24 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
         ) : null}
         {dayEvents.length === 0 ? (
           <p className="meta" style={{ marginTop: 6 }}>
-            {dayEntries.length === 0
-              ? "이날은 시작·마감하거나 신청 중인 일정이 없어요. 메모나 장학금을 넣어 둘 수 있어요."
-              : "이날 공식 일정은 없어요."}
+            이날 시작하거나 마감하는 일정은 없어요.
+            {upcoming?.end ? (
+              <>
+                {" "}
+                다음 마감은{" "}
+                <button
+                  type="button"
+                  className="cs-link"
+                  onClick={() => {
+                    if (!upcoming.end) return;
+                    setView(monthOf(upcoming.end));
+                    setSelected(upcoming.end);
+                  }}
+                >
+                  {screenText(`${formatDayTitle(upcoming.end)} ${cellTitle(upcoming.title)}`)}
+                </button>
+              </>
+            ) : null}
           </p>
         ) : (
           <ul>
@@ -631,8 +393,8 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                 </button>
                 <GoogleLink event={event} />
                 {event.href ? (
-                  <ExternalLink href={event.href} className="btn sm" label={`${event.title} 원문 보기 (새 탭)`}>
-                    원문 보기
+                  <ExternalLink href={event.href} className="btn sm" label={`${event.title} ${sourceLinkText(event.href, "원문 보기")} (새 탭)`}>
+                    {sourceLinkText(event.href, "원문 보기")}
                   </ExternalLink>
                 ) : null}
               </li>
@@ -658,7 +420,8 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
 }
 
 function GoogleLink({ event }: { readonly event: CalendarEvent }) {
-  const exported = scheduleToExport(event);
+  // 신청 기간 전체가 아니라 마감일 하루를 넣는다(마감일이 없으면 시작일)
+  const exported = marksToExport([event], "").at(-1);
   if (!exported) return null;
   return <GoogleSaveButton event={exported} name={event.title} existingEventId={null} />;
 }

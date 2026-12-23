@@ -1,3 +1,4 @@
+import { cellTitle } from "@kgu/shared/ics";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { ExternalLink } from "@/components/site/nav-link";
@@ -5,6 +6,7 @@ import { topicOf, TOPICS, ZIP_FABRIC, type TopicKey } from "@/content/zip";
 import { monthDay, withDate, type CampusDate, type Result, type Term } from "@/lib/campus";
 import { buildMonth, shiftMonth, WEEKDAYS } from "@/lib/month-grid";
 import { screenText } from "@/lib/sentences";
+import { sourceLinkText } from "@/lib/source-link";
 import { BAG_MOVE, BAG_WAIT, openAfter, SMALL_WIDTH, zipInside, zipRails } from "@/lib/zipper";
 import { colors } from "@/theme/tokens";
 import { ZIP_CSS } from "@/theme/zip-css";
@@ -351,11 +353,13 @@ export function DeskCalendar({
   const listed = shown.filter((date) => dayOf(date).startsWith(current.key)).sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
   const tone = (day: string): string => {
     if (listed.some((date) => date.kind === "deadline" && date.to === day)) return "z-m";
-    return shown.some((date) => date.kind === "academic" && date.from <= day && day <= date.to) ? "z-h" : "";
+    // 기간 내내 칠하면 매일 일정이 있는 것처럼 보인다. 시작하는 날과 끝나는 날만 칠한다
+    return shown.some((date) => date.kind === "academic" && (date.from === day || date.to === day)) ? "z-h" : "";
   };
   const gapText = (date: CampusDate): string => {
     const gap = Math.round((Date.parse(dayOf(date)) - Date.parse(today)) / 86_400_000);
     if (date.to < today) return "지났어요";
+    if (date.kind === "academic" && gap > 0) return `${gap}일 뒤 시작`;
     return gap > 0 ? `${gap}일 남음` : "진행 중";
   };
   return render(
@@ -401,20 +405,19 @@ export function DeskCalendar({
           <time dateTime={dayOf(date)}>{Number(dayOf(date).slice(8, 10))}일</time>
           <span>
             <strong>
-              {screenText(date.title)}
-              {date.kind === "deadline" ? " 마감" : ""}
+              {screenText(date.kind === "deadline" ? `${cellTitle(date.title)} 마감` : date.title)}
             </strong>
             <em>
               {date.kind === "deadline"
                 ? withDate(date.to, date.until)
                 : date.from === date.to
                   ? monthDay(date.from)
-                  : `${monthDay(date.to)}까지`}
+                  : `${monthDay(date.from)}부터 ${monthDay(date.to)}까지`}
               , {gapText(date)}
             </em>
           </span>
-          <ExternalLink className="z-src" href={date.sourceUrl} label={`${date.title} 원문 보기 (새 탭)`}>
-            원문 보기
+          <ExternalLink className="z-src" href={date.sourceUrl} label={`${date.title} ${sourceLinkText(date.sourceUrl, "원문 보기")} (새 탭)`}>
+            {sourceLinkText(date.sourceUrl, "원문 보기")}
           </ExternalLink>
         </li>
       ))}

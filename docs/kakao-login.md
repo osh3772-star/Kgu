@@ -4,7 +4,7 @@
 
 ## 흐름
 
-1. 로그인 화면의 "카카오톡으로 시작하기"를 누르면 `supabase.auth.signInWithOAuth({ provider: "kakao" })`가 카카오 로그인 화면으로 보낸다.
+1. 로그인 화면의 "카카오 로그인"을 누르면 `supabase.auth.signInWithOAuth({ provider: "kakao" })`가 카카오 로그인 화면으로 보낸다.
 2. 로그인이 끝나면 `{웹 주소}/calendar`로 돌아온다. PKCE 방식이라 주소의 `?code=`를 Supabase가 세션으로 바꾼다.
 3. `AppStoreProvider`가 세션을 받아 로그인 상태로 만든다. 이메일은 읽지 않고 닉네임만 화면에 쓴다.
 4. `EXPO_PUBLIC_SUPABASE_URL`·`EXPO_PUBLIC_SUPABASE_ANON_KEY`가 없으면 데모 로그인으로 동작한다.

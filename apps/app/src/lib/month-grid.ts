@@ -27,8 +27,8 @@ export type CalendarEvent = {
   readonly href: string | null;
 };
 
-/** 그날 일정이 어떤 날인지: 마감일, 시작일, 신청 기간 중 */
-export type DayMark = "end" | "start" | "during";
+/** 그날이 일정의 어떤 날인지. 사이의 날은 표시하지 않는다(몇 주짜리 공고가 매일 떠서 마감이 묻힌다) */
+export type DayMark = "end" | "start";
 
 export type DayEvent = { readonly event: CalendarEvent; readonly mark: DayMark };
 
@@ -96,7 +96,7 @@ export function buildMonth(year: number, month: number): CalendarDay[][] {
   return weeks;
 }
 
-const MARK_ORDER: Readonly<Record<DayMark, number>> = { end: 0, start: 1, during: 2 };
+const MARK_ORDER: Readonly<Record<DayMark, number>> = { end: 0, start: 1 };
 
 /** 그날의 일정. 마감 → 시작 → 신청 기간 중 순서. 시작·마감이 같은 날이면 마감으로 본다. */
 export function eventsOn(events: readonly CalendarEvent[], date: string): DayEvent[] {
@@ -106,10 +106,18 @@ export function eventsOn(events: readonly CalendarEvent[], date: string): DayEve
     let mark: DayMark | null = null;
     if (end === date) mark = "end";
     else if (start === date) mark = "start";
-    else if (start && end && start < date && date < end) mark = "during";
     if (mark) found.push({ event, mark });
   }
   return found.sort((a, b) => MARK_ORDER[a.mark] - MARK_ORDER[b.mark] || a.event.title.localeCompare(b.event.title, "ko"));
+}
+
+/** 그날 다음으로 다가오는 마감. 고른 날에 일정이 없을 때 알려 준다 */
+export function nextDeadline(events: readonly CalendarEvent[], date: string): CalendarEvent | null {
+  return (
+    events
+      .filter((event) => event.end !== null && event.end > date)
+      .sort((a, b) => (a.end ?? "").localeCompare(b.end ?? "") || a.title.localeCompare(b.title, "ko"))[0] ?? null
+  );
 }
 
 /** 그 달에 시작하거나 마감하는 일정 수(달력 머리의 요약에 쓴다) */

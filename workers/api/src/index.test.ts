@@ -370,15 +370,30 @@ test("GET /api/calendar.ics는 검수 완료 일정만 구독용 ICS로 돌려�
   assert.equal(post.status, 405);
 });
 
-test("schedulesToExportEvents는 한국 날짜로 바꾸고 마감만 있는 일정은 [마감]을 붙인다", async () => {
+test("schedulesToExportEvents는 한국 날짜로 바꾸고 시작하는 날과 마감하는 날만 하루짜리로 넣는다", async () => {
   const { schedulesToExportEvents } = await import("./index.ts");
   const events = schedulesToExportEvents([
     { id: "a", title: "국가장학금", startsAt: "2026-11-24T00:00:00.000Z", endsAt: "2027-01-07T09:00:00.000Z", sourceUrl: "https://www.kosaf.go.kr" },
     { id: "b", title: "근로장려금", startsAt: null, endsAt: "2026-12-31T14:59:00.000Z", sourceUrl: "https://www.nts.go.kr" },
     { id: "c", title: "상시", startsAt: null, endsAt: null, sourceUrl: "https://example.test" },
   ]);
-  assert.equal(events.length, 2);
-  assert.deepEqual([events[0]?.start, events[0]?.end], ["2026-11-24", "2027-01-07"]);
-  assert.equal(events[1]?.title, "[마감] 근로장려금");
-  assert.deepEqual([events[1]?.start, events[1]?.end], ["2026-12-31", "2026-12-31"]);
+  assert.deepEqual(
+    events.map((event) => [event.title, event.start, event.end]),
+    [
+      ["국가장학금 시작", "2026-11-24", null],
+      ["국가장학금 마감", "2027-01-07", null],
+      ["근로장려금 마감", "2026-12-31", null],
+    ],
+  );
+  assert.equal(new Set(events.map((event) => event.uid)).size, 3);
+  assert.equal(events[1]?.endTimeKst, "18:00");
+});
+
+test("구독 파일의 국가장학금 1차는 공지 목록이 아니라 그 공지로 간다", async () => {
+  const { schedulesToExportEvents } = await import("./index.ts");
+  const [event] = schedulesToExportEvents([
+    { id: "n", title: "국가장학금 1차 신청 (2027년 1학기)", startsAt: null, endsAt: "2027-01-07T09:00:00.000Z", sourceUrl: "https://www.kosaf.go.kr/ko/notice.do" },
+  ]);
+  assert.equal(event?.title, "국가장학금 1차 마감");
+  assert.equal(event?.url, "https://www.kosaf.go.kr/ko/notice.do?mode=view&seqNo=21508");
 });

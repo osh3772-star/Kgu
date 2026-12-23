@@ -1,10 +1,10 @@
 /**
  * 내 캘린더(직접 넣은 일정·메모)와 공공데이터 공고를 다루는 순수 함수.
  * - entriesOn: 그날에 걸친 내 일정·메모
- * - entryToExport / scheduleToExport: 구글 캘린더 링크·.ics 파일용 일정
+ * - entryToExport / marksToExport: 구글 캘린더·휴대폰에 넣을 일정
  * - publicMatchesFor: "재단마다 달라요" 같은 일반 유형 장학금에 맞는, 지금 모집 중인 실제 공고(금액·기간 있음)
  */
-import type { ExportEvent } from "@kgu/shared/ics";
+import { scheduleMarks, type ExportEvent } from "@kgu/shared/ics";
 import type { YouthPolicy } from "@kgu/shared";
 
 import type { PublicScholarship } from "./live-data.ts";
@@ -12,11 +12,13 @@ import type { CalendarEntry, ManagerState } from "./manager-engine.ts";
 import { activeEntries, CERTS_MAX, DEFAULT_CATEGORIES, LANG_SCORES_MAX, parseEntries, parseReceived } from "./manager-engine.ts";
 import type { CalendarEvent } from "./month-grid.ts";
 import { mergePlans } from "./student-plan.ts";
+import { plainNumerals } from "./sentences.ts";
 
 /** 그날(YYYY-MM-DD)에 걸친 내 일정·메모. 날짜순, 같으면 제목순 */
 export function entriesOn(entries: readonly CalendarEntry[], date: string): CalendarEntry[] {
   return activeEntries(entries)
-    .filter((entry) => entry.date <= date && date <= (entry.end ?? entry.date))
+    // 기간으로 넣은 일정도 시작하는 날과 끝나는 날에만 보여 준다
+    .filter((entry) => entry.date === date || entry.end === date)
     .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
 }
 
@@ -99,26 +101,21 @@ export function mergeManagerStates(remote: ManagerState, local: ManagerState): M
   return { profile, cats, custom, prepared, received, entries };
 }
 
-/** 공식 일정(달력 칸)을 구글 캘린더용으로. 시작일이 없으면 마감일 하루짜리 */
-export function scheduleToExport(event: CalendarEvent): ExportEvent | null {
-  const first = event.start ?? event.end;
-  if (!first) return null;
-  return {
-    uid: `${event.id}@jangak`,
-    title: event.start ? event.title : `[마감] ${event.title}`,
-    start: first,
-    end: event.end,
-    description: `${event.label} · 대학생zip에서 검수한 일정이에요. 신청 전에 원문을 확인하세요.`,
-    url: event.href,
-    ...(event.endTime ? { endTimeKst: event.endTime } : {}),
-  };
-}
-
-/** 구글 캘린더에 한 번에 넣을 공식 일정: 아직 끝나지 않은 것만 */
-export function upcomingToExport(events: readonly CalendarEvent[], today: string): ExportEvent[] {
+/** 휴대폰·구글 캘린더에 넣을 공식 일정. 시작하는 날과 마감하는 날만, 이미 지난 날은 뺀다 */
+export function marksToExport(events: readonly CalendarEvent[], today: string): ExportEvent[] {
   return events
-    .filter((event) => (event.end ?? event.start ?? "") >= today)
-    .flatMap((event) => scheduleToExport(event) ?? []);
+    .flatMap((event) =>
+      scheduleMarks({
+        id: event.id,
+        title: plainNumerals(event.title),
+        start: event.start,
+        end: event.end,
+        endTimeKst: event.endTime ?? null,
+        note: `${event.label} · 대학생zip에서 검수한 일정이에요. 신청 전에 원문을 확인하세요.`,
+        url: event.href,
+      }),
+    )
+    .filter((mark) => mark.start >= today);
 }
 
 // ── 공공데이터(한국장학재단 학자금지원정보) 맞추기 ─────────────────────────────
