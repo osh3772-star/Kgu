@@ -18,6 +18,7 @@ import { TopMenu } from "@/components/site/top-menu";
 import { ClassDialog } from "@/components/zip/class-dialog";
 import { DemoBanner } from "@/components/zip/demo-banner";
 import { EverytimeGuide } from "@/components/zip/everytime-guide";
+import { HeardCourses, useHeardAnswer } from "@/components/zip/heard-courses";
 import { Sticker, useNow, ZipStyle } from "@/components/zip/parts";
 import { CapturePicker, CapturePocket, ImportPanel, TermFields, useTimetableImport } from "@/components/zip/timetable-import";
 import { WeekGrid } from "@/components/zip/week-grid";
@@ -25,10 +26,11 @@ import { SAMPLE_CLASSES } from "@/content/timetable-sample";
 import { DEMO_CLOCK, TIMETABLE_META, ZIP_NAME } from "@/content/zip";
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
-import { monthDay } from "@/lib/campus";
+import { leftText, monthDay } from "@/lib/campus";
 import { formatDayTitle, todayKst } from "@/lib/month-grid";
+import type { ManagerProfile } from "@/lib/manager-engine";
 import type { StudentPlan } from "@/lib/student-plan";
-import { clockKst, coursesToMark, mainTimetable, nextClass, putTimetable } from "@/lib/timetable-plan";
+import { clockKst, coursesToMark, heardCredits, mainTimetable, markHeard, nextClass, putTimetable, type HeardAnswer, type HeardCourse } from "@/lib/timetable-plan";
 import { useManager } from "@/state/manager-store";
 
 const UNDO_MS = 7_000;
@@ -38,7 +40,7 @@ export function TimetableView() {
   useScreenTitle(TIMETABLE_META.title, { full: true });
   useFocusTitleOnNavigate("screen-title-timetable");
   const { ready, signedIn, state, setProfile, isDemoPreset } = useManager();
-  const { plan, major } = state.profile;
+  const { plan } = state.profile;
   const { timetables } = plan;
   const nowMs = useNow() ?? DEMO_CLOCK;
   const today = todayKst(nowMs);
@@ -46,7 +48,7 @@ export function TimetableView() {
 
   /** 보고 있는 학기. 고르지 않았으면 지금 학기 */
   const [picked, setPicked] = useState<Pick<Timetable, "year" | "term"> | null>(null);
-  const [undo, setUndo] = useState<{ readonly text: string; readonly timetables: readonly Timetable[] } | null>(null);
+  const [undo, setUndo] = useState<{ readonly text: string; readonly plan: Partial<StudentPlan>; readonly label?: string } | null>(null);
   const [added, setAdded] = useState<string | null>(null);
 
   useEffect(() => {
@@ -60,21 +62,43 @@ export function TimetableView() {
 
   const setPlan = (change: Partial<StudentPlan>): void => setProfile({ plan: { ...plan, ...change } });
   const shown = timetables.find((item) => picked && sameTerm(item, picked)) ?? mainTimetable(timetables, today);
-  const toMark = coursesToMark(timetables, major, plan.takenCourses, today);
+  // 캡처를 확인하는 동안에는 그 화면이 같이 묻는다
+  const reviewing = flow.captures.some((item) => item.read);
+  const toMark = reviewing ? [] : coursesToMark(timetables, state.profile, today);
 
-  const save = (next: readonly Timetable[]): void => {
-    setPlan({ timetables: next.reduce(putTimetable, [...timetables]) });
+  /** 답을 저장하고 알린다. 되돌리기는 과목 표시와 학점만 돌려놓는다(넣은 시간표는 남는다) */
+  const mark = (heard: HeardAnswer, extra: Partial<StudentPlan> = {}, intro = ""): void => {
+    const change = markHeard(plan, heard);
+    const left = leftText({ ...state.profile, plan: { ...plan, ...change } });
+    const did = heard.courses.length > 0 ? `필수과목 ${heard.courses.length}개를 표시했어요.` : "표시하지 않았어요.";
+    const credits = heard.addCredits ? ` ${heardCredits(heard.courses)}학점을 더해 ${left === "0학점" ? "졸업 학점을 다 채웠어요" : `졸업까지 ${left} 남았어요`}.` : "";
+    setAdded(null);
+    setUndo({
+      text: `${intro}${did}${credits}`,
+      plan: { takenCourses: plan.takenCourses, heardSkipped: plan.heardSkipped, earned: plan.earned },
+      ...(intro ? { label: "표시 되돌리기" } : {}),
+    });
+    setPlan({ ...extra, ...change });
+  };
+  const save = (next: readonly Timetable[], heard: HeardAnswer): void => {
+    const merged = { timetables: next.reduce(putTimetable, [...timetables]) };
     const newest = [...next].sort((a, b) => b.from.localeCompare(a.from))[0];
     if (newest) setPicked(newest);
-    setUndo(null);
-    setAdded(next.length > 1 ? `시간표 ${next.length}장을 넣었어요` : newest ? `${termLabel(newest)} 시간표를 넣었어요` : null);
+    const text = next.length > 1 ? `시간표 ${next.length}장을 넣었어요` : newest ? `${termLabel(newest)} 시간표를 넣었어요` : null;
+    if (heard.courses.length > 0) {
+      mark(heard, merged, text ? `${text}. ` : "");
+    } else {
+      setPlan({ ...merged, ...markHeard(plan, heard) });
+      setUndo(null);
+      setAdded(text);
+    }
     // 확인 칸이 접히면서 화면이 엉뚱한 곳에 멈추지 않게, 방금 넣은 시간표의 처음으로 데려간다
     requestAnimationFrame(() => document.getElementById("week-title")?.closest("section")?.scrollIntoView({ block: "start" }));
   };
   /** 지우거나 바꾼 뒤에는 되돌릴 수 있게 지금 것을 들고 있는다 */
   const replace = (next: readonly Timetable[], undoText: string | null): void => {
     setAdded(null);
-    setUndo(undoText ? { text: undoText, timetables } : null);
+    setUndo(undoText ? { text: undoText, plan: { timetables } } : null);
     setPlan({ timetables: next });
   };
   const startManual = (): void => {
@@ -117,25 +141,15 @@ export function TimetableView() {
         {isDemoPreset ? <DemoBanner note="아래 시간표도 예시예요." /> : null}
         <ImportPanel
           flow={flow}
-          consent={plan.timetableAiConsent}
-          saved={timetables}
+          profile={state.profile}
+          today={today}
           onConsent={() => {
             if (!plan.timetableAiConsent) setPlan({ timetableAiConsent: true });
           }}
           onSave={save}
           onManual={timetables.length === 0 ? startManual : null}
         />
-        {toMark.length > 0 ? (
-          <section className="z-jcard z-mark" aria-labelledby="mark-title">
-            <div>
-              <h2 id="mark-title">필수과목 {toMark.length}개를 이미 들었어요</h2>
-              <p className="z-sub">{toMark.join(", ")}. 지난 학기 시간표에 있어요. 표시해 두면 남은 필수과목에서 빠져요.</p>
-            </div>
-            <button type="button" className="z-btn z-n" onClick={() => setPlan({ takenCourses: [...plan.takenCourses, ...toMark] })}>
-              들은 과목으로 표시
-            </button>
-          </section>
-        ) : null}
+        {toMark.length > 0 ? <HeardCard key={toMark.map((course) => course.name).join()} found={toMark} profile={state.profile} onSave={mark} /> : null}
         {ready && shown ? (
           <SavedTimetable
             key={termLabel(shown)}
@@ -205,11 +219,11 @@ export function TimetableView() {
             <button
               type="button"
               onClick={() => {
-                setPlan({ timetables: undo.timetables });
+                setPlan(undo.plan);
                 setUndo(null);
               }}
             >
-              되돌리기
+              {undo.label ?? "되돌리기"}
             </button>
           </>
         ) : added ? (
@@ -222,6 +236,27 @@ export function TimetableView() {
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** 저장한 뒤에 학기가 끝났거나 수업을 직접 넣어서, 캡처 확인 때 묻지 못한 필수과목 */
+function HeardCard({
+  found,
+  profile,
+  onSave,
+}: {
+  readonly found: readonly HeardCourse[];
+  readonly profile: ManagerProfile;
+  readonly onSave: (heard: HeardAnswer) => void;
+}) {
+  const choice = useHeardAnswer(found, profile);
+  return (
+    <section className="z-jcard z-heard" aria-labelledby="saved-heard">
+      <HeardCourses id="saved-heard" found={found} choice={choice} profile={profile} />
+      <button type="button" className="z-btn z-n" onClick={() => onSave(choice.answer)}>
+        저장
+      </button>
+    </section>
   );
 }
 

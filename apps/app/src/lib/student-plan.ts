@@ -65,7 +65,7 @@ export type StudentPlan = {
   readonly specs: readonly string[];
   /** 학생이 직접 적은 남은 필수과목 */
   readonly required: readonly string[];
-  /** 공식 교육과정(학부필수·전공필수·지정 전공선택)에서 이미 이수한 과목 이름 */
+  /** 공식 교육과정(학부필수·전공필수·지정 전공선택·필수교양)에서 이미 이수한 과목 이름 */
   readonly takenCourses: readonly string[];
   /** 공통 졸업요건·졸업인증제 체크 항목 id */
   readonly gradChecksDone: readonly string[];
@@ -77,6 +77,8 @@ export type StudentPlan = {
   readonly savedJobs: readonly SavedJob[];
   /** 학기별 시간표. 캡처 이미지는 저장하지 않고 강의명·강의실·요일·시각·학기 기간만 둔다 */
   readonly timetables: readonly Timetable[];
+  /** 시간표에 있지만 학생이 "들은 과목"에서 뺀 과목(F·수강 취소 등). "2026-1:재무관리" 꼴이라 다른 학기에 다시 들으면 또 묻는다 */
+  readonly heardSkipped: readonly string[];
   /** 시간표 캡처를 외부 AI로 보내는 데 동의했는지 */
   readonly timetableAiConsent: boolean;
 };
@@ -91,6 +93,7 @@ export const SKILLS_MAX = 20;
 export const SKILL_NAME_MAX = 40;
 export const CAREER_BIO_MAX = 300;
 export const SAVED_JOBS_MAX = 50;
+const HEARD_SKIPPED_MAX = 100;
 const DONE_MAX = 200;
 const SPECS_MAX = 20;
 
@@ -118,6 +121,7 @@ export const DEFAULT_PLAN: StudentPlan = {
   career: DEFAULT_CAREER_PLAN,
   savedJobs: [],
   timetables: [],
+  heardSkipped: [],
   timetableAiConsent: false,
 };
 
@@ -220,6 +224,7 @@ export function parsePlan(raw: unknown): StudentPlan {
     career: parseCareerPlan(record["career"]),
     savedJobs: parseSavedJobs(record["savedJobs"]),
     timetables: parseTimetables(record["timetables"]),
+    heardSkipped: texts(record["heardSkipped"], 60, HEARD_SKIPPED_MAX),
     timetableAiConsent: record["timetableAiConsent"] === true,
   };
 }
@@ -268,6 +273,7 @@ export function mergePlans(remote: StudentPlan, local: StudentPlan): StudentPlan
     savedJobs: mergeSavedJobs(remote.savedJobs, local.savedJobs),
     // 같은 학기가 둘 다 있으면 앞에 둔 계정 것이 남는다
     timetables: parseTimetables([...remote.timetables, ...local.timetables]),
+    heardSkipped: [...new Set([...remote.heardSkipped, ...local.heardSkipped])].slice(0, HEARD_SKIPPED_MAX),
     timetableAiConsent: remote.timetableAiConsent || local.timetableAiConsent,
   };
 }

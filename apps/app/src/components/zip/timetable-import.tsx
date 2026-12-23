@@ -16,12 +16,14 @@ import {
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { ClassDialog } from "@/components/zip/class-dialog";
+import { HeardCourses, useHeardAnswer } from "@/components/zip/heard-courses";
 import { WeekGrid } from "@/components/zip/week-grid";
 import { SAMPLE_CAPTURE_URL, SAMPLE_READ_AT, SAMPLE_TIMETABLE } from "@/content/timetable-sample";
 import { everytimeLink, requestTimetableRead, type PreparedImage } from "@/lib/timetable-client";
 import { monthDay } from "@/lib/campus";
 import { prepareTimetableImage } from "@/lib/timetable-image";
-import { freeTerm } from "@/lib/timetable-plan";
+import type { ManagerProfile } from "@/lib/manager-engine";
+import { coursesToMark, freeTerm, putTimetable, type HeardAnswer } from "@/lib/timetable-plan";
 import { getSupabase } from "@/lib/supabase";
 
 /** 한 번에 올릴 수 있는 캡처 수(4년 여덟 학기) */
@@ -290,22 +292,24 @@ function ReadingBar({ done, total }: { readonly done: number; readonly total: nu
 
 export function ImportPanel({
   flow,
-  consent,
-  saved,
+  profile,
+  today,
   onConsent,
   onSave,
   onManual,
 }: {
   readonly flow: TimetableImport;
-  readonly consent: boolean;
-  /** 이미 저장된 시간표(같은 학기면 바뀐다고 알려 준다) */
-  readonly saved: readonly Timetable[];
+  readonly profile: ManagerProfile;
+  readonly today: string;
   readonly onConsent: () => void;
-  readonly onSave: (timetables: readonly Timetable[]) => void;
+  /** 시간표와, 거기서 찾은 필수과목에 대한 답을 한 번에 저장한다 */
+  readonly onSave: (timetables: readonly Timetable[], heard: HeardAnswer) => void;
   /** 읽지 못했을 때 바로 직접 넣기. 이미 시간표가 있으면 그쪽에 "수업 넣기"가 있어서 주지 않는다 */
   readonly onManual: (() => void) | null;
 }) {
   const { captures } = flow;
+  // 이미 저장된 시간표(같은 학기면 바뀐다고 알려 준다)
+  const { timetables: saved, timetableAiConsent: consent } = profile.plan;
   const panel = useRef<HTMLElement>(null);
   const asking = captures.filter((item) => item.image && !item.approved && !item.error);
   const sending = captures.filter((item) => item.approved && !item.sample);
@@ -318,6 +322,25 @@ export function ImportPanel({
   // 단계가 바뀌면 그 단계의 제목이 보이는 곳으로 데려간다
   useEffect(() => {
     if (stage) panel.current?.scrollIntoView({ block: "nearest" });
+  }, [stage]);
+
+  /** 지금 "넣기"를 누르면 저장될 시간표. 학생이 강의명이나 학기를 고치면 찾은 필수과목도 바로 바뀐다 */
+  const next = ready.map(({ read: { year, term, from, to, classes } }): Timetable => ({
+    year,
+    term,
+    from,
+    to,
+    classes: classes.map(({ name, room, day, start, end }) => ({ name, room, day, start, end })),
+  }));
+  const all = next.reduce(putTimetable, [...saved]);
+  const found = stage === "review" ? coursesToMark(all, profile, today) : [];
+  /** 아직 안 끝난 학기의 필수과목. 끝난 뒤에 시간표 화면이 묻는다 */
+  const later = stage === "review" ? coursesToMark(all, profile, "9999-12-31").filter((course) => !found.some((item) => item.name === course.name)) : [];
+  const heard = useHeardAnswer(found, profile);
+  const { reset } = heard;
+  useEffect(() => {
+    if (!stage) reset();
+    // reset은 상태만 비운다. 캡처를 다 치웠을 때 한 번이면 된다
   }, [stage]);
   if (!stage) return null;
 
@@ -424,6 +447,14 @@ export function ImportPanel({
               onRemove={() => flow.remove(item.id)}
             />
           ))}
+          {found.length > 0 ? (
+            <section className="z-review z-heard" aria-labelledby="import-heard">
+              <HeardCourses id="import-heard" found={found} choice={heard} profile={profile} />
+            </section>
+          ) : null}
+          {later.length > 0 ? (
+            <p className="z-sub z-heard-later">필수과목 {later.map((course) => course.name).join(", ")}: 학기가 끝나면 들었는지 물어볼게요.</p>
+          ) : null}
         </>
       ) : null}
 
@@ -468,6 +499,11 @@ export function ImportPanel({
 
       {stage === "review" ? (
         <div className="z-import-acts z-import-save">
+          {heard.answer.courses.length > 0 ? (
+            <p>
+              필수과목 {heard.answer.courses.length}개 표시{heard.answer.addCredits ? `와 ${heard.credits}학점 더하기` : ""}도 같이 저장돼요
+            </p>
+          ) : null}
           <button
             type="button"
             className="z-btn z-o"
@@ -478,7 +514,7 @@ export function ImportPanel({
                 field?.focus({ preventScroll: true });
                 return;
               }
-              onSave(ready.map(({ read: { year, term, from, to, classes } }) => ({ year, term, from, to, classes: classes.map(({ name, room, day, start, end }) => ({ name, room, day, start, end })) })));
+              onSave(next, heard.answer);
               for (const item of ready) flow.remove(item.id);
             }}
           >

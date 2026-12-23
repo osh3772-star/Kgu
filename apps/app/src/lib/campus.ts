@@ -5,7 +5,9 @@
 
 import { findKguDepartment } from "@kgu/scholarship-data/departments";
 import {
+  courseKey,
   findMajorGraduation,
+  generalRequiredCoursesFor,
   graduationCreditsFor,
   officialRequiredCoursesFor,
 } from "@kgu/scholarship-data/graduation";
@@ -76,10 +78,10 @@ export type PlannedRequiredCourse = {
   readonly name: string;
   readonly credits: number | null;
   readonly term?: string;
-  readonly kind: "faculty" | "major" | "custom";
+  readonly kind: "faculty" | "major" | "general" | "custom";
 };
 
-/** 공식 필수과목(미이수) + 학생이 직접 적은 남은 과목을 중복 없이 합친다. */
+/** 공식 필수과목(미이수) + 이름을 확인한 필수교양 + 학생이 직접 적은 남은 과목을 중복 없이 합친다. */
 export function remainingRequiredCourses(profile: ManagerProfile): PlannedRequiredCourse[] {
   const taken = new Set(profile.plan.takenCourses);
   const spec = findMajorGraduation(profile.major);
@@ -98,9 +100,18 @@ export function remainingRequiredCourses(profile: ManagerProfile): PlannedRequir
     });
   }
 
+  const seenKeys = new Set([...seen].map(courseKey));
+  for (const item of generalRequiredCoursesFor(profile.major, profile.admissionYear)) {
+    const key = courseKey(item.name);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    if (!taken.has(item.name)) out.push({ name: item.name, credits: item.credits, kind: "general" });
+  }
+
   for (const customName of profile.plan.required) {
-    if (seen.has(customName)) continue;
-    seen.add(customName);
+    const key = courseKey(customName);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
     out.push({ name: customName, credits: REQUIRED_COURSE_CREDITS, kind: "custom" });
   }
   return out;
@@ -735,13 +746,15 @@ export function myResults(
         }
       : { value: "AI 추천", detail: "희망 직무와 스펙으로 공고를 찾아요" };
   const officialRequired = officialRequiredCoursesFor(profile.major);
+  // 전공필수를 모르는 학과는 필수교양만 세어 "n과목 남았다"고 하지 않는다
+  const countable = officialRequired !== null || reqCourses.some((item) => item.kind !== "general");
   return {
     credits: {
       value: leftText(profile),
       detail: left > 0 ? `${load}학점씩 ${Math.ceil(left / load)}학기면 채워요` : "졸업 학점을 채웠어요",
     },
     books:
-      reqCourses.length > 0
+      reqCourses.length > 0 && countable
         ? { value: `${reqCourses.length}과목`, detail: `${reqCourses[0]?.name ?? ""}부터 들어요` }
         : officialRequired !== null && officialRequired.length > 0
           ? { value: "완료", detail: "공식 필수과목을 다 챙겼어요" }
@@ -871,12 +884,13 @@ export function myResultStates(
       ? { ...base.credits, state: "ok" }
       : { value: "", detail: "들은 학점을 넣으면 나와요", state: "need", fix: { label: "들은 학점 넣기", href: infoHref(CORE_TARGET.earned) } };
 
+  const remaining = remainingRequiredCourses(profile).length;
   let books: MyResult;
-  if (profile.plan.takenCourses.length > 0 || profile.plan.required.length > 0 || (official !== null && official.length === 0)) {
+  if (profile.plan.takenCourses.length > 0 || profile.plan.required.length > 0 || (official !== null && remaining === 0)) {
     books = { ...base.books, state: "ok" };
   } else if (official !== null) {
     books = {
-      value: `필수 ${official.length}과목`,
+      value: `필수 ${remaining}과목`,
       detail: "들은 과목을 체크하면 남은 과목이 나와요",
       state: "part",
       fix: { label: "들은 과목 체크", href: "/my#plan" },

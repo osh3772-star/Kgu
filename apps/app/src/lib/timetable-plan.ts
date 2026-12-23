@@ -10,7 +10,14 @@ import {
   type TimetableClass,
   type Weekday,
 } from "@kgu/shared";
-import { findMajorGraduation } from "@kgu/scholarship-data/graduation";
+import {
+  courseKey,
+  findMajorGraduation,
+  generalRequiredCoursesFor,
+  type GeneralCourse,
+} from "@kgu/scholarship-data/graduation";
+
+import { EARNED_MAX, type StudentPlan } from "./student-plan.ts";
 
 /** 시간표 화면(/timetable)과 캘린더가 같이 쓰는 순수 함수 */
 
@@ -83,33 +90,73 @@ export function classTone(classes: readonly TimetableClass[], name: string): num
   return Math.max(0, [...new Set(classes.map((item) => item.name))].indexOf(name)) % CLASS_TONES;
 }
 
-/** 과목 이름 견주기: 띄어쓰기·기호·로마 숫자(Ⅱ)와 아라비아 숫자(2)의 차이를 없앤다 */
-function courseKey(name: string): string {
-  return name
-    .normalize("NFKC")
-    .replace(/[\s·.,_()-]+/g, "")
-    .replace(/(?<![A-Za-z])(III|II|I)$/, (roman) => String(roman.length))
-    .toLowerCase();
-}
+type TermId = { readonly year: number; readonly term: TermKey };
+
+/** 시간표에서 찾은 필수과목. credits는 공식 표의 학점(모르면 null), terms는 그 과목이 있던 학기 */
+export type HeardCourse = { readonly name: string; readonly credits: number | null; readonly terms: readonly TermId[] };
+
+/** 찾은 과목에 대한 학생의 답 */
+export type HeardAnswer = {
+  /** 들은 과목으로 표시할 것 */
+  readonly courses: readonly HeardCourse[];
+  /** 학생이 뺀 것. 같은 학기로는 다시 묻지 않는다 */
+  readonly skipped: readonly HeardCourse[];
+  /** 이미 넣은 들은 학점에 안 들어 있어서 더한다 */
+  readonly addCredits: boolean;
+};
+
+const skipId = (term: TermId, name: string): string => `${term.year}-${term.term}:${name}`;
 
 /**
- * 지난 학기 시간표에 있는데 아직 "들었어요" 표시를 안 한 공식 필수·지정 과목(교육과정에 적힌 이름 그대로).
+ * 끝난 학기 시간표에 있는데 아직 "들었어요" 표시를 안 한 공식 필수·지정 과목과 필수교양(교육과정에 적힌 이름 그대로).
  * 재수강이나 F일 수 있어서 자동으로 표시하지 않고 학생에게 묻는 데만 쓴다.
  */
 export function coursesToMark(
   timetables: readonly Timetable[],
-  major: string,
-  takenCourses: readonly string[],
+  student: { readonly major: string; readonly admissionYear: string; readonly plan: Pick<StudentPlan, "takenCourses" | "heardSkipped"> },
   today: string,
-): string[] {
-  const spec = findMajorGraduation(major);
+): HeardCourse[] {
+  const spec = findMajorGraduation(student.major);
   if (!spec) return [];
-  const heard = new Set(timetables.filter((item) => item.to < today).flatMap((item) => item.classes.map((entry) => courseKey(entry.name))));
-  const official = [
+  const ended = timetables
+    .filter((item) => item.to < today)
+    .map(({ year, term, classes }) => ({ year, term, keys: new Set(classes.map((entry) => courseKey(entry.name))) }));
+  const official: readonly GeneralCourse[] = [
     ...(spec.facultyRequired ?? []),
     ...(spec.majorRequired ?? []),
     ...(spec.facultyElective?.courses ?? []),
     ...(spec.designatedElectives?.courses ?? []),
-  ].map((course) => course.name);
-  return [...new Set(official)].filter((name) => heard.has(courseKey(name)) && !takenCourses.includes(name));
+    ...generalRequiredCoursesFor(student.major, student.admissionYear),
+  ];
+  const seen = new Set(student.plan.takenCourses.map(courseKey));
+  const skipped = new Set(student.plan.heardSkipped);
+  return official.flatMap((course) => {
+    const key = courseKey(course.name);
+    if (seen.has(key)) return [];
+    const keys = [course.name, ...(course.aliases ?? [])].map(courseKey);
+    const terms = ended
+      .filter((item) => keys.some((name) => item.keys.has(name)) && !skipped.has(skipId(item, course.name)))
+      .map(({ year, term }) => ({ year, term }));
+    if (terms.length === 0) return [];
+    seen.add(key);
+    return [{ name: course.name, credits: course.credits, terms }];
+  });
+}
+
+/** 찾은 과목들의 학점 합. 학점을 모르는 과목은 뺀다. */
+export function heardCredits(courses: readonly HeardCourse[]): number {
+  return courses.reduce((sum, course) => sum + (course.credits ?? 0), 0);
+}
+
+/**
+ * 학생의 답으로 바꿀 계획. 이미 넣은 들은 학점에 이 과목이 들어 있는지는 앱이 알 수 없어서,
+ * 학생이 "아직 안 들어 있다"고 답했을 때만(addCredits) 학점을 더한다.
+ */
+export function markHeard(plan: StudentPlan, { courses, skipped, addCredits }: HeardAnswer): Pick<StudentPlan, "takenCourses" | "heardSkipped" | "earned"> {
+  const add = addCredits && plan.earned !== null && !plan.guessed;
+  return {
+    takenCourses: [...new Set([...plan.takenCourses, ...courses.map((course) => course.name)])],
+    heardSkipped: [...new Set([...plan.heardSkipped, ...skipped.flatMap((course) => course.terms.map((term) => skipId(term, course.name)))])],
+    earned: add ? Math.min(EARNED_MAX, (plan.earned ?? 0) + heardCredits(courses)) : plan.earned,
+  };
 }
