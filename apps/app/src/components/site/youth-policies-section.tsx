@@ -97,8 +97,9 @@ export function YouthPoliciesSection({
   if (state.status === "off") return null;
 
   const visible = showAll ? ranked : ranked.slice(0, INITIAL_COUNT);
-  const syncedDate =
-    state.status === "ready" && state.data.syncedAt ? state.data.syncedAt.slice(0, 10) : null;
+  // 새벽에 받는 자료라 세계 표준시로 자르면 하루 전 날짜가 된다. 한국 날짜로 적는다
+  const syncedAt = state.status === "ready" && state.data.syncedAt ? new Date(state.data.syncedAt) : null;
+  const syncedDate = syncedAt && !Number.isNaN(syncedAt.getTime()) ? kstDate(syncedAt) : null;
 
   return (
     <section className="card yp-section" aria-label="온통청년 맞춤 청년정책·지원금">
@@ -106,10 +107,10 @@ export function YouthPoliciesSection({
         <div>
           <h2>온통청년 · 맞춤 청년정책·지원금</h2>
           <p className="meta small">
-            국무조정실·한국고용정보원 온통청년 공공 API에서 받아온 전국·지자체 청년 지원금, 주거, 교육, 일자리 정책이에요.
+            국무조정실·한국고용정보원의 온통청년에서 받아온 전국·지자체 청년 지원금, 주거, 교육, 일자리 정책이에요.
           </p>
           <p className="meta small">
-            {syncedDate ? `최근 동기화 ${syncedDate} · ` : ""}
+            {syncedDate ? `${syncedDate}에 받은 자료 · ` : ""}
             <ExternalLink href={YOUTH_CENTER_URL} label="온통청년 공식 사이트 열기 (새 탭)">
               온통청년 바로가기
             </ExternalLink>
@@ -214,7 +215,7 @@ export function YouthPoliciesSection({
             <div className="empty-box" style={{ marginTop: 12 }}>
               <p className="meta">
                 {items.length === 0
-                  ? "아직 동기화된 청년정책이 없어요. 잠시 뒤 다시 확인해 주세요."
+                  ? "아직 받아온 청년정책이 없어요. 잠시 뒤 다시 확인해 주세요."
                   : "조건에 맞는 청년정책이 없어요. 필터를 넓히거나 검색어를 지워 보세요."}
               </p>
               {items.length > 0 ? (
@@ -360,7 +361,7 @@ export function YouthPoliciesSection({
               </div>
             ) : null}
             <p className="meta small" style={{ marginTop: 10 }}>
-              온통청년 공공 API 자료예요. 정확한 신청 자격과 마감 시각은 반드시 공식 원문에서 확인해 주세요.
+              온통청년 자료예요. 정확한 신청 자격과 마감 시각은 반드시 공식 원문에서 확인해 주세요.
             </p>
             <div className="modal-actions">
               <button

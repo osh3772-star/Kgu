@@ -249,7 +249,7 @@ function Amount({ text, note }: { readonly text: string; readonly note?: string 
     <p className={note ? "sch-amount mine" : "sch-amount"}>
       <span className="label">금액</span>
       <Units text={text} />
-      {note ? <span className="note"> {note}</span> : null}
+      {note ? <span className="sch-band"> {note}</span> : null}
     </p>
   );
 }

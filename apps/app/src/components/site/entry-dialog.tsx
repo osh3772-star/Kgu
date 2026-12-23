@@ -235,7 +235,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
         </div>
 
         <fieldset className="reminder-group">
-          <legend>마감 알림 시점 (구글 캘린더·.ics 반영)</legend>
+          <legend>마감 알림 (내보낸 캘린더에도 들어가요)</legend>
           <div className="reminder-chips">
             {REMINDER_OPTIONS.map((opt) => {
               const active = reminderDays.includes(opt.day);

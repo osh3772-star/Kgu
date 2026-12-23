@@ -470,9 +470,9 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
 
           {scheduleSource === "error" ? (
             <View style={styles.errorCard}>
-              <Text style={styles.errorTitle}>서버 일정을 불러오지 못했어요.</Text>
+              <Text style={styles.errorTitle}>일정을 불러오지 못했어요.</Text>
               <Text style={styles.detailSummary}>
-                네트워크 상태나 서버 응답을 확인한 뒤 다시 불러오거나, 예시 일정을 열어 볼 수 있어요.
+                인터넷 연결을 확인하고 다시 불러오거나, 예시 일정을 열어 볼 수 있어요.
               </Text>
               <View style={styles.cardActions}>
                 <Pressable role="button" onPress={reloadSchedules} style={styles.primaryAction}>

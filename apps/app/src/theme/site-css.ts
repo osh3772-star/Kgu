@@ -326,7 +326,7 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .sch h3 { font-size: 20px; margin-top: 8px; }
 .sch-amount { margin-top: 6px; font-size: 17px; color: var(--ink); }
 .sch-amount.mine .unit { font-size: 20px; font-weight: 800; }
-.sch-amount .note { font-size: 15px; color: var(--muted); }
+.sch-band { font-size: 15px; color: var(--muted); }
 .sch-amount .label { color: var(--muted); font-size: 15px; margin-right: 6px; }
 .desc { margin-top: 10px; }
 .sch h4 { font-size: 15px; color: var(--muted); margin: 14px 0 6px; }

@@ -303,7 +303,7 @@ function CalendarSync({
             disabled={active.length === 0}
             onClick={() => {
               downloadMine(active);
-              notify(`내 일정 ${active.length}개를 .ics 파일로 받았어요`);
+              notify(`내 일정 ${active.length}개를 파일로 받았어요`);
             }}
           >
             {active.length === 0 ? "넣은 일정 없음" : `파일로 받기 (${active.length}개)`}
