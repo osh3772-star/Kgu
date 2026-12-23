@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 
 import { ExternalLink } from "@/components/site/nav-link";
 import { topicOf, TOPICS, ZIP_FABRIC, type TopicKey } from "@/content/zip";
+import { cellTitle } from "@/lib/calendar-mine";
 import { monthDay, withDate, type CampusDate, type Result, type Term } from "@/lib/campus";
 import { buildMonth, shiftMonth, WEEKDAYS } from "@/lib/month-grid";
 import { screenText } from "@/lib/sentences";
@@ -404,8 +405,7 @@ export function DeskCalendar({
           <time dateTime={dayOf(date)}>{Number(dayOf(date).slice(8, 10))}일</time>
           <span>
             <strong>
-              {screenText(date.title)}
-              {date.kind === "deadline" ? " 마감" : ""}
+              {screenText(date.kind === "deadline" ? `${cellTitle(date.title)} 마감` : date.title)}
             </strong>
             <em>
               {date.kind === "deadline"

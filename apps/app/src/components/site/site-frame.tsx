@@ -129,7 +129,7 @@ export function SiteFrame({
   }, [screen]);
 
   return (
-    <div className="site">
+    <div className="site" data-screen={screen}>
       <BackgroundShapes />
       <a className="skip" href="#main-content">
         본문으로 건너뛰기
@@ -148,7 +148,7 @@ export function SiteFrame({
           <h1 id={titleId} tabIndex={-1}>
             {spec.title}
           </h1>
-          <p className="lead">{lead ?? screenText(spec.lead)}</p>
+          {lead === "" ? null : <p className="lead">{lead ?? screenText(spec.lead)}</p>}
         </div>
         {isDemoPreset ? (
           <div className="demo-banner" role="status">

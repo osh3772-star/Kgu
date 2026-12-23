@@ -577,6 +577,33 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .mcal-dots i.is-mine { background: var(--warn); }
 .mcal-key.is-mine { background: var(--warn); }
 /* 수업: 마감·시작보다 옅게. 한 줄에 다 안 들어가면 강의실을 아랫줄로 내린다 */
+/* 로그인: 그림 하나, 한 줄 설명, 공식 마크가 붙은 버튼 두 개. 카카오·구글 버튼 색은 두 회사 규정값이라 바꾸지 않는다 */
+.site[data-screen=login] .page-head { max-width: none; text-align: center; }
+.lg { display: flex; flex-direction: column; align-items: stretch; gap: 10px; max-width: 440px; margin: 8px auto 0; padding: 28px; border-radius: 24px; background: var(--card); border: 2px solid var(--line-strong); text-align: center; }
+.lg-art { align-self: center; width: 148px; height: auto; margin-top: -4px; }
+.lg h2 { font-size: 26px; }
+.lg-lead { margin-bottom: 10px; color: var(--muted); text-wrap: balance; }
+/* .site button가 글꼴을 덮어쓰므로 .site를 붙인다 */
+.site .lg-btn { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 54px; padding: 0 52px; border-radius: 12px; font-size: 17px; font-weight: 700; cursor: pointer; }
+.lg-btn:disabled { opacity: .6; cursor: default; }
+.lg-mark { position: absolute; left: 20px; top: 50%; width: 21px; height: 21px; transform: translateY(-50%); }
+.lg-kakao { border: 0; background: #FEE500; color: rgba(0, 0, 0, .85); }
+.lg-kakao:hover:not(:disabled) { background: #F5DC00; }
+.lg-google { border: 1px solid #747775; background: #fff; color: #1F1F1F; }
+.lg-google:hover:not(:disabled) { background: #F7F8F8; }
+.lg-look { padding: 0 16px; border: 2px solid var(--brand); background: transparent; color: var(--brand); }
+.lg-look:hover:not(:disabled) { background: var(--brand-soft); }
+.lg-safe { margin-top: 2px; color: var(--muted); font-size: 14px; }
+.lg-or { display: flex; align-items: center; gap: 12px; margin: 8px 0 2px; color: var(--muted); font-size: 14px; }
+.lg-or::before, .lg-or::after { content: ""; flex: 1; height: 2px; background: var(--line); }
+.lg-error { padding: 12px 14px; border-radius: 12px; background: var(--no-bg); color: var(--no); font-weight: 600; }
+.lg-done { color: var(--ok); font-weight: 700; }
+.site .lg-out, .site .lg-leave { align-self: center; min-height: 44px; color: var(--muted); }
+.lg-confirm, .lg-delete { display: grid; gap: 10px; margin-top: 6px; padding: 16px; border-radius: 14px; background: var(--card2); }
+.lg-delete { background: var(--no-bg); text-align: left; }
+.lg-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+@media (max-width: 640px) { .lg { padding: 20px 18px 24px; border-radius: 20px; } .lg-art { width: 128px; } .lg h2 { font-size: 23px; } }
+
 /* 휴대폰 캘린더에서도 보기: 쓰는 캘린더를 고르면 그 순서만 그림과 함께 보여 준다 */
 .cs { margin-top: 16px; padding: 20px; border-radius: 16px; background: var(--card2); border: 2px solid var(--line); scroll-margin-top: 16px; }
 .cs h3 { font-size: 20px; }
@@ -585,10 +612,8 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .cs-app { display: grid; align-content: start; justify-items: center; gap: 2px; padding: 12px 6px; border-radius: 14px; border: 2px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
 .cs-app:hover { border-color: var(--brand); }
 .cs-app[aria-pressed=true] { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
-.cs-app i { display: grid; place-items: end center; width: 38px; height: 38px; margin-bottom: 4px; padding-bottom: 5px; border-radius: 10px; font-style: normal; font-size: 16px; font-weight: 800; line-height: 1; }
-.cs-galaxy i { background: #3E7BEA; color: #fff; }
-.cs-iphone i { background: linear-gradient(#D8402F 0 11px, #fff 11px); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.cs-google i { background: linear-gradient(#2F6FD6 0 11px, #fff 11px); color: #2359B0; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.cs-app img { width: auto; max-width: 100%; height: 72px; margin-bottom: 4px; object-fit: contain; }
+@media (max-width: 640px) { .cs-app img { height: 58px; } }
 .cs-app b { font-size: 16px; font-weight: 800; }
 .cs-app span { font-size: 13px; color: var(--muted); }
 .cs-msg:not(:empty) { margin-top: 14px; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--line); font-weight: 600; }
@@ -601,7 +626,7 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .cs-steps h4 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink); font-family: var(--font-body); font-size: 17px; font-weight: 800; line-height: 1.35; }
 .cs-steps h4 span { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--brand); color: var(--on-brand); font-size: 14px; }
 .cs-steps p { color: var(--muted); font-size: 15px; }
-.cs-go { width: 100%; min-height: 52px; margin-top: 6px; font-size: 17px; }
+.site .cs-go { width: 100%; min-height: 52px; margin-top: 6px; font-size: 17px; }
 .cs-help { margin-top: 12px; border-top: 2px solid var(--line); }
 .cs-help summary { min-height: 44px; padding-top: 12px; font-weight: 700; cursor: pointer; }
 .cs-help dl { margin: 4px 0 0; }
@@ -609,7 +634,7 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .cs-help dt:first-child { margin-top: 0; }
 .cs-help dd { margin: 2px 0 0; color: var(--muted); }
 .cs-help > p { margin-top: 4px; color: var(--muted); }
-.cs-link { min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.site .cs-link { min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .cs-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
 .cs-mine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
 .cs-linked { margin-top: 14px; padding: 16px; border-radius: 14px; background: #fff; }
