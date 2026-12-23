@@ -302,11 +302,14 @@ test("목록 버튼 바로 저장: 새로 넣거나 고치면 저장됨으로 �
   assert.match(updated.message, /고쳤어요/);
 });
 
-test("목록 버튼 바로 저장: 권한이 만료되면 연결을 풀고 새 탭 링크로 돌아간다", () => {
+test("목록 버튼 바로 저장: 권한이 만료되면 새 탭 링크 대신 다시 연결하게 한다", () => {
   const outcome = googleSaveOutcome({ status: "auth_required", message: "만료" }, "메모");
   assert.equal(outcome.saved, false);
   assert.equal(outcome.clearToken, true);
-  assert.equal(outcome.fallbackToLink, true);
+  // 새 탭에서 직접 넣은 일정은 다시 연결했을 때 같은 일정인지 알 수 없어 두 번 들어간다
+  assert.equal(outcome.fallbackToLink, false);
+  assert.match(outcome.message, /다시 연결/);
+  assert.doesNotMatch(outcome.message, /새 탭/);
 });
 
 test("목록 버튼 바로 저장: 다른 오류면 연결은 두고 새 탭 링크를 보여 준다", () => {

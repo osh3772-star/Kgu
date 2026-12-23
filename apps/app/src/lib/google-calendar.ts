@@ -572,9 +572,9 @@ export type GoogleSaveOutcome = {
   readonly saved: boolean;
   /** 저장된 구글 일정 id(내 일정이면 동기화 표시에 쓴다) */
   readonly googleEventId: string | null;
-  /** 토큰이 만료·거부되어 연결을 풀어야 하는지 */
+  /** 토큰이 만료·거부되어 연결을 풀고 다시 연결하게 해야 하는지 */
   readonly clearToken: boolean;
-  /** 저장에 실패해 새 탭 링크로 대신 넣게 해야 하는지 */
+  /** 저장에 실패해 새 탭 링크로 대신 넣게 해야 하는지. 연결이 풀린 때는 다시 연결하면 되므로 아니다 */
   readonly fallbackToLink: boolean;
   readonly message: string;
 };
@@ -598,8 +598,8 @@ export function googleSaveOutcome(result: GoogleCalendarUpsertResult, title: str
       saved: false,
       googleEventId: null,
       clearToken: true,
-      fallbackToLink: true,
-      message: "구글 캘린더 권한이 만료됐어요. 다시 연결하거나 버튼을 한 번 더 눌러 새 탭에서 넣어 주세요",
+      fallbackToLink: false,
+      message: "구글 캘린더 연결이 풀렸어요. 다시 연결하면 바로 넣어 드려요",
     };
   }
   const reason = "message" in result ? result.message : "구글 캘린더에 넣지 못했어요.";

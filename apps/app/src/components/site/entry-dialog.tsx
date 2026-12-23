@@ -1,9 +1,9 @@
-import { DEFAULT_REMINDER_DAYS, googleCalendarLink, normalizeReminderDays } from "@kgu/shared/ics";
-import { useEffect, useState, type FormEvent } from "react";
+import { DEFAULT_REMINDER_DAYS, normalizeReminderDays } from "@kgu/shared/ics";
+import { usePathname, useRouter, type Href } from "expo-router";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
 import { Dialog } from "@/components/site/dialog";
-import { ExternalLink } from "@/components/site/nav-link";
-import { entryToExport } from "@/lib/calendar-mine";
+import { entryTitle, entryToExport } from "@/lib/calendar-mine";
 import { deleteGoogleCalendarEvent, upsertGoogleCalendarEvent } from "@/lib/google-calendar";
 import {
   ddayLabel,
@@ -50,10 +50,15 @@ export function entryToDraft(entry: CalendarEntry): EntryDraft {
 /**
  * 내 캘린더에 일정·메모를 넣거나 고치는 창.
  * 저장하면 내 정보처럼 이 브라우저(로그인하면 내 계정)에 남고, 구글 캘린더가 연결되어 있으면 원스톱으로 함께 등록/수정한다.
+ * 연결하지 않은 채 구글에도 넣겠다고 고르면, 저장한 뒤 캘린더 화면의 연결 단추로 데려간다(연결되면 저절로 들어간다).
  */
 export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | null; readonly onClose: () => void }) {
   const { state, addEntry, updateEntry, markEntrySynced, queueEntryDelete, removeEntry, notify } = useManager();
-  const { googleCalendarToken, clearGoogleCalendarToken } = useAppStore();
+  const { googleCalendarToken, clearGoogleCalendarToken, askGoogleCalendar } = useAppStore();
+  const router = useRouter();
+  const pathname = usePathname();
+  /** 창이 닫힌 뒤 구글 캘린더를 연결하러 갈 일정 이름 */
+  const connectFor = useRef<string | null>(null);
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
   const [end, setEnd] = useState("");
@@ -63,7 +68,8 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
+  // 창이 그려지기 전에 채운다. 뒤늦게 채우면 구글 체크와 저장 단추 글자가 열릴 때 번쩍인다
+  useLayoutEffect(() => {
     if (!draft) return;
     setTitle(plainNumerals(draft.title));
     setDate(draft.date ?? todayKst(Date.now()));
@@ -79,16 +85,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
   const editingGoogleEventId = draft?.googleEventId ?? existingByRef?.googleEventId ?? null;
   const editing = editingId !== undefined;
   const endValue = end && end > date ? end : null;
-  const google = draft
-    ? googleCalendarLink({
-        title: title.trim() || "메모",
-        start: date,
-        end: endValue,
-        description: memo,
-        url: draft.url,
-        reminderDays,
-      })
-    : null;
+  const needsConnect = syncGoogle && !googleCalendarToken;
 
   const toggleReminder = (day: number) => {
     setReminderDays((prev) =>
@@ -140,7 +137,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
     setSaving(true);
 
     // 연결이 풀린 사이에 고친 일정은 구글에 옛 내용이 남아 있으니, 다시 연결하면 맞추도록 대기로 표시한다.
-    const waitForGoogle = googleCalendarToken ? syncGoogle : editingGoogleEventId !== null;
+    const waitForGoogle = syncGoogle || (!googleCalendarToken && editingGoogleEventId !== null);
     const payload = {
       date,
       end: endValue,
@@ -192,6 +189,9 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
         markEntrySynced(savedEntry.id, savedEntry.googleEventId ?? null, "pending_upsert");
         notify("저장했어요. 구글에는 아직 못 넣었어요. 캘린더 화면 아래에서 다시 보낼 수 있어요.");
       }
+    } else if (needsConnect) {
+      connectFor.current = entryTitle(savedEntry);
+      notify(`${editing ? "캘린더 일정을 고쳤어요" : "내 캘린더에 넣었어요"}. 구글 캘린더를 연결하면 구글에도 들어가요`);
     } else {
       notify(
         editing
@@ -204,8 +204,18 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
     onClose();
   };
 
+  // 창이 닫히면 포커스가 열었던 버튼으로 돌아가며 화면도 따라가므로, 다 닫힌 다음에 연결 단추로 데려간다.
+  const handleClosed = () => {
+    onClose();
+    const name = connectFor.current;
+    if (name === null) return;
+    connectFor.current = null;
+    askGoogleCalendar(name, null);
+    if (pathname !== "/calendar") router.push("/calendar" as Href);
+  };
+
   return (
-    <Dialog open={draft !== null} title={editing ? "캘린더 일정 고치기" : "캘린더에 넣기"} onClose={onClose}>
+    <Dialog open={draft !== null} title={editing ? "캘린더 일정 고치기" : "캘린더에 넣기"} onClose={handleClosed}>
       <form onSubmit={(event) => void submit(event)}>
         {existingByRef && draft?.id === undefined ? (
           <p className="note" style={{ marginTop: 0, marginBottom: 12 }}>
@@ -255,16 +265,14 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
           </div>
         </fieldset>
 
-        {googleCalendarToken ? (
-          <label className="chk" style={{ marginTop: 12 }}>
-            <input
-              type="checkbox"
-              checked={syncGoogle}
-              onChange={(event) => setSyncGoogle(event.target.checked)}
-            />
-            구글 캘린더에도 함께 {editing ? "수정" : "등록"}
-          </label>
-        ) : null}
+        <label className="chk" style={{ marginTop: 12 }}>
+          <input
+            type="checkbox"
+            checked={syncGoogle}
+            onChange={(event) => setSyncGoogle(event.target.checked)}
+          />
+          구글 캘린더에도 함께 {editing ? "수정" : "등록"}
+        </label>
 
         <label className="field" style={{ marginTop: 14 }}>
           <span>메모</span>
@@ -287,16 +295,11 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
             </button>
           ) : null}
           <span className="grow" />
-          {!googleCalendarToken && google ? (
-            <ExternalLink href={google} className="btn" label="구글 캘린더에 바로 넣기 (새 탭)">
-              구글 캘린더에 바로 넣기
-            </ExternalLink>
-          ) : null}
           <button type="button" className="btn" disabled={saving} onClick={onClose}>
             취소
           </button>
           <button type="submit" className="btn primary" disabled={saving}>
-            {saving ? "저장하는 중…" : editing ? "저장" : "캘린더에 넣기"}
+            {saving ? "저장하는 중…" : needsConnect ? "저장하고 구글 연결하기" : editing ? "저장" : "캘린더에 넣기"}
           </button>
         </div>
       </form>
