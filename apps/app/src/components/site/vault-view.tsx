@@ -405,7 +405,7 @@ export function VaultView() {
             {uploadCat === "cert" ? (
               <p className="meta small" style={{ marginTop: 8 }}>
                 <CertBadge name={certName} />{" "}
-                이름을 고르면 미래잡끼 유형Ⅰ 자격증 목록표의 등급과 금액을 보여 줘요 ·{" "}
+                이름을 고르면 미래잡끼 유형 1 자격증 목록표의 등급과 금액을 보여 줘요 ·{" "}
                 <ExternalLink href={CERTIFICATE_SOURCE_URL} label="미래잡끼 자격증 목록표 공지 열기 (새 탭)">
                   목록표 공지
                 </ExternalLink>
@@ -556,7 +556,7 @@ export function VaultView() {
                           <CertBadge name={file.certName} />
                         </span>
                       ) : null}
-                      <div className="row" style={{ marginTop: 6 }}>
+                      <div className="file-acts">
                         <button type="button" className="btn sm" onClick={() => setPreview(file)}>
                           보기
                         </button>

@@ -142,7 +142,8 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .stack > * + * { margin-top: 12px; }
 .meta { color: var(--muted); font-size: 15px; }
 /* 긴 글을 문장마다 한 문단으로(readable-text.tsx). .unit은 줄이 바뀔 때 통째로 넘어가는 짧은 항목 */
-.lines { display: grid; gap: 8px; min-width: 0; }
+/* minmax(0,1fr): 띄어쓰기 없는 긴 주소가 있어도 칸이 넓어지지 않고 그 안에서 줄이 바뀐다 */
+.lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .unit { display: inline-block; }
 .small { font-size: 14px; }
 
@@ -392,6 +393,9 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .file .nm { color: var(--ink); word-break: break-all; font-size: 16px; }
 .file .kind { display: inline-grid; place-items: center; min-width: 44px; height: 26px; padding: 0 6px; border-radius: 8px; background: var(--brand); color: var(--on-brand); font-size: 12px; }
 .file .warn { color: var(--warn); font-size: 14px; }
+/* 단추 네 개를 늘 한 줄에 둔다 */
+.file-acts { display: flex; gap: 6px; margin-top: 6px; }
+.file-acts .btn { flex: 1 1 auto; min-width: 0; padding-inline: 4px; }
 .empty { padding: 28px; text-align: center; color: var(--muted); border: 2px dashed var(--line-strong); border-radius: 16px; }
 @media (max-width: 640px) {
   .files { grid-template-columns: minmax(0, 1fr); gap: 10px; }

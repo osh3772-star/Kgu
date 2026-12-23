@@ -63,6 +63,7 @@ import {
 } from "@/lib/student-plan";
 import { getSupabase } from "@/lib/supabase";
 import { findEntryByRef } from "@/lib/manager-engine";
+import { screenText } from "@/lib/sentences";
 import { useManager } from "@/state/manager-store";
 import { layout } from "@/theme/tokens";
 
@@ -616,7 +617,7 @@ export function JobsView() {
               <h2 id="career-profile-heading">내 커리어 조건</h2>
               <p className="z-sub">
                 {profileSummaryBits.length > 0
-                  ? profileSummaryBits.join(" · ")
+                  ? screenText(profileSummaryBits.join(" · "))
                   : "희망 직무와 스펙을 고르면 바로 순위가 바뀌어요."}
               </p>
             </div>
@@ -1004,7 +1005,7 @@ export function JobsView() {
                         </div>
                         <span className="z-jdday">{ddayText(matchedEntry)}</span>
                       </div>
-                      <h3>{matchedEntry.job.title}</h3>
+                      <h3>{screenText(matchedEntry.job.title)}</h3>
                       <p className="z-jcomp">{matchedEntry.job.company}</p>
                       <p className="z-jai-why">{rec.headlineReason}</p>
                       <AiNotes title="맞는 점" tone="ok" items={rec.strengths} />
@@ -1044,7 +1045,7 @@ export function JobsView() {
                           </p>
                           {benefit ? (
                             <NavLink className="z-jmirae" href={benefit.href}>
-                              {`${benefit.label}\u00a0→`}
+                              {`${screenText(benefit.label)}\u00a0→`}
                             </NavLink>
                           ) : null}
                         </li>
@@ -1074,7 +1075,7 @@ export function JobsView() {
                       </strong>
                       {benefit ? (
                         <NavLink className="z-jmirae" href={benefit.href}>
-                          {`${benefit.label}\u00a0→`}
+                          {`${screenText(benefit.label)}\u00a0→`}
                         </NavLink>
                       ) : null}
                     </li>
@@ -1200,7 +1201,7 @@ export function JobsView() {
                           <span className="z-jb-saved">{SAVED_JOB_STAGE_LABELS[saved.stage]}</span>
                         ) : null}
                       </div>
-                      <h3>{job.title}</h3>
+                      <h3>{screenText(job.title)}</h3>
                       <p className="z-jcomp">
                         {job.company}
                         {job.regions.length > 0
@@ -1304,7 +1305,7 @@ export function JobsView() {
                   </span>
                   <span className="z-jdday">{ddayText(selectedJob)}</span>
                 </div>
-                <h2 id="job-modal-title">{selectedJob.job.title}</h2>
+                <h2 id="job-modal-title">{screenText(selectedJob.job.title)}</h2>
                 <p className="z-jcomp">{selectedJob.job.company}</p>
               </div>
               <button

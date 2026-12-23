@@ -13,6 +13,7 @@ import { useYouthPolicies } from "@/hooks/use-youth-policies";
 import { youthPolicyToEntryDraft } from "@/lib/calendar-mine";
 import { kstDate } from "@/lib/live-data";
 import { ageRangeFromBirthYear, type ManagerProfile } from "@/lib/manager-engine";
+import { screenText } from "@/lib/sentences";
 
 type YouthPoliciesSectionProps = {
   readonly profile: ManagerProfile;
@@ -257,7 +258,7 @@ export function YouthPoliciesSection({
                           ))}
                       </div>
 
-                      <h3>{policy.title}</h3>
+                      <h3>{screenText(policy.title)}</h3>
                       <p className="meta small">
                         {periodText(policy)}
                         {age ? ` · ${age}` : ""}

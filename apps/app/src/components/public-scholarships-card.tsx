@@ -5,6 +5,7 @@ import { usePublicScholarships } from "@/hooks/use-public-scholarships";
 import { publicToEntryDraft } from "@/lib/calendar-mine";
 import { kstDate, publicScholarshipPhase, type PublicScholarship } from "@/lib/live-data";
 import { openExternalUrl } from "@/lib/open-external-url";
+import { screenText } from "@/lib/sentences";
 import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
 
 type PublicScholarshipsCardProps = {
@@ -117,7 +118,7 @@ export function PublicScholarshipsCard({
               </View>
 
               <Text role="heading" aria-level={3} style={styles.itemTitle}>
-                {item.name}
+                {screenText(item.name)}
               </Text>
 
               {item.org ? (

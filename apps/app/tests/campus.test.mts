@@ -10,18 +10,19 @@ import {
   bestNextSpec,
   buildDates,
   buildTodos,
+  coreEducation,
+  coreProgress,
+  demoCredits,
   demoProfile,
   demoResults,
   fitCount,
   fitGroups,
-  coreEducation,
-  coreProgress,
-  myResults,
-  myResultStates,
   graduationCredits,
   grantResult,
   incomeBand,
   leftText,
+  myResults,
+  myResultStates,
   nextDate,
   objectParticle,
   quickNeeds,
@@ -303,6 +304,10 @@ test("예시 공고는 부족한 스펙이 적은 순서로 나온다", () => {
   assert.deepEqual(bestNextSpec(ranked), { key: "lang", count: 2 });
   const results = demoResults(DEMO_STUDENT, null, [], "2026-12-20");
   assert.equal(results.credits.value, `${GRADUATION_CREDITS - DEMO_STUDENT.earned}학점`);
+  // 학과마다 졸업 학점이 다르다(컴퓨터공학 136). 내 대학생활과 같은 숫자가 나와야 한다
+  const cs = { ...DEMO_STUDENT, major: "cs" };
+  assert.equal(demoCredits(cs), graduationCredits("컴퓨터공학전공"));
+  assert.equal(demoResults(cs, null, [], null).credits.value, `${136 - cs.earned}학점`);
 });
 
 test("저장된 계획은 읽을 때 다시 검사한다", () => {

@@ -341,13 +341,13 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-links{display:flex;flex-wrap:wrap;gap:0 26px;margin-top:26px}
 /* 할 일 */
 .zip .z-tasks{list-style:none;padding:0;margin-top:8px}
-.zip .z-tasks li{display:grid;grid-template-columns:44px minmax(0,1fr) auto 92px;gap:0 18px;align-items:center;padding:12px 0}
+.zip .z-tasks li{display:grid;grid-template-columns:44px minmax(0,1fr) auto 128px;gap:0 18px;align-items:center;padding:12px 0}
 .zip .z-tick{width:44px;height:44px;border:0;background:none;padding:0;display:grid;place-items:center;border-radius:50%}
 .zip .z-tick:before{content:"";width:30px;height:30px;border-radius:10px;border:3px solid var(--navy);background:#fff;transition:background-color .15s}
 .zip .z-tick:hover:before{background:var(--mist)}
 .zip .z-tasks strong{display:block;font-size:21px;font-weight:750;line-height:1.35}
 .zip .z-tasks em{display:block;font-size:17px;color:var(--soft);line-height:1.45}
-.zip .z-tasks .z-more{color:var(--ink);font-weight:650}
+.zip .z-tasks .z-cond{color:var(--ink);font-weight:650}
 .zip .z-tasks b{font-size:18px;font-weight:800;white-space:nowrap}
 .zip .z-tasks .z-g-soon b{color:var(--soft);font-weight:700}
 .zip .z-tasks .z-hot b{background:var(--orange);color:var(--deep);padding:5px 13px;border-radius:10px}
@@ -1085,7 +1085,7 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-find .z-q{font-weight:650;margin:26px 0 12px}
 .zip .z-find .z-chips button[aria-pressed=true]{background:var(--navy);color:#fff}
 .zip .z-find .z-src{margin-top:14px}
-.zip .z-jobs .z-act{margin-top:6px}
+.zip .z-jobs .z-act{margin-top:20px}
 .zip .z-dl h2{font-size:clamp(32px,3.7vw,54px)}
 .zip .z-dl .z-sub{text-align:left;padding:0;margin:14px 0 18px}
 .zip .z-dl .z-src{margin-top:10px}
@@ -1205,7 +1205,7 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-copy{font-size:14px;opacity:.75;width:100%}
 /* 넓은 화면: 예시 칸을 두 칸으로(왼쪽 제목, 오른쪽 카드) */
 @media (min-width:1081px){
-.zip .z-demo-in{max-width:1300px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"head card" "note card";column-gap:clamp(40px,5vw,88px);align-items:start}
+.zip .z-demo-in{max-width:1300px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"head card" "note card";grid-template-rows:auto 1fr;column-gap:clamp(40px,5vw,88px);align-items:start}
 .zip .z-demo-head{grid-area:head} .zip .z-demo h2{font-size:clamp(34px,3.3vw,50px)}
 .zip .z-demo .z-note{grid-area:note}
 .zip .z-receipt{grid-area:card;margin-top:0}

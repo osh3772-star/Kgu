@@ -19,7 +19,6 @@ import {
   DEMO_JOBS,
   DEMO_MAJORS,
   FIXED_DATES,
-  GRADUATION_CREDITS,
   HOMETAX_URL,
   INCOME_BANDS,
   KOSAF_APPLY_URL,
@@ -241,9 +240,9 @@ export type Result = { readonly value: string; readonly detail: string };
 
 export function grantResult(band: IncomeBand | null): Result {
   if (band === null) return { value: grantRange(), detail: "구간을 알면 정확해져요" };
-  if (band.amount !== null) return { value: `연 ${band.amount}만원`, detail: "국가장학금 Ⅰ유형" };
+  if (band.amount !== null) return { value: `연 ${band.amount}만원`, detail: "국가장학금 1유형" };
   return band.from === 0
-    ? { value: "등록금 전액", detail: "국가장학금 Ⅰ유형" }
+    ? { value: "등록금 전액", detail: "국가장학금 1유형" }
     : { value: "다른 장학금", detail: "성적·자격증으로 찾아요" };
 }
 
@@ -361,10 +360,15 @@ export function demoMajor(key: string): DemoMajor {
   return found;
 }
 
+/** 예시 학생의 졸업 학점. 내 대학생활(/my)과 같은 학과 기준을 써서 두 화면의 숫자가 어긋나지 않게 한다. */
+export function demoCredits(student: DemoStudent): number {
+  return graduationCredits(demoMajor(student.major).name);
+}
+
 /** 들은 학점의 비율만큼 앞 과목은 들었다고 본다. */
 export function demoRemaining(student: DemoStudent): readonly string[] {
   const { required } = demoMajor(student.major);
-  const taken = Math.min(required.length, Math.floor((student.earned / GRADUATION_CREDITS) * required.length));
+  const taken = Math.min(required.length, Math.floor((student.earned / demoCredits(student)) * required.length));
   return required.slice(taken);
 }
 
@@ -431,7 +435,7 @@ export function demoResults(
   today: string | null,
   nowMs?: number,
 ): Record<TopicKey, Result> {
-  const left = GRADUATION_CREDITS - student.earned;
+  const left = demoCredits(student) - student.earned;
   const remaining = demoRemaining(student);
   const fit = rankJobs(DEMO_JOBS, student.specs, student.major).filter((job) => job.missing.length === 0);
   return {

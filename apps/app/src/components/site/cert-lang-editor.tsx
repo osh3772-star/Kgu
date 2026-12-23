@@ -194,7 +194,7 @@ export function CertLangEditor({
       ) : null}
       <p className="meta small">
         유효기간 안의 성적만 인정돼요 ·{" "}
-        <ExternalLink href={TYPE1_GUIDE.source.url} label="미래잡끼 유형Ⅰ 공지 열기 (새 탭)">
+        <ExternalLink href={TYPE1_GUIDE.source.url} label="미래잡끼 유형 1 공지 열기 (새 탭)">
           어학 지급 목록표 공지
         </ExternalLink>
       </p>

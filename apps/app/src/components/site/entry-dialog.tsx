@@ -17,6 +17,7 @@ import {
   type Scholarship,
 } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
+import { screenText } from "@/lib/sentences";
 import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
 
@@ -328,7 +329,7 @@ export function ScholarshipPicker({
   const needle = query.trim().toLowerCase();
   const list = catalog
     .filter((item) => !isReceivedActive(item, state.received, nowMs))
-    .filter((item) => !needle || `${item.name} ${item.org}`.toLowerCase().includes(needle))
+    .filter((item) => !needle || `${item.name} ${screenText(item.name)} ${item.org}`.toLowerCase().includes(needle))
     .sort((a, b) => rank(a, today) - rank(b, today) || (a.deadline ?? "").localeCompare(b.deadline ?? "") || a.name.localeCompare(b.name));
 
   const pick = (item: Scholarship) => {
@@ -365,7 +366,7 @@ export function ScholarshipPicker({
             return (
               <li key={item.id}>
                 <span className="t">
-                  <b>{item.name}</b>
+                  <b>{screenText(item.name)}</b>
                   <span className="meta small">
                     {" "}
                     · {item.deadline ? `마감 ${item.deadline}${dday ? ` (${dday})` : ""}` : item.period || "기간 공고 확인"}

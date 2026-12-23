@@ -81,7 +81,7 @@ export function MiraeType2Panel({
         등급표: {TYPE2_TIERS.map((tier) => `${tier.grade} ${tier.minPoints}점 ${man(tier.amount)}`).join(" · ")}
       </p>
 
-      <GuideDetails guide={TYPE2_GUIDE} nowMs={nowMs} name="미래잡끼 유형Ⅱ" />
+      <GuideDetails guide={TYPE2_GUIDE} nowMs={nowMs} name="미래잡끼 유형 2" />
     </div>
   );
 }

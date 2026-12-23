@@ -1,6 +1,7 @@
 import { minutesOf, TIMETABLE_DAYS, type ClassCheck, type TimetableClass, type Weekday } from "@kgu/shared";
 import type { CSSProperties } from "react";
 
+import { cellText } from "@/lib/sentences";
 import { classTone, weekLayout } from "@/lib/timetable-plan";
 
 type GridClass = TimetableClass & { readonly check?: readonly ClassCheck[] };
@@ -43,8 +44,8 @@ export function WeekGrid({
               const tone = `z-cls z-cls-${classTone(classes, item.name)}${unsure ? " z-cls-check" : ""}`;
               const body = (
                 <>
-                  <strong>{item.name}</strong>
-                  {item.room ? <span>{item.room}</span> : null}
+                  <strong>{cellText(item.name)}</strong>
+                  {item.room ? <span>{cellText(item.room)}</span> : null}
                   {unsure ? <em>확인</em> : null}
                 </>
               );

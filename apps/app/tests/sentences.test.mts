@@ -5,7 +5,7 @@ import { DEMO_JOB_AI } from "../src/content/demo-job-ai.ts";
 import { EASY_EXPLANATIONS } from "../src/content/easy-explanations.ts";
 import { PRIVACY, TERMS } from "../src/content/legal.ts";
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
-import { splitSentences, splitUnits } from "../src/lib/sentences.ts";
+import { cellText, screenText, splitSentences, splitUnits } from "../src/lib/sentences.ts";
 
 test("여러 문장으로 된 AI 요약을 문장마다 나눈다", () => {
   const parts = splitSentences(DEMO_JOB_AI.recommendation.overallSummary);
@@ -69,4 +69,28 @@ test("화면에 쓰는 글을 나눠도 글자가 하나도 빠지거나 바뀌�
     assert.equal(splitSentences(text).join(" "), plain(text));
     assert.equal(splitUnits(text).join(" "), plain(text));
   }
+});
+
+test("screenText는 붙여 쓴 가운뎃점을 앞 글자와 묶어 줄이 점으로 시작하지 않게 한다", () => {
+  assert.equal(screenText("인턴·채용을 골라 줘요"), "인턴\u2060·채용을 골라 줘요");
+  assert.equal(screenText("상·중·하"), "상\u2060·중\u2060·하");
+  // 띄어 쓴 구분점은 Units가 맡으므로 그대로 둔다
+  assert.equal(screenText("금액 · 기간"), "금액 · 기간");
+});
+
+test("screenText는 제목 글꼴에 없는 로마 숫자를 숫자로 적는다", () => {
+  assert.equal(screenText("국가장학금 Ⅰ유형 (학생직접지원형)"), "국가장학금 1유형 (학생직접지원형)");
+  assert.equal(screenText("미래잡끼 장학금 유형Ⅱ"), "미래잡끼 장학금 유형 2");
+  assert.equal(screenText("제2기 미래장학생(Ⅱ) 선발"), "제2기 미래장학생(2) 선발");
+});
+
+test("cellText는 다섯~여덟 글자 한글 이름을 가운데에서 나눌 자리를 넣는다", () => {
+  const parts = (text: string): string[] => cellText(text).split("\u200B");
+  assert.deepEqual(parts("데이터베이스"), ["데이터", "베이스"]);
+  assert.deepEqual(parts("컴퓨터네트워크"), ["컴퓨터", "네트워크"]);
+  assert.deepEqual(parts("종합102호"), ["종합", "102호"]);
+  // 네 글자는 한 줄에 들어가고, 아주 긴 이름은 건드리지 않는다
+  assert.deepEqual(parts("영어회화"), ["영어회화"]);
+  assert.deepEqual(parts("지역문제의창의적해결"), ["지역문제의창의적해결"]);
+  assert.equal(cellText("데이터베이스").replaceAll("\u200B", ""), "데이터베이스");
 });

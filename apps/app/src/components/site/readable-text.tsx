@@ -1,13 +1,13 @@
 import { Fragment } from "react";
 
-import { splitSentences, splitUnits } from "@/lib/sentences";
+import { screenText, splitSentences, splitUnits } from "@/lib/sentences";
 
 /** 여러 문장으로 된 글을 문장마다 한 문단으로 보여 준다. 휴대폰에서 글이 한 덩어리로 뭉치지 않게 한다. */
 export function Sentences({ text, className }: { readonly text: string; readonly className?: string }) {
   return (
     <div className={className ? `lines ${className}` : "lines"}>
       {splitSentences(text).map((sentence, index) => (
-        <p key={index}>{sentence}</p>
+        <p key={index}>{screenText(sentence)}</p>
       ))}
     </div>
   );
@@ -21,7 +21,7 @@ export function Units({ text }: { readonly text: string }) {
   return splitUnits(text).map((unit, index) => (
     <Fragment key={index}>
       {index > 0 ? " " : null}
-      {unit.length > UNIT_MAX ? unit : <span className="unit">{unit}</span>}
+      {unit.length > UNIT_MAX ? screenText(unit) : <span className="unit">{screenText(unit)}</span>}
     </Fragment>
   ));
 }

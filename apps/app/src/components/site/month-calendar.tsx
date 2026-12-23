@@ -41,6 +41,7 @@ import {
 import { shortRoom } from "@/lib/timetable-plan";
 import { useManager } from "@/state/manager-store";
 import { DEMO_CLOCK } from "@/content/zip";
+import { screenText } from "@/lib/sentences";
 
 const MARK_LABEL: Readonly<Record<DayMark, string>> = { end: "마감", start: "시작", during: "신청 기간" };
 const MARK_TAG: Readonly<Record<DayMark, string>> = { end: "tag no", start: "tag ok", during: "tag gray" };
@@ -472,7 +473,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                       </span>
                       {chips.slice(0, CELL_LIMIT).map((chip) => (
                         <span key={chip.key} className={`mcal-ev ${chip.cls}`} aria-hidden="true">
-                          {chip.title}
+                          {screenText(chip.title)}
                         </span>
                       ))}
                       {chips.length > CELL_LIMIT ? (
@@ -603,7 +604,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                 <span className={MARK_TAG[mark]}>{MARK_LABEL[mark]}</span>
                 <span className="tag">{event.label}</span>
                 <span className="t">
-                  {event.title}
+                  {screenText(event.title)}
                   {event.start || event.end ? (
                     <span className="when">
                       {" "}

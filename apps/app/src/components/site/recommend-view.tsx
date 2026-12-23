@@ -51,6 +51,7 @@ import {
   type VaultFileMeta,
   withoutReceived,
 } from "@/lib/manager-engine";
+import { screenText } from "@/lib/sentences";
 import { makeId, useManager } from "@/state/manager-store";
 import { layout } from "@/theme/tokens";
 
@@ -198,7 +199,7 @@ function PublicMatches({
             return (
               <li key={`${item.name}|${item.org ?? ""}|${item.end}`}>
                 <p className="t">
-                  <b>{item.name}</b>
+                  <b>{screenText(item.name)}</b>
                   {item.org ? <span className="meta small"> · {item.org}</span> : null}
                 </p>
                 <Amount text={item.support ?? "운영 기관 공고 확인"} />
@@ -314,7 +315,7 @@ function ScholarshipCard({
         {item.verifiedNotice ? <span className="tag ok">검수 공고</span> : null}
         {item.custom ? <span className="tag gray">직접 추가</span> : null}
       </div>
-      <h3 id={titleId}>{item.name}</h3>
+      <h3 id={titleId}>{screenText(item.name)}</h3>
       <p className="meta">
         <Units text={`${item.org} · ${item.period || "기간 공고 확인"}`} />
       </p>
@@ -389,7 +390,7 @@ function ScholarshipDetailDialog({
   const passes = evaluation.checks.filter((check) => check.tone === "pass" || check.tone === "info");
 
   return (
-    <Dialog open={evaluation !== null} title={item.name} onClose={onClose} wide>
+    <Dialog open={evaluation !== null} title={screenText(item.name)} onClose={onClose} wide>
       <div className="sch-head" style={{ marginBottom: 10 }}>
         <span className="tag">{item.kind}</span>
         {fitTag(evaluation, nowMs)}
@@ -702,7 +703,7 @@ function ReceivedSummary({ catalog, nowMs }: { readonly catalog: readonly Schola
         {items.map((item) => (
           <li key={item.id}>
             <span>
-              {item.name}
+              {screenText(item.name)}
               <span className="meta small"> · {item.org}</span>
             </span>
             <button
@@ -762,7 +763,7 @@ export function RecommendView() {
     const item = evaluation.scholarship;
     if (kind !== "전체" && item.kind !== kind) return false;
     if (needle) {
-      const hay = `${item.name} ${item.org} ${item.desc} ${item.amount}`.toLowerCase();
+      const hay = `${item.name} ${screenText(item.name)} ${item.org} ${item.desc} ${item.amount}`.toLowerCase();
       if (!hay.includes(needle)) return false;
     }
     const place = placeOf(evaluation, nowMs);
@@ -816,7 +817,7 @@ export function RecommendView() {
                 <li key={item.key}>
                   <span className="tag no">{item.label}</span>
                   <span className="t">
-                    <b>{item.title}</b>
+                    <b>{screenText(item.title)}</b>
                     <span className="meta small">
                       {" "}
                       · {item.deadline}
@@ -864,7 +865,7 @@ export function RecommendView() {
               <ul>
                 {report.picks.map((pick) => (
                   <li key={pick.scholarship.id}>
-                    {pick.scholarship.name} · {pick.fit}
+                    {screenText(pick.scholarship.name)} · {pick.fit}
                   </li>
                 ))}
               </ul>

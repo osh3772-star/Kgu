@@ -40,6 +40,7 @@ import {
 } from "@/lib/manager-engine";
 import { kstDay, kstTime, type CalendarEvent } from "@/lib/month-grid";
 import { openExternalUrl } from "@/lib/open-external-url";
+import { screenText } from "@/lib/sentences";
 import { getSupabase } from "@/lib/supabase";
 import { AI_CHECK_LOW, percent, type AiCheck } from "@kgu/shared/ai-check";
 import { useAppStore } from "@/state/app-store";
@@ -500,7 +501,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
               <Text style={styles.urgentStripText}>
                 {urgentSchedules
                   .slice(0, 3)
-                  .map(({ item, evaluation }) => `${item.title}${evaluation.dDayLabel ? ` (${evaluation.dDayLabel})` : ""}`)
+                  .map(({ item, evaluation }) => `${screenText(item.title)}${evaluation.dDayLabel ? ` (${evaluation.dDayLabel})` : ""}`)
                   .join(" · ")}
               </Text>
             </View>
@@ -593,7 +594,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                     aria-level={2}
                     style={styles.scheduleTitle}
                   >
-                    {item.title}
+                    {screenText(item.title)}
                   </Text>
 
                   <Text style={styles.schedulePeriod}>

@@ -18,6 +18,7 @@ import {
   type Scholarship,
   type VaultFileMeta,
 } from "@/lib/manager-engine";
+import { screenText } from "@/lib/sentences";
 import { useManager } from "@/state/manager-store";
 
 function DocRow({
@@ -138,7 +139,7 @@ function PreparedCard({
             </span>
           </div>
           <h2 id={titleId} style={{ marginTop: 8 }}>
-            {scholarship.name}
+            {screenText(scholarship.name)}
           </h2>
           <p className="meta">{scholarship.org}</p>
         </div>

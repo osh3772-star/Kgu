@@ -7,6 +7,7 @@ import { SCREENS, SITE_NAME, type ScreenKey } from "@/content/screens";
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
 import { animateScreenText, finishMorphIntoPage } from "@/lib/page-motion";
+import { screenText } from "@/lib/sentences";
 import { useManager } from "@/state/manager-store";
 
 type Deco = { readonly cls: string; readonly style: CSSProperties };
@@ -147,7 +148,7 @@ export function SiteFrame({
           <h1 id={titleId} tabIndex={-1}>
             {spec.title}
           </h1>
-          <p className="lead">{lead ?? spec.lead}</p>
+          <p className="lead">{lead ?? screenText(spec.lead)}</p>
         </div>
         {isDemoPreset ? (
           <div className="demo-banner" role="status">
@@ -275,7 +276,7 @@ export function DocFrame({
           <h1 id={titleId} tabIndex={-1}>
             {title}
           </h1>
-          <p className="lead">{lead}</p>
+          <p className="lead">{screenText(lead)}</p>
         </div>
         {children}
       </main>

@@ -1,7 +1,37 @@
 /**
- * 긴 글을 좁은 화면에서 읽기 쉽게 나눈다. 줄을 어디서 바꿀지만 정하고 글자는 바꾸지 않는다.
- * 화면은 components/site/readable-text.tsx가 그린다.
+ * 긴 글을 좁은 화면에서 읽기 쉽게 나눈다. 줄을 어디서 바꿀지만 정하고, 뜻은 바꾸지 않는다.
+ * 문단은 components/site/readable-text.tsx가 그린다.
  */
+
+/** 보이지 않는 글자. 앞 글자와 묶어 여기서는 줄을 바꾸지 않는다(WORD JOINER) */
+const JOINER = "\u2060";
+/** 보이지 않는 글자. 자리가 모자랄 때만 여기서 줄을 바꾼다(ZERO WIDTH SPACE) */
+const SOFT_BREAK = "\u200B";
+const ROMAN = "ⅠⅡⅢⅣⅤ";
+
+/**
+ * 이름·제목을 화면에 그릴 때만 쓴다. 찾기, 저장, 캘린더 내보내기에는 원래 글자를 그대로 쓴다.
+ * - 붙여 쓴 가운뎃점을 앞 글자와 묶어 줄이 "·"로 시작하지 않게 한다.
+ * - Ⅰ·Ⅱ는 제목 글꼴에 없어 막대(ㅣ)처럼 보인다. 숫자로 적는다: "Ⅰ유형" → "1유형", "유형Ⅱ" → "유형 2"
+ */
+export function screenText(text: string): string {
+  return text
+    .replace(/([가-힣]?)([Ⅰ-Ⅴ])/g, (_, before: string, mark: string) => `${before}${before ? " " : ""}${ROMAN.indexOf(mark) + 1}`)
+    .replace(/(\S)·/g, `$1${JOINER}·`);
+}
+
+/**
+ * 시간표처럼 좁은 칸에 넣는 이름. 휴대폰 한 칸에는 네 글자쯤 들어가서, 다섯~여덟 글자 한글 이름은
+ * 가운데에서 나눌 자리를 넣는다("데이터베/이스" 대신 "데이터/베이스"). 더 긴 이름은 칸이 알아서 자른다.
+ */
+export function cellText(text: string): string {
+  return text
+    .replace(/[가-힣]{5,}/g, (run) => {
+      const half = Math.floor(run.length / 2);
+      return run.length > 8 ? run : `${run.slice(0, half)}${SOFT_BREAK}${run.slice(half)}`;
+    })
+    .replace(/([가-힣])(\d)/g, `$1${SOFT_BREAK}$2`);
+}
 
 /** 점으로 끝나도 문장이 끝난 것이 아닌 영어 줄임말 */
 const ABBREVIATION = /(?:^|[\s(,])(?:Inc|Ltd|Co|Corp|No|vs|e\.g|i\.e)$/i;

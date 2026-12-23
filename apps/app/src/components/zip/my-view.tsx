@@ -89,6 +89,7 @@ import {
   type ManagerProfile,
 } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
+import { screenText } from "@/lib/sentences";
 import {
   DEFAULT_PLAN,
   EARNED_MAX,
@@ -575,9 +576,9 @@ function TodoRows({
               onClick={() => onDone(todo, !done)}
             />
             <div>
-              <strong>{todo.title}</strong>
+              <strong>{screenText(todo.title)}</strong>
               <em>{todo.sub}</em>
-              {todo.more ? <em className="z-more">{todo.more}</em> : null}
+              {todo.more ? <em className="z-cond">{screenText(todo.more)}</em> : null}
             </div>
             {todo.right ? <b>{todo.right}</b> : <span />}
             {todo.sourceUrl ? (
@@ -1267,7 +1268,7 @@ function MoneyPane({
       <p className="z-sub">
         {gaps.length > 0
           ? `${gapsText}${objectParticle(gapsLast)} 넣으면 나에게 맞는 것만 남겨요. 바로 아래에서 넣을 수 있어요.`
-          : "조건에 안 맞는 장학금은 뺐어요. 아래에서 온통청년 청년정책·지원금도 함께 볼 수 있어요."}
+          : screenText("조건에 안 맞는 장학금은 뺐어요. 아래에서 온통청년 청년정책·지원금도 함께 볼 수 있어요.")}
       </p>
       <div className="z-quick">
         <h3>

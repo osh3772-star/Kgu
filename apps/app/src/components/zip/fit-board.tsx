@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { NavLink } from "@/components/site/nav-link";
 import { FIT_GROUPS, objectParticle, quickNeeds, type FitGroups, type FitItem } from "@/lib/campus";
 import { prefersReducedMotion } from "@/lib/page-motion";
+import { screenText } from "@/lib/sentences";
 
 type Kind = "전체" | "교내" | "교외";
 const KINDS: readonly Kind[] = ["전체", "교내", "교외"];
@@ -23,8 +24,8 @@ function FitRow({ item, small, later }: { readonly item: FitItem; readonly small
   return (
     <li data-fit={item.id} className={later ? "z-later" : undefined}>
       {/* 금액을 모르면 이름을 크게 보여 준다 */}
-      <b>{known ? item.amount : item.name}</b>
-      <strong>{known ? item.name : item.amount}</strong>
+      <b>{known ? item.amount : screenText(item.name)}</b>
+      <strong>{known ? screenText(item.name) : item.amount}</strong>
       <span>
         {item.kind}
         {item.daysLeft !== null ? (
@@ -140,12 +141,12 @@ export function FitBoard({ groups }: { readonly groups: FitGroups }) {
       })}
       {ready.length > 0 ? (
         <p className="z-ready">
-          <b>다음 신청을 준비해요</b> {ready.map((item) => item.name).join(", ")}
+          <b>다음 신청을 준비해요</b> {ready.map((item) => screenText(item.name)).join(", ")}
         </p>
       ) : null}
       {types.length > 0 ? (
         <p className="z-ready">
-          <b>공고마다 조건이 달라요</b> {types.map((item) => item.name).join(", ")}.{" "}
+          <b>공고마다 조건이 달라요</b> {types.map((item) => screenText(item.name)).join(", ")}.{" "}
           <NavLink href="/recommend">모집 중인 공고 보기</NavLink>
         </p>
       ) : null}
