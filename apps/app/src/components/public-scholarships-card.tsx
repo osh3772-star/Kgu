@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
   },
   sourcePillText: {
     color: colors.inkSoft,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
   },
@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
   },
   kindPillText: {
     color: colors.primary,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
   },
@@ -302,13 +302,13 @@ const styles = StyleSheet.create({
   },
   phaseOpenText: {
     color: colors.inverse,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
   },
   phaseText: {
     color: colors.accentInk,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
   },

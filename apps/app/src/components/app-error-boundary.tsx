@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     color: colors.accentInk,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 17,
     fontWeight: "800",
     letterSpacing: 0.3,

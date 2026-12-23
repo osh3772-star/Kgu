@@ -128,14 +128,14 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     color: colors.primary,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 17,
     fontWeight: "800",
     letterSpacing: 0.1,
   },
   meta: {
     color: colors.muted,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 17,
     fontWeight: "600",
   },
@@ -210,14 +210,14 @@ const styles = StyleSheet.create({
   },
   pillText: {
     color: colors.primary,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
     letterSpacing: 0.2,
   },
   linkAction: {
     color: colors.primary,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 17,
     fontWeight: "800",
   },

@@ -1100,7 +1100,7 @@ const styles = StyleSheet.create({
   },
   profileBarLabel: {
     color: colors.muted,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "700",
   },
@@ -1200,7 +1200,7 @@ const styles = StyleSheet.create({
   },
   phasePillText: {
     color: colors.accentInk,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
   },
@@ -1215,7 +1215,7 @@ const styles = StyleSheet.create({
   },
   kindPillText: {
     color: colors.primary,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
   },
@@ -1229,7 +1229,7 @@ const styles = StyleSheet.create({
   },
   matchPillText: {
     color: colors.inkSoft,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "700",
   },
@@ -1424,7 +1424,7 @@ const styles = StyleSheet.create({
   },
   metaSmall: {
     color: colors.muted,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 18,
     fontWeight: "600",
   },

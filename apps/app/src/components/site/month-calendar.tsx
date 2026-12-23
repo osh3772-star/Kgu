@@ -405,9 +405,6 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
           <i className="mcal-key is-start" aria-hidden="true" /> 시작
         </span>
         <span>
-          <i className="mcal-key is-during" aria-hidden="true" /> 신청 기간
-        </span>
-        <span>
           <i className="mcal-key is-mine" aria-hidden="true" /> 내 일정·메모
         </span>
         {timetables.length > 0 ? (
@@ -445,12 +442,10 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                   ...mine.map((entry) => ({ key: entry.id, title: entryTitle(entry), cls: "is-mine" })),
                   ...marks.map((item) => ({ key: item.event.id, title: item.event.title, cls: `is-${item.mark}` })),
                 ];
-                const during = found.some((item) => item.mark === "during");
                 const classes = [
                   "mcal-day-btn",
                   day.inMonth ? "" : "out",
                   day.weekday === 0 ? "sun" : "",
-                  during ? "during" : "",
                   day.date === today ? "today" : "",
                 ]
                   .filter(Boolean)
