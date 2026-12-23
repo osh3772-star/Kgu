@@ -1,7 +1,6 @@
 import type { AiCheck } from "@kgu/shared/ai-check";
+import { KOSAF_FIRST_NOTICE_URL } from "@kgu/shared/ics";
 import type { TargetGpaScale, TargetNeedKey } from "@kgu/shared";
-
-import { KOSAF_FIRST_NOTICE_URL } from "./source-link.ts";
 
 export type ScheduleKind =
   | "scholarship"

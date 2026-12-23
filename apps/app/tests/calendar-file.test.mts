@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { PHONE_QR } from "../src/content/phone-qr.ts";
 import { CALENDAR_FILES, guessCalendarApp, phoneEvents } from "../src/lib/calendar-file.ts";
-import { cellTitle, marksToExport } from "../src/lib/calendar-mine.ts";
+import { marksToExport } from "../src/lib/calendar-mine.ts";
 
 const event = (uid: string) => ({ uid, title: uid, start: "2027-01-07", end: null, description: "", url: null });
 
@@ -31,19 +31,9 @@ test("이미 내 일정으로 담은 공식 일정은 두 번 넣지 않는다",
   assert.deepEqual(uids, ["m1", "m2", "b@jangak"]);
 });
 
-test("달력 칸에는 어느 장학금인지 바로 보이는 짧은 이름을 쓴다", () => {
-  const cases: readonly (readonly [string, string])[] = [
-    ["국가장학금 1차 신청 (2027년 1학기)", "국가장학금 1차"],
-    ["2027년 1학기 농림축산식품부 청년창업농장학금 신청", "농림축산식품부 청년창업농장학금"],
-    ["2027 에몬스 장학생 19기 모집", "에몬스 장학생 19기"],
-    ["2027년 협성장학생 선발 (부산·울산·경남 고교 출신)", "협성장학생"],
-    ["2027년도 혜안재단 제2기 미래장학생(Ⅱ) 선발", "혜안재단 제2기 미래장학생(Ⅱ)"],
-    ["근로장려금 반기신청 (2026년 하반기 소득)", "근로장려금 반기신청"],
-    ["국가장학금 1유형 (학생직접지원형) 마감", "국가장학금 1유형"],
-    ["부모님 동의 받기", "부모님 동의 받기"],
-    ["신청", "신청"],
-  ];
-  for (const [title, short] of cases) assert.equal(cellTitle(title), short);
+test("시작하는 날에 메모만 남겼으면 마감일은 그대로 넣는다", () => {
+  const memo = { ref: "sched:a", event: { ...event("m1"), start: "2026-12-14" } };
+  assert.deepEqual(phoneEvents([memo], [event("a@jangak")]).map((item) => item.uid), ["m1", "a@jangak"]);
 });
 
 test("QR은 배포 주소의 캘린더 안내를 연다", () => {
@@ -72,4 +62,6 @@ test("휴대폰에는 신청 기간 전체가 아니라 시작하는 날과 마�
     ],
   );
   assert.match(rows[0]?.description ?? "", /신청 기간: 2026-11-24 ~ 2027-01-07/);
+  // 마감 시각은 마감하는 날에만 적는다
+  assert.deepEqual(rows.map((row) => row.endTimeKst), ["18:00", undefined, "18:00", "18:00"]);
 });

@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { YOUTH_POLICY_DETAIL_BASE } from "@kgu/shared";
+import { KOSAF_FIRST_NOTICE_URL, YOUTH_POLICY_DETAIL_BASE } from "@kgu/shared";
 
 import { getDemoJobPostings } from "../src/content/job-catalog.ts";
 import {
   isFrontPage,
   jobSourceUrl,
-  KOSAF_FIRST_NOTICE_URL,
   repairKosafUrl,
-  scheduleSourceUrl,
   sourceLinkText,
   withPolicyDetail,
   YOUTH_DETAIL_BASE,
@@ -48,11 +46,6 @@ test("청년정책이 기관 첫 화면이면 온통청년 정책 화면으로 �
   assert.equal(moved.refUrl, "https://a.kr/");
   const kept = { plcyNo: "1", sourceUrl: "https://a.kr/view?no=1", refUrl: null };
   assert.equal(withPolicyDetail(kept), kept);
-});
-
-test("국가장학금 1차는 공지 목록이 아니라 그 공지로 보낸다", () => {
-  assert.equal(scheduleSourceUrl("국가장학금 1차 신청 (2027년 1학기)", "https://www.kosaf.go.kr/ko/notice.do"), KOSAF_FIRST_NOTICE_URL);
-  assert.equal(scheduleSourceUrl("국가장학금 2차 신청", "https://www.kosaf.go.kr/ko/notice.do"), "https://www.kosaf.go.kr/ko/notice.do");
 });
 
 test("물음표가 빠진 한국장학재단 주소를 고친다", () => {

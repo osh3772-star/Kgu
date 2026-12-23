@@ -4,13 +4,17 @@ import { test } from "node:test";
 import {
   appleSubscribeLink,
   buildIcs,
+  cellTitle,
   DEFAULT_REMINDER_DAYS,
   escapeIcsText,
   eventRange,
   foldIcsLine,
   googleCalendarLink,
   googleSubscribeLink,
+  KOSAF_FIRST_NOTICE_URL,
   normalizeReminderDays,
+  scheduleMarks,
+  scheduleSourceUrl,
 } from "./ics.ts";
 
 const encoder = new TextEncoder();
@@ -144,4 +148,45 @@ test("buildIcs는 reminderDays와 마감 시각을 반영하고 빈 배열이면
   assert.match(withTime, /TRIGGER:-P3D\r\n/);
   assert.match(withTime, /TRIGGER:PT9H\r\n/);
   assert.equal(withTime.match(/BEGIN:VEVENT/g)?.length, 2);
+});
+
+test("달력 칸에는 어느 장학금인지 바로 보이는 짧은 이름을 쓴다", () => {
+  const cases: readonly (readonly [string, string])[] = [
+    ["국가장학금 1차 신청 (2027년 1학기)", "국가장학금 1차"],
+    ["2027년 1학기 농림축산식품부 청년창업농장학금 신청", "농림축산식품부 청년창업농장학금"],
+    ["2027 에몬스 장학생 19기 모집", "에몬스 장학생 19기"],
+    ["2027년 협성장학생 선발 (부산·울산·경남 고교 출신)", "협성장학생"],
+    ["2027년도 혜안재단 제2기 미래장학생(Ⅱ) 선발", "혜안재단 제2기 미래장학생(Ⅱ)"],
+    ["근로장려금 반기신청 (2026년 하반기 소득)", "근로장려금 반기신청"],
+    ["국가장학금 1유형 (학생직접지원형) 마감", "국가장학금 1유형"],
+    ["부모님 동의 받기", "부모님 동의 받기"],
+    ["신청", "신청"],
+  ];
+  for (const [title, short] of cases) assert.equal(cellTitle(title), short);
+});
+
+test("신청 기간은 시작하는 날과 마감하는 날 하루씩으로 나눈다", () => {
+  const base = { title: "2027 에몬스 장학생 19기 모집", note: "안내", url: "https://a.kr/1", endTimeKst: "18:00" };
+  const rows = (over: { readonly start: string | null; readonly end: string | null }) =>
+    scheduleMarks({ ...base, id: "a", ...over }).map((mark) => [mark.uid, mark.title, mark.start, mark.end, mark.endTimeKst]);
+  assert.deepEqual(rows({ start: "2026-12-14", end: "2027-01-08" }), [
+    ["a-start@jangak", "에몬스 장학생 19기 시작", "2026-12-14", null, undefined],
+    ["a@jangak", "에몬스 장학생 19기 마감", "2027-01-08", null, "18:00"],
+  ]);
+  assert.deepEqual(rows({ start: null, end: "2027-01-08" }).map((row) => row[1]), ["에몬스 장학생 19기 마감"]);
+  assert.deepEqual(rows({ start: "2027-01-08", end: "2027-01-08" }).map((row) => row[1]), ["에몬스 장학생 19기 마감"]);
+  assert.deepEqual(rows({ start: "2027-01-08", end: null }).map((row) => row[1]), ["에몬스 장학생 19기 시작"]);
+  assert.deepEqual(rows({ start: null, end: null }), []);
+  assert.match(scheduleMarks({ ...base, id: "a", start: "2026-12-14", end: "2027-01-08" })[1]?.description ?? "", /2027 에몬스 장학생 19기 모집\n신청 기간: 2026-12-14 ~ 2027-01-08\n안내/);
+});
+
+test("시작하는 날의 알림에 마감이라고 쓰지 않는다", () => {
+  const events = scheduleMarks({ id: "a", title: "근로장려금 반기신청", start: "2027-03-01", end: "2027-03-15", note: "", url: null });
+  const alarms = [...buildIcs({ name: "대학생zip", events, nowMs: 0 }).replaceAll("\r\n ", "").matchAll(/ACTION:DISPLAY\r\n[^\r]+\r\nDESCRIPTION:([^\r]+)/g)].map((match) => match[1]);
+  assert.deepEqual(alarms, ["근로장려금 반기신청 시작 (오늘)", "근로장려금 반기신청 마감 (7일 전)", "근로장려금 반기신청 마감 (3일 전)", "근로장려금 반기신청 마감 (1일 전)"]);
+});
+
+test("국가장학금 1차는 공지 목록이 아니라 그 공지로 보낸다", () => {
+  assert.equal(scheduleSourceUrl("국가장학금 1차 신청 (2027년 1학기)", "https://www.kosaf.go.kr/ko/notice.do"), KOSAF_FIRST_NOTICE_URL);
+  assert.equal(scheduleSourceUrl("국가장학금 2차 신청", "https://www.kosaf.go.kr/ko/notice.do"), "https://www.kosaf.go.kr/ko/notice.do");
 });

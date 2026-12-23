@@ -11,7 +11,6 @@ import {
   publicMatchesFor,
   publicToEntryDraft,
   regionTokens,
-  scheduleToExport,
   marksToExport,
 } from "../src/lib/calendar-mine.ts";
 import type { PublicScholarship } from "../src/lib/live-data.ts";
@@ -176,19 +175,6 @@ test("publicToEntryDraft는 마감일로, 지원 내용을 메모에 넣고 저�
   const saved = parseEntries([{ ...draft, id: "x1", end: null }]);
   assert.equal(saved[0]?.ref, draft.ref);
   assert.equal(saved[0]?.url, "https://example.test");
-});
-
-test("scheduleToExport는 마감만 있는 일정에 [마감]을 붙이고 날짜가 없으면 null", () => {
-  const base = { id: "s1", title: "근로장려금", label: "근로장려금", href: "https://www.nts.go.kr" };
-  assert.equal(scheduleToExport({ ...base, start: null, end: "2026-12-31" })?.title, "[마감] 근로장려금");
-  assert.equal(scheduleToExport({ ...base, start: "2026-12-01", end: "2026-12-31" })?.start, "2026-12-01");
-  assert.equal(scheduleToExport({ ...base, start: null, end: null }), null);
-});
-
-test("공식 일정을 내보낼 때 마감 시각이 빠지지 않는다", () => {
-  const base = { id: "s1", title: "국가장학금 1차", label: "국가장학금", href: null, start: "2026-11-24", end: "2027-01-07" };
-  assert.equal(scheduleToExport({ ...base, endTime: "18:00" })?.endTimeKst, "18:00");
-  assert.equal(scheduleToExport({ ...base, endTime: null })?.endTimeKst, undefined);
 });
 
 test("marksToExport는 끝난 공식 일정과 날짜 없는 일정을 뺀다", () => {

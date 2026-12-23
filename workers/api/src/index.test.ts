@@ -380,10 +380,20 @@ test("schedulesToExportEvents는 한국 날짜로 바꾸고 시작하는 날과 
   assert.deepEqual(
     events.map((event) => [event.title, event.start, event.end]),
     [
-      ["[시작] 국가장학금", "2026-11-24", null],
-      ["[마감] 국가장학금", "2027-01-07", null],
-      ["[마감] 근로장려금", "2026-12-31", null],
+      ["국가장학금 시작", "2026-11-24", null],
+      ["국가장학금 마감", "2027-01-07", null],
+      ["근로장려금 마감", "2026-12-31", null],
     ],
   );
   assert.equal(new Set(events.map((event) => event.uid)).size, 3);
+  assert.equal(events[1]?.endTimeKst, "18:00");
+});
+
+test("구독 파일의 국가장학금 1차는 공지 목록이 아니라 그 공지로 간다", async () => {
+  const { schedulesToExportEvents } = await import("./index.ts");
+  const [event] = schedulesToExportEvents([
+    { id: "n", title: "국가장학금 1차 신청 (2027년 1학기)", startsAt: null, endsAt: "2027-01-07T09:00:00.000Z", sourceUrl: "https://www.kosaf.go.kr/ko/notice.do" },
+  ]);
+  assert.equal(event?.title, "국가장학금 1차 마감");
+  assert.equal(event?.url, "https://www.kosaf.go.kr/ko/notice.do?mode=view&seqNo=21508");
 });

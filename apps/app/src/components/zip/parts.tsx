@@ -1,8 +1,8 @@
+import { cellTitle } from "@kgu/shared/ics";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { ExternalLink } from "@/components/site/nav-link";
 import { topicOf, TOPICS, ZIP_FABRIC, type TopicKey } from "@/content/zip";
-import { cellTitle } from "@/lib/calendar-mine";
 import { monthDay, withDate, type CampusDate, type Result, type Term } from "@/lib/campus";
 import { buildMonth, shiftMonth, WEEKDAYS } from "@/lib/month-grid";
 import { screenText } from "@/lib/sentences";

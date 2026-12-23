@@ -4,9 +4,6 @@
  * 2. 첫 화면이나 목록밖에 없으면 "원문 보기"라고 쓰지 않고 열리는 곳의 이름을 쓴다.
  */
 
-const KOSAF_NOTICE_LIST_URL = "https://www.kosaf.go.kr/ko/notice.do";
-/** 한국장학재단 "2027년 1학기 국가장학금 1차 신청 일정 및 신청매뉴얼 안내"(신청 1/7 18시, 서류·가구원 동의 1/14 18시) */
-export const KOSAF_FIRST_NOTICE_URL = `${KOSAF_NOTICE_LIST_URL}?mode=view&seqNo=21508`;
 /** @kgu/shared의 YOUTH_POLICY_DETAIL_BASE와 같다(첫 화면 번들에 zod가 끼지 않게 따로 적고 테스트로 맞춘다) */
 export const YOUTH_DETAIL_BASE = "https://www.youthcenter.go.kr/youthPolicy/ythPlcyTotalSearch/ythPlcyDetail/";
 const JOB_ALIO_DETAIL_BASE = "https://job.alio.go.kr/recruitview.do?idx=";
@@ -51,11 +48,6 @@ export function withPolicyDetail<T extends { readonly plcyNo: string; readonly s
     sourceUrl: `${YOUTH_DETAIL_BASE}${encodeURIComponent(policy.plcyNo)}`,
     refUrl: policy.refUrl ?? policy.sourceUrl,
   };
-}
-
-/** 국가장학금 1차 일정이 공지 목록을 가리키면 실제 공지로 보낸다 */
-export function scheduleSourceUrl(title: string, url: string): string {
-  return url === KOSAF_NOTICE_LIST_URL && title.startsWith("국가장학금 1차 신청 (2027년 1학기)") ? KOSAF_FIRST_NOTICE_URL : url;
 }
 
 /** 공공데이터의 한국장학재단 주소에 "?"가 빠져 있다("scholar.dopg=…"). 그대로 열면 없는 페이지다 */

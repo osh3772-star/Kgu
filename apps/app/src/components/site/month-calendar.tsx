@@ -1,12 +1,11 @@
 import { classesOn } from "@kgu/shared";
-import { googleCalendarLink, type ExportEvent } from "@kgu/shared/ics";
+import { cellTitle, googleCalendarLink, type ExportEvent } from "@kgu/shared/ics";
 import { useEffect, useState } from "react";
 
 import { CalendarSync } from "@/components/site/calendar-sync";
 import { EntryDialog, entryToDraft, ScholarshipPicker, type EntryDraft } from "@/components/site/entry-dialog";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import {
-  cellTitle,
   entriesInMonth,
   entriesOn,
   entryTitle,

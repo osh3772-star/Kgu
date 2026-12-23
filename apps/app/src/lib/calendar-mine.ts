@@ -1,10 +1,10 @@
 /**
  * 내 캘린더(직접 넣은 일정·메모)와 공공데이터 공고를 다루는 순수 함수.
  * - entriesOn: 그날에 걸친 내 일정·메모
- * - entryToExport / scheduleToExport: 구글 캘린더 링크·.ics 파일용 일정
+ * - entryToExport / marksToExport: 구글 캘린더·휴대폰에 넣을 일정
  * - publicMatchesFor: "재단마다 달라요" 같은 일반 유형 장학금에 맞는, 지금 모집 중인 실제 공고(금액·기간 있음)
  */
-import type { ExportEvent } from "@kgu/shared/ics";
+import { scheduleMarks, type ExportEvent } from "@kgu/shared/ics";
 import type { YouthPolicy } from "@kgu/shared";
 
 import type { PublicScholarship } from "./live-data.ts";
@@ -101,42 +101,21 @@ export function mergeManagerStates(remote: ManagerState, local: ManagerState): M
   return { profile, cats, custom, prepared, received, entries };
 }
 
-/** 공식 일정(달력 칸)을 구글 캘린더용으로. 시작일이 없으면 마감일 하루짜리 */
-export function scheduleToExport(event: CalendarEvent): ExportEvent | null {
-  const first = event.start ?? event.end;
-  if (!first) return null;
-  return {
-    uid: `${event.id}@jangak`,
-    title: event.start ? event.title : `[마감] ${event.title}`,
-    start: first,
-    end: event.end,
-    description: `${event.label} · 대학생zip에서 검수한 일정이에요. 신청 전에 원문을 확인하세요.`,
-    url: event.href,
-    ...(event.endTime ? { endTimeKst: event.endTime } : {}),
-  };
-}
-
-/**
- * 휴대폰·구글 캘린더에 넣을 공식 일정: 시작하는 날과 마감하는 날을 하루짜리로 만든다(이미 지난 날은 뺀다).
- * 신청 기간 그대로 넣으면 몇 주짜리 막대가 매일 보여서 마감이 묻힌다.
- */
+/** 휴대폰·구글 캘린더에 넣을 공식 일정. 시작하는 날과 마감하는 날만, 이미 지난 날은 뺀다 */
 export function marksToExport(events: readonly CalendarEvent[], today: string): ExportEvent[] {
-  return events.flatMap((event) => {
-    const base = scheduleToExport(event);
-    if (!base) return [];
-    const name = plainNumerals(cellTitle(event.title));
-    const period = event.start && event.end && event.start !== event.end ? `신청 기간: ${event.start} ~ ${event.end}` : "";
-    const description = [event.title, period, base.description].filter(Boolean).join("\n");
-    const marks: ExportEvent[] = [];
-    if (event.start && event.start >= today && event.start !== event.end) {
-      const { endTimeKst: _deadlineTime, ...rest } = base;
-      marks.push({ ...rest, uid: `${event.id}-start@jangak`, title: `${name} 시작`, start: event.start, end: null, description, reminderDays: [0] });
-    }
-    if (event.end && event.end >= today) {
-      marks.push({ ...base, title: `${name} 마감`, start: event.end, end: null, description });
-    }
-    return marks;
-  });
+  return events
+    .flatMap((event) =>
+      scheduleMarks({
+        id: event.id,
+        title: plainNumerals(event.title),
+        start: event.start,
+        end: event.end,
+        endTimeKst: event.endTime ?? null,
+        note: `${event.label} · 대학생zip에서 검수한 일정이에요. 신청 전에 원문을 확인하세요.`,
+        url: event.href,
+      }),
+    )
+    .filter((mark) => mark.start >= today);
 }
 
 // ── 공공데이터(한국장학재단 학자금지원정보) 맞추기 ─────────────────────────────
@@ -276,18 +255,4 @@ export function youthPolicyToEntryDraft(
     url: policy.sourceUrl,
     ref: `yp:${policy.plcyNo}`,
   };
-}
-
-/**
- * 달력 칸에 넣는 짧은 이름. 앞에 붙은 연도·학기와 맨 뒤 괄호·"신청/모집/선발/마감"을 뺀다.
- * 칸에는 "마감"이나 "시작"을 따로 적으므로 이름은 어느 장학금인지만 알려 주면 된다.
- */
-export function cellTitle(title: string): string {
-  const short = title
-    .replace(/\s+마감$/, "")
-    .replace(/\s*\([^()]*\)\s*$/, "")
-    .replace(/^20\d\d(?:년도|학년도|년)?\s+(?:[12]학기\s+)?/, "")
-    .replace(/\s+(?:신청|모집|선발|접수)$/, "")
-    .trim();
-  return short || title.trim();
 }

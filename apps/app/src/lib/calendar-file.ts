@@ -23,12 +23,13 @@ export const CALENDAR_FILES = {
 
 /**
  * 휴대폰에 한 번에 넣을 일정: 내가 담은 것 + 확인된 공식 일정.
- * 달력에서 공식 일정을 이미 내 일정으로 담았으면(ref가 sched:번호) 공식 쪽을 빼서 두 번 들어가지 않게 한다.
+ * 공식 일정을 같은 날짜로 이미 담았으면(ref가 sched:번호) 공식 쪽을 빼서 두 번 들어가지 않게 한다.
+ * 날짜가 다르면 둘 다 넣는다. 시작하는 날에 메모만 남겼는데 마감일이 빠지면 안 된다.
  */
 export function phoneEvents(
   mine: readonly { readonly ref: string | null; readonly event: ExportEvent }[],
   official: readonly ExportEvent[],
 ): ExportEvent[] {
-  const saved = new Set(mine.flatMap(({ ref }) => (ref?.startsWith("sched:") ? [`${ref.slice(6)}@jangak`] : [])));
-  return [...mine.map(({ event }) => event), ...official.filter((event) => !saved.has(event.uid))];
+  const saved = new Set(mine.flatMap(({ ref, event }) => (ref?.startsWith("sched:") ? [`${ref.slice(6)}@jangak ${event.end ?? event.start}`] : [])));
+  return [...mine.map(({ event }) => event), ...official.filter((event) => !saved.has(`${event.uid} ${event.start}`))];
 }

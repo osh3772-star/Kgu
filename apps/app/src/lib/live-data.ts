@@ -1,11 +1,12 @@
 import { parseAiCheck } from "@kgu/shared/ai-check";
+import { scheduleSourceUrl } from "@kgu/shared/ics";
 import type { TargetGpaScale, TargetNeedKey } from "@kgu/shared";
 import type {
   CalendarScheduleItem,
   ScheduleKind,
   ScheduleTarget,
 } from "./calendar-engine.ts";
-import { repairKosafUrl, scheduleSourceUrl } from "./source-link.ts";
+import { repairKosafUrl } from "./source-link.ts";
 
 /**
  * 서버에서 받은 일정·공공데이터를 화면에 쓰기 전에 검사한다.
