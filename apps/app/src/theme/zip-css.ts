@@ -406,6 +406,8 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-grad-checklist strong{display:block;font-size:17px;font-weight:750}
 .zip .z-grad-checklist em{display:block;font-size:14px;color:var(--soft);line-height:1.45;margin-top:2px;font-style:normal}
 .zip .z-grad-checklist .z-grad-hint{color:var(--deep);font-weight:750}
+.zip .z-core-accredited{margin:0;padding:12px 16px;border-radius:14px;background:#FFEFCF;color:#4A2C05;font-size:16px;font-weight:650;line-height:1.5}
+.zip .z-core-more{margin:0} .zip .z-core-more h4{margin:14px 0 8px;font-size:16px;font-weight:800}
 .zip .z-pool-chips{display:flex;flex-wrap:wrap;gap:8px}
 .zip .z-pool-chips button{min-height:44px;padding:6px 14px;border:0;border-radius:12px;background:#fff;color:var(--ink);font-size:15px;font-weight:700;cursor:pointer}
 .zip .z-pool-chips button[aria-pressed=true]{background:var(--navy);color:#fff}
@@ -953,7 +955,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-t-high{background:var(--orange);color:var(--deep)} .zip .z-t-high:before{border-color:#B9690F} .zip .z-t-high li span{color:#4A2C05} .zip .z-t-high li .z-hot{background:var(--deep);color:#fff}
 .zip .z-t-low{background:#EADFC8} .zip .z-t-low:before{border-color:#C2A876} .zip .z-quick{background:var(--mist)}
 /* 제목·버튼·큰 숫자는 장학닷컴과 같은 배스킨라빈스 R(굵기 한 가지라 크기로 강약을 준다) */
-html body .zip :is(h1,h2,h3,.z-btn,.z-did,.z-opt,.z-obj span,.z-set strong,.z-peek dd,.z-receipt a strong,.z-got-list strong,.z-rail strong,.z-tier li b,.z-tier>header p,.z-grad span,.z-count input,.z-pane h2,.z-first h1),html body .zip :is(h1,h2,h3,.z-btn,.z-cnt) *{font-family:'BRR',"Wanted Sans Variable",sans-serif !important;font-weight:400;letter-spacing:-.005em;font-synthesis:none}
+html body .zip :is(h1,h2,h3,.z-btn,.z-did,.z-opt,.z-obj span,.z-set strong,.z-peek dd,.z-versus strong,.z-receipt a strong,.z-got-list strong,.z-rail strong,.z-tier li b,.z-tier>header p,.z-grad span,.z-count input,.z-pane h2,.z-first h1),html body .zip :is(h1,h2,h3,.z-btn,.z-cnt) *{font-family:'BRR',"Wanted Sans Variable",sans-serif !important;font-weight:400;letter-spacing:-.005em;font-synthesis:none}
 .zip .z-say h1,.zip .z-say .z-big{font-size:min(7.1vw,11.4svh,112px);line-height:1.15;letter-spacing:-.01em}
 .zip .z-obj span{font-size:clamp(17px,1.75vw,27px)} .zip .z-btn{font-size:22px} .zip .z-start .z-btn{font-size:26px} .zip .z-did{font-size:21px} .zip .z-opt{font-size:23px}
 .zip .z-tier h3 span{font-size:1.9em} .zip .z-t-high li b{font-size:clamp(27px,2.5vw,37px)} .zip .z-rail strong{font-size:24px} .zip .z-gr.z-in{font-size:27px}
@@ -1008,13 +1010,17 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 @keyframes z-wait{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 @media (prefers-reduced-motion:reduce){html .zip [data-demo-open]::after{width:100%!important;animation:none!important}}
 /* 기존 방식과 비교: 가방 아래 한 줄. 좁은 화면에서는 가방이 아래 주황과 이어지게 가방보다 먼저 온다 */
-.zip .z-versus{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.25fr) minmax(0,1fr);background:var(--tape);border-radius:22px}
-.zip .z-versus>div{padding:18px clamp(18px,1.9vw,28px)}
-.zip .z-versus>div+div{border-left:2px dashed var(--line)}
-.zip .z-versus dt{font-size:15px;font-weight:750;color:var(--soft)}
-.zip .z-versus dd{margin-top:4px;font-size:18px;font-weight:650;line-height:1.5}
-.zip .z-versus strong{display:block;font-size:26px;font-weight:800;line-height:1.3}
-.zip .z-versus small{display:block;margin-top:2px;font-size:15px;font-weight:550;line-height:1.45;color:var(--soft);text-wrap:balance}
+.zip .z-versus{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px 16px}
+.zip .z-versus>div{border-radius:22px;padding:18px clamp(18px,1.9vw,26px)}
+.zip .z-versus strong{display:block;font-size:28px;font-weight:400;line-height:1.3}
+.zip .z-versus p{margin-top:4px;font-size:17px;font-weight:600;line-height:1.5;text-wrap:balance}
+.zip .z-vs-old{background:var(--tape)}
+.zip .z-vs-old p{color:var(--soft)}
+.zip .z-vs-old ul{list-style:none;padding:0;margin-top:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.zip .z-vs-old li{display:flex;align-items:center;min-height:46px;padding:6px 10px;border-radius:10px;background:#fff;font-size:14px;font-weight:650;line-height:1.3}
+.zip .z-vs-new{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:center;background:#fff;box-shadow:0 0 0 2px var(--line)}
+.zip .z-vs-new img{width:auto;height:148px;filter:drop-shadow(0 3px 0 rgba(16,42,70,.16))}
+.zip .z-versus .z-vs-note{grid-column:1/-1;margin:0;font-size:15px;font-weight:550;color:var(--soft)}
 /* 열린 가방: 칸 너비(cqw)에 맞춰 그림이 같이 커진다. 바탕과 같은 색이라 잘린 상자처럼 보이지 않게, 윗천을 밝게 하고 네 모서리를 둥글린다 */
 .zip .z-bag{display:block;position:relative;container-type:inline-size;aspect-ratio:10/7;background:var(--lining);border-radius:46px;box-shadow:0 0 0 2px var(--line),0 18px 40px rgba(16,42,70,.12);overflow:hidden}
 .zip .z-bag .z-cloth{fill:var(--tape)}
@@ -1165,10 +1171,11 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-cta{margin-top:16px}
 .zip .z-cta .z-btn{width:100%;min-height:58px}
 .zip .z-cta p{width:100%;text-align:center;font-size:15px}
-.zip .z-versus{grid-template-columns:minmax(0,1fr)}
+.zip .z-versus{grid-template-columns:minmax(0,1fr);gap:10px}
 .zip .z-versus>div{padding:14px 16px}
-.zip .z-versus>div+div{border-left:0;border-top:2px dashed var(--line)}
-.zip .z-versus dd{font-size:17px} .zip .z-versus strong{font-size:24px}
+.zip .z-versus strong{font-size:23px} .zip .z-versus p{font-size:16px}
+.zip .z-vs-old ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px} .zip .z-vs-old li{min-height:40px}
+.zip .z-vs-new{gap:14px} .zip .z-vs-new img{height:104px}
 .zip .z-demo{padding-top:8px}
 .zip .z-demo h2{font-size:min(8vw,40px)}
 .zip .z-receipt{border-radius:22px}

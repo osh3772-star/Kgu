@@ -6,7 +6,6 @@ import { NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
 import { FitBoard } from "@/components/zip/fit-board";
 import { DeskCalendar, HeroBag, Sticker, TermList, useNow, ZipStyle } from "@/components/zip/parts";
-import { OFFICIAL_SOURCES } from "@/content/official-sources";
 import { SCHOLARSHIP_CATALOG } from "@/content/scholarship-catalog";
 import {
   CAREER_SPECS,
@@ -20,6 +19,7 @@ import {
   START_CTA,
   TOPICS,
   TYPICAL_EARNED,
+  USUAL_PLACES,
   ZIP_META,
   ZIP_NAME,
   type DemoStudent,
@@ -59,10 +59,6 @@ const DOES: Readonly<Record<TopicKey, string>> = {
   career: "내 스펙에 맞는 인턴·채용을 골라 줘요",
   calendar: "놓치면 안 되는 마감일을 모아 줘요",
 };
-
-/** 비교 숫자의 근거: 일정 캘린더 화면에 모아 둔 공식 페이지를 기관별로 센다 */
-const pagesOf = (group: (typeof OFFICIAL_SOURCES)[number]["group"]): number =>
-  OFFICIAL_SOURCES.filter((source) => source.group === group).length;
 
 /**
  * 대학생zip 첫 화면. 약속 한 줄과 예시 학생의 숫자 세 개를 먼저 보여 주고, 단추 하나로 시작 질문(/start)에 보낸다.
@@ -251,28 +247,28 @@ export function LandingView() {
             </div>
           </div>
           <HeroBag />
-          <dl className="z-versus">
-            <div>
-              <dt>기존엔</dt>
-              <dd>학교 공지, 한국장학재단, 채용 사이트를 하나씩 열어 조건을 직접 맞춰 봤어요.</dd>
+          <div className="z-versus">
+            <div className="z-vs-old">
+              <strong>기존엔 {USUAL_PLACES.length}곳</strong>
+              <p>하나씩 열어 조건을 직접 맞춰 봤어요.</p>
+              <ul>
+                {USUAL_PLACES.map((place) => (
+                  <li key={place}>{place}</li>
+                ))}
+              </ul>
             </div>
-            <div>
-              <dt>대학생zip은</dt>
-              <dd>조건을 대신 맞춰 보고 받을 수 있는 장학금과 남은 학점, 마감일을 한 화면에 보여 줘요.</dd>
+            <div className="z-vs-new">
+              <img src="/zip/phone.webp" width={266} height={420} alt="" loading="lazy" decoding="async" />
+              <div>
+                <strong>{ZIP_NAME}은 1곳</strong>
+                <p>조건을 대신 맞춰 보고 장학금과 남은 학점, 인턴·취업, 마감일을 한 화면에 보여 줘요.</p>
+              </div>
             </div>
-            <div>
-              <dt>챙겨 볼 공식 페이지</dt>
-              <dd>
-                <strong>
-                  {OFFICIAL_SOURCES.length}곳 → 1곳
-                </strong>
-                <small>
-                  경기대 {pagesOf("school")}곳, 한국장학재단 {pagesOf("national")}곳, 국세청 {pagesOf("tax")}곳을{" "}
-                  <NavLink href="/calendar">캘린더</NavLink>에 모았어요. 신청은 각 공식 사이트에서 해요.
-                </small>
-              </dd>
-            </div>
-          </dl>
+            <p className="z-vs-note">
+              일정은 <NavLink href="/calendar">캘린더</NavLink>에 모으고, 에브리타임{" "}
+              <NavLink href="/timetable">시간표</NavLink>는 캡처로 옮겨요. 신청은 각 사이트에서 해요.
+            </p>
+          </div>
         </section>
 
         <section className="z-demo" id="example" aria-labelledby="zip-example">

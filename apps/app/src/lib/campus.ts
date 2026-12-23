@@ -5,11 +5,14 @@
 
 import { findKguDepartment } from "@kgu/scholarship-data/departments";
 import {
+  coreRequirementFor,
   courseKey,
   findMajorGraduation,
   generalRequiredCoursesFor,
   graduationCreditsFor,
   officialRequiredCoursesFor,
+  type CoreArea,
+  type CoreRequirement,
 } from "@kgu/scholarship-data/graduation";
 
 import {
@@ -115,6 +118,57 @@ export function remainingRequiredCourses(profile: ManagerProfile): PlannedRequir
     out.push({ name: customName, credits: REQUIRED_COURSE_CREDITS, kind: "custom" });
   }
   return out;
+}
+
+/** 핵심교양 영역 하나의 상태 */
+export type CoreAreaState = {
+  readonly area: CoreArea;
+  /** 이 영역에서 들었다고 표시한 과목 */
+  readonly heard: readonly string[];
+  readonly done: boolean;
+};
+
+export type CoreEducation = Omit<CoreRequirement, "areas"> & {
+  readonly areas: readonly CoreAreaState[];
+  /** 1과목 이상 들은 영역 수 */
+  readonly done: number;
+  /** 더 들어야 하는 영역 수 */
+  readonly left: number;
+  /** 영역은 모자라지만 공학인증 대상자용 과목은 다 들었다. 대상자인지는 앱이 모르므로 "대상자면"이라고만 말한다 */
+  readonly accreditedDone: boolean;
+};
+
+/** 학생이 과목 대신 영역을 직접 체크하면 plan.gradChecksDone에 남기는 id */
+const coreCheckId = (area: CoreArea): string => `core:${area.id}`;
+
+/**
+ * 핵심교양을 영역별로 센다. 영역 안에서 무엇을 들을지는 학생이 고르므로 남은 필수과목 수에는 넣지 않는다.
+ * 목록에 없는 과목(예전 과목 등)을 들었으면 학생이 영역을 직접 체크한다.
+ */
+export function coreEducation(profile: ManagerProfile): CoreEducation | null {
+  const rule = coreRequirementFor(profile.major, profile.admissionYear);
+  if (!rule) return null;
+  const taken = new Set(profile.plan.takenCourses);
+  const areas = rule.areas.map((area): CoreAreaState => {
+    const heard = area.courses.map((course) => course.name).filter((name) => taken.has(name));
+    return { area, heard, done: heard.length > 0 || profile.plan.gradChecksDone.includes(coreCheckId(area)) };
+  });
+  const done = areas.filter((item) => item.done).length;
+  const left = Math.max(0, rule.needed - done);
+  const accreditedDone = left > 0 && rule.accredited.length > 0 && rule.accredited.every((name) => taken.has(name));
+  return { ...rule, areas, done, left, accreditedDone };
+}
+
+/** 핵심교양 영역의 체크를 켜고 끈다. 끌 때는 그 영역에서 들었다고 표시한 과목도 같이 뺀다. */
+export function toggleCoreArea(
+  plan: ManagerProfile["plan"],
+  { area, heard, done }: CoreAreaState,
+): Pick<ManagerProfile["plan"], "gradChecksDone" | "takenCourses"> {
+  const others = plan.gradChecksDone.filter((id) => id !== coreCheckId(area));
+  return {
+    gradChecksDone: done ? others : [...others, coreCheckId(area)],
+    takenCourses: plan.takenCourses.filter((name) => !heard.includes(name)),
+  };
 }
 
 export function typicalEarned(year: number): number {
@@ -748,6 +802,7 @@ export function myResults(
   const officialRequired = officialRequiredCoursesFor(profile.major);
   // 전공필수를 모르는 학과는 필수교양만 세어 "n과목 남았다"고 하지 않는다
   const countable = officialRequired !== null || reqCourses.some((item) => item.kind !== "general");
+  const core = coreEducation(profile);
   return {
     credits: {
       value: leftText(profile),
@@ -756,6 +811,15 @@ export function myResults(
     books:
       reqCourses.length > 0 && countable
         ? { value: `${reqCourses.length}과목`, detail: `${reqCourses[0]?.name ?? ""}부터 들어요` }
+        : officialRequired !== null && core !== null && core.left > 0
+          ? {
+              value: `핵심 ${core.left}영역`,
+              detail: core.accreditedDone
+                ? "공학인증 대상자면 다 채웠어요"
+                : core.done > 0
+                  ? "필수과목은 다 챙겼고 핵심교양이 남았어요"
+                  : "들은 핵심교양 영역을 체크해 주세요",
+            }
         : officialRequired !== null && officialRequired.length > 0
           ? { value: "완료", detail: "공식 필수과목을 다 챙겼어요" }
           : officialRequired !== null && officialRequired.length === 0
