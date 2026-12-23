@@ -83,24 +83,39 @@ function sourceFiles(dir: string): string[] {
     const fullPath = join(dir, entry.name);
     if (entry.isDirectory()) {
       files.push(...sourceFiles(fullPath));
-    } else if (entry.name.endsWith(".tsx")) {
+    } else if (/\.tsx$|-css\.ts$/.test(entry.name)) {
       files.push(fullPath);
     }
   }
   return files;
 }
 
-test("화면 코드의 모든 글자 크기는 12px 이상이다", () => {
+test("화면 코드의 모든 글자 크기는 13px 이상이다", () => {
   const srcDir = join(import.meta.dirname, "../src");
   const tooSmall: string[] = [];
   for (const file of sourceFiles(srcDir)) {
     const text = readFileSync(file, "utf8");
-    for (const match of text.matchAll(/fontSize:\s*(\d+(?:\.\d+)?)/g)) {
-      const size = Number(match[1]);
-      if (size < 12) {
+    // tsx의 fontSize와 theme/*.ts 안의 CSS font-size를 모두 본다
+    for (const match of text.matchAll(/(?:fontSize:\s*(\d+(?:\.\d+)?)|font-size:\s*(\d+(?:\.\d+)?)px)/g)) {
+      const size = Number(match[1] ?? match[2]);
+      if (size < 13) {
         tooSmall.push(`${file.slice(srcDir.length + 1)}: ${size}px`);
       }
     }
   }
-  assert.deepEqual(tooSmall, [], `12px 미만 글자 크기: ${tooSmall.join(", ")}`);
+  assert.deepEqual(tooSmall, [], `13px 미만 글자 크기: ${tooSmall.join(", ")}`);
+});
+
+test("화면에 쓰는 날짜는 \"D-7\"이 아니라 \"7일 남음\"처럼 적는다", () => {
+  const srcDir = join(import.meta.dirname, "../src");
+  const found: string[] = [];
+  for (const file of sourceFiles(srcDir)) {
+    readFileSync(file, "utf8")
+      .split("\n")
+      .forEach((line, index) => {
+        if (/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)) return;
+        if (/\bD-(?:\d|\$\{)/.test(line)) found.push(`${file.slice(srcDir.length + 1)}:${index + 1}`);
+      });
+  }
+  assert.deepEqual(found, [], `D-숫자로 적은 곳: ${found.join(", ")}`);
 });

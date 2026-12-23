@@ -17,6 +17,7 @@ import { CATALOG_LINK_OPTIONS } from "@/content/scholarship-catalog";
 import type { NoticeCopyResult } from "@/lib/admin-api";
 import type { CalendarScheduleItem } from "@/lib/calendar-engine";
 import { hasCriteria, noticeToItem, verdictsFor } from "@/lib/notice-preview";
+import { screenText } from "@/lib/sentences";
 import { useManager } from "@/state/manager-store";
 
 export type NoticeInput = { readonly title: string; readonly text: string; readonly sourceUrl: string; readonly catalogKey: string | null };
@@ -359,8 +360,8 @@ function StudentCard({
           {verdicts.map((verdict) => (
             <li key={verdict.name}>
               <div>
-                <b>{verdict.name}</b> <span className="meta small">{verdict.about}</span>
-                <p>{verdict.reason}</p>
+                <b>{verdict.name}</b> <span className="meta small">{screenText(verdict.about)}</span>
+                <p>{screenText(verdict.reason)}</p>
               </div>
               <span className={`tag ${verdict.tone}`}>{verdict.label}</span>
             </li>

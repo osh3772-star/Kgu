@@ -10,7 +10,7 @@ export function DemoBanner({ note, onCleared }: { readonly note?: string; readon
   return (
     <div className="z-demobar" role="status">
       <span>
-        데모 학생(경기대 3학년 예시)으로 체험 중이에요.{note ? ` ${note}` : ""}
+        예시 학생으로 보는 중이에요.{note ? ` ${note}` : ""}
       </span>
       <button
         type="button"
@@ -23,7 +23,7 @@ export function DemoBanner({ note, onCleared }: { readonly note?: string; readon
             .finally(() => setBusy(false));
         }}
       >
-        {busy ? "초기화 중…" : "데모 초기화"}
+        {busy ? "끝내는 중…" : "끝내기"}
       </button>
     </div>
   );

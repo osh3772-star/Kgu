@@ -41,6 +41,7 @@ import {
 import { shortRoom } from "@/lib/timetable-plan";
 import { useManager } from "@/state/manager-store";
 import { DEMO_CLOCK } from "@/content/zip";
+import { screenText } from "@/lib/sentences";
 
 const MARK_LABEL: Readonly<Record<DayMark, string>> = { end: "마감", start: "시작", during: "신청 기간" };
 const MARK_TAG: Readonly<Record<DayMark, string>> = { end: "tag no", start: "tag ok", during: "tag gray" };
@@ -302,7 +303,7 @@ function CalendarSync({
             disabled={active.length === 0}
             onClick={() => {
               downloadMine(active);
-              notify(`내 일정 ${active.length}개를 .ics 파일로 받았어요`);
+              notify(`내 일정 ${active.length}개를 파일로 받았어요`);
             }}
           >
             {active.length === 0 ? "넣은 일정 없음" : `파일로 받기 (${active.length}개)`}
@@ -404,9 +405,6 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
           <i className="mcal-key is-start" aria-hidden="true" /> 시작
         </span>
         <span>
-          <i className="mcal-key is-during" aria-hidden="true" /> 신청 기간
-        </span>
-        <span>
           <i className="mcal-key is-mine" aria-hidden="true" /> 내 일정·메모
         </span>
         {timetables.length > 0 ? (
@@ -444,12 +442,10 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                   ...mine.map((entry) => ({ key: entry.id, title: entryTitle(entry), cls: "is-mine" })),
                   ...marks.map((item) => ({ key: item.event.id, title: item.event.title, cls: `is-${item.mark}` })),
                 ];
-                const during = found.some((item) => item.mark === "during");
                 const classes = [
                   "mcal-day-btn",
                   day.inMonth ? "" : "out",
                   day.weekday === 0 ? "sun" : "",
-                  during ? "during" : "",
                   day.date === today ? "today" : "",
                 ]
                   .filter(Boolean)
@@ -472,7 +468,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                       </span>
                       {chips.slice(0, CELL_LIMIT).map((chip) => (
                         <span key={chip.key} className={`mcal-ev ${chip.cls}`} aria-hidden="true">
-                          {chip.title}
+                          {screenText(chip.title)}
                         </span>
                       ))}
                       {chips.length > CELL_LIMIT ? (
@@ -565,8 +561,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                     {entryTitle(entry)}
                     {entry.end ? (
                       <span className="when">
-                        {" "}
-                        · {formatDayTitle(entry.date)} ~ {formatDayTitle(entry.end)}
+                        {screenText(` · ${formatDayTitle(entry.date)} ~ ${formatDayTitle(entry.end)}`)}
                       </span>
                     ) : null}
                     {entry.memo && entry.title ? <span className="memo">{entry.memo}</span> : null}
@@ -603,11 +598,12 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                 <span className={MARK_TAG[mark]}>{MARK_LABEL[mark]}</span>
                 <span className="tag">{event.label}</span>
                 <span className="t">
-                  {event.title}
+                  {screenText(event.title)}
                   {event.start || event.end ? (
                     <span className="when">
-                      {" "}
-                      · {event.start ? formatDayTitle(event.start) : "?"} ~ {event.end ? formatDayTitle(event.end) : "?"}
+                      {screenText(
+                        ` · ${event.start ? formatDayTitle(event.start) : "?"} ~ ${event.end ? formatDayTitle(event.end) : "?"}`,
+                      )}
                     </span>
                   ) : null}
                 </span>

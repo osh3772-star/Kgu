@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 
 import { ExternalLink } from "@/components/site/nav-link";
 import { topicOf, TOPICS, ZIP_FABRIC, type TopicKey } from "@/content/zip";
-import { monthDay, type CampusDate, type Result, type Term } from "@/lib/campus";
+import { monthDay, withDate, type CampusDate, type Result, type Term } from "@/lib/campus";
 import { buildMonth, shiftMonth, WEEKDAYS } from "@/lib/month-grid";
+import { screenText } from "@/lib/sentences";
 import { BAG_MOVE, BAG_WAIT, openAfter, SMALL_WIDTH, zipInside, zipRails } from "@/lib/zipper";
 import { colors } from "@/theme/tokens";
 import { ZIP_CSS } from "@/theme/zip-css";
@@ -400,12 +401,12 @@ export function DeskCalendar({
           <time dateTime={dayOf(date)}>{Number(dayOf(date).slice(8, 10))}일</time>
           <span>
             <strong>
-              {date.title}
+              {screenText(date.title)}
               {date.kind === "deadline" ? " 마감" : ""}
             </strong>
             <em>
               {date.kind === "deadline"
-                ? date.until
+                ? withDate(date.to, date.until)
                 : date.from === date.to
                   ? monthDay(date.from)
                   : `${monthDay(date.to)}까지`}

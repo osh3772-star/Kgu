@@ -36,6 +36,9 @@ export const fonts = {
   family:
     "'BRR', 'Wanted Sans Variable', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif",
   file: "/fonts/baskinrobbins-r.otf",
+  /** 본문과 작은 글씨용. 굵기가 여러 가지라 작은 글자도 또렷하고 강조가 보인다 */
+  body: "'Wanted Sans Variable', 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif",
+  bodyFile: "/fonts/wanted-sans-variable.woff2",
 } as const;
 
 export const radii = {

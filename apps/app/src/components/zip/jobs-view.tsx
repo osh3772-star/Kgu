@@ -63,6 +63,7 @@ import {
 } from "@/lib/student-plan";
 import { getSupabase } from "@/lib/supabase";
 import { findEntryByRef } from "@/lib/manager-engine";
+import { screenText } from "@/lib/sentences";
 import { useManager } from "@/state/manager-store";
 import { layout } from "@/theme/tokens";
 
@@ -80,7 +81,7 @@ function ddayText(entry: EvaluatedJob): string {
   }
   if (entry.daysLeft === 0) return "오늘 마감";
   if (entry.daysLeft < 0) return "마감";
-  return `D-${entry.daysLeft}`;
+  return `${entry.daysLeft}일 남음`;
 }
 
 function toggleList<T extends string>(
@@ -110,7 +111,7 @@ function AiNotes({
   const list = (
     <ul>
       {items.map((item, index) => (
-        <li key={index}>{item}</li>
+        <li key={index}>{screenText(item)}</li>
       ))}
     </ul>
   );
@@ -167,6 +168,11 @@ function markGuestTrialUsedToday(): void {
   } catch {
     // 저장 불가 환경은 서버 일일 한도로 방어한다.
   }
+}
+
+/** 모델 이름을 학생이 알아볼 만큼만 줄인다: "solar-mini-4-5" → "Solar" */
+function aiName(model: string): string {
+  return /^solar/i.test(model) ? "Solar" : model;
 }
 
 export function JobsView() {
@@ -295,9 +301,9 @@ export function JobsView() {
   const shownRec = aiRec ?? storedAi?.recommendation ?? null;
   /** 결과 맨 아래에 두는 출처: 언제·무엇으로 받았는지, 오늘 몇 번 썼는지 */
   const aiSource = storedAi
-    ? `데모 학생과 예시 공고로 ${storedAi.generatedAt.replaceAll("-", ".")}에 받은 결과 · 모델 ${storedAi.model} · 검사 Jev`
+    ? `데모 학생과 예시 공고로 ${storedAi.generatedAt.replaceAll("-", ".")}에 받은 결과예요. ${aiName(storedAi.model)} AI가 쓰고 Jev AI가 한 번 더 확인했어요.`
     : [
-        `모델 ${aiModel ?? "solar-mini-4-5"}`,
+        `${aiName(aiModel ?? "solar")} AI가 썼어요`,
         aiCached ? "저장된 결과" : null,
         aiDailyUsage === null
           ? null
@@ -616,7 +622,7 @@ export function JobsView() {
               <h2 id="career-profile-heading">내 커리어 조건</h2>
               <p className="z-sub">
                 {profileSummaryBits.length > 0
-                  ? profileSummaryBits.join(" · ")
+                  ? screenText(profileSummaryBits.join(" · "))
                   : "희망 직무와 스펙을 고르면 바로 순위가 바뀌어요."}
               </p>
             </div>
@@ -1004,9 +1010,9 @@ export function JobsView() {
                         </div>
                         <span className="z-jdday">{ddayText(matchedEntry)}</span>
                       </div>
-                      <h3>{matchedEntry.job.title}</h3>
+                      <h3>{screenText(matchedEntry.job.title)}</h3>
                       <p className="z-jcomp">{matchedEntry.job.company}</p>
-                      <p className="z-jai-why">{rec.headlineReason}</p>
+                      <p className="z-jai-why">{screenText(rec.headlineReason)}</p>
                       <AiNotes title="맞는 점" tone="ok" items={rec.strengths} />
                       <AiNotes title="확인할 점" tone="check" items={rec.gaps} />
                       {/* 휴대폰에서는 추천 하나가 한 화면에 들어오게 접어 둔다 */}
@@ -1044,7 +1050,7 @@ export function JobsView() {
                           </p>
                           {benefit ? (
                             <NavLink className="z-jmirae" href={benefit.href}>
-                              {`${benefit.label}\u00a0→`}
+                              {`${screenText(benefit.label)}\u00a0→`}
                             </NavLink>
                           ) : null}
                         </li>
@@ -1074,7 +1080,7 @@ export function JobsView() {
                       </strong>
                       {benefit ? (
                         <NavLink className="z-jmirae" href={benefit.href}>
-                          {`${benefit.label}\u00a0→`}
+                          {`${screenText(benefit.label)}\u00a0→`}
                         </NavLink>
                       ) : null}
                     </li>
@@ -1200,7 +1206,7 @@ export function JobsView() {
                           <span className="z-jb-saved">{SAVED_JOB_STAGE_LABELS[saved.stage]}</span>
                         ) : null}
                       </div>
-                      <h3>{job.title}</h3>
+                      <h3>{screenText(job.title)}</h3>
                       <p className="z-jcomp">
                         {job.company}
                         {job.regions.length > 0
@@ -1304,7 +1310,7 @@ export function JobsView() {
                   </span>
                   <span className="z-jdday">{ddayText(selectedJob)}</span>
                 </div>
-                <h2 id="job-modal-title">{selectedJob.job.title}</h2>
+                <h2 id="job-modal-title">{screenText(selectedJob.job.title)}</h2>
                 <p className="z-jcomp">{selectedJob.job.company}</p>
               </div>
               <button

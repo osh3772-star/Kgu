@@ -194,7 +194,7 @@ test("공공데이터 상태 문구: 모집 중·오늘 마감·예정·마감",
   const today = "2026-12-18";
   assert.deepEqual(
     publicScholarshipPhase({ start: "2026-03-01", end: "2026-12-31" }, today),
-    { label: "신청 중 · 마감 D-13", open: true },
+    { label: "신청 중 · 13일 남음", open: true },
   );
   assert.deepEqual(
     publicScholarshipPhase({ start: null, end: "2026-12-18" }, today),
@@ -202,7 +202,7 @@ test("공공데이터 상태 문구: 모집 중·오늘 마감·예정·마감",
   );
   assert.deepEqual(
     publicScholarshipPhase({ start: "2027-03-01", end: "2027-03-15" }, today),
-    { label: "예정 · 시작 D-73", open: false },
+    { label: "예정 · 73일 뒤 시작", open: false },
   );
   assert.deepEqual(
     publicScholarshipPhase({ start: "2026-01-01", end: "2026-12-17" }, today),

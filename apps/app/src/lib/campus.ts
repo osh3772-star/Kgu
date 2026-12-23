@@ -19,9 +19,9 @@ import {
   DEMO_JOBS,
   DEMO_MAJORS,
   FIXED_DATES,
-  GRADUATION_CREDITS,
   HOMETAX_URL,
   INCOME_BANDS,
+  MULTICHILD_BANDS,
   KOSAF_APPLY_URL,
   SHORT_AMOUNTS,
   SPECS,
@@ -241,9 +241,9 @@ export type Result = { readonly value: string; readonly detail: string };
 
 export function grantResult(band: IncomeBand | null): Result {
   if (band === null) return { value: grantRange(), detail: "구간을 알면 정확해져요" };
-  if (band.amount !== null) return { value: `연 ${band.amount}만원`, detail: "국가장학금 Ⅰ유형" };
+  if (band.amount !== null) return { value: `연 ${band.amount}만원`, detail: "국가장학금 1유형" };
   return band.from === 0
-    ? { value: "등록금 전액", detail: "국가장학금 Ⅰ유형" }
+    ? { value: "등록금 전액", detail: "국가장학금 1유형" }
     : { value: "다른 장학금", detail: "성적·자격증으로 찾아요" };
 }
 
@@ -292,6 +292,21 @@ function needWord(text: string): string {
 /** 교내·교외 꼬리표를 따로 붙이니 이름에서는 뺀다. "교내 성적우수장학금 (진·성·애)" → "성적우수장학금" */
 function scholarshipName(name: string): string {
   return shortTitle(name).replace(/^교내\s+/, "");
+}
+
+/** 카드에 보여 줄 내 구간 금액. 구간을 모르거나 구간으로 정해지지 않는 장학금이면 null이고, 그때는 공고 금액을 그대로 쓴다 */
+export function bandAmount(id: string, bracket: number | null): string | null {
+  if (bracket === null) return null;
+  if (id === "nat1") {
+    const band = incomeBand(bracket);
+    return band && (band.amount !== null || band.from === 0) ? grantResult(band).value : null;
+  }
+  if (id === "nat3") {
+    const band = MULTICHILD_BANDS.find((item) => bracket >= item.from && bracket <= item.to);
+    if (!band) return null;
+    return `첫째·둘째 연 ${band.first}만원, 셋째부터 ${band.third === null ? "등록금 전액" : `연 ${band.third}만원`}`;
+  }
+  return null;
 }
 
 function scholarshipAmount(id: string, amount: string, bracket: number | null): string {
@@ -361,10 +376,15 @@ export function demoMajor(key: string): DemoMajor {
   return found;
 }
 
+/** 예시 학생의 졸업 학점. 내 대학생활(/my)과 같은 학과 기준을 써서 두 화면의 숫자가 어긋나지 않게 한다. */
+export function demoCredits(student: DemoStudent): number {
+  return graduationCredits(demoMajor(student.major).name);
+}
+
 /** 들은 학점의 비율만큼 앞 과목은 들었다고 본다. */
 export function demoRemaining(student: DemoStudent): readonly string[] {
   const { required } = demoMajor(student.major);
-  const taken = Math.min(required.length, Math.floor((student.earned / GRADUATION_CREDITS) * required.length));
+  const taken = Math.min(required.length, Math.floor((student.earned / demoCredits(student)) * required.length));
   return required.slice(taken);
 }
 
@@ -431,7 +451,7 @@ export function demoResults(
   today: string | null,
   nowMs?: number,
 ): Record<TopicKey, Result> {
-  const left = GRADUATION_CREDITS - student.earned;
+  const left = demoCredits(student) - student.earned;
   const remaining = demoRemaining(student);
   const fit = rankJobs(DEMO_JOBS, student.specs, student.major).filter((job) => job.missing.length === 0);
   return {
@@ -590,7 +610,7 @@ export function nextDateResult(dates: readonly CampusDate[], today: string | nul
   const target = next.kind === "deadline" ? next.to : next.from;
   const gap = dayGap(today, target);
   return {
-    value: gap > 0 ? `${gap}일 뒤` : "오늘",
+    value: gap > 0 ? (next.kind === "deadline" ? `${gap}일 남음` : `${gap}일 뒤`) : "오늘",
     detail: `${monthDay(target)} ${next.title}${next.kind === "deadline" ? " 마감" : ""}`,
   };
 }

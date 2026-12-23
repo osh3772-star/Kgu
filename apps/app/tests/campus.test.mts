@@ -3,25 +3,35 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { DEMO_JOBS, DEMO_STUDENT, FIXED_DATES, GRADUATION_CREDITS, TOPICS } from "../src/content/zip.ts";
+import {
+  DEMO_JOBS,
+  DEMO_STUDENT,
+  FIXED_DATES,
+  GRADUATION_CREDITS,
+  INCOME_BANDS,
+  MULTICHILD_BANDS,
+  TOPICS,
+} from "../src/content/zip.ts";
 import { mergeManagerStates } from "../src/lib/calendar-mine.ts";
 import type { CalendarScheduleItem } from "../src/lib/calendar-engine.ts";
 import {
+  bandAmount,
   bestNextSpec,
   buildDates,
   buildTodos,
+  coreEducation,
+  coreProgress,
+  demoCredits,
   demoProfile,
   demoResults,
   fitCount,
   fitGroups,
-  coreEducation,
-  coreProgress,
-  myResults,
-  myResultStates,
   graduationCredits,
   grantResult,
   incomeBand,
   leftText,
+  myResults,
+  myResultStates,
   nextDate,
   objectParticle,
   quickNeeds,
@@ -303,6 +313,10 @@ test("예시 공고는 부족한 스펙이 적은 순서로 나온다", () => {
   assert.deepEqual(bestNextSpec(ranked), { key: "lang", count: 2 });
   const results = demoResults(DEMO_STUDENT, null, [], "2026-12-20");
   assert.equal(results.credits.value, `${GRADUATION_CREDITS - DEMO_STUDENT.earned}학점`);
+  // 학과마다 졸업 학점이 다르다(컴퓨터공학 136). 내 대학생활과 같은 숫자가 나와야 한다
+  const cs = { ...DEMO_STUDENT, major: "cs" };
+  assert.equal(demoCredits(cs), graduationCredits("컴퓨터공학전공"));
+  assert.equal(demoResults(cs, null, [], null).credits.value, `${136 - cs.earned}학점`);
 });
 
 test("저장된 계획은 읽을 때 다시 검사한다", () => {
@@ -478,4 +492,21 @@ test("다음 날짜도 같은 판정을 쓴다", () => {
   assert.equal(buildDates(REAL, low, judged(low, REAL)).some((date) => date.id === "emons"), false);
   // 확실한 것이 지나면 남은 공고를 보여 준다
   assert.equal(nextDate(buildDates(REAL, null), "2027-01-16", Date.parse("2027-01-16T09:00:00+09:00"))?.id, "hyean");
+});
+
+test("내 구간 금액은 구간을 알 때만 나오고, 숫자는 공고 금액 문구와 같다", () => {
+  assert.equal(bandAmount("nat1", 5), "연 440만원");
+  assert.equal(bandAmount("nat1", 0), "등록금 전액");
+  assert.equal(bandAmount("nat3", 5), "첫째·둘째 연 505만원, 셋째부터 등록금 전액");
+  // 구간을 모르거나, 대상이 아니거나, 구간과 상관없는 장학금은 공고 금액을 그대로 쓴다
+  assert.equal(bandAmount("nat1", null), null);
+  assert.equal(bandAmount("nat1", 10), null);
+  assert.equal(bandAmount("nat3", 0), null);
+  assert.equal(bandAmount("natwork", 5), null);
+  const text = (id: string): string => SCHOLARSHIP_CATALOG.find((item) => item.id === id)?.amount ?? "";
+  for (const band of INCOME_BANDS) if (band.amount !== null) assert.ok(text("nat1").includes(`${band.amount}만`), band.label);
+  for (const band of MULTICHILD_BANDS) {
+    assert.ok(text("nat3").includes(`${band.first}만`));
+    if (band.third !== null) assert.ok(text("nat3").includes(`${band.third}만`));
+  }
 });

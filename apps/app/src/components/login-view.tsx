@@ -142,9 +142,7 @@ export function LoginView({ compact }: LoginViewProps) {
         <View style={styles.badge}>
           <Text style={styles.badgeText}>포털 계정 미수집</Text>
         </View>
-        <Text style={styles.badgeHint}>
-          {supabaseUrl ? "Supabase OAuth 연결됨" : "데모 세션 즉시 체험 가능"}
-        </Text>
+        {supabaseUrl ? null : <Text style={styles.badgeHint}>지금은 데모로만 볼 수 있어요</Text>}
       </View>
 
       <Text role="heading" aria-level={2} style={[styles.heading, compact && styles.headingCompact]}>
@@ -358,7 +356,7 @@ export function LoginView({ compact }: LoginViewProps) {
         <View style={[styles.trustItem, compact && styles.trustItemCompact]}>
           <Text style={styles.trustTitle}>공식 원문 링크 필수</Text>
           <Text style={styles.trustDetail}>
-            모든 일정은 공식 공지 주소가 있어야만 DB에 저장돼요.
+            모든 일정은 공식 공지 주소가 있어야만 올라와요.
           </Text>
         </View>
         <View style={[styles.trustItem, compact && styles.trustItemCompact]}>
@@ -402,7 +400,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     color: colors.accentInk,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
   },

@@ -6,6 +6,7 @@ import {
   OFFICIAL_SOURCES_CHECKED_AT,
 } from "@/content/official-sources";
 import { openExternalUrl } from "@/lib/open-external-url";
+import { screenText } from "@/lib/sentences";
 import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
 
 type OfficialSourcesCardProps = {
@@ -60,7 +61,7 @@ export function OfficialSourcesCard({
               key={source.id}
               {...externalProps}
               accessibilityRole="link"
-              accessibilityLabel={`${source.groupLabel} 사이트 열기, ${source.title}, ${source.detail}`}
+              accessibilityLabel={`${source.groupLabel} 사이트 열기, ${source.title}, ${screenText(source.detail)}`}
               accessibilityHint="공식 사이트를 브라우저에서 열어요"
               onHoverIn={() => setHoveredId(source.id)}
               onHoverOut={() =>
@@ -80,7 +81,7 @@ export function OfficialSourcesCard({
                 <Text style={styles.linkAction}>사이트 열기</Text>
               </View>
               <Text style={styles.linkTitle}>{source.title}</Text>
-              <Text style={styles.linkDetail}>{source.detail}</Text>
+              <Text style={styles.linkDetail}>{screenText(source.detail)}</Text>
             </Pressable>
           );
         })}
@@ -127,14 +128,14 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     color: colors.primary,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 17,
     fontWeight: "800",
     letterSpacing: 0.1,
   },
   meta: {
     color: colors.muted,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 17,
     fontWeight: "600",
   },
@@ -209,14 +210,14 @@ const styles = StyleSheet.create({
   },
   pillText: {
     color: colors.primary,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
     letterSpacing: 0.2,
   },
   linkAction: {
     color: colors.primary,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 17,
     fontWeight: "800",
   },

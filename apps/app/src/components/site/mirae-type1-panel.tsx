@@ -88,7 +88,7 @@ export function MiraeType1Panel({
 
       <MiraeSubmitHelper profile={profile} files={files} nowMs={nowMs} />
 
-      <GuideDetails guide={TYPE1_GUIDE} nowMs={nowMs} name="미래잡끼 유형Ⅰ" />
+      <GuideDetails guide={TYPE1_GUIDE} nowMs={nowMs} name="미래잡끼 유형 1" />
     </div>
   );
 }

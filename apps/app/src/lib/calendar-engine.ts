@@ -288,13 +288,13 @@ export function evaluateSchedule(
     phaseLabel = "예정";
     const startDay = toKstDateStartMs(item.startsAt ?? nowIso);
     const diff = Math.max(0, Math.round((startDay - nowDay) / MS_PER_DAY));
-    dDayLabel = diff === 0 ? "오늘 시작" : `시작 D-${diff}`;
+    dDayLabel = diff === 0 ? "오늘 시작" : `${diff}일 뒤 시작`;
   } else if (!Number.isNaN(endMs)) {
     phase = "open";
     phaseLabel = "신청 중";
     const endDay = toKstDateStartMs(item.endsAt ?? nowIso);
     const diff = Math.max(0, Math.round((endDay - nowDay) / MS_PER_DAY));
-    dDayLabel = diff === 0 ? "오늘 마감" : `마감 D-${diff}`;
+    dDayLabel = diff === 0 ? "오늘 마감" : `${diff}일 남음`;
   }
 
   const reasons: string[] = [];

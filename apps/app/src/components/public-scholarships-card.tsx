@@ -5,6 +5,7 @@ import { usePublicScholarships } from "@/hooks/use-public-scholarships";
 import { publicToEntryDraft } from "@/lib/calendar-mine";
 import { kstDate, publicScholarshipPhase, type PublicScholarship } from "@/lib/live-data";
 import { openExternalUrl } from "@/lib/open-external-url";
+import { screenText } from "@/lib/sentences";
 import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
 
 type PublicScholarshipsCardProps = {
@@ -45,7 +46,7 @@ export function PublicScholarshipsCard({
   return (
     <View style={[styles.card, compact && styles.cardCompact]}>
       <Text role="heading" aria-level={2} style={styles.heading}>
-        한국장학재단 공공데이터 · 지금 모집 중인 장학금
+        {screenText("한국장학재단 공공데이터 · 지금 모집 중인 장학금")}
       </Text>
       <View style={styles.notes}>
         <Text style={styles.note}>
@@ -117,7 +118,7 @@ export function PublicScholarshipsCard({
               </View>
 
               <Text role="heading" aria-level={3} style={styles.itemTitle}>
-                {item.name}
+                {screenText(item.name)}
               </Text>
 
               {item.org ? (
@@ -269,7 +270,7 @@ const styles = StyleSheet.create({
   },
   sourcePillText: {
     color: colors.inkSoft,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
   },
@@ -281,7 +282,7 @@ const styles = StyleSheet.create({
   },
   kindPillText: {
     color: colors.primary,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
   },
@@ -301,13 +302,13 @@ const styles = StyleSheet.create({
   },
   phaseOpenText: {
     color: colors.inverse,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
   },
   phaseText: {
     color: colors.accentInk,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
   },

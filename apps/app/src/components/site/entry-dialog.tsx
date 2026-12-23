@@ -17,13 +17,14 @@ import {
   type Scholarship,
 } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
+import { plainNumerals, screenText } from "@/lib/sentences";
 import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
 
 const REMINDER_OPTIONS: readonly { readonly day: number; readonly label: string }[] = [
-  { day: 7, label: "D-7" },
-  { day: 3, label: "D-3" },
-  { day: 1, label: "D-1" },
+  { day: 7, label: "7일 전" },
+  { day: 3, label: "3일 전" },
+  { day: 1, label: "하루 전" },
   { day: 0, label: "당일" },
 ];
 
@@ -63,7 +64,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
 
   useEffect(() => {
     if (!draft) return;
-    setTitle(draft.title);
+    setTitle(plainNumerals(draft.title));
     setDate(draft.date ?? todayKst(Date.now()));
     setEnd(draft.end ?? "");
     setMemo(draft.memo);
@@ -211,7 +212,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
           </p>
         ) : null}
         <div className="grid">
-          <label className="field">
+          <label className="field wide">
             <span>제목</span>
             <input
               type="text"
@@ -234,7 +235,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
         </div>
 
         <fieldset className="reminder-group">
-          <legend>마감 알림 시점 (구글 캘린더·.ics 반영)</legend>
+          <legend>마감 알림 (내보낸 캘린더에도 들어가요)</legend>
           <div className="reminder-chips">
             {REMINDER_OPTIONS.map((opt) => {
               const active = reminderDays.includes(opt.day);
@@ -328,7 +329,7 @@ export function ScholarshipPicker({
   const needle = query.trim().toLowerCase();
   const list = catalog
     .filter((item) => !isReceivedActive(item, state.received, nowMs))
-    .filter((item) => !needle || `${item.name} ${item.org}`.toLowerCase().includes(needle))
+    .filter((item) => !needle || `${item.name} ${screenText(item.name)} ${item.org}`.toLowerCase().includes(needle))
     .sort((a, b) => rank(a, today) - rank(b, today) || (a.deadline ?? "").localeCompare(b.deadline ?? "") || a.name.localeCompare(b.name));
 
   const pick = (item: Scholarship) => {
@@ -365,7 +366,7 @@ export function ScholarshipPicker({
             return (
               <li key={item.id}>
                 <span className="t">
-                  <b>{item.name}</b>
+                  <b>{screenText(item.name)}</b>
                   <span className="meta small">
                     {" "}
                     · {item.deadline ? `마감 ${item.deadline}${dday ? ` (${dday})` : ""}` : item.period || "기간 공고 확인"}

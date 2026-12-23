@@ -18,6 +18,7 @@ import {
   type Scholarship,
   type VaultFileMeta,
 } from "@/lib/manager-engine";
+import { screenText } from "@/lib/sentences";
 import { useManager } from "@/state/manager-store";
 
 function DocRow({
@@ -50,7 +51,7 @@ function DocRow({
           { value: "", label: options.length > 0 ? "서류함에서 고르기" : "맞는 파일이 없어요" },
           ...options.map((file) => ({
             value: file.id,
-            label: `${file.name}${file.issued ? ` · ${file.issued} 발급` : ""}`,
+            label: `${file.name}${file.issued ? ` (${file.issued} 발급)` : ""}`,
           })),
         ]}
       />
@@ -138,7 +139,7 @@ function PreparedCard({
             </span>
           </div>
           <h2 id={titleId} style={{ marginTop: 8 }}>
-            {scholarship.name}
+            {screenText(scholarship.name)}
           </h2>
           <p className="meta">{scholarship.org}</p>
         </div>

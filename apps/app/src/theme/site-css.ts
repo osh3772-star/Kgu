@@ -23,8 +23,16 @@ export const SITE_CSS = `
   font-style: normal;
   font-display: swap;
 }
+@font-face {
+  font-family: 'Wanted Sans Variable';
+  src: url('${fonts.bodyFile}') format('woff2');
+  font-weight: 400 1000;
+  font-style: normal;
+  font-display: swap;
+}
 :root {
   --font: ${fonts.family};
+  --font-body: ${fonts.body};
   --bg: ${colors.paper};
   --bg2: ${colors.artCell};
   --card: ${colors.surface};
@@ -51,7 +59,9 @@ export const SITE_CSS = `
 html { -webkit-text-size-adjust: 100%; }
 body { overflow-x: clip; }
 html body, html body * { font-family: var(--font) !important; font-synthesis: none; }
-.site { position: relative; min-height: 100vh; min-height: 100dvh; overflow-x: clip; color: var(--ink); font-size: 16px; line-height: 1.6; background: var(--bg); }
+/* 제목(h1~h3)과 위 메뉴만 배스킨라빈스로 두고, 작은 글씨는 첫 화면과 같은 본문 글꼴로 그린다 */
+html body .site :not(h1, h2, h3, h1 *, h2 *, h3 *, .tmenu, .tmenu *) { font-family: var(--font-body) !important; }
+.site { font-weight: 500; position: relative; min-height: 100vh; min-height: 100dvh; overflow-x: clip; color: var(--ink); font-size: 16px; line-height: 1.6; background: var(--bg); }
 .site *, .site *::before, .site *::after { box-sizing: border-box; }
 :where(.site) a { color: var(--brand); text-underline-offset: 3px; }
 :where(.site) :is(h1, h2, h3, h4) { font-weight: 400; margin: 0; color: var(--brand); line-height: 1.3; }
@@ -112,7 +122,7 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
   .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
   .tabs > li { min-width: 0; }
   .tab { width: 100%; justify-content: center; gap: 5px; min-height: 44px; padding: 6px 6px; border-radius: 12px; font-size: 14px; }
-    .tab .count { min-width: 18px; padding: 0 5px; font-size: 12px; }
+    .tab .count { min-width: 18px; padding: 0 5px; font-size: 13px; }
   }
 @media (max-width: 350px) {
   .tab { font-size: 13px; gap: 4px; padding: 6px 4px; }
@@ -142,7 +152,8 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .stack > * + * { margin-top: 12px; }
 .meta { color: var(--muted); font-size: 15px; }
 /* 긴 글을 문장마다 한 문단으로(readable-text.tsx). .unit은 줄이 바뀔 때 통째로 넘어가는 짧은 항목 */
-.lines { display: grid; gap: 8px; min-width: 0; }
+/* minmax(0,1fr): 띄어쓰기 없는 긴 주소가 있어도 칸이 넓어지지 않고 그 안에서 줄이 바뀐다 */
+.lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .unit { display: inline-block; }
 .small { font-size: 14px; }
 
@@ -152,6 +163,8 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: var(--muted); }
 .field .req { color: var(--no); }
+/* 제목처럼 긴 글을 넣는 칸은 한 줄을 다 쓴다 */
+.grid > .field.wide { grid-column: 1 / -1; }
 .site input[type=text], .site input[type=email], .site input[type=tel], .site input[type=url], .site input[type=number], .site input[type=date], .site input[type=search], .site select, .site textarea {
   width: 100%; min-width: 0; min-height: 46px; font-size: 16px; color: var(--ink); background: #fff;
   border: 2px solid var(--line); border-radius: 12px; padding: 9px 12px;
@@ -168,7 +181,7 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .warnbar { padding: 12px 14px; border-radius: 14px; background: var(--warn-bg); border: 2px solid var(--warn-line); color: var(--warn); font-size: 15px; margin-bottom: 16px; }
 
 /* 버튼 */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 18px; border-radius: 14px; border: 2px solid var(--brand); background: var(--card); color: var(--brand) !important; font-size: 16px; line-height: 1.2; text-decoration: none; cursor: pointer; white-space: nowrap; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.btn { font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 18px; border-radius: 14px; border: 2px solid var(--brand); background: var(--card); color: var(--brand) !important; font-size: 16px; line-height: 1.2; text-decoration: none; cursor: pointer; white-space: nowrap; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .btn:hover { background: var(--brand-soft); }
 .btn.primary { background: var(--brand); color: var(--on-brand) !important; }
 .btn.primary:hover { background: var(--brand-press); }
@@ -178,6 +191,8 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .btn.icon { width: 44px; padding: 0; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 .site button { font: inherit; }
+/* 위 규칙이 단추의 굵기를 지우므로 다시 준다. 링크 단추와 같은 굵기여야 한 줄에서 어긋나 보이지 않는다 */
+.site .btn { font-weight: 700; }
 .site a:focus-visible, .site button:focus-visible, .site summary:focus-visible, .site [tabindex]:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
 @media (forced-colors: active) { .site a:focus-visible, .site button:focus-visible { outline: 3px solid Highlight; } }
 .actbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 24px; padding-top: 18px; border-top: 2px solid var(--line); }
@@ -194,7 +209,7 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .prog > i { display: block; height: 100%; background: var(--brand); transition: width .3s; }
 
 /* 꼬리표 */
-.tag { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-size: 14px; line-height: 1.4; }
+.tag { font-weight: 700; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-size: 14px; line-height: 1.4; }
 .tag.ok { background: var(--ok-bg); color: var(--ok); }
 .tag.warn { background: var(--warn-bg); color: var(--warn); }
 .tag.no { background: var(--no-bg); color: var(--no); }
@@ -232,7 +247,7 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 /* 추천 */
 .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px; }
 .stat { background: var(--card); border: 2px solid var(--brand); border-radius: 18px; padding: 12px 14px; }
-.stat b { display: block; font-weight: 400; font-size: 30px; line-height: 1.1; }
+.stat b { display: block; font-weight: 700; font-size: 30px; line-height: 1.1; }
 .stat span { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
 .stat.fit-상 b { color: var(--ok); }
 .stat.fit-중 b, .stat.fit-하 b { color: var(--warn); }
@@ -242,7 +257,7 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
   .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .stat { padding: 10px 10px; border-radius: 14px; }
   .stat b { font-size: 24px; }
-  .stat span { font-size: 12px; }
+  .stat span { font-size: 13px; }
   .filters .grow { display: none; }
   .pill { min-height: 44px; padding: 6px 12px; font-size: 14px; }
   .sch { padding: 16px; border-radius: 18px; }
@@ -256,7 +271,8 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .info-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 16px; padding: 14px 16px; border-radius: 14px; background: var(--card2); border: 2px solid var(--line); }
 .info-more .lines { flex: 1 1 320px; gap: 4px; font-size: 15px; }
 .info-more b { font-size: 17px; color: var(--brand); }
-.demo-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--warn-bg); border: 2px solid var(--warn-line); color: var(--warn); font-size: 14px; margin-bottom: 16px; }
+.demo-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--warn-bg); border: 2px solid var(--warn-line); color: var(--warn); font-size: 14px; margin-bottom: 16px; }
+.demo-banner .btn { flex: none; }
 .next-cycle-note { margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: var(--brand-soft); color: var(--brand); font-size: 13px; line-height: 1.5; }
 .next-cycle-box { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--brand-soft); border: 1px solid var(--line-strong); display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink); }
 .next-cycle-box strong { color: var(--brand); font-size: 15px; }
@@ -309,6 +325,8 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .sch-head { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .sch h3 { font-size: 20px; margin-top: 8px; }
 .sch-amount { margin-top: 6px; font-size: 17px; color: var(--ink); }
+.sch-amount.mine .unit { font-size: 20px; font-weight: 800; }
+.sch-band { font-size: 15px; color: var(--muted); }
 .sch-amount .label { color: var(--muted); font-size: 15px; margin-right: 6px; }
 .desc { margin-top: 10px; }
 .sch h4 { font-size: 15px; color: var(--muted); margin: 14px 0 6px; }
@@ -390,8 +408,11 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .files { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 16px; }
 .file { border: 2px solid var(--brand); border-radius: 16px; padding: 14px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
 .file .nm { color: var(--ink); word-break: break-all; font-size: 16px; }
-.file .kind { display: inline-grid; place-items: center; min-width: 44px; height: 26px; padding: 0 6px; border-radius: 8px; background: var(--brand); color: var(--on-brand); font-size: 12px; }
+.file .kind { display: inline-grid; place-items: center; min-width: 44px; height: 26px; padding: 0 6px; border-radius: 8px; background: var(--brand); color: var(--on-brand); font-size: 13px; }
 .file .warn { color: var(--warn); font-size: 14px; }
+/* 단추 네 개를 늘 한 줄에 둔다 */
+.file-acts { display: flex; gap: 6px; margin-top: 6px; }
+.file-acts .btn { flex: 1 1 auto; min-width: 0; padding-inline: 4px; }
 .empty { padding: 28px; text-align: center; color: var(--muted); border: 2px dashed var(--line-strong); border-radius: 16px; }
 @media (max-width: 640px) {
   .files { grid-template-columns: minmax(0, 1fr); gap: 10px; }
@@ -423,7 +444,9 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .dd-sub { font-size: 13px; color: var(--muted); }
 .dd-opt.sel .dd-sub { color: rgba(255, 255, 255, .86); }
 .site input[readonly].auto-field { background: var(--card2); color: var(--brand); }
-@media (max-width: 640px) { .dd-opt { min-height: 44px; display: flex; align-items: center; } .dd-opt-row { align-items: flex-start; justify-content: center; } }
+@media (max-width: 640px) { .dd-opt { min-height: 44px; display: flex; align-items: center; } .dd-opt-row { align-items: flex-start; justify-content: center; }
+  /* 휴대폰은 칸이 좁아 파일 이름이 "…tx…"로 잘린다. 긴 이름만 두 줄로 보여 준다 */
+  .dd-lab { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; } }
 
 /* 시작 화면 버튼이 다음 화면 카드로 늘어나는 전환(받은 디자인의 morph) */
 .morph { position: fixed; z-index: 200; display: grid; place-items: center; box-sizing: border-box; background: var(--brand); border: 2px solid var(--brand); border-radius: 18px; color: var(--on-brand); font-size: 23px; pointer-events: none; overflow: hidden; white-space: nowrap;
@@ -473,7 +496,7 @@ details.ai-box > .ai-body { margin-top: 12px; }
 @media (max-width: 640px) {
   .seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 14px 0 16px; }
   .seg [role=tab] { justify-content: center; gap: 4px; min-height: 44px; padding: 8px 6px; border-radius: 12px; font-size: 13px; min-width: 0; }
-  .seg .badge { padding: 1px 5px; font-size: 12px; }
+  .seg .badge { padding: 1px 5px; font-size: 13px; }
   .recv-list li { flex-direction: column; align-items: flex-start; gap: 8px; }
 }
 /* 휴대폰 폭에서는 탭 이름과 배지가 한 줄에 안 들어가 테두리 밖으로 나간다. 위아래로 놓는다 */
@@ -504,14 +527,13 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .mcal-day-btn:hover { border-color: var(--brand); }
 .mcal-day-btn.out { background: transparent; border-color: transparent; color: var(--muted); }
 .mcal-day-btn.out .num { opacity: .55; }
-.mcal-day-btn.during { background: var(--brand-soft); }
 .mcal-day-btn.today .num { display: inline-grid; place-items: center; min-width: 26px; height: 26px; border-radius: 50%; background: var(--brand); color: var(--on-brand); }
 .mcal-day-btn[aria-pressed=true] { border-color: var(--brand); box-shadow: inset 0 0 0 2px var(--brand); }
 .mcal-day-btn .num { font-size: 15px; line-height: 26px; align-self: flex-start; }
-.mcal-ev { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 1.5; padding: 0 5px; border-radius: 6px; border-left: 3px solid var(--brand); background: var(--card2); }
+.mcal-ev { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; line-height: 1.5; padding: 0 5px; border-radius: 6px; border-left: 3px solid var(--brand); background: var(--card2); }
 .mcal-ev.is-end { border-left-color: var(--no); background: var(--no-bg); }
 .mcal-ev.is-start { border-left-color: var(--ok); background: var(--ok-bg); }
-.mcal-more { font-size: 12px; color: var(--muted); padding-left: 4px; }
+.mcal-more { font-size: 13px; color: var(--muted); padding-left: 4px; }
 .mcal-dots { display: none; gap: 3px; flex-wrap: wrap; }
 .mcal-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); }
 .mcal-dots i.is-end { background: var(--no); }
@@ -519,7 +541,6 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .mcal-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
 .mcal-key.is-end { background: var(--no); }
 .mcal-key.is-start { background: var(--ok); }
-.mcal-key.is-during { background: var(--brand-soft); border: 2px solid var(--line); }
 @media (max-width: 640px) {
   .mcal-head { gap: 6px; }
   .mcal-head h2 { font-size: 18px; min-width: 0; flex: 1; }
@@ -553,8 +574,9 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .mcal-dots i.is-mine { background: var(--warn); }
 .mcal-key.is-mine { background: var(--warn); }
 /* 수업: 마감·시작보다 옅게. 한 줄에 다 안 들어가면 강의실을 아랫줄로 내린다 */
-.mcal-class { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; font-size: 12px; line-height: 1.5; padding: 1px 5px; border-radius: 6px; background: #DCE8DF; color: var(--ink); }
+.mcal-class { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; font-size: 13px; line-height: 1.5; padding: 1px 5px; border-radius: 6px; background: #DCE8DF; color: var(--ink); }
 .mcal-class b, .mcal-class i { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: inherit; font-style: normal; }
+.mcal-class b { font-weight: 700; }
 .mcal-class i { color: var(--muted); }
 .mcal-dots i.is-class { width: 14px; height: 4px; margin-top: 1.5px; border-radius: 2px; background: #6F9A80; }
 .mcal-key.is-class { background: #A9C2B2; }
@@ -594,6 +616,8 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .mj-edit { margin-top: 18px; padding-top: 14px; border-top: 2px solid var(--line); }
 .mj-edit h3 { margin: 14px 0 8px; font-size: 17px; }
 .mj-add { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+/* 바로 위 안내 글과 붙어 한 문단처럼 보이지 않게 한다 */
+.field + .mj-add { margin-top: 12px; }
 .mj-add .field { min-width: 0; }
 .mj-add .grow { flex: 1 1 200px; }
 .mj-list { list-style: none; margin: 8px 0; padding: 0; }

@@ -14,7 +14,6 @@ import {
   DEMO_JOBS,
   DEMO_MAJORS,
   DEMO_STUDENT,
-  GRADUATION_CREDITS,
   MY_CTA,
   START_CTA,
   TOPICS,
@@ -30,6 +29,7 @@ import { useScreenTitle } from "@/hooks/use-screen-title";
 import {
   bestNextSpec,
   buildDates,
+  demoCredits,
   demoMajor,
   demoProfile,
   demoRemaining,
@@ -44,6 +44,7 @@ import {
 import { demoTapStep, takeDemoTap } from "@/lib/demo-tap";
 import { analyze } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
+import { screenText } from "@/lib/sentences";
 import { LOADS } from "@/lib/student-plan";
 import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
@@ -177,7 +178,7 @@ export function LandingView() {
   const example = demoProfile(student);
   const groups = fitGroups(analyze(SCHOLARSHIP_CATALOG, example, clock), example, clock);
   const results = demoResults(student, groups, dates, today, clock);
-  const left = GRADUATION_CREDITS - student.earned;
+  const left = demoCredits(student) - student.earned;
   const terms = splitTerms(left, student.load, demoRemaining(student));
   const jobs = rankJobs(DEMO_JOBS, student.specs, student.major);
   const gain = bestNextSpec(jobs);
@@ -303,7 +304,7 @@ export function LandingView() {
                   <a href={`#${topic.anchor}`} data-next>
                     <Sticker topic={topic.key} />
                     <span>
-                      <em>{DOES[topic.key]}</em>
+                      <em>{screenText(DOES[topic.key])}</em>
                       <i>{results[topic.key].detail}</i>
                       <strong>{results[topic.key].value}</strong>
                     </span>
@@ -402,7 +403,7 @@ export function LandingView() {
           <div className="z-in">
             <div className="z-jl">
               <Sticker topic="career" className="z-stick" />
-              <h2 id="zip-jobs">AI가 내 스펙에 맞는 인턴·채용을 골라 줘요</h2>
+              <h2 id="zip-jobs">{screenText("AI가 내 스펙에 맞는 인턴·채용을 골라 줘요")}</h2>
               <p className="z-q">가진 스펙을 눌러 보세요</p>
               <div className="z-chips">
                 {CAREER_SPECS.map((spec) => {
@@ -505,7 +506,9 @@ export function LandingView() {
               <b>3</b> 들은 학점 (몰라도 돼요)
             </li>
           </ol>
-          <p>질문 세 개면 위 예시가 내 결과로 바뀌어요. 다 넣을수록 장학금 상·중·하와 추천이 더 정확해져요.</p>
+          <p>
+            {screenText("질문 세 개면 위 예시가 내 결과로 바뀌어요. 다 넣을수록 장학금 상·중·하와 추천이 더 정확해져요.")}
+          </p>
           <div className="z-cta" data-cta>
             {cta}
           </div>
@@ -538,7 +541,7 @@ function JobRows({ jobs, major }: { readonly jobs: ReturnType<typeof rankJobs>; 
       {jobs.map((job) => (
         <li key={job.id} className={job.missing.length === 0 ? "z-fit" : undefined}>
           <div>
-            <strong>{job.title}</strong>
+            <strong>{screenText(job.title)}</strong>
             <span className="z-need">
               {job.major ? <i className="z-y">{demoMajor(major).short}</i> : null}
               {job.needs.map((need) => (

@@ -463,7 +463,7 @@ test("복수전공은 체크했을 때만 학과를 읽는다", async () => {
 
 test("daysUntil·ddayLabel은 KST 날짜 차이를 쓰고 마감 시각 경과 시 마감 지남을 돌려준다", () => {
   assert.equal(daysUntil("2027-01-07", Date.parse("2027-01-06T23:00:00+09:00"), "18:00"), 1);
-  assert.equal(ddayLabel("2027-01-07", Date.parse("2027-01-06T23:00:00+09:00"), "18:00"), "D-1");
+  assert.equal(ddayLabel("2027-01-07", Date.parse("2027-01-06T23:00:00+09:00"), "18:00"), "1일 남음");
 
   assert.equal(daysUntil("2027-01-07", Date.parse("2027-01-07T09:00:00+09:00"), "18:00"), 0);
   assert.equal(ddayLabel("2027-01-07", Date.parse("2027-01-07T09:00:00+09:00"), "18:00"), "오늘 마감");

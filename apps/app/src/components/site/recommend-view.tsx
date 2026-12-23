@@ -20,6 +20,7 @@ import {
   publicToEntryDraft,
   youthPolicyToEntryDraft,
 } from "@/lib/calendar-mine";
+import { bandAmount } from "@/lib/campus";
 import {
   buildExplainRequestFromEvaluation,
   buildExplainRequestFromPublic,
@@ -31,6 +32,7 @@ import {
   buildReport,
   daysUntil,
   ddayLabel,
+  effectiveBracket,
   doc,
   entryDraftFor,
   evidenceOf,
@@ -51,6 +53,7 @@ import {
   type VaultFileMeta,
   withoutReceived,
 } from "@/lib/manager-engine";
+import { screenText } from "@/lib/sentences";
 import { makeId, useManager } from "@/state/manager-store";
 import { layout } from "@/theme/tokens";
 
@@ -198,7 +201,7 @@ function PublicMatches({
             return (
               <li key={`${item.name}|${item.org ?? ""}|${item.end}`}>
                 <p className="t">
-                  <b>{item.name}</b>
+                  <b>{screenText(item.name)}</b>
                   {item.org ? <span className="meta small"> · {item.org}</span> : null}
                 </p>
                 <Amount text={item.support ?? "운영 기관 공고 확인"} />
@@ -241,11 +244,12 @@ function PublicMatches({
   );
 }
 
-function Amount({ text }: { readonly text: string }) {
+function Amount({ text, note }: { readonly text: string; readonly note?: string | undefined }) {
   return (
-    <p className="sch-amount">
+    <p className={note ? "sch-amount mine" : "sch-amount"}>
       <span className="label">금액</span>
       <Units text={text} />
+      {note ? <span className="sch-band"> {note}</span> : null}
     </p>
   );
 }
@@ -287,6 +291,9 @@ function ScholarshipCard({
 }) {
   const { state, addPrepared, notify } = useManager();
   const item = evaluation.scholarship;
+  const bracket = effectiveBracket(state.profile);
+  // 구간마다 다른 금액은 내 것만 보여 준다. 전체 금액표는 상세 보기에 있다
+  const mine = bandAmount(item.id, bracket);
   const dday = ddayLabel(item.deadline, nowMs, item.deadlineTime);
   const nextCycle = nextCycleGuidance(item, nowMs);
   const preparedItem = state.prepared.find((prepared) => prepared.sid === item.id);
@@ -314,11 +321,15 @@ function ScholarshipCard({
         {item.verifiedNotice ? <span className="tag ok">검수 공고</span> : null}
         {item.custom ? <span className="tag gray">직접 추가</span> : null}
       </div>
-      <h3 id={titleId}>{item.name}</h3>
+      <h3 id={titleId}>{screenText(item.name)}</h3>
       <p className="meta">
         <Units text={`${item.org} · ${item.period || "기간 공고 확인"}`} />
       </p>
-      {item.amount ? <Amount text={item.amount} /> : null}
+      {mine ? (
+        <Amount text={mine} note={bracket === 0 ? "내 구간 금액이에요" : `내 ${bracket}구간 금액이에요`} />
+      ) : item.amount ? (
+        <Amount text={item.amount} />
+      ) : null}
       <Evidence evaluation={evaluation} place={placeOf(evaluation, nowMs)} />
       {nextCycle ? <p className="next-cycle-note">{nextCycle.summary}</p> : null}
 
@@ -389,7 +400,7 @@ function ScholarshipDetailDialog({
   const passes = evaluation.checks.filter((check) => check.tone === "pass" || check.tone === "info");
 
   return (
-    <Dialog open={evaluation !== null} title={item.name} onClose={onClose} wide>
+    <Dialog open={evaluation !== null} title={screenText(item.name)} onClose={onClose} wide>
       <div className="sch-head" style={{ marginBottom: 10 }}>
         <span className="tag">{item.kind}</span>
         {fitTag(evaluation, nowMs)}
@@ -702,7 +713,7 @@ function ReceivedSummary({ catalog, nowMs }: { readonly catalog: readonly Schola
         {items.map((item) => (
           <li key={item.id}>
             <span>
-              {item.name}
+              {screenText(item.name)}
               <span className="meta small"> · {item.org}</span>
             </span>
             <button
@@ -762,7 +773,7 @@ export function RecommendView() {
     const item = evaluation.scholarship;
     if (kind !== "전체" && item.kind !== kind) return false;
     if (needle) {
-      const hay = `${item.name} ${item.org} ${item.desc} ${item.amount}`.toLowerCase();
+      const hay = `${item.name} ${screenText(item.name)} ${item.org} ${item.desc} ${item.amount}`.toLowerCase();
       if (!hay.includes(needle)) return false;
     }
     const place = placeOf(evaluation, nowMs);
@@ -803,7 +814,7 @@ export function RecommendView() {
 
       {urgent.length > 0 ? (
         <section className="card urgent-hub" aria-labelledby="urgent-title">
-          <h2 id="urgent-title">마감 임박 (D-7 이내) · {urgent.length}건</h2>
+          <h2 id="urgent-title">마감 임박 (7일 안) · {urgent.length}건</h2>
           <ul className="urgent-list">
             {urgent.map((item) => {
               const existingEntry = item.scholarship
@@ -816,7 +827,7 @@ export function RecommendView() {
                 <li key={item.key}>
                   <span className="tag no">{item.label}</span>
                   <span className="t">
-                    <b>{item.title}</b>
+                    <b>{screenText(item.title)}</b>
                     <span className="meta small">
                       {" "}
                       · {item.deadline}
@@ -852,7 +863,7 @@ export function RecommendView() {
 
       <details className="card report" open={width >= layout.compactBreakpoint}>
         <summary>
-          한눈에 보기 · 추천 {report.picks.length}건 · 부족 서류 {report.missingDocs.length}건
+          {screenText(`한눈에 보기 · 추천 ${report.picks.length}건 · 부족\u00a0서류\u00a0${report.missingDocs.length}건`)}
         </summary>
         <p className="card-sub" style={{ marginTop: 8 }}>
           입력한 조건과 서류함을 하나씩 맞춰 본 결과예요. 최종 자격은 공고에서 확인하세요.
@@ -864,7 +875,7 @@ export function RecommendView() {
               <ul>
                 {report.picks.map((pick) => (
                   <li key={pick.scholarship.id}>
-                    {pick.scholarship.name} · {pick.fit}
+                    {screenText(pick.scholarship.name)} · {pick.fit}
                   </li>
                 ))}
               </ul>
@@ -946,7 +957,7 @@ export function RecommendView() {
           [
             { key: "eligible", label: "신청 가능" },
             { key: "preparable", label: `준비하면 가능 (${summary.준비})` },
-            { key: "urgent", label: "마감 임박 (D-7)" },
+            { key: "urgent", label: "마감 임박 (7일 안)" },
             { key: "all", label: "조건 미달 포함" },
           ] as const
         ).map((option) => (
@@ -992,7 +1003,7 @@ export function RecommendView() {
                 <h2>
                   {title} <span>{items.length}</span>
                 </h2>
-                <p className="meta">{note}</p>
+                <p className="meta">{screenText(note)}</p>
               </div>
               {items.map((evaluation) => (
                 <ScholarshipCard

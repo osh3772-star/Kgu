@@ -629,7 +629,7 @@ export function InfoView() {
                   onChange={(event) => setProfile({ kguPoints: event.target.value.replace(/\D/g, "") })}
                 />
               </Field>
-              <Field label="미래잡끼 유형Ⅱ로 이미 받은 등급" hint="등급마다 한 번만 받고, 더 높은 등급은 차액만 받아요">
+              <Field label="미래잡끼 유형 2로 이미 받은 등급" hint="등급마다 한 번만 받고, 더 높은 등급은 차액만 받아요">
                 <Dropdown
                   value={profile.type2Received}
                   onChange={(value) =>

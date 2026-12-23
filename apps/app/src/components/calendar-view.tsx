@@ -40,6 +40,7 @@ import {
 } from "@/lib/manager-engine";
 import { kstDay, kstTime, type CalendarEvent } from "@/lib/month-grid";
 import { openExternalUrl } from "@/lib/open-external-url";
+import { screenText } from "@/lib/sentences";
 import { getSupabase } from "@/lib/supabase";
 import { AI_CHECK_LOW, percent, type AiCheck } from "@kgu/shared/ai-check";
 import { useAppStore } from "@/state/app-store";
@@ -429,7 +430,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
               <Text style={styles.profileBarLabel}>맞춤 정렬 기준</Text>
               <Text style={styles.profileBarValue}>
                 {profileSummaryParts.length > 0
-                  ? profileSummaryParts.join(" · ")
+                  ? screenText(profileSummaryParts.join(" · "))
                   : "조건 미설정 (전체 일정 표시)"}
               </Text>
             </View>
@@ -469,9 +470,9 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
 
           {scheduleSource === "error" ? (
             <View style={styles.errorCard}>
-              <Text style={styles.errorTitle}>서버 일정을 불러오지 못했어요.</Text>
+              <Text style={styles.errorTitle}>일정을 불러오지 못했어요.</Text>
               <Text style={styles.detailSummary}>
-                네트워크 상태나 서버 응답을 확인한 뒤 다시 불러오거나, 예시 일정을 열어 볼 수 있어요.
+                인터넷 연결을 확인하고 다시 불러오거나, 예시 일정을 열어 볼 수 있어요.
               </Text>
               <View style={styles.cardActions}>
                 <Pressable role="button" onPress={reloadSchedules} style={styles.primaryAction}>
@@ -485,7 +486,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
           ) : (
             <Text style={styles.metaSmall}>
               {scheduleSource === "live"
-                ? "서버에 저장된 검수 완료 일정이에요. 모든 일정에 공식 원문 링크가 있어요."
+                ? "사람이 확인한 일정이에요. 모든 일정에 공식 원문 링크가 있어요."
                 : scheduleSource === "loading"
                   ? "일정을 불러오는 중이에요..."
                   : "예시 일정을 보여 드리고 있어요. 실제 공고는 원문 링크에서 꼭 확인해 주세요."}
@@ -495,12 +496,12 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
           {urgentSchedules.length > 0 ? (
             <View style={styles.urgentStrip}>
               <Text style={styles.urgentStripTitle}>
-                마감 임박 (D-7 이내) · {urgentSchedules.length}건
+                마감 임박 (7일 안) · {urgentSchedules.length}건
               </Text>
               <Text style={styles.urgentStripText}>
                 {urgentSchedules
                   .slice(0, 3)
-                  .map(({ item, evaluation }) => `${item.title}${evaluation.dDayLabel ? ` (${evaluation.dDayLabel})` : ""}`)
+                  .map(({ item, evaluation }) => `${screenText(item.title)}${evaluation.dDayLabel ? ` (${evaluation.dDayLabel})` : ""}`)
                   .join(" · ")}
               </Text>
             </View>
@@ -593,7 +594,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                     aria-level={2}
                     style={styles.scheduleTitle}
                   >
-                    {item.title}
+                    {screenText(item.title)}
                   </Text>
 
                   <Text style={styles.schedulePeriod}>
@@ -1099,7 +1100,7 @@ const styles = StyleSheet.create({
   },
   profileBarLabel: {
     color: colors.muted,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "700",
   },
@@ -1199,7 +1200,7 @@ const styles = StyleSheet.create({
   },
   phasePillText: {
     color: colors.accentInk,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
   },
@@ -1214,7 +1215,7 @@ const styles = StyleSheet.create({
   },
   kindPillText: {
     color: colors.primary,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "800",
   },
@@ -1228,7 +1229,7 @@ const styles = StyleSheet.create({
   },
   matchPillText: {
     color: colors.inkSoft,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 16,
     fontWeight: "700",
   },
@@ -1423,7 +1424,7 @@ const styles = StyleSheet.create({
   },
   metaSmall: {
     color: colors.muted,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 18,
     fontWeight: "600",
   },
