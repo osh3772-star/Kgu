@@ -34,6 +34,7 @@ type DropdownProps = {
   /** 글자 폭만큼만 차지한다 */
   readonly auto?: boolean;
   readonly "aria-describedby"?: string;
+  readonly "aria-invalid"?: boolean;
   /** 이름표(<label>)가 없을 때 쓴다. 고른 값도 함께 읽어 준다 */
   readonly "aria-label"?: string;
 };
@@ -50,6 +51,7 @@ export function Dropdown({
   required,
   auto,
   "aria-describedby": describedBy,
+  "aria-invalid": invalid,
   "aria-label": ariaLabel,
 }: DropdownProps) {
   const [inner, setInner] = useState(defaultValue ?? options[0]?.value ?? "");
@@ -212,6 +214,7 @@ export function Dropdown({
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
         aria-required={required || undefined}
         aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
         aria-label={ariaLabel ? `${ariaLabel} ${label}` : undefined}
         onClick={() => (open ? close(false) : openPanel())}
         onKeyDown={onKeyDown}

@@ -417,15 +417,17 @@ const ELIG_WEIGHT: Record<MatchEligibility, number> = {
   mismatch: 2,
 };
 
+/** verdictOf를 주면 그 판정으로 바꿔 쓴다(화면은 장학금 목록과 같은 판정을 넘긴다). 기간·남은 날은 여기서 계산한다. */
 export function sortSchedules(
   items: readonly CalendarScheduleItem[],
   profile: StudentProfile,
   nowIso = DEMO_NOW_ISO,
+  verdictOf?: (item: CalendarScheduleItem) => Pick<ScheduleEvaluation, "eligibility" | "reasons">,
 ): EvaluatedSchedule[] {
   return items
     .map((item) => ({
       item,
-      evaluation: evaluateSchedule(item, profile, nowIso),
+      evaluation: { ...evaluateSchedule(item, profile, nowIso), ...verdictOf?.(item) },
     }))
     .sort((a, b) => {
       const pDiff =

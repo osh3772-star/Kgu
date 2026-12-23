@@ -1,8 +1,8 @@
-import { findKguDepartment } from "@kgu/scholarship-data/departments";
 import {
   computeSkillImpact,
   JOB_SCORE_PARTS,
   rankJobPostings,
+  rolesFromMajor,
   type AiJobRecommendation,
   type EvaluatedJob,
   type JobCategory,
@@ -21,6 +21,7 @@ import { TopMenu } from "@/components/site/top-menu";
 import { AiProgress } from "@/components/zip/ai-progress";
 import { DemoBanner } from "@/components/zip/demo-banner";
 import { Sticker, useNow, ZipStyle } from "@/components/zip/parts";
+import { DEMO_JOB_AI } from "@/content/demo-job-ai";
 import {
   CAREER_AVAILABILITY_OPTIONS,
   DEMO_JOB_POSTINGS,
@@ -34,7 +35,6 @@ import {
   COMMON_SKILLS,
   ROLE_SKILL_PRESETS,
   roleOptionsFor,
-  rolesFromMajor,
   SAVED_JOB_STAGE_LABELS,
   SAVED_JOB_STAGE_OPTIONS,
 } from "@/content/job-catalog";
@@ -44,7 +44,7 @@ import { useScreenTitle } from "@/hooks/use-screen-title";
 import { useViewportWidth } from "@/hooks/use-viewport-width";
 import { specLabel, specsOf, toggleSpec } from "@/lib/campus";
 import { AI_DONE_HOLD_MS, type AiRun } from "@/lib/ai-progress";
-import { demoJobAiFor, isDemoCareer } from "@/lib/demo-job-ai";
+import { isDemoCareer, showsDemoJobs } from "@/lib/demo-job-ai";
 import {
   buildCareerProfilePayload,
   fetchLiveJobs,
@@ -62,7 +62,7 @@ import {
   type SavedJobStage,
 } from "@/lib/student-plan";
 import { getSupabase } from "@/lib/supabase";
-import { findEntryByRef } from "@/lib/manager-engine";
+import { findEntryByRef, withMajor } from "@/lib/manager-engine";
 import { screenText } from "@/lib/sentences";
 import { jobSourceUrl, sourceLinkText } from "@/lib/source-link";
 import { useManager } from "@/state/manager-store";
@@ -292,17 +292,18 @@ export function JobsView() {
 
   const careerProfile = useMemo(() => buildCareerProfilePayload(profile), [profile]);
   // 데모 학생에게는 예시 공고만 보여 준다. 미리 받아 둔 AI 결과와 목록이 맞고, 시연에 가상 데이터만 쓰게 된다
-  const demoStudent = !signedIn && isDemoCareer(careerProfile);
+  const demoStudent = !signedIn && showsDemoJobs(profile, careerProfile, isDemoPreset);
   const feedMode = demoStudent ? "demo" : liveMode;
   const jobs = demoStudent ? DEMO_JOB_POSTINGS : liveJobs;
   const sources = demoStudent ? null : liveSources;
   const feedError = demoStudent ? null : liveError;
   /** 방금 받은 결과가 없을 때만 보여 주는, 데모 학생용으로 미리 받아 둔 결과 */
-  const storedAi = demoStudent && aiRec === null ? demoJobAiFor(careerProfile) : null;
+  const storedAi = demoStudent && aiRec === null ? DEMO_JOB_AI : null;
+  const storedNote = isDemoCareer(careerProfile) ? "" : " 방금 바꾼 자격증·스펙은 안 들어가 있어요.";
   const shownRec = aiRec ?? storedAi?.recommendation ?? null;
   /** 결과 맨 아래에 두는 출처: 언제·무엇으로 받았는지, 오늘 몇 번 썼는지 */
   const aiSource = storedAi
-    ? `데모 학생과 예시 공고로 ${storedAi.generatedAt.replaceAll("-", ".")}에 받은 결과예요. ${aiName(storedAi.model)} AI가 쓰고 Jev AI가 한 번 더 확인했어요.`
+    ? `데모 학생과 예시 공고로 ${storedAi.generatedAt.replaceAll("-", ".")}에 받은 결과예요.${storedNote} ${aiName(storedAi.model)} AI가 쓰고 Jev AI가 한 번 더 확인했어요.`
     : [
         `${aiName(aiModel ?? "solar")} AI가 썼어요`,
         aiCached ? "저장된 결과" : null,
@@ -373,12 +374,7 @@ export function JobsView() {
 
   const applyMajor = (value: string) => {
     setMajorDraft(value);
-    const dept = findKguDepartment(value);
-    setProfile({
-      major: value,
-      college: dept?.college ?? "",
-      field: dept?.field ?? "",
-    });
+    setProfile(withMajor(profile, value));
   };
 
   const updateJobStage = (job: JobPosting, stage: SavedJobStage | null) => {
@@ -594,7 +590,7 @@ export function JobsView() {
       <main id="main-content" className="z-jmain" tabIndex={-1}>
         {isDemoPreset ? (
           <DemoBanner
-            note="공고도 예시예요. 내 정보를 넣으면 실제 공고가 나와요."
+            note={demoStudent ? "공고도 예시예요. 내 정보를 넣으면 실제 공고가 나와요." : undefined}
             onCleared={() => setMajorDraft("")}
           />
         ) : demoStudent ? (
@@ -1040,7 +1036,7 @@ export function JobsView() {
                   <h3>지금 보강하면 좋은 스펙</h3>
                   <ul>
                     {shownRec.skillRoadmap.map((step) => {
-                      const benefit = findMiraeJobkkiBenefitForItem(step.item);
+                      const benefit = findMiraeJobkkiBenefitForItem(step.item, profile);
                       return (
                         <li key={step.item}>
                           <strong>{step.item}</strong>
@@ -1073,7 +1069,7 @@ export function JobsView() {
               <p>보유 기술·스펙에 추가하면 추천 순위에 바로 반영돼요.</p>
               <ul>
                 {skillImpacts.slice(0, 3).map((impact) => {
-                  const benefit = findMiraeJobkkiBenefitForItem(impact.label);
+                  const benefit = findMiraeJobkkiBenefitForItem(impact.label, profile);
                   return (
                     <li key={impact.key}>
                       <strong>

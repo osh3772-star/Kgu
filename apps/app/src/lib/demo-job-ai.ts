@@ -1,8 +1,8 @@
 import type { AiJobRecommendation, CareerProfile } from "@kgu/shared";
 
-import { DEMO_JOB_AI } from "../content/demo-job-ai.ts";
-import { createDemoStudentProfile } from "../content/demo-student.ts";
+import { createDemoStudentProfile, isDemoStudent } from "../content/demo-student.ts";
 import { buildCareerProfilePayload } from "./jobs-client.ts";
+import type { ManagerProfile } from "./manager-engine.ts";
 
 /**
  * 데모 학생에게 보여 줄, 미리 받아 둔 인턴·취업 AI 결과.
@@ -24,7 +24,10 @@ export function isDemoCareer(profile: CareerProfile): boolean {
   return JSON.stringify(profile) === DEMO_CAREER;
 }
 
-/** 전공·직무·스펙을 하나라도 바꾸면 남의 결과가 되므로 null */
-export function demoJobAiFor(profile: CareerProfile): DemoJobAi | null {
-  return isDemoCareer(profile) ? DEMO_JOB_AI : null;
+/**
+ * 예시 공고와 미리 받아 둔 AI 결과를 보여 줄 학생인지. 데모 중이면 자격증이나 스펙을 바꿔 봐도 그대로 보여 준다.
+ * 데모 띠는 "공고도 예시예요"라고 하는데 목록만 실제 공고로 바뀌면 안 된다. 학과·학년을 바꾸면 본인 정보로 본다.
+ */
+export function showsDemoJobs(profile: ManagerProfile, career: CareerProfile, inDemo: boolean): boolean {
+  return isDemoCareer(career) || (inDemo && isDemoStudent(profile));
 }

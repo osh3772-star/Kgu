@@ -15,6 +15,7 @@ import {
 } from "@kgu/shared";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
+import { Dropdown } from "@/components/site/dropdown";
 import { ClassDialog } from "@/components/zip/class-dialog";
 import { HeardCourses, useHeardAnswer } from "@/components/zip/heard-courses";
 import { WeekGrid } from "@/components/zip/week-grid";
@@ -553,30 +554,23 @@ export function TermFields({
   const years = Array.from({ length: 10 }, (_, index) => thisYear + 1 - index);
   return (
     <div className="z-termfields">
-      <div>
+      <div className="z-ddbox">
         <label htmlFor={`${id}-term`}>학기</label>
-        <select
+        <Dropdown
           id={`${id}-term`}
           value={`${value.year}-${value.term}`}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-err` : undefined}
-          onChange={(event) => {
-            const [year = "", term = ""] = event.target.value.split("-");
+          onChange={(next) => {
+            const [year = "", term = ""] = next.split("-");
             const picked = TERMS.find((key) => key === term) ?? value.term;
             const { from, to } = defaultPeriod(Number(year), picked);
             onChange({ year: Number(year), term: picked, from, to });
           }}
-        >
-          {(years.includes(value.year) ? years : [...years, value.year]).map((year) => (
-            <optgroup key={year} label={`${year}년`}>
-              {[...TERMS].reverse().map((term) => (
-                <option key={term} value={`${year}-${term}`}>
-                  {year}년 {TERM_LABELS[term]}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+          options={(years.includes(value.year) ? years : [...years, value.year]).flatMap((year) =>
+            [...TERMS].reverse().map((term) => ({ value: `${year}-${term}`, label: `${year}년 ${TERM_LABELS[term]}` })),
+          )}
+        />
       </div>
       {error ? (
         <p className="z-field-err" id={`${id}-err`} role="alert">

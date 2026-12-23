@@ -20,8 +20,10 @@ import {
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { Dropdown } from "@/components/site/dropdown";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
+import { CertPath } from "@/components/zip/cert-path";
 import { DemoBanner } from "@/components/zip/demo-banner";
 import { FitBoard } from "@/components/zip/fit-board";
 import { DeskCalendar, GradZipper, Sticker, TermList, useNow, ZipStyle } from "@/components/zip/parts";
@@ -52,6 +54,7 @@ import {
   earnedCredits,
   fitCount,
   fitGroups,
+  gradCertCheck,
   graduationCredits,
   isGuessed,
   leftCredits,
@@ -74,7 +77,8 @@ import {
   type Todo,
   type TodoGroup,
 } from "@/lib/campus";
-import { isDemoCareer } from "@/lib/demo-job-ai";
+import { graduationCertsOf } from "@/lib/cert-guide";
+import { showsDemoJobs } from "@/lib/demo-job-ai";
 import {
   buildCareerProfilePayload,
   fetchLiveJobs,
@@ -85,6 +89,7 @@ import {
   ageRangeFromBirthYear,
   analyze,
   effectiveBracket,
+  withAdmissionYear,
   withoutReceived,
   type ManagerProfile,
 } from "@/lib/manager-engine";
@@ -126,6 +131,7 @@ export function MyView() {
     retrySave,
     pendingMerge,
     resolveMerge,
+    isDemoPreset,
   } = useManager();
   const { schedules } = useAppStore();
   const { profile, prepared } = state;
@@ -221,7 +227,7 @@ export function MyView() {
 
   const careerProfile = useMemo(() => buildCareerProfilePayload(profile), [profile]);
   // 데모 학생은 /jobs와 같은 예시 공고로 본다
-  const demoStudent = !signedIn && isDemoCareer(careerProfile);
+  const demoStudent = !signedIn && showsDemoJobs(profile, careerProfile, isDemoPreset);
   const jobFeedMode = demoStudent ? "demo" : liveMode;
   const jobList = demoStudent ? DEMO_JOB_POSTINGS : liveJobs;
   const rankedJobs = useMemo(
@@ -406,6 +412,7 @@ export function MyView() {
                 >
                   다 했어요
                 </button>
+                {first.prep ? <ActionLink action={{ ...first.prep, external: false }} className="z-src" /> : null}
                 {first.sourceUrl ? (
                   <ExternalLink className="z-src" href={first.sourceUrl} label={`${first.title} ${sourceLinkText(first.sourceUrl, "공지 원문 보기")} (새 탭)`}>
                     {sourceLinkText(first.sourceUrl, "공지 원문 보기")}
@@ -584,6 +591,7 @@ function TodoRows({
               <strong>{screenText(todo.title)}</strong>
               <em>{screenText(todo.sub)}</em>
               {todo.more ? <em className="z-cond">{screenText(todo.more)}</em> : null}
+              {todo.prep ? <ActionLink action={{ ...todo.prep, external: false }} className="z-prep" /> : null}
             </div>
             {todo.right ? <b>{todo.right}</b> : <span />}
             {todo.sourceUrl ? (
@@ -643,35 +651,6 @@ type PlanPaneProps = {
 
 const ADMISSION_YEAR_OPTIONS: readonly string[] = Array.from({ length: 12 }, (_, idx) => String(2026 - idx));
 
-function gradCertHint(
-  id: (typeof KGU_GRAD_CERT_AREAS)[number]["id"],
-  profile: ManagerProfile,
-): string | null {
-  if (id === "kguPlus") {
-    const pts = Number(profile.kguPoints.trim());
-    if (Number.isFinite(pts) && pts >= 140) return `KGU+ ${pts}점 입력됨 (기준 충족 참고)`;
-    return null;
-  }
-  if (id === "multiMajor" && profile.doubleMajor) {
-    return "복수전공 입력됨 (기준 참고)";
-  }
-  if (id === "language") {
-    const toeic = profile.langScores.find((item) => item.test.toLowerCase() === "toeic");
-    const score = toeic ? Number(toeic.score) : Number.NaN;
-    if (Number.isFinite(score)) {
-      if (score >= 700) {
-        return `TOEIC ${score}점 입력됨 (일반 650·관광계열 700 기준 충족 참고)`;
-      }
-      if (score >= 650) {
-        return /관광|호텔|외식/.test(profile.major)
-          ? `TOEIC ${score}점 입력됨 (일반 650 충족 · 관광계열 700 적용 여부는 학과 확인)`
-          : `TOEIC ${score}점 입력됨 (기준 650점 참고)`;
-      }
-    }
-  }
-  return null;
-}
-
 function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
   const { plan } = profile;
   const earned = earnedCredits(profile);
@@ -693,7 +672,12 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
       : [...plan.gradChecksDone, id];
     setPlan({ gradChecksDone: next });
   };
-  const certDoneCount = KGU_GRAD_CERT_AREAS.filter((area) => doneSet.has(`cert:${area.id}`)).length;
+  // 어학 점수나 KGU+ 포인트가 기준을 넘은 영역은 학생이 체크하지 않아도 채운 것으로 센다
+  const certAreas = KGU_GRAD_CERT_AREAS.map((area) => {
+    const check = gradCertCheck(area.id, profile);
+    return { area, check, filled: check?.met === true || doneSet.has(`cert:${area.id}`) };
+  });
+  const certDoneCount = certAreas.filter((item) => item.filled).length;
 
   return (
     <>
@@ -778,19 +762,17 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
         </div>
         <div>
           <h3>입학년도</h3>
-          <select
-            className="z-year-select"
-            aria-label="입학년도 선택"
-            value={profile.admissionYear}
-            onChange={(event) => setProfile({ admissionYear: event.target.value })}
-          >
-            <option value="">모름 (최신 기준)</option>
-            {ADMISSION_YEAR_OPTIONS.map((year) => (
-              <option key={year} value={year}>
-                {year}학번
-              </option>
-            ))}
-          </select>
+          <div className="z-ddbox z-year-select">
+            <Dropdown
+              aria-label="입학년도 선택"
+              value={profile.admissionYear}
+              onChange={(admissionYear) => setProfile(withAdmissionYear(profile, admissionYear))}
+              options={[
+                { value: "", label: "모름 (최신 기준)" },
+                ...ADMISSION_YEAR_OPTIONS.map((year) => ({ value: year, label: `${year}학번` })),
+              ]}
+            />
+          </div>
         </div>
       </div>
 
@@ -865,6 +847,11 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
           <div className="z-grad-detail">
             <strong>학과 고유 졸업조건</strong>
             <p>{spec.assessment}</p>
+            {graduationCertsOf(profile).map((item) => (
+              <p key={item.label} className="z-grad-mine">
+                내 {item.label}: {item.use}
+              </p>
+            ))}
           </div>
         ) : null}
         {spec?.accreditation ? (
@@ -927,24 +914,24 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
           졸업인증제 (2017학번 이후, 5개 영역 중 2개 이상 선택)
         </p>
         <ul className="z-grad-checklist">
-          {KGU_GRAD_CERT_AREAS.map((area) => {
-            const key = `cert:${area.id}`;
-            const checked = doneSet.has(key);
-            const hint = gradCertHint(area.id, profile);
-            return (
-              <li key={area.id}>
-                <button type="button" aria-pressed={checked} onClick={() => toggleGradCheck(key)}>
-                  <span className="z-check-box" aria-hidden="true">{checked ? "✓" : ""}</span>
-                  <span>
-                    <strong>{area.name}</strong>
-                    <em>{screenText(area.rule)}</em>
-                    {area.tourismRule ? <em>{screenText(area.tourismRule)}</em> : null}
-                    {hint ? <em className="z-grad-hint">{hint}</em> : null}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
+          {certAreas.map(({ area, check, filled }) => (
+            <li key={area.id}>
+              <button
+                type="button"
+                aria-pressed={filled}
+                disabled={check?.met === true}
+                onClick={() => toggleGradCheck(`cert:${area.id}`)}
+              >
+                <span className="z-check-box" aria-hidden="true">{filled ? "✓" : ""}</span>
+                <span>
+                  <strong>{area.name}</strong>
+                  <em>{screenText(area.rule)}</em>
+                  {area.tourismRule ? <em>{screenText(area.tourismRule)}</em> : null}
+                  {check ? <em className="z-grad-hint">{screenText(check.text)}</em> : null}
+                </span>
+              </button>
+            </li>
+          ))}
         </ul>
       </section>
     </>
@@ -1306,31 +1293,30 @@ function MoneyPane({
               onChange={(event) => setProfile({ credits: event.target.value.replace(/\D/g, "") })}
             />
           </label>
-          <label>
+          <label className="z-ddbox">
             학자금 지원구간
-            <select
+            <Dropdown
+              aria-label="학자금 지원구간"
               value={bracket === null ? "" : String(bracket)}
-              onChange={(event) => {
-                const nextVal = event.target.value;
+              onChange={(nextVal) => {
                 if (nextVal === "0") {
                   setProfile({ bracket: "0" });
                 } else {
                   setProfile({ bracket: nextVal, basic: false, nearPoor: false });
                 }
               }}
-            >
-              <option value="">잘 모르겠어요</option>
-              <option value="0">기초·차상위</option>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => (
-                <option key={value} value={value}>
-                  {value}구간
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: "잘 모르겠어요" },
+                { value: "0", label: "기초·차상위" },
+                ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => ({ value: String(value), label: `${value}구간` })),
+              ]}
+            />
           </label>
         </div>
       </div>
-      <FitBoard groups={groups} />
+      <FitBoard groups={groups} linked={["mj1", "mj2"]}>
+        <CertPath profile={profile} setProfile={setProfile} />
+      </FitBoard>
       {youthTop.length > 0 ? (
         <section className="z-grad-card" aria-label="온통청년 맞춤 청년정책">
           <div className="z-grad-head">
@@ -1384,7 +1370,7 @@ function JobsPane({
 }) {
   const specs = specsOf(profile);
   const topImpact = computeSkillImpact(rankedJobs, 1)[0] ?? null;
-  const topBenefit = topImpact ? findMiraeJobkkiBenefitForItem(topImpact.label) : null;
+  const topBenefit = topImpact ? findMiraeJobkkiBenefitForItem(topImpact.label, profile) : null;
   const savedCount = profile.plan.savedJobs.length;
   return (
     <>

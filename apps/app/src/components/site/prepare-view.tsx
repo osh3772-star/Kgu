@@ -18,6 +18,8 @@ import {
   type Scholarship,
   type VaultFileMeta,
 } from "@/lib/manager-engine";
+import { MIRAE_TYPE1_HREF } from "@/lib/mirae-jobkki";
+import { withObject } from "@/lib/particle";
 import { screenText } from "@/lib/sentences";
 import { sourceLinkText } from "@/lib/source-link";
 import { useManager } from "@/state/manager-store";
@@ -84,7 +86,7 @@ function DocRow({
           const first = added[0];
           if (first) {
             setPreparedFile(prepared.id, row.id, first.id);
-            notify(`${row.name}: ${first.name}을(를) 서류함에 넣고 연결했어요`);
+            notify(`${row.name}: ${withObject(first.name)} 서류함에 넣고 연결했어요`);
           }
         }}
       />
@@ -192,6 +194,12 @@ function PreparedCard({
       ) : (
         <p className="note">필요한 서류가 정해지지 않았어요. 공고를 보고 아래에서 추가하세요.</p>
       )}
+      {scholarship.id === "mj1" ? (
+        <p className="note">
+          신청서, 사본, 통장사본을 PDF 하나로 합쳐 메일로 내요.{" "}
+          <NavLink href={MIRAE_TYPE1_HREF}>제출 묶음 만들기</NavLink>
+        </p>
+      ) : null}
 
       <form
         className="row"
@@ -270,7 +278,7 @@ function PreparedCard({
           className="btn sm danger"
           onClick={() => {
             removePrepared(prepared.id);
-            notify(`${scholarship.name}을(를) 준비함에서 뺐어요`);
+            notify(`${withObject(scholarship.name)} 준비함에서 뺐어요`);
           }}
         >
           준비함에서 빼기
@@ -281,7 +289,7 @@ function PreparedCard({
 }
 
 export function PrepareView() {
-  const { ready, state, catalog, files } = useManager();
+  const { ready, state, catalog, files, removePrepared } = useManager();
   const [entryDraft, setEntryDraft] = useState<EntryDraft | null>(null);
 
   if (!ready) {
@@ -292,8 +300,10 @@ export function PrepareView() {
     const scholarship = catalog.find((item) => item.id === prepared.sid);
     return scholarship ? [{ prepared, scholarship }] : [];
   });
+  // 공고가 내려가면 카드를 그릴 수 없다. 말없이 빼면 위의 개수와 어긋나고, 학생은 담은 것이 사라졌다고 느낀다
+  const gone = state.prepared.filter((prepared) => !rows.some((row) => row.prepared.id === prepared.id));
 
-  if (rows.length === 0) {
+  if (rows.length === 0 && gone.length === 0) {
     return (
       <section className="card" aria-labelledby="prep-empty">
         <h2 id="prep-empty">
@@ -322,6 +332,25 @@ export function PrepareView() {
           onCalendar={setEntryDraft}
         />
       ))}
+      {gone.length > 0 ? (
+        <section className="card" aria-labelledby="prep-gone">
+          <h2 id="prep-gone">지금 목록에 없는 장학금 {gone.length}개</h2>
+          <p className="card-sub">공고가 내려갔거나 다른 카드로 합쳐졌어요. 장학금 추천에서 다시 찾아 담아 주세요.</p>
+          <ul className="recv-list">
+            {gone.map((prepared) => (
+              <li key={prepared.id}>
+                <span>
+                  {prepared.deadline ? `마감 ${prepared.deadline}` : "마감일 없음"}
+                  {prepared.memo ? <span className="meta small"> · {prepared.memo}</span> : null}
+                </span>
+                <button type="button" className="btn sm" onClick={() => removePrepared(prepared.id)}>
+                  준비함에서 빼기
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <EntryDialog draft={entryDraft} onClose={() => setEntryDraft(null)} />
     </>
   );

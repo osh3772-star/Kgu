@@ -67,6 +67,7 @@ export function mergeManagerStates(remote: ManagerState, local: ManagerState): M
   }
   profile.plan = mergePlans(remote.profile.plan, local.profile.plan);
   profile.certs = [...new Set([...remote.profile.certs, ...local.profile.certs])].slice(0, CERTS_MAX);
+  profile.type1Used = [...new Set([...remote.profile.type1Used, ...local.profile.type1Used])].slice(0, CERTS_MAX + LANG_SCORES_MAX);
   const existingTests = new Set(remote.profile.langScores.map((item) => item.test));
   profile.langScores = [
     ...remote.profile.langScores,

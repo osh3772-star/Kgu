@@ -1,6 +1,6 @@
 // 이 파일은 scripts/jev-major-roles.mts가 만든다. 손으로 고치지 말고 스크립트를 다시 돌린다.
 // Jev jev-1.16.0 · 2026-12-21 · 경기대 학과 86개(자유전공 제외)
-import type { JobCategory } from "@kgu/shared";
+import type { JobCategory } from "./enums.ts";
 
 /** 학과 → Jev가 고른 가까운 직무(확률 높은 순)와 1순위 확률 */
 export const JEV_MAJOR_ROLES: Readonly<Record<string, { readonly roles: readonly JobCategory[]; readonly top: number }>> = {

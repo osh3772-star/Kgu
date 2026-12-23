@@ -82,3 +82,12 @@ export function createDemoStudentProfile(): ManagerProfile {
     },
   };
 }
+
+/**
+ * 아직 데모 학생인지. 할 일을 체크하거나 자격증을 더해 봐도 데모 학생이고, 학과·학년·입학년도를 바꾸면 학생 본인의 정보로 본다.
+ * 로그인할 때 가상 정보를 계정으로 옮기지 않으려고 쓴다.
+ */
+export function isDemoStudent(profile: ManagerProfile): boolean {
+  const demo = createDemoStudentProfile();
+  return profile.major === demo.major && profile.year === demo.year && profile.admissionYear === demo.admissionYear;
+}

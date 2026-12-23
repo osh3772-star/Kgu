@@ -1,4 +1,5 @@
-import { Fragment, useState, type FormEvent } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 
 import { PublicScholarshipsCard } from "@/components/public-scholarships-card";
 import { AiExplainPanel, ExplainBody } from "@/components/site/ai-explain-panel";
@@ -20,7 +21,7 @@ import {
   publicToEntryDraft,
   youthPolicyToEntryDraft,
 } from "@/lib/calendar-mine";
-import { bandAmount } from "@/lib/campus";
+import { myAmount } from "@/lib/campus";
 import {
   buildExplainRequestFromEvaluation,
   buildExplainRequestFromPublic,
@@ -32,9 +33,9 @@ import {
   buildReport,
   daysUntil,
   ddayLabel,
-  effectiveBracket,
   doc,
   entryDraftFor,
+  evaluateScholarship,
   evidenceOf,
   fileMatchesDoc,
   findEntryByRef,
@@ -53,6 +54,7 @@ import {
   type VaultFileMeta,
   withoutReceived,
 } from "@/lib/manager-engine";
+import { withObject } from "@/lib/particle";
 import { screenText } from "@/lib/sentences";
 import { sourceLinkText } from "@/lib/source-link";
 import { makeId, useManager } from "@/state/manager-store";
@@ -118,7 +120,8 @@ function fitTag(evaluation: Evaluation, nowMs: number) {
   }
   // 이미 마감된 것에 "적합도 상"을 붙이면 지금 신청할 수 있는 것처럼 보인다
   if (place === "next" && evaluation.eligible) {
-    return <span className="tag gray">조건은 맞아요</span>;
+    const open = evaluation.gaps.some((gap) => gap.tone === "need");
+    return <span className="tag gray">{open ? "확인할 조건이 있어요" : "조건은 맞아요"}</span>;
   }
   if (evaluation.fit) {
     const tone: Record<Fit, string> = { 상: "ok", 중: "warn", 하: "warn" };
@@ -279,6 +282,11 @@ function Evidence({ evaluation, place }: { readonly evaluation: Evaluation; read
   );
 }
 
+/** 이미 끝난 신청은 지난 마감일이 아니라 다음 공고를 확인할 날을 넣는다(entryDraftFor) */
+function calendarLabel(saved: boolean, dday: string | null): string {
+  return saved ? "일정 수정" : dday === "마감 지남" ? "다음 공고 알림 넣기" : "일정 등록";
+}
+
 function ScholarshipCard({
   evaluation,
   nowMs,
@@ -292,9 +300,8 @@ function ScholarshipCard({
 }) {
   const { state, addPrepared, notify } = useManager();
   const item = evaluation.scholarship;
-  const bracket = effectiveBracket(state.profile);
-  // 구간마다 다른 금액은 내 것만 보여 준다. 전체 금액표는 상세 보기에 있다
-  const mine = bandAmount(item.id, bracket);
+  // 구간·자격증·포인트마다 다른 금액은 내 것만 보여 준다. 전체 금액표는 상세 보기에 있다
+  const mine = myAmount(item.id, state.profile);
   const dday = ddayLabel(item.deadline, nowMs, item.deadlineTime);
   const nextCycle = nextCycleGuidance(item, nowMs);
   const preparedItem = state.prepared.find((prepared) => prepared.sid === item.id);
@@ -327,7 +334,7 @@ function ScholarshipCard({
         <Units text={`${item.org} · ${item.period || "기간 공고 확인"}`} />
       </p>
       {mine ? (
-        <Amount text={mine} note={bracket === 0 ? "내 구간 금액이에요" : `내 ${bracket}구간 금액이에요`} />
+        <Amount text={mine.amount} note={mine.note} />
       ) : item.amount ? (
         <Amount text={item.amount} />
       ) : null}
@@ -342,9 +349,9 @@ function ScholarshipCard({
           type="button"
           className="btn sm"
           onClick={() => onCalendar(existingEntry ? entryToDraft(existingEntry) : entryDraftFor(item))}
-          aria-label={`${item.name} ${existingEntry ? "일정 수정" : "일정 등록"}`}
+          aria-label={`${item.name} ${calendarLabel(existingEntry !== null, dday)}`}
         >
-          {existingEntry ? "일정 수정" : "일정 등록"}
+          {calendarLabel(existingEntry !== null, dday)}
         </button>
         {inPrepared ? (
           <NavLink href="/prepare" className="btn sm">
@@ -356,7 +363,7 @@ function ScholarshipCard({
             className="btn sm"
             onClick={() => {
               if (addPrepared(item)) {
-                notify(`${item.name}을(를) 준비함에 담았어요`);
+                notify(`${withObject(item.name)} 준비함에 담았어요`);
               }
             }}
           >
@@ -498,7 +505,7 @@ function ScholarshipDetailDialog({
           className="btn sm primary"
           onClick={() => onCalendar(existingEntry ? entryToDraft(existingEntry) : entryDraftFor(item))}
         >
-          {existingEntry ? "일정 수정" : "일정 등록"}
+          {calendarLabel(existingEntry !== null, dday)}
         </button>
         {preparedItem ? (
           <NavLink href="/prepare" className="btn sm" onClick={onClose}>
@@ -509,7 +516,7 @@ function ScholarshipDetailDialog({
             type="button"
             className="btn sm"
             onClick={() => {
-              if (addPrepared(item)) notify(`${item.name}을(를) 준비함에 담았어요`);
+              if (addPrepared(item)) notify(`${withObject(item.name)} 준비함에 담았어요`);
             }}
           >
             준비함에 담기
@@ -522,17 +529,20 @@ function ScholarshipDetailDialog({
         ) : (
           <span className="meta small">{item.sourceLabel}</span>
         )}
+        {/* 유형Ⅱ는 등급마다 한 번씩 받으므로 통째로 "받았어요" 하지 않고, 위에서 받은 등급을 고른다 */}
+        {item.id === "mj2" ? null : (
         <button
           type="button"
           className="btn sm"
           onClick={() => {
             setReceived(item.id, true, item);
-            notify(`${item.name}을(를) 받은 장학금으로 옮겼어요. 목록 위 "이미 받은 장학금"에서 되돌릴 수 있어요.`);
+            notify(`${withObject(item.name)} 받은 장학금으로 옮겼어요. 목록 위 "이미 받은 장학금"에서 되돌릴 수 있어요.`);
             onClose();
           }}
         >
           이미 받았어요
         </button>
+        )}
         {item.custom ? (
           <button
             type="button"
@@ -623,7 +633,7 @@ function CustomScholarshipDialog({ open, onClose }: { readonly open: boolean; re
         .map((part) => doc(part)),
     };
     addCustom(scholarship);
-    notify(`${name}을(를) 추가했어요`);
+    notify(`${withObject(name)} 추가했어요`);
     onClose();
   };
 
@@ -722,7 +732,7 @@ function ReceivedSummary({ catalog, nowMs }: { readonly catalog: readonly Schola
               className="btn sm"
               onClick={() => {
                 setReceived(item.id, false, item);
-                notify(`${item.name}을(를) 다시 추천에 넣었어요`);
+                notify(`${withObject(item.name)} 다시 추천에 넣었어요`);
               }}
             >
               되돌리기
@@ -744,7 +754,7 @@ export function RecommendView() {
   const [kind, setKind] = useState<KindFilter>("전체");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("eligible");
   const [adding, setAdding] = useState(false);
-  const [detailEval, setDetailEval] = useState<Evaluation | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [entryDraft, setEntryDraft] = useState<EntryDraft | null>(null);
   const [reportTarget, setReportTarget] = useState<ReportDialogTarget | null>(null);
   const [explainPublic, setExplainPublic] = useState<PublicScholarship | null>(null);
@@ -763,6 +773,20 @@ export function RecommendView() {
     nowMs,
     withinDays: 7,
   });
+  // id로 들고 있어야 상세 창 안에서 자격증을 더했을 때 판정도 같이 바뀐다
+  // 이미 받았다고 표시한 장학금은 목록에서 빠지지만, 링크로 왔으면 받는 법을 볼 수 있게 창은 연다
+  const received = detailId ? catalog.find((item) => item.id === detailId) : undefined;
+  const detailEval =
+    evaluations.find((evaluation) => evaluation.scholarship.id === detailId) ?? (received ? evaluateScholarship(received, state.profile) : null);
+
+  // 다른 화면의 "미래잡끼 30만원 →" 같은 링크는 그 장학금의 상세 창을 바로 연다. 새로고침할 때 또 열리지 않게 주소에서 지운다
+  const { open } = useLocalSearchParams<{ open?: string }>();
+  useEffect(() => {
+    if (!ready || !open) return;
+    setDetailId(open);
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, [ready, open]);
+
   const needle = query.trim().toLowerCase();
   const existingRefs = new Set(
     activeEntries(state.entries)
@@ -778,7 +802,8 @@ export function RecommendView() {
       if (!hay.includes(needle)) return false;
     }
     const place = placeOf(evaluation, nowMs);
-    if (statusFilter === "eligible") return place === "now" || place === "notice" || place === "type";
+    // 조건은 맞는데 이번 신청만 끝난 것도 보여 준다. 숨기면 자격증을 넣은 학생에게 미래잡끼가 아예 안 보인다
+    if (statusFilter === "eligible") return place !== "no" && (place !== "next" || evaluation.eligible);
     if (statusFilter === "preparable") return place === "next";
     if (statusFilter === "urgent") {
       const days = daysUntil(item.deadline, nowMs, item.deadlineTime);
@@ -837,7 +862,7 @@ export function RecommendView() {
                   </span>
                   <div className="row" style={{ gap: 6 }}>
                     {matchedEval ? (
-                      <button type="button" className="btn sm" onClick={() => setDetailEval(matchedEval)}>
+                      <button type="button" className="btn sm" onClick={() => setDetailId(matchedEval.scholarship.id)}>
                         상세 보기
                       </button>
                     ) : null}
@@ -1011,7 +1036,7 @@ export function RecommendView() {
                   key={evaluation.scholarship.id}
                   evaluation={evaluation}
                   nowMs={nowMs}
-                  onDetail={setDetailEval}
+                  onDetail={(evaluation) => setDetailId(evaluation.scholarship.id)}
                   onCalendar={setEntryDraft}
                 />
               ))}
@@ -1049,10 +1074,10 @@ export function RecommendView() {
         evaluation={detailEval}
         files={files}
         nowMs={nowMs}
-        onClose={() => setDetailEval(null)}
+        onClose={() => setDetailId(null)}
         onCalendar={setEntryDraft}
         onReport={(next) => {
-          setDetailEval(null);
+          setDetailId(null);
           setReportTarget(next);
         }}
         onExplainPublic={setExplainPublic}

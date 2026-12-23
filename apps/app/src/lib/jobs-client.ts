@@ -19,6 +19,7 @@ import {
 import { getDemoJobPostings } from "../content/job-catalog.ts";
 import { findCertificate } from "./certificates.ts";
 import type { ManagerProfile } from "./manager-engine.ts";
+import { activeCerts, activeLangs, CONTEST_POINTS, man, MIRAE_TYPE1_HREF, MIRAE_TYPE2_HREF } from "./mirae-jobkki.ts";
 
 /**
  * 인턴·취업 공고 피드 조회 & 비식별 AI 추천 클라이언트.
@@ -42,8 +43,8 @@ export function sanitizeCareerBio(raw: string): string {
 
 function readCareerSpecs(profile: ManagerProfile): CareerSpecKey[] {
   const specs: CareerSpecKey[] = [];
-  if (profile.hasCert || profile.certs.length > 0) specs.push("cert");
-  if (profile.hasLang || profile.langScores.length > 0) specs.push("lang");
+  if (profile.hasCert) specs.push("cert");
+  if (profile.hasLang) specs.push("lang");
   for (const key of ["folio", "award", "intern"] as const) {
     if (profile.plan.specs.includes(key)) specs.push(key);
   }
@@ -71,8 +72,8 @@ export function buildCareerProfilePayload(profile: ManagerProfile): CareerProfil
     status: profile.status,
     gpa,
     gpaMax: profile.gpaMax,
-    certs: profile.certs.map((c) => c.trim().slice(0, 80)).filter(Boolean).slice(0, 30),
-    langScores: profile.langScores
+    certs: activeCerts(profile).map((c) => c.trim().slice(0, 80)).filter(Boolean).slice(0, 30),
+    langScores: activeLangs(profile)
       .map((entry) => ({
         test: entry.test.trim().slice(0, 40),
         score: entry.score.trim().slice(0, 40),
@@ -461,28 +462,53 @@ export async function requestAiJobRecommendations(
 export type MiraeBenefitLink = {
   readonly label: string;
   readonly detail: string;
-  readonly href: "/recommend";
+  readonly href: string;
 };
 
 const LANG_KEYWORD = /(토익|toeic|토스|토익스피킹|오픽|opic|teps|텝스|ielts|jlpt|hsk|어학)/i;
 
+/** 기술 이름과 그 기술을 증명하는 목록표 자격증. 이름이 분명히 이어지는 것만 둔다 */
+const SKILL_CERTIFICATES: readonly (readonly [RegExp, string])[] = [
+  [/^sql/i, "SQLD"],
+  [/^(excel|엑셀)/i, "컴퓨터활용능력 1급"],
+  [/^데이터\s*분석/, "ADsP"],
+  [/^(linux|리눅스)/i, "리눅스 마스터 2급"],
+  [/^(photoshop|포토샵)/i, "GTQ 1급"],
+  [/^(illustrator|일러스트)/i, "GTQ i 1급"],
+  [/^erp$/i, "ERP회계정보관리사 1급"],
+  [/^전산회계$/, "전산회계 1급"],
+  [/^한국사능력검정$/, "한국사능력검정시험 1급"],
+];
+
 /**
- * AI가 추천하거나 부족 스펙으로 뜬 자격증·어학 항목을 경기대 미래잡끼 유형Ⅰ 장학금과 연결한다.
+ * AI가 추천하거나 부족 스펙으로 뜬 자격증·어학·기술을 경기대 미래잡끼 유형Ⅰ 장학금과 잇는다.
+ * SQL처럼 기술 이름이면 그 기술의 자격증(SQLD)으로, 공모전 수상은 KGU+ 포인트(유형Ⅱ)로 이어 준다.
  */
-export function findMiraeJobkkiBenefitForItem(label: string): MiraeBenefitLink | null {
-  const cert = findCertificate(label);
+export function findMiraeJobkkiBenefitForItem(label: string, profile?: ManagerProfile): MiraeBenefitLink | null {
+  const text = label.trim();
+  const direct = findCertificate(text);
+  const cert = direct ?? findCertificate(SKILL_CERTIFICATES.find(([pattern]) => pattern.test(text))?.[1] ?? "");
   if (cert) {
+    // 이미 딴 자격증을 "따면 30만원"이라고 하지 않는다
+    if (profile && activeCerts(profile).some((mine) => findCertificate(mine)?.label === cert.label)) return null;
     return {
-      label: `미래잡끼 유형Ⅰ ${cert.grade}등급 · ${cert.amount / 10_000}만원`,
-      detail: `${cert.name} 취득 시 신청 가능(입학 후 취득·예산 내 선착순)`,
-      href: "/recommend",
+      label: `${direct ? "" : `${cert.label} 따면 `}미래잡끼 유형Ⅰ ${cert.grade}등급 · ${man(cert.amount)}`,
+      detail: `${cert.label} 취득 시 신청 가능(입학 후 취득·예산 내 선착순)`,
+      href: MIRAE_TYPE1_HREF,
     };
   }
-  if (LANG_KEYWORD.test(label)) {
+  if (LANG_KEYWORD.test(text)) {
     return {
       label: "미래잡끼 유형Ⅰ 어학 장학금 최대 60만원",
       detail: "학번·계열별 등급 기준 충족 시 장학금 신청 가능",
-      href: "/recommend",
+      href: MIRAE_TYPE1_HREF,
+    };
+  }
+  if (/공모전|수상/.test(text)) {
+    return {
+      label: `수상하면 KGU+ 포인트 ${CONTEST_POINTS}점`,
+      detail: "포인트를 모으면 미래잡끼 유형Ⅱ 장학금을 받아요",
+      href: MIRAE_TYPE2_HREF,
     };
   }
   return null;

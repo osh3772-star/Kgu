@@ -99,7 +99,7 @@ const worker = async () => {
 await Promise.all([worker(), worker(), worker(), worker()]);
 
 const here = dirname(fileURLToPath(import.meta.url));
-const out = join(here, "../src/content/major-roles.jev.ts");
+const out = join(here, "../../../packages/shared/src/major-roles.jev.ts");
 const lines = departments.map((dept) => {
   const hit = results[dept.name];
   if (!hit) throw new Error(`${dept.name}: 결과 없음`);
@@ -111,7 +111,7 @@ writeFileSync(
   [
     "// 이 파일은 scripts/jev-major-roles.mts가 만든다. 손으로 고치지 말고 스크립트를 다시 돌린다.",
     `// Jev ${DEFAULT_JEV_MODEL} · ${new Date().toISOString().slice(0, 10)} · 경기대 학과 ${departments.length}개(자유전공 제외)`,
-    'import type { JobCategory } from "@kgu/shared";',
+    'import type { JobCategory } from "./enums.ts";',
     "",
     "/** 학과 → Jev가 고른 가까운 직무(확률 높은 순)와 1순위 확률 */",
     "export const JEV_MAJOR_ROLES: Readonly<Record<string, { readonly roles: readonly JobCategory[]; readonly top: number }>> = {",

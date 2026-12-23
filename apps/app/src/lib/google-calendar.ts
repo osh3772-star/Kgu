@@ -1,5 +1,7 @@
 import { eventRange, normalizeReminderDays, type ExportEvent } from "@kgu/shared/ics";
 
+import { objectParticle } from "./particle.ts";
+
 /**
  * Google Calendar API 최소 권한 스코프(Sensitive scope, 유료 CASA 보안 감사 불필요).
  * 전체 캘린더 설정을 읽고 바꾸는 `calendar` 대신 일정 생성·수정·삭제만 다루는 `calendar.events`를 쓴다.
@@ -587,8 +589,8 @@ export function googleSaveOutcome(result: GoogleCalendarUpsertResult, title: str
       fallbackToLink: false,
       message:
         result.status === "updated"
-          ? `구글 캘린더에 이미 있던 "${name}"을(를) 최신 내용으로 고쳤어요`
-          : `"${name}"을(를) 구글 캘린더에 바로 넣었어요`,
+          ? `구글 캘린더에 이미 있던 "${name}"${objectParticle(name)} 최신 내용으로 고쳤어요`
+          : `"${name}"${objectParticle(name)} 구글 캘린더에 바로 넣었어요`,
     };
   }
   if (result.status === "auth_required") {

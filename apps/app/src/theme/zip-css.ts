@@ -383,7 +383,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-course-meta{display:block;font-size:14px;color:var(--soft);margin-top:2px;font-weight:600}
 .zip .z-check-box{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;border:2.5px solid var(--navy);background:#fff;color:#fff;font-size:16px;font-weight:800;flex:none}
 .zip button[aria-pressed=true]>.z-check-box{background:var(--navy);color:#fff}
-.zip .z-year-select{margin-top:12px;min-height:66px;padding:0 18px;border:0;border-radius:16px;background:var(--mist);color:var(--ink);font-size:18px;font-weight:750;cursor:pointer}
+.zip .z-year-select{margin-top:12px;width:240px;max-width:100%} .zip .z-year-select .dd-btn{min-height:66px;padding:0 18px;border-radius:16px;background:var(--mist);font-size:18px}
 .zip .z-grad-card{margin-top:26px;background:var(--cream);border-radius:22px;padding:20px 22px;display:grid;gap:12px}
 .zip.z-mypage .z-grad-card h3{margin:0;font-size:20px}
 .zip .z-grad-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 14px}
@@ -413,7 +413,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 @media (max-width:820px){
   .zip .z-grad-card{padding:16px 16px;border-radius:18px}
   .zip .z-grad-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .zip .z-year-select{width:100%;min-height:58px}
+  .zip .z-year-select{width:100%} .zip .z-year-select .dd-btn{min-height:58px}
 }
 /* 장학금 */
 /* 인턴·취업 */
@@ -524,6 +524,12 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .dd-opt.sel{background:var(--navy);color:#fff}
 .zip .dd-sub{color:var(--soft);font-size:15px}
 .zip .dd-opt.sel .dd-sub{color:#DCE6EF}
+/* 고르는 칸(Dropdown). 목록은 전공 검색 칸과 같은 모양으로 뜬다 */
+.zip .z-ddbox .dd{margin-top:0}
+.zip .z-ddbox .dd-btn{border:2px solid transparent;color:var(--ink);font-weight:750}
+.zip .z-ddbox .dd.open .dd-btn{border-color:var(--navy)} .zip .z-ddbox .dd-btn:focus-visible{outline:3px solid var(--deep);outline-offset:2px}
+.zip .z-ddbox .dd-tri{color:var(--navy)}
+.zip .z-ddbox .dd-panel{font-size:17px;font-weight:650;line-height:1.4} .zip .z-ddbox .dd-opt{display:flex;align-items:center;min-height:46px}
 .zip .z-load .z-seg button{background:var(--mist)} .zip .z-load .z-seg button[aria-pressed=true]{background:var(--navy)}
 /* 1~10구간처럼 짧은 답 */
 .zip .z-five{grid-template-columns:repeat(5,minmax(0,1fr))}
@@ -560,7 +566,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-facts{margin-top:26px} .zip .z-facts button[aria-pressed=true]{background:var(--navy);color:#fff}
 .zip .z-quick{background:var(--sage-soft);border-radius:22px;padding:22px 24px 24px;margin-top:24px} .zip.z-mypage .z-quick h3{margin:0;font-size:20px}
 .zip .z-quick>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px} .zip .z-quick label{display:grid;gap:6px;font-size:16px;font-weight:650}
-.zip .z-quick input,.zip .z-quick select{width:100%;min-height:54px;border:0;border-radius:14px;background-color:#fff;color:var(--ink);padding:0 16px;font-size:19px;font-weight:750}
+.zip .z-quick input,.zip .z-quick .dd-btn{width:100%;min-height:54px;border:0;border-radius:14px;background-color:#fff;color:var(--ink);padding:0 16px;font-size:19px;font-weight:750}
 @media (max-width:820px){.zip .z-quick>div{grid-template-columns:minmax(0,1fr)}}
 .zip .z-fits{display:grid;grid-template-columns:1fr 1fr;gap:22px;min-height:420px}
 .zip .z-kinds{grid-column:1/-1;max-width:430px;margin-bottom:6px} .zip .z-kinds button{flex:1;min-height:52px}
@@ -891,7 +897,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-termdates{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,220px));gap:14px} .zip .z-termdates span{display:grid;gap:6px;min-width:0}
 .zip .z-field-note b{font-weight:750;color:var(--ink)} .zip .z-field-note .z-quiet{min-height:0;padding:10px 4px;margin:-10px -4px;font-size:inherit}
 .zip .z-termfields label,.zip .z-field :is(label,legend){font-size:16px;font-weight:800}
-.zip .z-termfields :is(select,input),.zip .z-field input{width:100%;min-width:0;min-height:52px;padding:0 14px;border:2px solid transparent;border-radius:14px;background-color:var(--mist);color:var(--ink);font:inherit;font-size:18px;font-weight:650}
+.zip .z-termfields :is(.dd-btn,input),.zip .z-field input{width:100%;min-width:0;min-height:52px;padding:0 14px;border:2px solid transparent;border-radius:14px;background-color:var(--mist);color:var(--ink);font:inherit;font-size:18px;font-weight:650}
 .zip :is(.z-termfields,.z-field) [aria-invalid=true]{border-color:#B42318}
 .zip .z-field-note{font-size:16px;font-weight:550;line-height:1.45;color:var(--soft)} .zip .z-field-err{font-size:16px;font-weight:700;line-height:1.45;color:#8F1D14}
 .zip .z-review>.z-field-note{margin-top:10px}
@@ -956,7 +962,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-t-high{background:var(--orange);color:var(--deep)} .zip .z-t-high:before{border-color:#B9690F} .zip .z-t-high li span{color:#4A2C05} .zip .z-t-high li .z-hot{background:var(--deep);color:#fff}
 .zip .z-t-low{background:#EADFC8} .zip .z-t-low:before{border-color:#C2A876} .zip .z-quick{background:var(--mist)}
 /* 제목·버튼·큰 숫자는 장학닷컴과 같은 배스킨라빈스 R(굵기 한 가지라 크기로 강약을 준다) */
-html body .zip :is(h1,h2,h3,.z-btn,.z-did,.z-opt,.z-obj span,.z-set strong,.z-peek dd,.z-versus strong,.z-receipt a strong,.z-got-list strong,.z-rail strong,.z-tier li b,.z-tier>header p,.z-grad span,.z-count input,.z-pane h2,.z-first h1),html body .zip :is(h1,h2,h3,.z-btn,.z-cnt) *{font-family:'BRR',"Wanted Sans Variable",sans-serif !important;font-weight:400;letter-spacing:-.005em;font-synthesis:none}
+html body .zip :is(h1,h2,h3,.z-btn,.z-did,.z-opt,.z-obj span,.z-set strong,.z-peek dd,.z-versus strong,.z-receipt a strong,.z-got-list strong,.z-rail strong,.z-path ol strong,.z-tier li b,.z-tier>header p,.z-grad span,.z-count input,.z-pane h2,.z-first h1),html body .zip :is(h1,h2,h3,.z-btn,.z-cnt) *{font-family:'BRR',"Wanted Sans Variable",sans-serif !important;font-weight:400;letter-spacing:-.005em;font-synthesis:none}
 .zip .z-say h1,.zip .z-say .z-big{font-size:min(7.1vw,11.4svh,112px);line-height:1.15;letter-spacing:-.01em}
 .zip .z-obj span{font-size:clamp(17px,1.75vw,27px)} .zip .z-btn{font-size:22px} .zip .z-start .z-btn{font-size:26px} .zip .z-did{font-size:21px} .zip .z-opt{font-size:23px}
 .zip .z-tier h3 span{font-size:1.9em} .zip .z-t-high li b{font-size:clamp(27px,2.5vw,37px)} .zip .z-rail strong{font-size:24px} .zip .z-gr.z-in{font-size:27px}
@@ -1109,7 +1115,7 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-on-top{position:relative}
 .zip .z-on-top img{width:clamp(128px,11vw,158px);height:auto}
 .zip .z-on-later{min-height:44px;display:flex;align-items:center;font-weight:700;text-underline-offset:5px}
-.zip .z-on{max-width:760px;margin:auto;padding:30px var(--pad) 40px}
+.z-onboard .z-on{max-width:760px;margin:auto;padding:30px var(--pad) 40px}
 .zip .z-on-prog{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .zip .z-on-prog li{text-align:center;padding:8px 2px 6px;border-radius:14px;border-bottom:4px solid transparent}
 .zip .z-on-prog img{width:100%;max-width:64px;height:46px;object-fit:contain;margin:0 auto;filter:grayscale(1) contrast(.8);opacity:.42;transition:filter .3s,opacity .3s}
@@ -1318,4 +1324,54 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-jroad-mini li{padding:12px 16px}
 .zip .z-jroad-mini li strong{font-size:18px}
 @media (max-width:820px){.zip .z-jroad-mini ul{grid-template-columns:minmax(0,1fr);gap:8px}}
+/* 자격증이 이어지는 길: 데님 주머니에 주황 실. 이어진 칸 사이는 실로 꿰매져 있고, 아직인 칸은 빈 단추와 점선으로 남는다 */
+.zip .z-side{display:grid;gap:22px;align-content:start;min-width:0}
+.zip .z-path{position:relative;min-width:0;padding:36px 34px 30px;border-radius:34px;background:var(--navy);color:#fff}
+.zip .z-path:before{content:"";position:absolute;inset:11px;border:2px dashed var(--orange);border-radius:25px;opacity:.75;pointer-events:none}
+.zip .z-path h3,.zip.z-mypage .z-path h3{margin:0;font-size:25px;line-height:1.3;word-break:keep-all}
+.zip .z-path ol{list-style:none;padding:0;margin-top:24px}
+.zip .z-path ol>li{position:relative;padding:0 0 24px 38px}
+.zip .z-path ol>li:before{content:"";position:absolute;box-sizing:border-box;left:0;top:1px;width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(255,255,255,.6)}
+.zip .z-path ol>.z-sewn:before{border:0;background:radial-gradient(circle,var(--navy) 0 3.5px,var(--orange) 4.2px);box-shadow:inset 0 0 0 2px var(--lining-shade)}
+.zip .z-path ol>li:not(:last-child):after{content:"";position:absolute;left:9.5px;top:29px;bottom:5px;width:3px;background:repeating-linear-gradient(to bottom,rgba(255,255,255,.5) 0 3px,transparent 3px 9px)}
+.zip .z-path ol>.z-thread:not(:last-child):after{background:repeating-linear-gradient(to bottom,var(--orange) 0 10px,transparent 10px 15px);transform-origin:0 0} .zip .z-path .z-resew>.z-thread:after{animation:z-sew .5s ease-out backwards}
+.zip .z-path .z-resew>li:nth-child(2):after{animation-delay:.2s} .zip .z-path .z-resew>li:nth-child(3):after{animation-delay:.4s} .zip .z-path .z-resew>li:nth-child(4):after{animation-delay:.6s}
+@keyframes z-sew{from{transform:scaleY(0)}}
+.zip .z-path ol p{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 12px;font-size:16px;font-weight:650;line-height:1.5}
+.zip .z-path ol a{padding:10px 0;margin:-10px 0;font-size:15px;font-weight:650;text-underline-offset:4px;white-space:nowrap}
+.zip .z-path ol a:hover{text-decoration-thickness:2px}
+.zip .z-path ol strong{display:block;margin-top:2px;font-size:25px;line-height:1.25;word-break:keep-all;overflow-wrap:break-word}
+.zip .z-path ol>.z-sewn strong{color:#FFC36E}
+.zip .z-path em{display:block;font-size:15px;font-weight:500;line-height:1.5;color:#DCE6EF}
+.zip .z-path ol strong+em{margin-top:4px}
+.zip .z-path h4{margin:4px 0 0;padding-top:22px;border-top:2px dashed rgba(255,255,255,.3);font-size:18px;font-weight:750;line-height:1.35}
+.zip .z-path-how{margin-top:4px;font-size:15px;line-height:1.5;color:#DCE6EF}
+.zip .z-path ul{list-style:none;padding:0;margin-top:14px;display:grid;gap:8px}
+.zip .z-path ul button{width:100%;min-height:60px;display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;align-items:center;padding:9px 14px;border:0;border-radius:14px;background:rgba(255,255,255,.1);color:#fff;text-align:left;transition:background-color .15s}
+.zip .z-path ul strong{display:block;font-size:17px;font-weight:700;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
+.zip .z-path ul em b{font-weight:750;color:#FFC36E;white-space:nowrap}
+.zip .z-path ul .z-check-box{background:none;border-color:#fff}
+.zip .z-path ul button[aria-pressed=true]{background:rgba(255,255,255,.2)} .zip .z-path ul button[aria-pressed=true]>.z-check-box{background:var(--orange);border-color:var(--orange);color:var(--deep)}
+.zip .z-path .z-src{margin-top:8px;font-size:15px}
+.zip .z-path :focus-visible{outline-color:#fff}
+@media (hover:hover){.zip .z-path ul button:hover{background:rgba(255,255,255,.18)}}
+@media (max-width:820px){
+.zip .z-side{gap:20px} .zip .z-path{padding:28px 24px 24px;border-radius:28px} .zip .z-path:before{inset:8px;border-radius:21px}
+.zip .z-path h3,.zip.z-mypage .z-path h3{font-size:23px} .zip .z-path ol strong{font-size:23px}
+}
+/* 첫 화면 예시: 넓으면 실이 옆으로 간다 */
+.zip .z-path-row{margin-top:22px} .zip .z-path-row ol>li:last-child{padding-bottom:0}
+@media (min-width:821px){
+.zip .z-path-row ol{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.zip .z-path-row ol>li{padding:34px 14px 0 0}
+.zip .z-path-row ol>li:not(:last-child):after{left:29px;right:7px;top:10.5px;bottom:auto;width:auto;height:3px;background:repeating-linear-gradient(to right,rgba(255,255,255,.5) 0 3px,transparent 3px 9px)}
+.zip .z-path-row ol>.z-thread:not(:last-child):after{background:repeating-linear-gradient(to right,var(--orange) 0 10px,transparent 10px 15px)} .zip .z-path-row .z-resew>.z-thread:after{animation-name:z-sew-row}
+.zip .z-path-row ol strong{font-size:21px}
+}
+@keyframes z-sew-row{from{transform:scaleX(0)}}
+/* 할 일에 붙는 준비함 서류 */
+.zip .z-tasks .z-prep{display:inline-flex;align-items:center;min-height:36px;font-size:16px;font-weight:650;text-underline-offset:4px;text-decoration-thickness:1px}
+/* 졸업요건에서 내 자격증이 쓰이는 곳, 내 정보로 저절로 채워진 영역 */
+.zip .z-grad-detail .z-grad-mine{margin-top:6px;font-weight:750;color:var(--deep)}
+.zip .z-grad-checklist button:disabled{cursor:default}
 `;

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { KGU_DEPARTMENTS } from "../../../packages/scholarship-data/src/kgu-departments.ts";
-import { JEV_TRUST, roleOptionsFor, rolesFromMajor } from "../src/content/job-catalog.ts";
-import { JEV_MAJOR_ROLES } from "../src/content/major-roles.jev.ts";
+import { JEV_MAJOR_ROLES } from "../../../packages/shared/src/major-roles.jev.ts";
+import { JEV_TRUST, rolesFromMajor } from "../../../packages/shared/src/major-roles.ts";
+import { roleOptionsFor } from "../src/content/job-catalog.ts";
 
 test("경기대 학과는 자유전공을 빼고 모두 가까운 직무가 있다", () => {
   const missing = KGU_DEPARTMENTS.filter((dept) => !dept.name.startsWith("자유전공")).filter(

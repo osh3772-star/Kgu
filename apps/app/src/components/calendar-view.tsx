@@ -23,6 +23,7 @@ import {
   type ScheduleKind,
 } from "@/lib/calendar-engine";
 import { publicToEntryDraft } from "@/lib/calendar-mine";
+import { scheduleVerdict, type ScheduleVerdict } from "@/lib/campus";
 import {
   adminFailureMessage,
   approveServerDraft,
@@ -33,13 +34,16 @@ import {
 } from "@/lib/live-data";
 import {
   activeEntries,
+  analyze,
   daysUntil,
   entryDraftFor,
   findEntryByRef,
   scheduleToScholarship,
+  withoutReceived,
 } from "@/lib/manager-engine";
 import { kstDay, kstTime, type CalendarEvent } from "@/lib/month-grid";
 import { openExternalUrl } from "@/lib/open-external-url";
+import { withObject } from "@/lib/particle";
 import { screenText } from "@/lib/sentences";
 import { getSupabase } from "@/lib/supabase";
 import { AI_CHECK_LOW, percent, type AiCheck } from "@kgu/shared/ai-check";
@@ -160,11 +164,23 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
     Record<string, { title: string; startsAt: string; endsAt: string; amount: string; summary: string }>
   >({});
 
-  // 서버 일정은 실제 오늘 날짜로, 내장 예시 일정은 예시 기준 시각(DEMO_NOW_ISO)으로 계산한다.
-  const nowIso =
-    scheduleSource === "live" ? new Date().toISOString() : DEMO_NOW_ISO;
+  // 남은 날은 늘 실제 오늘로 센다. 내장 일정도 실제 날짜라서, 기준을 고정하면 다른 화면과 남은 날이 어긋난다.
+  // 정적 HTML과 첫 그림만 같게 두려고 화면이 뜨기 전에는 고정 시각(DEMO_NOW_ISO)을 쓴다.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const nowIso = mounted ? new Date().toISOString() : DEMO_NOW_ISO;
   const nowMs = Date.parse(nowIso);
-  const evaluated = sortSchedules(schedules, profile, nowIso);
+  // 장학금 목록·할 일과 같은 판정을 쓴다. 따로 판정하면 목록에서 제외된 공고에 "내 조건 일치"가 붙는다
+  const evaluations = analyze(withoutReceived(manager.catalog, manager.state.received, nowMs), manager.state.profile, nowMs);
+  const verdicts = new Map<string, ScheduleVerdict>(
+    schedules.map((item) => [item.id, scheduleVerdict(item, manager.state.profile, evaluations, nowIso)]),
+  );
+  const evaluated = sortSchedules(schedules, profile, nowIso, (item) => {
+    const { eligibility, reasons } = verdicts.get(item.id) ?? scheduleVerdict(item, manager.state.profile, evaluations, nowIso);
+    return { eligibility, reasons };
+  });
+  // 공고가 하나도 없는 종류의 단추는 눌러도 빈 화면이라 보여 주지 않는다
+  const filters = FILTERS.filter((f) => f.key === "all" || f.key === "matched" || schedules.some((item) => item.kind === f.key));
   const visibleItems = evaluated.filter(({ item, evaluation }) => {
     if (filter === "all") {
       return true;
@@ -184,7 +200,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
   );
   const urgentSchedules = evaluated.filter(({ item, evaluation }) => {
     if (evaluation.eligibility === "mismatch") return false;
-    if (submittedSids.has(`sched_${item.id}`)) return false;
+    if (submittedSids.has(verdicts.get(item.id)?.card?.id ?? "")) return false;
     const endDay = kstDay(item.endsAt);
     const days = daysUntil(endDay, nowMs);
     return days !== null && days >= 0 && days <= 7;
@@ -445,7 +461,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
 
           {/* 필터 칩 */}
           <View style={styles.filterRow}>
-            {FILTERS.map((f) => {
+            {filters.map((f) => {
               const active = filter === f.key;
               return (
                 <Pressable
@@ -541,10 +557,12 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                   : evaluation.eligibility === "check"
                     ? "조건 확인 필요"
                     : "대상 조건 다름";
-              const schedRef = `sched:${item.id}`.slice(0, 86);
-              const existingEntry = findEntryByRef(manager.state.entries, schedRef);
-              const preparedSid = `sched_${item.id}`;
-              const inPrepared = manager.state.prepared.some((p) => p.sid === preparedSid);
+              // 장학금 목록의 그 카드로 담고 넣는다. 캘린더만의 id를 쓰면 준비함에서 찾지 못하고, 캘린더에는 두 번 들어간다
+              const card = verdicts.get(item.id)?.card ?? null;
+              const oldRef = `sched:${item.id}`.slice(0, 86);
+              const existingEntry =
+                findEntryByRef(manager.state.entries, card ? `sch:${card.id}` : oldRef) ?? findEntryByRef(manager.state.entries, oldRef);
+              const inPrepared = card !== null && manager.state.prepared.some((p) => p.sid === card.id);
 
               return (
                 <View
@@ -572,7 +590,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                         ]}
                       >
                         {evaluation.phaseLabel}
-                        {evaluation.dDayLabel
+                        {evaluation.dDayLabel && evaluation.phase !== "closed"
                           ? ` · ${evaluation.dDayLabel}`
                           : ""}
                       </Text>
@@ -613,7 +631,8 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                   ) : null}
 
                   <Text style={styles.reasonText}>
-                    판정 근거: {evaluation.reasons.join(" · ")}
+                    {evaluation.eligibility === "match" ? "맞는 조건" : evaluation.eligibility === "check" ? "확인할 것" : "안 맞는 조건"}:{" "}
+                    {screenText(evaluation.reasons.join(" · "))}
                   </Text>
 
                   {isExpanded ? (
@@ -631,9 +650,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                           setEntryDraft(entryToDraft(existingEntry));
                           return;
                         }
-                        const converted = scheduleToScholarship(item);
-                        const base = entryDraftFor(converted);
-                        setEntryDraft({ ...base, ref: schedRef });
+                        setEntryDraft(card ? entryDraftFor(card, nowMs) : { ...entryDraftFor(scheduleToScholarship(item), nowMs), ref: oldRef });
                       }}
                       style={[styles.secondaryAction, compact && styles.actionCompact]}
                     >
@@ -642,7 +659,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                       </Text>
                     </Pressable>
 
-                    {item.kind !== "tax" ? (
+                    {card ? (
                       <Pressable
                         role="button"
                         onPress={() => {
@@ -650,8 +667,8 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                             router.push("/prepare" as Href);
                             return;
                           }
-                          if (manager.addPrepared(scheduleToScholarship(item))) {
-                            manager.notify(`${item.title}을(를) 준비함에 담았어요`);
+                          if (manager.addPrepared(card)) {
+                            manager.notify(`${withObject(card.name)} 준비함에 담았어요`);
                           }
                         }}
                         style={[styles.secondaryAction, compact && styles.actionCompact]}

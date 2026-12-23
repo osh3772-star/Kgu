@@ -34,7 +34,7 @@ export function Toast() {
   const { toast } = useManager();
   return (
     <div className="toast" role="status" aria-live="polite">
-      {toast}
+      {screenText(toast)}
     </div>
   );
 }

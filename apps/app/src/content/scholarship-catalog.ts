@@ -122,6 +122,7 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     sourceLabel: "한국장학재단 지원대상",
     generic: false,
     notes: ["미혼 학생만 받을 수 있어요"],
+    appliedWith: "nat1",
     rules: { status: ["재학"], enrolledIn: NATIONAL_TERM, minChildren: 3, maxBracket: 9, ...NATIONAL_GRADE },
     docs: [FAMILY, RESIDENT, ENROLLMENT],
   },
@@ -293,7 +294,10 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     period: `2026년 2학기 ${type1.period}`,
     deadline: type1.deadline,
     deadlineTime: type1.deadlineTime,
-    recurring: "once",
+    // 새로 딴 자격증·어학으로 학기마다 다시 신청한다. "한 번만"으로 두면 "이미 받았어요"를 누른 학생에게 영영 안 보인다
+    recurring: "semester",
+    // 대학일자리플러스센터 연간 안내: 유형Ⅰ은 6월·12월 첫째 주, 유형Ⅱ는 6월·12월(docs/sources.md 4절)
+    applyMonths: [6, 12],
     nextCycleHint:
       "매 학기 말(보통 6월·12월경) 공지되는 교내 장학금이에요. 다음 회차 공고의 자격증·어학 인정 기간을 원문에서 확인해 주세요.",
     prepHint:
@@ -303,7 +307,8 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     sourceLabel: "경기대 인재개발처 공지",
     generic: false,
     rules: { status: ["재학"], needCertOrLang: true, preparable: true },
-    docs: [doc("자격증 사본 또는 어학 성적표", ["cert", "lang"])],
+    // 공지 38402: 셋 중 하나라도 빠지면 접수되지 않는다
+    docs: [doc("KUTIS에서 출력한 신청서", ["form"]), doc("자격증 사본 또는 어학 성적표", ["cert", "lang"]), BANK],
   },
   {
     id: "mj2",
@@ -314,7 +319,9 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     period: `2026년 2학기 ${type2.period}`,
     deadline: type2.deadline,
     deadlineTime: type2.deadlineTime,
-    recurring: "once",
+    // 등급마다 한 번씩, 더 높은 등급에 닿으면 차액을 또 받는다
+    recurring: "semester",
+    applyMonths: [6, 12],
     nextCycleHint:
       "매 학기 말(보통 6월·12월경) 공지되는 교내 장학금이에요. 정확한 신청 일정은 학교 공지에서 확인해 주세요.",
     prepHint:
