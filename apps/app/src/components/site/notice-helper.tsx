@@ -386,7 +386,7 @@ function PublishRow({ published, note, children }: { readonly published: boolean
 function CopyCard({ copy, model, waiting, demo }: { readonly copy: NoticeCopy; readonly model: string | null; readonly waiting: boolean; readonly demo: boolean }) {
   const id = useId();
   const how = model
-    ? `AI로 생성됨 (${model}). 공지에 없는 날짜와 숫자가 없는지 확인한 글이에요. 보내기 전에 한 번 읽어 주세요.`
+    ? `AI로 생성됨 (${model}). 없는 숫자를 지어내거나 조건을 빠뜨리지 않았는지 확인한 글이에요. 보내기 전에 한 번 읽어 주세요.`
     : waiting
       ? "AI가 다시 쓰는 중이에요. 그동안은 공지에서 뽑은 내용이에요."
       : demo

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkNotice, inventedParts, koreanDate, periodText, readNoticeFacts, writeNoticeCopy, type NoticeItemKey } from "./notice-assist.ts";
+import { checkNotice, inventedParts, koreanDate, omittedFacts, periodText, readNoticeFacts, writeNoticeCopy, type NoticeItemKey } from "./notice-assist.ts";
 import { AI_NOTICE_COPY_JSON_SCHEMA, aiNoticeCopySchema } from "./notice-copy.ts";
 
 const FULL = `[가상 공지] 2027학년도 1학기 도약 장학금
@@ -136,6 +136,21 @@ test("AI가 지어낸 숫자와 틀린 요일을 잡고, 표기만 다른 것은
   const facts = readNoticeFacts(FULL);
   assert.equal(periodText({ ...facts, startDate: null }), "1월 22일(금) 17:00까지");
   assert.equal(periodText({ ...facts, startDate: null, endDate: null }), null);
+});
+
+test("AI가 마감·조건·금액·문의처를 빠뜨리면 잡고, 표기만 다른 것은 넘긴다", () => {
+  const full = "1월 22일 오후 5시까지. 2~4학년, 소득 8분위 이하, 평점 3.0/4.5 이상, 12학점 이상. 1,000,000원. 문의 031-000-0000";
+  assert.deepEqual(omittedFacts({ message: full, faqs: [] }, FULL), []);
+  assert.deepEqual(omittedFacts(writeNoticeCopy({ title: "도약", text: FULL }), FULL), []);
+  assert.deepEqual(omittedFacts({ message: "3학년도 받는 도약 장학금", faqs: [] }, FULL), [
+    "대상 2~4학년", "소득 8구간 이하", "평점 3.0 이상", "12학점 이상", "마감일 1월 22일(금)", "마감 시각 17:00", "금액 1인당 100만 원", "문의처 031-000-0000",
+  ]);
+  // 2026-12-23 운영 AI가 실제로 쓴 답: 성적 조건을 빼고 "신청할 수 있어요"라고 했다
+  const answer = "2~4학년 재학생 중 학자금 지원구간 8구간 이하인 학생이 신청할 수 있어요.";
+  assert.deepEqual(omittedFacts({ message: full, faqs: [{ question: "누가 신청할 수 있나요?", answer }] }, FULL), [
+    "'누가 신청할 수 있나요?'의 답에 평점 3.0 이상", "'누가 신청할 수 있나요?'의 답에 12학점 이상",
+  ]);
+  assert.deepEqual(omittedFacts({ message: "아무 말", faqs: [] }, "장학금 안내"), []);
 });
 
 test("AI 답 형식(zod)과 모델에 넘기는 형식이 같다", () => {

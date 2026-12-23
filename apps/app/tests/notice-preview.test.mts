@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkNotice, inventedParts, type NoticeItemKey } from "@kgu/shared/notice-assist";
+import { checkNotice, inventedParts, omittedFacts, type NoticeItemKey } from "@kgu/shared/notice-assist";
 
 import { DEMO_FIXES, DEMO_NOTICE_TITLE, applyDemoFix, demoNotice, SAMPLE_STUDENTS } from "../src/content/demo-notice.ts";
 import { DEMO_NOTICE_AI } from "../src/content/demo-notice-ai.ts";
@@ -46,10 +46,11 @@ test("미리보기는 학생 화면과 같은 규칙으로 판정하고 까닭�
   assert.equal(hasCriteria(toItem("신청 기간: 2027. 1. 11. ~ 1. 22.")), false);
 });
 
-test("저장해 둔 AI 글은 지금의 가상 공지로 받은 것이고 지어낸 숫자가 없다", () => {
+test("저장해 둔 AI 글은 지금의 가상 공지로 받은 것이고 지어낸 숫자나 빠뜨린 조건이 없다", () => {
   for (const { text, copy } of DEMO_NOTICE_AI?.copies ?? []) {
     assert.ok([demoNotice(new Set()), demoNotice(ALL)].includes(text));
     assert.deepEqual(inventedParts(`${copy.message}\n${copy.faqs.map((faq) => `${faq.question} ${faq.answer}`).join("\n")}`, `${DEMO_NOTICE_TITLE}\n${text}`), []);
+    assert.deepEqual(omittedFacts(copy, text), []);
   }
 });
 

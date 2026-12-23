@@ -401,3 +401,45 @@ export function inventedParts(written: string, source: string): string[] {
   }
   return [...new Set(invented)];
 }
+
+/** 글에 신청 조건(학년·소득·성적·학점)이 공지대로 다 들어 있는지 보고, 빠진 것을 돌려준다. */
+function missingCriteria(written: string, facts: NoticeFacts): string[] {
+  const squashed = written.replace(/\s+/g, "");
+  const missing: string[] = [];
+  if (facts.grades.length > 0 && (parseTargetGrades(written) ?? []).join() !== facts.grades.join()) missing.push(`대상 ${gradesText(facts.grades)}`);
+  if (facts.maxIncomeBand !== null && !new RegExp(`(?<!\\d)${facts.maxIncomeBand}(구간|분위)`).test(squashed)) missing.push(`소득 ${facts.maxIncomeBand}구간 이하`);
+  if (facts.minGpa !== null && !new RegExp(`(?<![\\d.])${facts.minGpa}(\\.0)?(?![\\d.]|학년|명)`).test(squashed)) missing.push(`평점 ${facts.minGpa.toFixed(1)} 이상`);
+  if (facts.minCredits !== null && !squashed.includes(`${facts.minCredits}학점`)) missing.push(`${facts.minCredits}학점 이상`);
+  return missing;
+}
+
+/**
+ * AI가 쓴 글이 공지의 중요한 내용을 빠뜨렸으면 그 내용을 돌려준다(없으면 빈 배열).
+ * 조건 하나를 빼고 "신청할 수 있어요"라고 쓰면 못 받는 학생이 신청하게 되므로, 지어낸 숫자만큼 해롭다.
+ */
+export function omittedFacts(copy: NoticeCopy, text: string): string[] {
+  const facts = readNoticeFacts(text);
+  const { message } = copy;
+  const squashed = message.replace(/[\s,]+/g, "");
+  const missing = missingCriteria(message, facts);
+  if (facts.endDate) {
+    const day = koreanDate(facts.endDate);
+    if (!squashed.includes(day.replace(/\s+|\(.\)/g, ""))) missing.push(`마감일 ${day}`);
+  }
+  if (facts.endTime) {
+    const [hour = 0, minute = 0] = facts.endTime.split(":").map(Number);
+    const spoken = minute === 0 && (squashed.includes(`${hour}시`) || (hour > 12 && squashed.includes(`오후${hour - 12}시`)));
+    if (!squashed.includes(facts.endTime) && !spoken) missing.push(`마감 시각 ${facts.endTime}`);
+  }
+  const amount = facts.amount?.match(/[\d,]+/)?.[0].replace(/,/g, "");
+  if (amount && !squashed.includes(amount) && !(Number(amount) % 10_000 === 0 && squashed.includes(`${Number(amount) / 10_000}만`))) missing.push(`금액 ${facts.amount}`);
+  const contact = facts.contact?.match(/[\w.+-]+@[\w.-]+|\d{2,4}[-)\s]*\d{3,4}(?:[-\s]*\d{4})?/)?.[0];
+  if (contact && !squashed.includes(contact.replace(/\s+/g, ""))) missing.push(`문의처 ${contact}`);
+  // "누가 신청할 수 있나요?" 같은 답도 조건을 다 적어야 한다
+  for (const faq of copy.faqs) {
+    if (/누가|누구|대상|자격|신청할 수 있/.test(faq.question)) {
+      missing.push(...missingCriteria(faq.answer, facts).map((entry) => `'${faq.question}'의 답에 ${entry}`));
+    }
+  }
+  return [...new Set(missing)];
+}
