@@ -514,72 +514,114 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .recv-list { list-style: none; margin-top: 12px !important; }
 .recv-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 2px solid var(--line); }
 
-/* 일정 캘린더의 달력: 날짜마다 시작·마감·신청 기간을 보여 준다 */
+/* 일정 캘린더의 달력. 이 화면에서 가장 중요한 글자는 장학금 이름과 마감이므로 본문보다 작게 쓰지 않는다 */
 .mcal { font-family: var(--font); }
-.mcal-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.mcal-head h2 { font-size: 21px; min-width: 9ch; text-align: center; }
+.mcal-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mcal-head h2 { font-size: 28px; min-width: 9ch; text-align: center; }
 .mcal-head .grow { flex: 1; }
-.mcal-head > .btn { min-width: 44px; }
-.mcal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; color: var(--muted); font-size: 14px; }
-.mcal-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.mcal-grid { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 4px; margin-top: 10px; }
-.mcal-grid th { font-weight: 400; font-size: 14px; color: var(--muted); padding: 2px 0 4px; }
+.mcal-head > .btn { min-width: 48px; min-height: 48px; font-size: 17px; }
+.mcal-head > .btn.nav { padding: 0; font-size: 26px; line-height: 1; }
+.mcal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 10px; color: var(--ink); font-size: 16px; font-weight: 600; }
+.mcal-legend a { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.mcal-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-left: auto; cursor: pointer; }
+.mcal-toggle input { width: 20px; height: 20px; margin: 0; accent-color: var(--brand); }
+.mcal-grid { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 6px; margin-top: 8px; }
+.mcal-grid th { font-weight: 700; font-size: 17px; color: var(--ink); padding: 4px 0 6px; }
 .mcal-grid th.sun, .mcal-day-btn.sun .num { color: var(--no); }
 /* 같은 줄의 칸은 높이가 같아야 달력으로 읽힌다. 표 칸 안의 단추를 줄 높이까지 늘린다 */
 .mcal-grid tbody tr { height: 1px; }
 .mcal-grid td { height: inherit; padding: 0; vertical-align: top; }
-.mcal-day-btn { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; height: 100%; min-height: 96px; padding: 6px; border-radius: 12px; border: 2px solid var(--line); background: #fff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.mcal-day-btn { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; height: 100%; min-height: 116px; padding: 8px; border-radius: 14px; border: 2px solid #EFE8DA; background: #fff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+/* 일정이 있는 날은 칸 테두리까지 색을 줘서 빈 날 사이에서 먼저 보이게 한다 */
+.mcal-day-btn.has-start { border-color: var(--ok); }
+.mcal-day-btn.has-mine { border-color: var(--warn); }
+.mcal-day-btn.has-end { border-color: var(--no); }
 .mcal-day-btn:hover { border-color: var(--brand); }
 .mcal-day-btn.out { background: transparent; border-color: transparent; color: var(--muted); }
 .mcal-day-btn.out .num { opacity: .55; }
-.mcal-day-btn.today .num { display: inline-grid; place-items: center; min-width: 26px; height: 26px; border-radius: 50%; background: var(--brand); color: var(--on-brand); }
 .mcal-day-btn[aria-pressed=true] { border-color: var(--brand); box-shadow: inset 0 0 0 2px var(--brand); }
-.mcal-day-btn .num { font-size: 15px; line-height: 26px; align-self: flex-start; }
-.mcal-ev { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; font-size: 13px; line-height: 1.4; padding: 3px 6px; border-radius: 6px; border-left: 3px solid var(--brand); background: var(--card2); font-weight: 600; }
-.mcal-ev b { margin-right: 2px; font-weight: 800; }
+.mcal-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.mcal-day-btn .num { margin-right: auto; font-size: 20px; font-weight: 700; line-height: 34px; font-variant-numeric: tabular-nums; }
+.mcal-day-btn.today .num { display: inline-grid; place-items: center; min-width: 34px; height: 34px; border-radius: 50%; background: var(--brand); color: var(--on-brand); }
+.mcal-tag { display: inline-block; padding: 5px 9px; border-radius: 8px; background: var(--brand); color: #fff; font-size: 15px; font-weight: 800; line-height: 1.2; white-space: nowrap; }
+.mcal-tag.is-end { background: var(--no); }
+.mcal-tag.is-start { background: var(--ok); }
+.mcal-tag.is-mine { background: var(--warn); }
+.mcal-tag i { font-style: normal; }
+.mcal-ev { padding: 6px 8px; border-radius: 8px; border-left: 4px solid var(--brand); background: var(--card2); font-size: 16px; font-weight: 700; line-height: 1.35; }
+/* 세 줄에서 자르는 것은 안쪽 글자에 건다. 바깥 칸에 걸면 여백으로 넷째 줄이 반쯤 비쳐 보인다 */
+.mcal-ev > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
+@media (min-width: 1360px) { .mcal-ev { font-size: 17px; } }
+/* 여덟 글자짜리 이름(청년창업농장학금)이 낱말 중간에서 끊기지 않을 폭을 남긴다 */
+@media (max-width: 1279px) { .mcal-day-btn { padding: 6px; } .mcal-ev { padding: 6px; font-size: 15px; } }
+.mcal-ev b { font-weight: 800; }
+.mcal-ev.is-end { border-left-color: var(--no); background: var(--no-bg); }
+.mcal-ev.is-start { border-left-color: var(--ok); background: var(--ok-bg); }
+.mcal-ev.is-mine { border-left-color: var(--warn); background: var(--warn-bg); }
 .mcal-ev.is-end b { color: var(--no); }
 .mcal-ev.is-start b { color: var(--ok); }
 .mcal-ev.is-mine b { color: var(--warn); }
-.mcal-ev.is-end { border-left-color: var(--no); background: var(--no-bg); }
-.mcal-ev.is-start { border-left-color: var(--ok); background: var(--ok-bg); }
-.mcal-more { font-size: 13px; color: var(--muted); padding-left: 4px; }
-.mcal-dots { display: none; gap: 3px; flex-wrap: wrap; }
-.mcal-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); }
-.mcal-dots i.is-end { background: var(--no); }
-.mcal-dots i.is-start { background: var(--ok); }
-.mcal-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
-.mcal-key.is-end { background: var(--no); }
-.mcal-key.is-start { background: var(--ok); }
-@media (max-width: 640px) {
-  .mcal-head { gap: 6px; }
-  .mcal-head h2 { font-size: 18px; min-width: 0; flex: 1; }
+.mcal-more { font-size: 15px; font-weight: 600; color: var(--ink); padding-left: 4px; }
+/* 수업은 매일 있어서 바탕색을 주면 마감이 묻힌다. 옅은 줄과 글자로만 적고, 한 줄에 다 안 들어가면 강의실을 아랫줄로 내린다 */
+.mcal-class { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; font-size: 14px; line-height: 1.4; padding: 0 6px; border-left: 3px solid #C9D8CE; color: var(--muted); }
+.mcal-class b, .mcal-class i { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: inherit; font-style: normal; }
+.mcal-class b { font-weight: 500; }
+.mcal-class i { color: var(--muted); }
+.mcal-line { display: none; width: 18px; height: 4px; border-radius: 2px; background: #6F9A80; }
+/* 휴대폰과 태블릿: 칸이 좁아 이름이 낱말 중간에서 끊기므로 칸에는 "마감·시작"만 크게 적고, 이름은 바로 아래 목록에 적는다 */
+.mcal-agenda { display: none; list-style: none; margin: 14px 0 0; padding: 0; }
+.mcal-agenda button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 4px; border: 0; border-top: 2px solid var(--line); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.mcal-agenda .d { flex: 0 0 auto; min-width: 4.6em; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mcal-agenda .t { flex: 1; min-width: 0; font-size: 17px; font-weight: 700; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.mcal-agenda .past { color: var(--muted); }
+.mcal-agenda .past .mcal-tag { background: #55657A; }
+@media (max-width: 1180px) {
+  .mcal-head { gap: 8px; }
+  .mcal-head h2 { font-size: 22px; min-width: 0; flex: 1; }
   .mcal-head .grow { display: none; }
-  .mcal-legend { font-size: 13px; gap: 4px 10px; }
-  .mcal-grid { border-spacing: 2px; }
-  .mcal-day-btn { min-height: 46px; padding: 3px 2px; border-radius: 10px; align-items: center; }
-  .mcal-day-btn .num { align-self: center; font-size: 13px; line-height: 22px; }
-  .mcal-day-btn.today .num { min-width: 22px; height: 22px; }
-  .mcal-ev, .mcal-more, .mcal-day-btn .mcal-class { display: none; }
-  .mcal-dots { display: flex; justify-content: center; }
+  .mcal-grid { border-spacing: 3px; }
+  .mcal-grid th { font-size: 16px; padding: 2px 0 4px; }
+  .mcal-day-btn { min-height: 66px; padding: 4px 0; gap: 3px; border-radius: 10px; align-items: center; }
+  .mcal-top { flex-direction: column; flex-wrap: nowrap; gap: 2px; }
+  .mcal-day-btn .num { margin: 0; font-size: 18px; line-height: 28px; }
+  .mcal-day-btn.today .num { min-width: 28px; height: 28px; }
+  .mcal-top .mcal-tag { padding: 3px; border-radius: 6px; font-size: 13px; }
+  .mcal-top .mcal-tag i, .mcal-ev, .mcal-more, .mcal-day-btn .mcal-class { display: none; }
+  .mcal-line { display: block; }
+  .mcal-agenda { display: block; }
+}
+@media (min-width: 641px) and (max-width: 1180px) {
+  .mcal-day-btn { min-height: 80px; }
+  .mcal-day-btn .num { font-size: 20px; }
+  .mcal-top .mcal-tag { padding: 4px 9px; font-size: 15px; }
+}
+@media (max-width: 640px) {
+  .card.mcal { padding: 16px 10px; }
   .mcal-day-head { gap: 6px; }
   .mcal-day-head h3 { width: 100%; }
   .mcal-day-head .grow { display: none; }
   .mcal-day-head .btn { flex: 1 1 auto; }
   .mcal-day li .t { flex: 1 1 100%; }
+}
+.mcal-day { margin-top: 16px; padding-top: 16px; border-top: 2px solid var(--line); }
+.mcal-day-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mcal-day h3 { font-size: 22px; }
+.mcal-day ul { list-style: none; margin-top: 8px; }
+.mcal-day li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 0; border-top: 2px solid var(--line); }
+.mcal-day li:first-child { border-top: 0; }
+.mcal-day .t { flex: 1 1 220px; color: var(--ink); font-size: 17px; font-weight: 600; }
+.mcal-day .when { color: var(--muted); font-size: 15px; font-weight: 500; }
+.mcal-day .memo { display: block; color: var(--muted); font-size: 15px; font-weight: 500; white-space: pre-line; }
+.mcal-day .tag.lesson { background: #DCE8DF; color: var(--ink); }
+.mcal-mine li .tag.mine { background: var(--warn-bg); color: var(--warn); }
+.mcal-lessons .at { color: var(--ink); font-variant-numeric: tabular-nums; }
+.mcal-lessons .room { color: var(--muted); }
+.mcal-lessons-more { padding: 4px 0 10px; border-bottom: 2px solid var(--line); }
+.mcal-lessons-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 640px) {
   .pick-list li { flex-wrap: wrap; gap: 8px; }
   .pick-list .t { flex: 1 1 100%; }
 }
-.mcal-day { margin-top: 14px; padding-top: 14px; border-top: 2px solid var(--line); }
-.mcal-day h3 { font-size: 18px; }
-.mcal-day ul { list-style: none; margin-top: 8px; }
-.mcal-day li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 0; border-top: 2px solid var(--line); }
-.mcal-day li:first-child { border-top: 0; }
-.mcal-day .t { flex: 1 1 220px; color: var(--ink); }
-.mcal-day .when { color: var(--muted); font-size: 14px; }
-.mcal-ev.is-mine { border-left-color: var(--warn); background: var(--warn-bg); }
-.mcal-dots i.is-mine { background: var(--warn); }
-.mcal-key.is-mine { background: var(--warn); }
-/* 수업: 마감·시작보다 옅게. 한 줄에 다 안 들어가면 강의실을 아랫줄로 내린다 */
 /* 로그인: 그림 하나, 한 줄 설명, 공식 마크가 붙은 버튼 두 개. 카카오·구글 버튼 색은 두 회사 규정값이라 바꾸지 않는다 */
 .site[data-screen=login] .page-head { max-width: none; text-align: center; }
 .lg { display: flex; flex-direction: column; align-items: stretch; gap: 10px; max-width: 440px; margin: 8px auto 0; padding: 28px; border-radius: 24px; background: var(--card); border: 2px solid var(--line-strong); text-align: center; }
@@ -674,25 +716,6 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .pf-switch::after { content: ""; position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
 .pf-qr { display: block; width: 150px; height: 150px; margin-top: 6px; border: 2px solid var(--line); border-radius: 12px; }
 
-/* 수업은 매일 있어서 바탕색을 주면 마감이 묻힌다. 옅은 줄과 글자로만 적는다 */
-.mcal-class { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; font-size: 13px; line-height: 1.4; padding: 0 6px; border-left: 3px solid #C9D8CE; color: var(--muted); }
-.mcal-class b, .mcal-class i { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: inherit; font-style: normal; }
-.mcal-class b { font-weight: 500; }
-.mcal-class i { color: var(--muted); }
-.mcal-dots i.is-class { width: 14px; height: 4px; margin-top: 1.5px; border-radius: 2px; background: #6F9A80; }
-.mcal-key.is-class { background: #A9C2B2; }
-.mcal-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin-left: auto; cursor: pointer; }
-@media (min-width: 641px) { .mcal-legend .mcal-keyname, .mcal-toggle .mcal-key { display: none; } }
-.mcal-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--brand); }
-.mcal-legend a { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
-.mcal-day .tag.lesson { background: #DCE8DF; color: var(--ink); }
-.mcal-lessons .at { color: var(--ink); font-variant-numeric: tabular-nums; }
-.mcal-lessons .room { color: var(--muted); }
-.mcal-lessons-more { padding: 4px 0 10px; border-bottom: 2px solid var(--line); }
-.mcal-lessons-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
-.mcal-day-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.mcal-mine li .tag.mine { background: var(--warn-bg); color: var(--warn); }
-.mcal-day .memo { display: block; color: var(--muted); font-size: 14px; white-space: pre-line; }
 .pick-list { list-style: none; margin: 12px 0 0; padding: 0; max-height: min(52vh, 460px); overflow: auto; }
 .pick-list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 2px solid var(--line); }
 .pick-list li:first-child { border-top: 0; }
