@@ -53,6 +53,42 @@ test("공문에 흔한 날짜 표기를 읽는다", () => {
   }
 });
 
+// 아래 문장들은 2026-12-23 경기대 통합 공지에 올라온 장학 공지와 재단 안내문의 표기를 옮긴 것이다
+test("마감일만 적힌 공지를 읽는다", () => {
+  for (const [text, end, time] of [
+    ["신청 접수: ~ 2027. 1. 15.(금)", "2027-01-15", null],
+    ["신청 기간 : ~ 2026. 01.03(일) 23시59분까지", "2026-01-03", "23:59"],
+    ["2027 신규 장학생 모집 ( ~ 2027.01.15.(금))", "2027-01-15", null],
+    ["접수 기한: 2027년 1월 4일(월) 18:00까지", "2027-01-04", "18:00"],
+  ] as const) {
+    const facts = readNoticeFacts(text);
+    assert.deepEqual([facts.startDate, facts.endDate, facts.endTime], [null, end, time], text);
+  }
+  assert.equal(readNoticeFacts("신청 기간: ~ 1. 15.").endDate, null);
+  assert.equal(readNoticeFacts("결과 발표: 2027. 2. 5.까지").endDate, null);
+  const copy = writeNoticeCopy({ title: "장학생 모집", text: "신청 접수: ~ 2027. 1. 15.(금)" });
+  assert.match(copy.message, /신청: 1월 15일\(금\)까지/);
+  assert.equal(copy.faqs[0]?.answer, "1월 15일(금)까지 신청할 수 있어요.");
+});
+
+test("날짜와 요일이 달력과 안 맞으면 맞는 연도까지 알려 준다", () => {
+  const dates = (text: string) => checkNotice(text).find((item) => item.key === "dates");
+  assert.equal(dates("신청 기간 : ~ 2026. 01.03(일) 23시59분까지")?.tip, "2026년 1월 3일은 토요일이에요. 일요일인 해는 2027년이에요. 연도나 요일을 확인해 주세요.");
+  assert.equal(dates("신청 기간: 2027. 2. 30.(화)까지")?.tip, "2027년 2월 30일은 없는 날짜예요.");
+  assert.equal(dates(FULL), undefined);
+  assert.equal(dates("접수기간: 2026년 12월 14일(월) ~ 2027년 1월 20일(수) 자정까지"), undefined);
+});
+
+test("재단 안내문에 흔한 표기를 틀리게 읽지 않는다", () => {
+  const item = (text: string, key: NoticeItemKey) => checkNotice(text).find((entry) => entry.key === key);
+  assert.match(item("접수기간: 2026년 12월 14일(월) ~ 2027년 1월 20일(수) 자정까지", "closeTime")?.tip ?? "", /자정/);
+  assert.equal(readNoticeFacts("지원 금액: 매 학기 등록금 전액과 학업장려금 250만 원").amount, "매 학기 등록금 전액과 학업장려금 250만 원");
+  assert.equal(readNoticeFacts("* 이번 학기 등록금 실 납입 금액이 50만 원 이하인 경우 수혜 불가합니다.").amount, null);
+  assert.deepEqual(readNoticeFacts("제출 서류: 지원서, 개인정보 수집·이용 동의서").docs, ["지원서", "개인정보 수집·이용 동의서"]);
+  assert.deepEqual(readNoticeFacts("제출 서류: 지원서·성적증명서").docs, ["지원서", "성적증명서"]);
+  assert.equal(item("성적 기준: 직전 학기 백분위 70점, 12학점 이상 이수", "grade")?.state, "ok");
+});
+
 test("없는 날짜나 신청 기간이 아닌 기간은 신청 기간으로 읽지 않는다", () => {
   for (const text of [
     "신청 기간: 2027. 2. 30. ~ 2. 31.",

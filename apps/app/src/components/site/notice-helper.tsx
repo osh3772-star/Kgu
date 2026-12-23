@@ -259,9 +259,11 @@ function CheckCard({
                       {item.label}: {item.tip}
                     </span>
                   </div>
-                  <button type="button" className="btn sm" aria-label={`${item.label} ${demo ? "예시 문장 넣기" : "문장 틀 넣기"}`} onClick={() => onFill(item)}>
-                    {demo ? "예시 문장 넣기" : "문장 틀 넣기"}
-                  </button>
+                  {item.key === "dates" ? null : (
+                    <button type="button" className="btn sm" aria-label={`${item.label} ${demo ? "예시 문장 넣기" : "문장 틀 넣기"}`} onClick={() => onFill(item)}>
+                      {demo ? "예시 문장 넣기" : "문장 틀 넣기"}
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

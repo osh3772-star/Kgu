@@ -65,7 +65,7 @@ export const REPORT_STATUS_LABELS: Readonly<Record<ReportStatus, string>> = {
 };
 
 export const SCHEDULE_KIND_OPTIONS: readonly { readonly value: ScheduleKind; readonly label: string }[] = [
-  { value: "scholarship", label: "교내 장학" },
+  { value: "scholarship", label: "학교·재단 장학" },
   { value: "national_scholarship", label: "국가장학금" },
   { value: "extracurricular", label: "비교과·KGU+" },
   { value: "tax", label: "세금·장려금" },

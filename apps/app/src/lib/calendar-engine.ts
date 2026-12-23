@@ -84,7 +84,7 @@ export type EvaluatedSchedule = {
 };
 
 export const KIND_LABELS: Readonly<Record<ScheduleKind, string>> = {
-  scholarship: "교내 장학",
+  scholarship: "학교·재단 장학",
   extracurricular: "비교과·KGU+",
   national_scholarship: "국가장학금",
   tax: "세금·장려금",

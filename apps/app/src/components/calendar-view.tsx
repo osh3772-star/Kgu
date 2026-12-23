@@ -60,7 +60,7 @@ const FILTERS: readonly { key: FilterKey; label: string }[] = [
   { key: "all", label: "전체" },
   { key: "matched", label: "내 조건 맞춤" },
   { key: "national_scholarship", label: "국가장학금" },
-  { key: "scholarship", label: "교내 장학" },
+  { key: "scholarship", label: "학교·재단 장학" },
   { key: "extracurricular", label: "비교과·KGU+" },
   { key: "tax", label: "세금·장려금" },
 ];

@@ -29,6 +29,8 @@ export type NoticeFacts = {
 };
 
 export type NoticeItemKey =
+  /** 날짜와 요일이 달력과 안 맞을 때만 나온다 */
+  | "dates"
   | "period"
   | "closeTime"
   | "target"
@@ -65,7 +67,11 @@ const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 const DATE = String.raw`(?:(20\d{2})\s*[.\-/년]\s*)?(\d{1,2})\s*[.\-/월]\s*(\d{1,2})(?!\d)\s*[.일]?\s*(?:\(\s*[월화수목금토일]\s*\))?`;
 const TIME = String.raw`(?:(오전|오후|낮|밤)\s*)?(\d{1,2})\s*(?::\s*(\d{2})|시(?:\s*(\d{1,2})\s*분)?)`;
 const RANGE = new RegExp(String.raw`${DATE}\s*(?:${TIME})?\s*(?:부터|[~～∼–—-])\s*${DATE}\s*(?:${TIME})?`);
+/** 마감일만 적은 공지: "~ 2027. 1. 15.(금)", "1월 15일(금) 17시까지" */
+const UNTIL = new RegExp(String.raw`(?:^|[^\d\s)일])\s*[~～∼–—]\s*${DATE}\s*(?:${TIME})?`);
+const BY = new RegExp(String.raw`${DATE}\s*(?:${TIME})?\s*까지`);
 const TIME_ONLY = new RegExp(TIME);
+const DATED_WEEKDAY = /(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})(?!\d)\s*[.일]?\s*\(\s*([월화수목금토일])\s*\)/g;
 
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
@@ -86,6 +92,29 @@ function toTime(half: string | undefined, hourText: string | undefined, minuteTe
   // 24시는 그날 끝이다. 다음 날 0시로 적으면 마감이 하루 밀려 보인다
   if (hour === 24 && minute === 0) return "23:59";
   return hour <= 23 && minute <= 59 ? `${pad2(hour)}:${pad2(minute)}` : null;
+}
+
+function weekdayOf(year: number, month: number, day: number): string | null {
+  return toDate(year, month, day) ? (WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? null) : null;
+}
+
+/** 공지에 적힌 날짜와 요일이 달력과 다르면 어떻게 다른지 알려 준다. 해가 바뀌는 때에 연도를 잘못 쓴 공지가 이렇게 드러난다. */
+function wrongWeekday(text: string): { readonly line: string; readonly tip: string } | null {
+  for (const line of linesOf(text)) {
+    for (const [, yearText, monthText, dayText, written] of line.matchAll(DATED_WEEKDAY)) {
+      const [year, month, day] = [Number(yearText), Number(monthText), Number(dayText)];
+      const actual = weekdayOf(year, month, day);
+      if (actual === written) continue;
+      const other = [year + 1, year - 1].find((candidate) => weekdayOf(candidate, month, day) === written);
+      return {
+        line,
+        tip: actual
+          ? `${year}년 ${month}월 ${day}일은 ${actual}요일이에요.${other ? ` ${written}요일인 해는 ${other}년이에요.` : ""} 연도나 요일을 확인해 주세요.`
+          : `${year}년 ${month}월 ${day}일은 없는 날짜예요.`,
+      };
+    }
+  }
+  return null;
 }
 
 function linesOf(text: string): string[] {
@@ -110,9 +139,23 @@ function readPeriod(text: string): Pick<NoticeFacts, "startDate" | "startTime" |
   // 신청 기간이라고 적힌 줄을 먼저 본다. 발표 기간·사업 기간을 신청 기간으로 읽지 않기 위해서다
   const named = lines.filter((line) => /(신청|접수|모집|제출)\s*(기간|기한|일정|일시)|^[\s\d.)]*기간/.test(line));
   const others = lines.filter((line) => !named.includes(line) && !/발표|지급|근무|활동|교육|사업|이수|학기\s*중/.test(line));
+  const separateTime = (line: string): string | null => {
+    // 기간 줄에 없으면 "마감 시각: 17:00까지"처럼 따로 적은 줄을 본다
+    const closing = lines.find((entry) => entry !== line && /마감|까지/.test(entry) && !/발표|지급/.test(entry) && !BY.test(entry) && TIME_ONLY.test(entry));
+    const time = closing ? TIME_ONLY.exec(closing) : null;
+    return time ? toTime(time[1], time[2], time[3] ?? time[4]) : null;
+  };
   for (const line of [...named, ...others]) {
     const match = RANGE.exec(line);
-    if (!match) continue;
+    if (!match) {
+      const until = UNTIL.exec(line) ?? (named.includes(line) ? BY.exec(line) : null);
+      if (!until) continue;
+      const [, year, month, day, half, hour, minute, minuteKo] = until;
+      const endDate = year ? toDate(Number(year), Number(month), Number(day)) : null;
+      // 시작일이 없으면 견줄 날짜가 없으므로 연도가 적힌 것만 읽는다
+      if (endDate) return { startDate: null, startTime: null, endDate, endTime: toTime(half, hour, minute ?? minuteKo) ?? separateTime(line), line };
+      continue;
+    }
     const [, y1, m1, d1, half1, h1, min1, minKo1, y2, m2, d2, half2, h2, min2, minKo2] = match;
     const startYear = Number(y1 ?? /(20\d{2})\s*(?:학년도|년)/.exec(text)?.[1] ?? NaN);
     if (!Number.isFinite(startYear)) continue;
@@ -120,13 +163,7 @@ function readPeriod(text: string): Pick<NoticeFacts, "startDate" | "startTime" |
     const startDate = toDate(startYear, Number(m1), Number(d1));
     const endDate = toDate(endYear, Number(m2), Number(d2));
     if (!startDate || !endDate || endDate < startDate) continue;
-    let endTime = toTime(half2, h2, min2 ?? minKo2);
-    if (!endTime) {
-      // 기간 줄에 없으면 "마감 시각: 17:00까지"처럼 따로 적은 줄을 본다
-      const closing = lines.find((entry) => entry !== line && /마감|까지/.test(entry) && !/발표|지급/.test(entry) && TIME_ONLY.test(entry));
-      const time = closing ? TIME_ONLY.exec(closing) : null;
-      endTime = time ? toTime(time[1], time[2], time[3] ?? time[4]) : null;
-    }
+    const endTime = toTime(half2, h2, min2 ?? minKo2) ?? separateTime(line);
     return { startDate, startTime: toTime(half1, h1, min1 ?? minKo1), endDate, endTime, line };
   }
   return { startDate: null, startTime: null, endDate: null, endTime: null, line: null };
@@ -191,9 +228,12 @@ function readNotice(text: string): Found {
   const gpaValue = gpa ? Number(gpa[1]) : NaN;
   const scale = gpa?.[2] ?? (gradeLine ? /(4\.5|4\.3|4\.0)\s*(?:점\s*)?만점/.exec(gradeLine)?.[1] : undefined);
   const amountLine =
-    find(/\d\s*(?:만\s*)?원/, /이상\s*납부|보증금/) ?? find(/(등록금|수업료)\s*(의\s*\d+\s*%|\d+\s*%|전액|반액|일부)/) ?? find(/(지원|장학)\s*금액|지급액/);
+    find(/\d\s*(?:만\s*)?원/, /납부|납입|보증금|불가/) ?? find(/(등록금|수업료)\s*(의\s*\d+\s*%|\d+\s*%|전액|반액|일부)/) ?? find(/(지원|장학)\s*금액|지급액/);
+  const amountValue = valueOf(amountLine);
   const amount = amountLine
-    ? (/(?:1인당\s*|학기당\s*|월\s*)?(?:최대\s*)?(?:\d{1,3}(?:,\d{3})+|\d+)\s*(?:만\s*)?원/.exec(amountLine)?.[0] ??
+    ? // "등록금 전액과 학업장려금 250만 원"에서 뒤의 숫자만 읽으면 금액이 줄어 보인다. 이때는 적힌 그대로 쓴다
+      (amountValue && amountValue.length <= 60 && /등록금|수업료/.test(amountValue) && /\d\s*(?:만\s*)?원/.test(amountValue) ? amountValue : null) ??
+      (/(?:1인당\s*|학기당\s*|월\s*)?(?:최대\s*)?(?:\d{1,3}(?:,\d{3})+|\d+)\s*(?:만\s*)?원/.exec(amountLine)?.[0] ??
       /(?:등록금|수업료)\s*(?:의\s*\d+\s*%|\d+\s*%|전액|반액|일부)/.exec(amountLine)?.[0] ??
       null)
     : null;
@@ -220,7 +260,8 @@ function readNotice(text: string): Found {
       amount: amount?.replace(/\s+/g, " ").trim() ?? null,
       docs: docsValue
         ? docsValue
-            .split(/[,，、·]|\s및\s/)
+            // "개인정보 수집·이용 동의서"처럼 이름 안에 가운뎃점이 있을 수 있어, 쉼표가 있으면 쉼표로만 나눈다
+            .split(/[,，、]/.test(docsValue) ? /[,，、]/ : /·|\s및\s/)
             .map((name) => name.replace(/\s*(각\s*)?\d+\s*부\.?$/, "").trim())
             .filter((name) => name !== "" && !/^없음/.test(name))
             .slice(0, 12)
@@ -261,7 +302,9 @@ export function checkNotice(text: string): NoticeItem[] {
   };
   const contactOk = CONTACT.test(facts.contact ?? "");
   const targetOk = TARGET_WORDS.test(line("target") ?? "");
-  const gradeFree = /(성적|평점)[^\n]*(무관|제한\s*없|없음)/.test(line("grade") ?? "");
+  const gradeFree = /(성적|평점)[^\n]*(무관|제한\s*없|없음)|백분(위|율)[^\n]{0,6}\d/.test(line("grade") ?? "");
+  const midnight = !facts.endTime && /자정/.test(line("period") ?? "");
+  const wrong = wrongWeekday(text);
   const resultOk = /\d/.test(facts.result ?? "");
 
   const item = (key: NoticeItemKey, label: string, state: NoticeItemState, ask: string, tip: string, template: string): NoticeItem => ({
@@ -275,10 +318,20 @@ export function checkNotice(text: string): NoticeItem[] {
   });
 
   return [
+    ...(wrong
+      ? [{ ...item("dates", "날짜와 요일", "unclear", "마감일이 정확히 언제인가요?", wrong.tip, ""), quote: wrong.line }]
+      : []),
     item("period", "신청 기간", facts.endDate ? "ok" : "missing", "언제부터 언제까지 신청하나요?", "시작일과 마감일을 연도까지 적어 주세요.", "신청 기간: 20○○. ○. ○. ~ ○. ○."),
     {
-      ...item("closeTime", "마감 시각", facts.endTime ? "ok" : "missing", "마지막 날 몇 시까지 내야 하나요?", "날짜만 있으면 마감 날 저녁에 내는 학생이 생겨요.", "마감 시각: ○○:○○까지"),
-      quote: facts.endTime ? line("period") : null,
+      ...item(
+        "closeTime",
+        "마감 시각",
+        facts.endTime ? "ok" : midnight ? "unclear" : "missing",
+        "마지막 날 몇 시까지 내야 하나요?",
+        midnight ? "'자정'은 그날 0시인지 밤 12시인지 헷갈려요. '23:59까지'처럼 적어 주세요." : "날짜만 있으면 마감 날 저녁에 내는 학생이 생겨요.",
+        "마감 시각: ○○:○○까지",
+      ),
+      quote: facts.endTime || midnight ? line("period") : null,
     },
     item("target", "신청 대상", !line("target") ? "missing" : targetOk ? "ok" : "unclear", "저도 신청할 수 있나요?", "학년과 재학 여부를 적어 주세요.", "신청 대상: ○학년 재학생"),
     item(
@@ -353,7 +406,7 @@ export function writeNoticeCopy(input: { readonly title: string; readonly text: 
     .trim();
 
   const answers: Partial<Record<NoticeItemKey, string | null>> = {
-    period: period ? `${period}에 신청해요.` : null,
+    period: period ? (facts.startDate ? `${period}에 신청해요.` : `${period} 신청할 수 있어요.`) : null,
     closeTime: facts.endDate && facts.endTime ? `${koreanDate(facts.endDate)} ${facts.endTime}까지 내야 해요.` : null,
     target: target ? `${target}이면 신청할 수 있어요.` : null,
     grade: facts.minGpa !== null && facts.gpaScale ? `직전 학기 평점이 ${facts.gpaScale} 만점에 ${facts.minGpa.toFixed(1)} 이상이어야 해요.` : null,

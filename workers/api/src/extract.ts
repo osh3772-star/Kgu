@@ -288,11 +288,48 @@ export function extractHeuristically(input: ExtractRequest): ExtractedDraft {
   };
 }
 
+/**
+ * AI가 적은 대상 조건 가운데 원문에 근거가 없는 것을 버린다.
+ * 운영 모델이 "없음"을 null 대신 0으로 적어 "소득 0구간 이하", "0학점 이상"이 붙은 적이 있다(2026-12-23 실제 공지 3건).
+ * 그대로 공개하면 거의 모든 학생이 "대상 아님"이 된다. 조건이 빠지는 쪽은 검수에서 채울 수 있다.
+ */
+export function groundTarget(target: ScheduleTarget, source: string): ScheduleTarget {
+  const kept: ScheduleTarget = { ...target };
+  const near = (value: number, unit: string) => new RegExp(`(?<![\\d.])${value}(?:\\.0+)?\\s*${unit}`).test(source);
+  if (kept.maxIncomeBand !== undefined && !near(kept.maxIncomeBand, "(?:구간|분위)") && !(kept.maxIncomeBand === 0 && /기초\s*생활|차상위/.test(source))) {
+    delete kept.maxIncomeBand;
+  }
+  if (kept.minCredits !== undefined && (kept.minCredits === 0 || !near(kept.minCredits, "학점"))) delete kept.minCredits;
+  if (kept.minGpa !== undefined && (kept.minGpa === 0 || !near(kept.minGpa, "(?![\\d.])"))) delete kept.minGpa;
+  if (kept.gpaScale !== undefined && (kept.minGpa === undefined || !source.includes(kept.gpaScale))) delete kept.gpaScale;
+  // "1학기에 재학", "최대 4학기 지원"은 이수 학기 조건이 아니다. "N학기 이상/이하"라고 적힌 것만 받는다
+  if (kept.minSemester !== undefined && (kept.minSemester === 0 || !near(kept.minSemester, "(?:개\\s*)?학기\\s*이상"))) delete kept.minSemester;
+  if (kept.maxSemester !== undefined && (kept.maxSemester === 0 || !near(kept.maxSemester, "(?:개\\s*)?학기\\s*(?:이하|이내)"))) delete kept.maxSemester;
+  // "이공계"는 학과가 아니라 계열이다. 학과로 두면 어느 학과와도 맞지 않는다
+  if (kept.majors !== undefined) {
+    kept.majors = kept.majors.filter((major) => !/(이공|인문|사회|자연|공학|예체능|의약|보건|교육)\s*계열?$/.test(major));
+    if (kept.majors.length === 0) delete kept.majors;
+  }
+  // 거주지 조건만 받는다. "서울·경인 4년제"는 학교가 있는 곳이다
+  if (kept.regions !== undefined && !/거주|주소지|주민등록|도민|시민|군민|구민/.test(source)) delete kept.regions;
+  if (kept.grades !== undefined && parseTargetGrades(source) === undefined) delete kept.grades;
+  if (kept.requiresParttimeJob === true && !/근로|아르바이트|알바|종합소득세/.test(source)) delete kept.requiresParttimeJob;
+  return kept;
+}
+
+/** AI가 적은 날짜의 월·일이 원문에 없으면 버린다. 시작일이 없는 공지에 1월 1일을 채운 적이 있다. */
+export function groundDate(iso: string | null, source: string): string | null {
+  const [, month, day] = /^\d{4}-(\d{2})-(\d{2})/.exec(iso ?? "") ?? [];
+  if (!month || !day) return null;
+  return new RegExp(`(?<!\\d)0?${Number(month)}\\s*[.\\-/월]\\s*0?${Number(day)}(?!\\d)`).test(source) ? iso : null;
+}
+
 function toExtractedDraft(
   draft: AiNoticeDraft,
   input: ExtractRequest,
   model: string,
 ): ExtractedDraft {
+  const source = `${input.title ?? ""}\n${input.rawText}`;
   const target: ScheduleTarget = {};
   if (draft.target.grades.length > 0) {
     target.grades = [...new Set(draft.target.grades)].sort((a, b) => a - b);
@@ -337,14 +374,14 @@ function toExtractedDraft(
   return {
     kind: draft.kind,
     title: draft.title.trim(),
-    startsAt: draft.startsAt,
-    endsAt: draft.endsAt,
+    startsAt: groundDate(draft.startsAt, source),
+    endsAt: groundDate(draft.endsAt, source),
     amount: draft.amount?.trim() ?? null,
     summary: draft.summary.trim(),
     evidenceQuote: draft.evidenceQuote.trim(),
     // 원문 링크는 모델 답이 아니라 요청에서 그대로 가져온다.
     sourceUrl: input.sourceUrl,
-    target,
+    target: groundTarget(target, source),
     eligibility: draft.eligibility.map((line) => line.trim()),
     requiredDocuments: draft.requiredDocuments.map((line) => line.trim()),
     howToApply: draft.howToApply?.trim() ?? null,

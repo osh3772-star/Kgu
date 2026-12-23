@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 
 import { noticeCopyRequestSchema, type NoticeCopyResponse } from "@kgu/shared";
 
-import { extractHeuristically } from "./extract.ts";
+import { extractHeuristically, groundDate, groundTarget } from "./extract.ts";
 import worker, { resetCachesForTests, resetRateLimitsForTests, type Env } from "./index.ts";
 import { buildNoticeCopyPrompt } from "./notice-copy.ts";
 
@@ -125,4 +125,31 @@ test("AI에게 빠진 내용을 알려 주고, 공지 속 꺾쇠로 자료 칸�
 test("AI를 못 쓸 때의 규칙 추출이 공문 날짜 표기(2026. 11. 24.(화))를 읽는다", () => {
   const draft = extractHeuristically({ title: "국가장학금", sourceUrl: "https://example.go.kr", rawText: "신청기간: 2026. 11. 24.(화) 09:00 ~ 2027. 1. 7.(목) 18:00" });
   assert.deepEqual([draft.startsAt, draft.endsAt], ["2026-11-24T09:00:00+09:00", "2027-01-07T18:00:00+09:00"]);
+});
+
+test("AI가 원문에 없는 대상 조건을 0으로 채우면 버리고, 적혀 있는 조건은 남긴다", () => {
+  // 2026-12-23 운영 AI가 에몬스·혜안재단 공지에서 실제로 낸 값
+  const emons = "성적 기준: 직전 정규학기 평점평균 3.5/4.5 이상 (3.3/4.3) 또는 백분위 87점 이상";
+  assert.deepEqual(groundTarget({ maxIncomeBand: 0, minCredits: 0, minGpa: 3.5, gpaScale: "4.5", minSemester: 0, grades: [1] }, emons), { minGpa: 3.5, gpaScale: "4.5" });
+  const hyean = "선발 대상: 이공계 전공 대학교 2~3학년. 직전 학기 12학점 이상 이수, 평점 평균 4.0 이상 (4.5 만점 기준)";
+  const right = { grades: [2, 3], minGpa: 4, gpaScale: "4.5" as const, minCredits: 12 };
+  assert.deepEqual(groundTarget({ ...right, maxIncomeBand: 0 }, hyean), right);
+  // 진짜로 적혀 있으면 0구간도, 다른 조건도 그대로 둔다
+  assert.deepEqual(groundTarget({ maxIncomeBand: 0 }, "지원 대상: 기초생활수급자"), { maxIncomeBand: 0 });
+  assert.deepEqual(groundTarget({ minSemester: 1, maxSemester: 1 }, "한 학기 이상 수료하고 2027년 1학기에 재학 예정인 자"), {});
+  assert.deepEqual(groundTarget({ minSemester: 4, maxSemester: 4, regions: ["서울", "경인"] }, "학기별 150만 원 (최대 4학기), 마루(서울·경인 4년제)"), {});
+  assert.deepEqual(groundTarget({ majors: ["이공계"], fields: ["이공·자연"] }, hyean), { fields: ["이공·자연"] });
+  assert.deepEqual(groundTarget({ majors: ["경찰행정학과"], regions: ["수원"] }, "경찰행정학과, 수원시 거주자"), { majors: ["경찰행정학과"], regions: ["수원"] });
+  const all = { maxIncomeBand: 8, minCredits: 12, minSemester: 2, maxSemester: 8, requiresParttimeJob: true };
+  assert.deepEqual(groundTarget(all, "학자금 지원구간 8구간 이하, 12학점 이상, 2학기 이상 8학기 이하, 아르바이트 소득"), all);
+  assert.deepEqual(groundTarget({ minGpa: 3, minCredits: 2 }, "평점 3.5 이상, 12학점 이상"), {});
+});
+
+test("AI가 원문에 없는 날짜를 채우면 버린다", () => {
+  const source = "신청 접수: ~ 2027. 1. 15.(금)\n합격자 발표: 2027년 2월 16일";
+  assert.equal(groundDate("2027-01-01T09:00:00+09:00", source), null);
+  assert.equal(groundDate("2027-01-15T23:59:00+09:00", source), "2027-01-15T23:59:00+09:00");
+  assert.equal(groundDate("2027-02-16T09:00:00+09:00", source), "2027-02-16T09:00:00+09:00");
+  assert.equal(groundDate("2026-12-09T10:00:00+09:00", "2026.12.09(수) 10:00"), "2026-12-09T10:00:00+09:00");
+  assert.equal(groundDate(null, source), null);
 });

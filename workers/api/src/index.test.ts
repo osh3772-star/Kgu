@@ -244,7 +244,7 @@ test("Gemini API 키가 있으면 응답 JSON을 파싱해 gemini 엔진으로 �
   const result = await extractWithGeminiOrFallback(
     {
       sourceUrl: "https://www.kyonggi.ac.kr/scholarship/index.do",
-      rawText: "신청 기간: 2026.12.22 09:00 ~ 2027.01.05 17:00 최대 100만원",
+      rawText: "신청 기간: 2026.12.22 09:00 ~ 2027.01.05 17:00 최대 100만원 2~4학년",
     },
     { apiKey: "fake-key-for-unit-test", fetchImpl: mockFetch },
   );

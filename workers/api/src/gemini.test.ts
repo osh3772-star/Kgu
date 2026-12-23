@@ -261,7 +261,7 @@ test("AI 초안의 평점·이수학점·거주지·자격 필드가 target으�
     },
   };
   const { fetchFn } = scriptedFetch([() => geminiReply(richDraft)]);
-  const result = await extractWithGeminiOrFallback(input, {
+  const result = await extractWithGeminiOrFallback({ ...input, rawText: `${RAW_TEXT}\n평점 3.5/4.5 이상, 12학점 이상 이수, 경기·수원 거주자` }, {
     apiKey: "fake-key-for-unit-test",
     fetchImpl: fetchFn,
   });

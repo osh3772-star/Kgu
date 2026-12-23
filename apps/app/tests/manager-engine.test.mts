@@ -899,3 +899,14 @@ test("장학팀이 카드에 연결해 승인한 공고는 날짜뿐 아니라 �
   const before = byId("cimprove");
   assert.deepEqual([kept?.amount, kept?.rules, kept?.docs], [before.amount, before.rules, before.docs]);
 });
+
+test("판정 AI가 학교 밖 장학금이라고 본 공고는 교외로 보여 준다", () => {
+  const notice = {
+    id: "scope-1", kind: "scholarship" as const, title: "재단 장학생 모집", startsAt: null, endsAt: "2027-01-15T23:59:00+09:00", amount: null, summary: "", evidenceQuote: "",
+    sourceUrl: "https://example.test/scope", sourceLabel: "관리자 검수", status: "verified" as const, target: {}, verifiedAt: null,
+  };
+  const check = (choice: string) => ({ engine: "jev" as const, model: "jev", checkedAt: "2026-12-23", notice: 0.9, scope: { choice, confidence: 0.9 }, category: null, facts: [], flagged: false, reasons: [] });
+  assert.equal(scheduleToScholarship({ ...notice, aiCheck: check("교외") }).kind, "교외");
+  assert.equal(scheduleToScholarship({ ...notice, aiCheck: check("교내") }).kind, "교내");
+  assert.equal(scheduleToScholarship(notice).kind, "교내");
+});

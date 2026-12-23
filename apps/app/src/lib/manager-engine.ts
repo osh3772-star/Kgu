@@ -1554,7 +1554,9 @@ export function scheduleToScholarship(item: CalendarScheduleItem): Scholarship {
   const criteriaKnown = structuredCount > 0 && (item.eligibility?.length ?? 0) <= structuredCount;
   return {
     id: `sched_${item.id}`,
-    kind: item.kind === "scholarship" || item.kind === "extracurricular" ? "교내" : "교외",
+    // 재단 장학금도 저장할 때는 scholarship이라, 판정 AI가 공고문을 보고 학교 밖 장학금이라고 한 것은 교외로 보여 준다
+    kind:
+      (item.kind === "scholarship" && item.aiCheck?.scope?.choice !== "교외") || item.kind === "extracurricular" ? "교내" : "교외",
     org: item.sourceLabel || "검수 완료 공지",
     name: item.title,
     amount: item.amount ?? "공고 원문 확인",
