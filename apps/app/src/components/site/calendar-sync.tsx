@@ -15,7 +15,7 @@ import {
 } from "@/components/site/phone-frames";
 import { usePageRestored } from "@/hooks/use-page-restored";
 import { CALENDAR_FILES, guessCalendarApp, phoneEvents, type CalendarApp } from "@/lib/calendar-file";
-import { deadlinesToExport, entriesToSync, entryToExport } from "@/lib/calendar-mine";
+import { entriesToSync, entryToExport, marksToExport } from "@/lib/calendar-mine";
 import { googleSyncMessage, syncGoogleCalendarEntries, type SyncEntryInput } from "@/lib/google-calendar";
 import { isAppleDevice, isEmbeddedBrowser } from "@/lib/google-calendar-connect";
 import { connectGoogleCalendar } from "@/lib/kakao-auth";
@@ -119,7 +119,7 @@ export function CalendarSync({
   const feed = feedUrl();
   const active = activeEntries(entries);
   const waiting = entriesToSync(entries);
-  const official = deadlinesToExport(events, today);
+  const official = marksToExport(events, today);
   const all: readonly ExportEvent[] = phoneEvents(
     active.map((entry) => ({ ref: entry.ref, event: entryToExport(entry) })),
     official,
@@ -333,7 +333,7 @@ export function CalendarSync({
             disabled={syncing}
             onClick={() => void send(official.map((event) => ({ id: event.uid, event })))}
           >
-            확인된 마감일 {official.length}개도 넣기
+            확인된 일정 {official.length}개도 넣기
           </button>
         ) : null}
         <button

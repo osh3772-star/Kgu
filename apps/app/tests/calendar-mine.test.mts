@@ -12,7 +12,7 @@ import {
   publicToEntryDraft,
   regionTokens,
   scheduleToExport,
-  upcomingToExport,
+  marksToExport,
 } from "../src/lib/calendar-mine.ts";
 import type { PublicScholarship } from "../src/lib/live-data.ts";
 import { DEFAULT_STATE, ENTRY_MAX, entryDraftFor, parseEntries, parseManagerState } from "../src/lib/manager-engine.ts";
@@ -89,19 +89,20 @@ test("목록의 금액은 출처 있는 숫자로 채웠다", () => {
   assert.equal(nat3?.deadline, "2027-01-07", "다자녀는 국가장학금과 같은 날 마감");
 });
 
-test("entriesOn은 기간에 걸친 날까지 고른다", () => {
+test("entriesOn은 기간으로 넣은 일정을 시작하는 날과 끝나는 날에만 고른다", () => {
   const entries = parseEntries([
     entry({ id: "one", date: "2027-01-07" }),
     entry({ id: "range", date: "2027-01-05", end: "2027-01-09", title: "서류 모으기" }),
   ]);
   assert.deepEqual(
     entriesOn(entries, "2027-01-07").map((item) => item.id),
-    ["range", "one"],
+    ["one"],
   );
   assert.deepEqual(
     entriesOn(entries, "2027-01-09").map((item) => item.id),
     ["range"],
   );
+  assert.equal(entriesOn(entries, "2027-01-05").length, 1);
   assert.equal(entriesOn(entries, "2027-01-10").length, 0);
 });
 
@@ -190,7 +191,7 @@ test("공식 일정을 내보낼 때 마감 시각이 빠지지 않는다", () =
   assert.equal(scheduleToExport({ ...base, endTime: null })?.endTimeKst, undefined);
 });
 
-test("upcomingToExport는 끝난 공식 일정과 날짜 없는 일정을 뺀다", () => {
+test("marksToExport는 끝난 공식 일정과 날짜 없는 일정을 뺀다", () => {
   const base = { title: "일정", label: "장학", href: null };
   const events = [
     { ...base, id: "past", start: "2026-12-01", end: "2026-12-11" },
@@ -198,7 +199,7 @@ test("upcomingToExport는 끝난 공식 일정과 날짜 없는 일정을 뺀다
     { ...base, id: "open", start: "2026-11-24", end: "2027-01-07" },
     { ...base, id: "none", start: null, end: null },
   ];
-  assert.deepEqual(upcomingToExport(events, "2026-12-22").map((event) => event.uid), ["today@jangak", "open@jangak"]);
+  assert.deepEqual(marksToExport(events, "2026-12-22").map((event) => event.uid), ["today@jangak", "open@jangak"]);
 });
 
 test("entriesToSync는 구글에 아직 맞추지 않은 일정만 고른다", () => {

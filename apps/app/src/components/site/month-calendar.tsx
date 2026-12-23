@@ -11,7 +11,7 @@ import {
   entriesOn,
   entryTitle,
   entryToExport,
-  scheduleToExport,
+  marksToExport,
 } from "@/lib/calendar-mine";
 import {
   googleSaveOutcome,
@@ -25,6 +25,7 @@ import {
   eventsOn,
   formatDayTitle,
   monthOf,
+  nextDeadline,
   shiftMonth,
   todayKst,
   WEEKDAYS,
@@ -38,15 +39,15 @@ import { DEMO_CLOCK } from "@/content/zip";
 import { screenText } from "@/lib/sentences";
 import { sourceLinkText } from "@/lib/source-link";
 
-const MARK_LABEL: Readonly<Record<DayMark, string>> = { end: "마감", start: "시작", during: "신청 기간" };
-const MARK_TAG: Readonly<Record<DayMark, string>> = { end: "tag no", start: "tag ok", during: "tag gray" };
+const MARK_LABEL: Readonly<Record<DayMark, string>> = { end: "마감", start: "시작" };
+const MARK_TAG: Readonly<Record<DayMark, string>> = { end: "tag no", start: "tag ok" };
 /** 큰 화면에서 칸마다 보여 줄 일정 수. 나머지는 "+n" */
 const CELL_LIMIT = 3;
 /** 큰 화면에서 칸마다 보여 줄 수업 수. 마감이 묻히지 않게 일정 아래에 따로 센다 */
 const CLASS_LIMIT = 3;
 
 function dayLabel(date: string, events: readonly DayEvent[], mine: number, lessons: number): string {
-  const counts = (["end", "start", "during"] as const)
+  const counts = (["end", "start"] as const)
     .map((mark) => ({ mark, n: events.filter((event) => event.mark === mark).length }))
     .filter((item) => item.n > 0)
     .map((item) => `${MARK_LABEL[item.mark]} ${item.n}개`);
@@ -56,7 +57,7 @@ function dayLabel(date: string, events: readonly DayEvent[], mine: number, lesso
 }
 
 /**
- * 월 달력. 날짜를 누르면 그날 시작·마감하는 일정과 신청 기간 중인 일정을 아래에 보여 준다.
+ * 월 달력. 날짜를 누르면 그날 시작하거나 마감하는 일정만 아래에 보여 준다.
  * 오늘 날짜는 브라우저에서 정한다(정적 HTML에는 달력 칸을 그리지 않아 빌드 날짜와 섞이지 않는다).
  */
 /** 화면이 뜨기 전에 쓸 날(빌드와 첫 그림이 같아야 한다) */
@@ -96,6 +97,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
   const mineInMonth = entriesInMonth(entries, view.year, view.month);
   const dayEvents = eventsOn(events, selected);
   const dayEntries = entriesOn(entries, selected);
+  const upcoming = nextDeadline(events, selected);
   const dayClasses = classesOn(timetables, selected);
   const move = (delta: number) => {
     const next = shiftMonth(view.year, view.month, delta);
@@ -170,8 +172,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
           {weeks.map((week) => (
             <tr key={week[0]?.date ?? "week"}>
               {week.map((day) => {
-                const found = eventsOn(events, day.date);
-                const marks = found.filter((item) => item.mark !== "during");
+                const marks = eventsOn(events, day.date);
                 const mine = entriesOn(entries, day.date);
                 const lessons = showClasses ? classesOn(timetables, day.date) : [];
                 const chips = [
@@ -181,7 +182,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                     .map((item) => ({ key: item.event.id, kind: "마감", title: cellTitle(item.event.title), cls: "is-end" })),
                   ...mine.map((entry) => ({
                     key: entry.id,
-                    kind: entry.ref ? "내 일정" : "메모",
+                    kind: entry.end && entry.end !== entry.date ? (entry.date === day.date ? "시작" : "끝") : entry.ref ? "내 일정" : "메모",
                     title: cellTitle(entryTitle(entry)),
                     cls: "is-mine",
                   })),
@@ -203,7 +204,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                       type="button"
                       className={classes}
                       aria-pressed={day.date === selected}
-                      aria-label={dayLabel(day.date, found, mine.length, lessons.length)}
+                      aria-label={dayLabel(day.date, marks, mine.length, lessons.length)}
                       aria-current={day.date === today ? "date" : undefined}
                       onClick={() => {
                         setSelected(day.date);
@@ -334,9 +335,24 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
         ) : null}
         {dayEvents.length === 0 ? (
           <p className="meta" style={{ marginTop: 6 }}>
-            {dayEntries.length === 0
-              ? "이날은 시작·마감하거나 신청 중인 일정이 없어요. 메모나 장학금을 넣어 둘 수 있어요."
-              : "이날 공식 일정은 없어요."}
+            이날 시작하거나 마감하는 일정은 없어요.
+            {upcoming?.end ? (
+              <>
+                {" "}
+                다음 마감은{" "}
+                <button
+                  type="button"
+                  className="cs-link"
+                  onClick={() => {
+                    if (!upcoming.end) return;
+                    setView(monthOf(upcoming.end));
+                    setSelected(upcoming.end);
+                  }}
+                >
+                  {screenText(`${formatDayTitle(upcoming.end)} ${cellTitle(upcoming.title)}`)}
+                </button>
+              </>
+            ) : null}
           </p>
         ) : (
           <ul>
@@ -405,7 +421,8 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
 }
 
 function GoogleLink({ event }: { readonly event: CalendarEvent }) {
-  const exported = scheduleToExport(event);
+  // 신청 기간 전체가 아니라 마감일 하루를 넣는다(마감일이 없으면 시작일)
+  const exported = marksToExport([event], "").at(-1);
   if (!exported) return null;
   return <GoogleSaveButton event={exported} name={event.title} existingEventId={null} />;
 }

@@ -17,7 +17,8 @@ import { plainNumerals } from "./sentences.ts";
 /** 그날(YYYY-MM-DD)에 걸친 내 일정·메모. 날짜순, 같으면 제목순 */
 export function entriesOn(entries: readonly CalendarEntry[], date: string): CalendarEntry[] {
   return activeEntries(entries)
-    .filter((entry) => entry.date <= date && date <= (entry.end ?? entry.date))
+    // 기간으로 넣은 일정도 시작하는 날과 끝나는 날에만 보여 준다
+    .filter((entry) => entry.date === date || entry.end === date)
     .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
 }
 
@@ -115,33 +116,27 @@ export function scheduleToExport(event: CalendarEvent): ExportEvent | null {
   };
 }
 
-/** 구글 캘린더에 한 번에 넣을 공식 일정: 아직 끝나지 않은 것만 */
-export function upcomingToExport(events: readonly CalendarEvent[], today: string): ExportEvent[] {
-  return events
-    .filter((event) => (event.end ?? event.start ?? "") >= today)
-    .flatMap((event) => scheduleToExport(event) ?? []);
-}
-
 /**
- * 휴대폰·구글 캘린더에 넣을 공식 일정: 아직 끝나지 않은 것을 마감일 하루짜리로 만든다.
- * 신청 기간 그대로 넣으면 몇 주짜리 막대가 생기고, 삼성 캘린더의 가져오기 화면에는 이미 지난 시작일이 나온다.
+ * 휴대폰·구글 캘린더에 넣을 공식 일정: 시작하는 날과 마감하는 날을 하루짜리로 만든다(이미 지난 날은 뺀다).
+ * 신청 기간 그대로 넣으면 몇 주짜리 막대가 매일 보여서 마감이 묻힌다.
  */
-export function deadlinesToExport(events: readonly CalendarEvent[], today: string): ExportEvent[] {
-  return events
-    .filter((event) => (event.end ?? event.start ?? "") >= today)
-    .flatMap((event) => {
-      const base = scheduleToExport(event);
-      const day = event.end ?? event.start;
-      if (!base || !day) return [];
-      const period = event.start && event.end ? `신청 기간: ${event.start} ~ ${event.end}` : "";
-      return {
-        ...base,
-        title: `${plainNumerals(cellTitle(event.title))} ${event.end ? "마감" : "시작"}`,
-        start: day,
-        end: null,
-        description: [event.title, period, base.description].filter(Boolean).join("\n"),
-      };
-    });
+export function marksToExport(events: readonly CalendarEvent[], today: string): ExportEvent[] {
+  return events.flatMap((event) => {
+    const base = scheduleToExport(event);
+    if (!base) return [];
+    const name = plainNumerals(cellTitle(event.title));
+    const period = event.start && event.end && event.start !== event.end ? `신청 기간: ${event.start} ~ ${event.end}` : "";
+    const description = [event.title, period, base.description].filter(Boolean).join("\n");
+    const marks: ExportEvent[] = [];
+    if (event.start && event.start >= today && event.start !== event.end) {
+      const { endTimeKst: _deadlineTime, ...rest } = base;
+      marks.push({ ...rest, uid: `${event.id}-start@jangak`, title: `${name} 시작`, start: event.start, end: null, description, reminderDays: [0] });
+    }
+    if (event.end && event.end >= today) {
+      marks.push({ ...base, title: `${name} 마감`, start: event.end, end: null, description });
+    }
+    return marks;
+  });
 }
 
 // ── 공공데이터(한국장학재단 학자금지원정보) 맞추기 ─────────────────────────────

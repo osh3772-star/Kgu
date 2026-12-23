@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { PHONE_QR } from "../src/content/phone-qr.ts";
 import { CALENDAR_FILES, guessCalendarApp, phoneEvents } from "../src/lib/calendar-file.ts";
-import { cellTitle, deadlinesToExport } from "../src/lib/calendar-mine.ts";
+import { cellTitle, marksToExport } from "../src/lib/calendar-mine.ts";
 
 const event = (uid: string) => ({ uid, title: uid, start: "2027-01-07", end: null, description: "", url: null });
 
@@ -51,12 +51,13 @@ test("QR은 배포 주소의 캘린더 안내를 연다", () => {
   assert.equal((PHONE_QR.size - 17) % 4, 0);
 });
 
-test("휴대폰에는 신청 기간이 아니라 마감일 하루로 넣는다", () => {
+test("휴대폰에는 신청 기간 전체가 아니라 시작하는 날과 마감하는 날만 넣는다", () => {
   const base = { label: "국가장학금", href: "https://a.kr/1", endTime: "18:00" };
-  const rows = deadlinesToExport(
+  const rows = marksToExport(
     [
       { ...base, id: "a", title: "국가장학금 1차 신청 (2027년 1학기)", start: "2026-11-24", end: "2027-01-07" },
       { ...base, id: "b", title: "지난 공고", start: "2026-11-01", end: "2026-12-01" },
+      { ...base, id: "d", title: "전과 신청", start: "2027-01-11", end: "2027-01-22" },
       { ...base, id: "c", title: "2027년도 혜안재단 제2기 미래장학생(Ⅱ) 선발", start: null, end: "2027-01-20" },
     ],
     "2026-12-23",
@@ -65,6 +66,8 @@ test("휴대폰에는 신청 기간이 아니라 마감일 하루로 넣는다",
     rows.map((row) => [row.title, row.start, row.end]),
     [
       ["국가장학금 1차 마감", "2027-01-07", null],
+      ["전과 시작", "2027-01-11", null],
+      ["전과 마감", "2027-01-22", null],
       ["혜안재단 제2기 미래장학생(2) 마감", "2027-01-20", null],
     ],
   );

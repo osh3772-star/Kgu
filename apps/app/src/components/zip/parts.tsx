@@ -352,11 +352,13 @@ export function DeskCalendar({
   const listed = shown.filter((date) => dayOf(date).startsWith(current.key)).sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
   const tone = (day: string): string => {
     if (listed.some((date) => date.kind === "deadline" && date.to === day)) return "z-m";
-    return shown.some((date) => date.kind === "academic" && date.from <= day && day <= date.to) ? "z-h" : "";
+    // 기간 내내 칠하면 매일 일정이 있는 것처럼 보인다. 시작하는 날과 끝나는 날만 칠한다
+    return shown.some((date) => date.kind === "academic" && (date.from === day || date.to === day)) ? "z-h" : "";
   };
   const gapText = (date: CampusDate): string => {
     const gap = Math.round((Date.parse(dayOf(date)) - Date.parse(today)) / 86_400_000);
     if (date.to < today) return "지났어요";
+    if (date.kind === "academic" && gap > 0) return `${gap}일 뒤 시작`;
     return gap > 0 ? `${gap}일 남음` : "진행 중";
   };
   return render(
@@ -410,7 +412,7 @@ export function DeskCalendar({
                 ? withDate(date.to, date.until)
                 : date.from === date.to
                   ? monthDay(date.from)
-                  : `${monthDay(date.to)}까지`}
+                  : `${monthDay(date.from)}부터 ${monthDay(date.to)}까지`}
               , {gapText(date)}
             </em>
           </span>

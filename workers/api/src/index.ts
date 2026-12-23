@@ -198,7 +198,10 @@ function kstTime(iso: string | null): string | null {
   return new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);
 }
 
-/** 검수 완료 일정을 구독용 종일 일정으로 바꾼다. 날짜가 하나도 없는 일정(상시)은 뺀다. */
+/**
+ * 검수 완료 일정을 구독용 종일 일정으로 바꾼다. 날짜가 하나도 없는 일정(상시)은 뺀다.
+ * 신청 기간 전체를 넣으면 몇 주짜리 막대가 매일 보이므로, 시작하는 날과 마감하는 날을 하루짜리로 나눈다.
+ */
 export function schedulesToExportEvents(
   schedules: readonly {
     id: string;
@@ -211,20 +214,26 @@ export function schedulesToExportEvents(
   return schedules.flatMap((schedule) => {
     const start = kstDate(schedule.startsAt);
     const end = kstDate(schedule.endsAt);
-    const first = start ?? end;
-    if (!first) return [];
     const endTimeKst = kstTime(schedule.endsAt);
-    return [
-      {
+    const base = {
+      end: null,
+      description: "대학생zip에서 검수한 일정이에요. 신청 전에 원문 공고를 꼭 확인하세요.",
+      url: schedule.sourceUrl,
+    };
+    const days: ExportEvent[] = [];
+    if (start && start !== end) {
+      days.push({ ...base, uid: `${schedule.id}-start@jangak`, title: `[시작] ${schedule.title}`, start, reminderDays: [0] });
+    }
+    if (end) {
+      days.push({
+        ...base,
         uid: `${schedule.id}@jangak`,
-        title: start ? schedule.title : `[마감] ${schedule.title}`,
-        start: first,
-        end,
-        description: "대학생zip에서 검수한 일정이에요. 신청 전에 원문 공고를 꼭 확인하세요.",
-        url: schedule.sourceUrl,
+        title: `[마감] ${schedule.title}`,
+        start: end,
         ...(endTimeKst && endTimeKst !== "00:00" ? { endTimeKst } : {}),
-      },
-    ];
+      });
+    }
+    return days;
   });
 }
 
