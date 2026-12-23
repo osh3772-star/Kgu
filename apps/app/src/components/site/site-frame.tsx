@@ -233,6 +233,8 @@ export function SiteFooter() {
         <NavLink href="/terms">이용약관</NavLink>
         <span aria-hidden="true"> · </span>
         <NavLink href="/contact">문의하기</NavLink>
+        <span aria-hidden="true"> · </span>
+        <NavLink href="/admin">장학팀 화면</NavLink>
       </span>
       <small className="copy">© 2026 대학생zip</small>
     </footer>

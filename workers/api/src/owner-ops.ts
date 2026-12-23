@@ -16,7 +16,7 @@ import {
 } from "@kgu/shared";
 
 import { notConfigured, unavailable, UUID_PATTERN, type OpsResult } from "./admin-ops.ts";
-import { kstDateStr, readAiBudgetLimits, TIMETABLE_BUCKET_PREFIX, type AiBudgetEnv } from "./ai-budget.ts";
+import { kstDateStr, NOTICE_COPY_BUCKET_PREFIX, readAiBudgetLimits, TIMETABLE_BUCKET_PREFIX, type AiBudgetEnv } from "./ai-budget.ts";
 import { readJevConfig } from "./jev.ts";
 import { fetchJobAlio, JOB_ALIO_SHOW_FIRST_MS, type RunLater } from "./job-alio.ts";
 import { fetchSaraminJobs } from "./job-saramin.ts";
@@ -149,10 +149,12 @@ async function readAiUsage(env: OwnerOpsEnv, fetchFn: typeof fetch, nowMs: numbe
   let explain = 0;
   let jobs = 0;
   let timetable = 0;
+  let notice = 0;
   for (const row of people.rows) {
     if (row.scope === "user:jobs_recommend") jobs += row.count;
     // 시간표는 explain 칸을 빌려 세고, 열쇠 앞에 표시를 붙여 나눈다(ai-budget.ts)
     else if (row.bucket_key.startsWith(TIMETABLE_BUCKET_PREFIX)) timetable += row.count;
+    else if (row.bucket_key.startsWith(NOTICE_COPY_BUCKET_PREFIX)) notice += row.count;
     else explain += row.count;
   }
   const total = days[0]!.count;
@@ -162,8 +164,9 @@ async function readAiUsage(env: OwnerOpsEnv, fetchFn: typeof fetch, nowMs: numbe
     explain,
     jobs,
     timetable,
+    notice,
     // 실패하면 사람별 횟수만 1을 빼고 전체 횟수는 그대로 둔다. 그래서 차이가 돌려준 횟수다
-    refunded: Math.max(0, total - explain - jobs - timetable),
+    refunded: Math.max(0, total - explain - jobs - timetable - notice),
     days,
   };
 }

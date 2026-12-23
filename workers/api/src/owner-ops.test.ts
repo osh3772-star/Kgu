@@ -152,6 +152,7 @@ test("AI 사용량은 기능별 합계와 돌려준 횟수만 내보내고, 누�
         Response.json([
           usage("2026-12-23", "user:explain", "secret-user-a", 3),
           usage("2026-12-23", "user:explain", "timetable:guest:secret-b", 4),
+          usage("2026-12-23", "user:explain", "notice:secret-staff", 1),
           usage("2026-12-23", "user:jobs_recommend", "secret-user-a", 2),
         ]),
     }),
@@ -163,7 +164,8 @@ test("AI 사용량은 기능별 합계와 돌려준 횟수만 내보내고, 누�
     explain: 3,
     jobs: 2,
     timetable: 4,
-    refunded: 3,
+    notice: 1,
+    refunded: 2,
     days: [
       { date: "2026-12-23", count: 12 },
       { date: "2026-12-22", count: 0 },

@@ -1,4 +1,4 @@
-import { TIMETABLE_BUCKET_PREFIX } from "./ai-budget.ts";
+import { NOTICE_COPY_BUCKET_PREFIX, TIMETABLE_BUCKET_PREFIX } from "./ai-budget.ts";
 
 /**
  * 셀프 회원 탈퇴 (DELETE /api/me).
@@ -213,7 +213,7 @@ export async function deleteUserAccount(
   // 일일 AI 사용량 행은 best-effort로 정리한다(실패해도 탈퇴를 막지 않는다).
   try {
     await fetchFn(
-      `${base}/rest/v1/ai_daily_usage?bucket_key=in.(${encodeURIComponent(`"${userId}","${TIMETABLE_BUCKET_PREFIX}${userId}"`)})`,
+      `${base}/rest/v1/ai_daily_usage?bucket_key=in.(${encodeURIComponent(`"${userId}","${TIMETABLE_BUCKET_PREFIX}${userId}","${NOTICE_COPY_BUCKET_PREFIX}${userId}"`)})`,
       {
         method: "DELETE",
         headers: serviceHeaders(serviceKey),

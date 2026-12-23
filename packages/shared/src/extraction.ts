@@ -2,6 +2,9 @@ import { z } from "zod";
 
 import { scheduleKindSchema, type ScheduleKind } from "./enums.ts";
 import { scheduleTargetSchema, type ScheduleTarget } from "./matching.ts";
+import { parseTargetGrades } from "./notice-assist.ts";
+
+export { parseTargetGrades };
 
 const httpUrlSchema = z
   .string()
@@ -105,46 +108,6 @@ function extractAmount(text: string): string | null {
     /(?:최대\s*)?(?:\d{1,3}(?:,\d{3})+|\d+)\s*(?:만\s*원|원)(?:\s*(?:이내|지급|지원))?/,
   );
   return match ? match[0].trim() : null;
-}
-
-/**
- * 공지 문장에서 대상 학년을 읽는다.
- * - 범위: "1~4학년", "1학년~4학년", "2-3학년" → [1,2,3,4] 등
- * - 나열: "1·2학년", "1, 2, 3학년" → [1,2] 등
- * - 이상: "3학년 이상" → [3,4] (4년제 기준)
- * - "2024학년도"처럼 연도로 쓴 숫자는 학년으로 보지 않는다.
- */
-export function parseTargetGrades(text: string): number[] | undefined {
-  const grades = new Set<number>();
-  const addRange = (from: number, to: number): void => {
-    const low = Math.min(from, to);
-    const high = Math.max(from, to);
-    for (let grade = low; grade <= high; grade += 1) {
-      grades.add(grade);
-    }
-  };
-
-  for (const match of text.matchAll(
-    /(?<!\d)([1-6])\s*(?:학년\s*)?[~～\-–]\s*([1-6])\s*학년(?!도)/g,
-  )) {
-    addRange(Number(match[1]), Number(match[2]));
-  }
-  for (const match of text.matchAll(
-    /(?<!\d)([1-6](?:\s*(?:학년\s*)?[·ㆍ,，、/]\s*[1-6])+)\s*학년(?!도)/g,
-  )) {
-    for (const digit of match[1]?.match(/[1-6]/g) ?? []) {
-      grades.add(Number(digit));
-    }
-  }
-  for (const match of text.matchAll(/(?<!\d)([1-6])\s*학년\s*이상/g)) {
-    const from = Number(match[1]);
-    addRange(from, Math.max(4, from));
-  }
-  for (const match of text.matchAll(/(?<!\d)([1-6])\s*학년(?!도)/g)) {
-    grades.add(Number(match[1]));
-  }
-
-  return grades.size > 0 ? [...grades].sort((a, b) => a - b) : undefined;
 }
 
 function extractTarget(text: string): ScheduleTarget {

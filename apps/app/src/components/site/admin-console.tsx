@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { AdminJobsPanel } from "@/components/site/admin-jobs-panel";
 import { Dropdown } from "@/components/site/dropdown";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
+import { NoticeHelper, type NoticeActions } from "@/components/site/notice-helper";
 import { CATALOG_LINK_OPTIONS } from "@/content/scholarship-catalog";
 import type { AdminRole } from "@/lib/admin-access";
 import {
@@ -21,6 +22,7 @@ import {
   partsToKstIso,
   REPORT_REASON_LABELS,
   REPORT_STATUS_LABELS,
+  requestNoticeCopy,
   resolveAdminReport,
   SCHEDULE_KIND_OPTIONS,
   setAdminScheduleStatus,
@@ -32,7 +34,6 @@ import {
   formatKstPeriod,
   KIND_LABELS,
   requestNoticeExtraction,
-  SAMPLE_NOTICE_PRESETS,
   type CalendarScheduleItem,
   type ScheduleTarget,
 } from "@/lib/calendar-engine";
@@ -605,7 +606,7 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
   const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
   const { reloadSchedules } = useAppStore();
 
-  const [tab, setTab] = useState<AdminTab>("drafts");
+  const [tab, setTab] = useState<AdminTab>("create");
   const [loading, setLoading] = useState(false);
   const [globalMsg, setGlobalMsg] = useState<{ readonly tone: "ok" | "err"; readonly text: string } | null>(null);
 
@@ -622,11 +623,6 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
 
   // 탭 1: 새 공고 등록
   const [createMode, setCreateMode] = useState<"ai" | "manual">("ai");
-  const [aiTitle, setAiTitle] = useState("");
-  const [aiUrl, setAiUrl] = useState("");
-  const [aiCatalogKey, setAiCatalogKey] = useState("");
-  const [aiRawText, setAiRawText] = useState("");
-  const [aiBusy, setAiBusy] = useState(false);
   const [manualForm, setManualForm] = useState<ScheduleFormDraft>(EMPTY_FORM);
   const [manualPublishNow, setManualPublishNow] = useState(false);
   const [manualBusy, setManualBusy] = useState(false);
@@ -829,57 +825,43 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
     reloadSchedules();
   };
 
-  const handleAiExtract = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!/^https?:\/\/\S+$/i.test(aiUrl.trim())) {
-      setGlobalMsg({ tone: "err", text: "공식 공지 원문 주소(https://...)를 먼저 입력해 주세요." });
-      return;
-    }
-    if (aiRawText.trim().length < 10) {
-      setGlobalMsg({ tone: "err", text: "공지 본문을 10자 이상 붙여 넣어 주세요." });
-      return;
-    }
-    setAiBusy(true);
-    setGlobalMsg(null);
-    const token = await readAccessToken();
-    const result = await requestNoticeExtraction(
-      {
-        title: aiTitle.trim(),
-        sourceUrl: aiUrl.trim(),
-        rawText: aiRawText.trim(),
-        catalogKey: aiCatalogKey || null,
-      },
-      token,
-    );
-    setAiBusy(false);
-    if (!result.stored) {
-      setGlobalMsg({
-        tone: "err",
-        text:
-          result.serverError === "unauthorized"
-            ? "관리자 로그인이 만료되었거나 인증이 맞지 않아 서버에 저장하지 못했어요."
-            : result.serverError === "forbidden"
-              ? "관리자 권한이 없는 계정이에요."
-              : "서버 저장에 실패했어요. 잠시 뒤 다시 시도해 주세요.",
+  const noticeActions: NoticeActions = {
+    register: async (input) => {
+      const result = await requestNoticeExtraction(
+        { title: input.title, sourceUrl: input.sourceUrl, rawText: input.text, catalogKey: input.catalogKey },
+        await readAccessToken(),
+      );
+      const item = result.stored ? parseScheduleRow(result.serverDraft, "any") : null;
+      if (!item) {
+        return {
+          ok: false,
+          message:
+            result.serverError === "unauthorized"
+              ? "로그인이 끝나서 저장하지 못했어요. 다시 로그인해 주세요."
+              : result.serverError === "forbidden"
+                ? "장학팀으로 등록된 계정이 아니에요."
+                : "초안을 저장하지 못했어요. 글은 그대로 있으니 잠시 뒤 다시 눌러 주세요.",
+        };
+      }
+      void loadAll();
+      return { ok: true, item, duplicate: result.engine === "duplicate" };
+    },
+    write: async (input) => {
+      const result = await requestNoticeCopy(apiBase, await readAccessToken(), {
+        title: input.title,
+        text: input.text,
+        ...(input.sourceUrl ? { sourceUrl: input.sourceUrl } : {}),
       });
-      return;
-    }
-    const parsed = parseScheduleRow(result.serverDraft, "draft");
-    setAiTitle("");
-    setAiUrl("");
-    setAiCatalogKey("");
-    setAiRawText("");
-    setGlobalMsg({
-      tone: "ok",
-      text:
-        result.engine === "duplicate"
-          ? "같은 원문으로 이미 만든 초안이 있어 AI를 다시 부르지 않았어요. 검수 대기 탭에서 확인하세요."
-          : parsed
-            ? `"${parsed.title}" 초안을 만들었어요. 검수 대기 탭에서 원문과 대조해 승인해 주세요.`
-            : "초안을 서버에 저장했어요. 검수 대기 탭에서 확인해 주세요.",
-    });
-    await loadAll();
-    setTab("drafts");
+      return result.ok ? result.value : null;
+    },
+    publish: async (item) => {
+      const result = await setAdminScheduleStatus(apiBase, await readAccessToken(), item.id, "verified");
+      if (!result.ok) return adminFailureMessage(result.reason, result.message);
+      void loadAll();
+      reloadSchedules();
+      return null;
+    },
+    openDrafts: () => setTab("drafts"),
   };
 
   const handleManualCreate = async (event: FormEvent) => {
@@ -1021,7 +1003,7 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
 
       {/* ── 탭 1: 새 공고 등록 ─────────────────────────────────────────────── */}
       {tab === "create" ? (
-        <section className="card seg-panel" role="tabpanel" aria-label="새 공고 등록">
+        <section className={createMode === "ai" ? "seg-panel" : "card seg-panel"} role="tabpanel" aria-label="새 공고 등록">
           <div className="row" style={{ marginBottom: 14 }}>
             <button
               type="button"
@@ -1029,7 +1011,7 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
               aria-pressed={createMode === "ai"}
               onClick={() => setCreateMode("ai")}
             >
-              AI로 본문 추출
+              공지 붙여 넣기
             </button>
             <button
               type="button"
@@ -1037,88 +1019,12 @@ export function AdminConsole({ role }: { readonly role: AdminRole }) {
               aria-pressed={createMode === "manual"}
               onClick={() => setCreateMode("manual")}
             >
-              직접 입력 등록
+              칸마다 직접 입력
             </button>
           </div>
 
           {createMode === "ai" ? (
-            <form onSubmit={(e) => void handleAiExtract(e)} className="admin-form-stack">
-              <p className="meta">
-                경기대 공지처럼 자동 수집이 막힌 공지 본문을 붙여 넣으면 AI가 구조화 초안을 만들어요.
-                추출 뒤 검수 대기 탭에서 확인하고 승인해야 학생에게 보여요.
-              </p>
-              <div className="grid">
-                <label className="field" htmlFor="ai-title">
-                  <span>공지 제목 (선택)</span>
-                  <input
-                    id="ai-title"
-                    type="text"
-                    value={aiTitle}
-                    onChange={(e) => setAiTitle(e.target.value)}
-                    placeholder="비워 두면 본문 첫 줄에서 읽어요"
-                  />
-                </label>
-                <label className="field" htmlFor="ai-catalog">
-                  <span>대표 카탈로그 연결 (선택)</span>
-                  <Dropdown
-                    id="ai-catalog"
-                    value={aiCatalogKey}
-                    onChange={setAiCatalogKey}
-                    options={CATALOG_LINK_OPTIONS}
-                  />
-                </label>
-              </div>
-              <label className="field" htmlFor="ai-url">
-                <span>
-                  공식 공지 원문 주소 <span className="req" aria-hidden="true">*</span>
-                </span>
-                <input
-                  id="ai-url"
-                  type="url"
-                  value={aiUrl}
-                  onChange={(e) => setAiUrl(e.target.value)}
-                  placeholder="https://www.kyonggi.ac.kr/..."
-                  required
-                />
-              </label>
-              <label className="field" htmlFor="ai-text">
-                <span>
-                  공지 원문 본문 <span className="req" aria-hidden="true">*</span>
-                </span>
-                <textarea
-                  id="ai-text"
-                  rows={6}
-                  value={aiRawText}
-                  onChange={(e) => setAiRawText(e.target.value)}
-                  placeholder="공지 본문을 붙여 넣어 주세요 (최소 10자)"
-                  required
-                />
-              </label>
-              <details className="admin-sub-details">
-                <summary>테스트용 예시 공지 채우기</summary>
-                <div className="row" style={{ marginTop: 8 }}>
-                  {SAMPLE_NOTICE_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      className="btn sm"
-                      onClick={() => {
-                        setAiTitle(preset.title);
-                        setAiUrl(preset.sourceUrl);
-                        setAiRawText(preset.rawText);
-                      }}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-              </details>
-              <div className="row">
-                <button type="submit" className="btn primary" disabled={aiBusy}>
-                  {aiBusy ? "초안 만드는 중…" : "AI로 초안 만들기"}
-                </button>
-              </div>
-            </form>
+            <NoticeHelper actions={noticeActions} />
           ) : (
             <form onSubmit={(e) => void handleManualCreate(e)} className="admin-form-stack">
               <p className="meta">

@@ -860,3 +860,42 @@ test("글로 적힌 자격이 정리된 규칙보다 많은 공고는 상이 되
   assert.equal(fitOf(["평점 3.0 이상"]), "상");
   assert.equal(fitOf(["평점 3.0 이상", "학과장 추천"]), "중");
 });
+
+test("장학팀이 카드에 연결해 승인한 공고는 날짜뿐 아니라 금액·조건·서류도 바꾼다", () => {
+  const notice = {
+    id: "linked-1",
+    kind: "scholarship" as const,
+    title: "2027학년도 1학기 성적향상 장학금",
+    startsAt: "2027-01-11T09:00:00+09:00",
+    endsAt: "2027-01-22T17:00:00+09:00",
+    amount: "1인당 100만 원",
+    summary: "",
+    evidenceQuote: "",
+    sourceUrl: "https://example.test/linked",
+    sourceLabel: "관리자 검수",
+    status: "verified" as const,
+    target: { grades: [2, 3], minGpa: 3, gpaScale: "4.5" as const, minCredits: 12 },
+    requiredDocuments: ["신청서", "성적증명서"],
+    howToApply: "학과 사무실 제출",
+    verifiedAt: "2026-12-20T09:00:00+09:00",
+  };
+  const cardOf = (patch: object) => mergeCatalogWithSchedules(SCHOLARSHIP_CATALOG, [{ ...notice, ...patch }]).find((item) => item.id === "cimprove");
+
+  const card = cardOf({ catalogKey: "cimprove" });
+  assert.ok(card);
+  assert.equal(card.amount, "1인당 100만 원");
+  assert.equal(card.deadline, "2027-01-22");
+  assert.deepEqual(card.docs.map((item) => item.name), ["신청서", "성적증명서"]);
+  assert.equal(card.howToApply, "학과 사무실 제출");
+  // 옛 이수학점 기준(학년별)은 새 기준으로 바뀌고, 공고에 없는 재학 조건은 남는다
+  assert.equal(card.rules.minCredits, 12);
+  assert.equal("minCreditsByGrade" in card.rules, false);
+  assert.deepEqual(card.rules.status, ["재학"]);
+  assert.equal(evaluateScholarship(card, student({ year: "4" })).eligible, false);
+  assert.equal(evaluateScholarship(card, student({ credits: "14" })).eligible, true);
+
+  // 공고에 금액·조건·서류가 비어 있으면 카드의 공식 기준을 지우지 않는다
+  const kept = cardOf({ catalogKey: "cimprove", amount: null, target: {}, requiredDocuments: [], howToApply: null });
+  const before = byId("cimprove");
+  assert.deepEqual([kept?.amount, kept?.rules, kept?.docs], [before.amount, before.rules, before.docs]);
+});

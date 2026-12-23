@@ -14,6 +14,8 @@ import {
   type ScheduleStatus,
 } from "@kgu/shared";
 
+import type { NoticeCopy } from "@kgu/shared/notice-assist";
+
 import type { CalendarScheduleItem } from "./calendar-engine.ts";
 import { adminRequest, parseScheduleRow, type AdminResult } from "./live-data.ts";
 
@@ -320,6 +322,42 @@ export async function resolveAdminReport(
   if (!result.ok) return result;
   const report = isRecord(result.value) ? parseReport(result.value["report"]) : null;
   return report ? { ok: true, value: report } : { ok: false, reason: "unavailable" };
+}
+
+// ── 장학팀 안내 글 ──────────────────────────────────────────
+
+export type NoticeCopyResult = { readonly engine: "ai" | "rules"; readonly model: string | null; readonly copy: NoticeCopy };
+
+/** 공지로 학생 안내 글과 질문 답을 쓴다. 서버가 AI를 못 쓰면 규칙으로 쓴 글이 온다. */
+export async function requestNoticeCopy(
+  baseUrl: string | undefined,
+  token: string,
+  input: { readonly title: string; readonly text: string; readonly sourceUrl?: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<AdminResult<NoticeCopyResult>> {
+  const result = await adminRequest(baseUrl, token, "/api/admin/notices/copy", "POST", fetchImpl, input);
+  if (!result.ok) return result;
+  const raw = isRecord(result.value) ? result.value : {};
+  const copy = isRecord(raw["copy"]) ? raw["copy"] : {};
+  const faqs = Array.isArray(copy["faqs"]) ? copy["faqs"] : null;
+  if (typeof copy["message"] !== "string" || !faqs || (raw["engine"] !== "ai" && raw["engine"] !== "rules")) {
+    return { ok: false, reason: "unavailable" };
+  }
+  return {
+    ok: true,
+    value: {
+      engine: raw["engine"],
+      model: typeof raw["model"] === "string" ? raw["model"] : null,
+      copy: {
+        message: copy["message"],
+        faqs: faqs.flatMap((faq) =>
+          isRecord(faq) && typeof faq["question"] === "string" && typeof faq["answer"] === "string"
+            ? [{ question: faq["question"], answer: faq["answer"] }]
+            : [],
+        ),
+      },
+    },
+  };
 }
 
 // ── 인턴·취업 공고 관리자 API ─────────────────────────────────────────────────

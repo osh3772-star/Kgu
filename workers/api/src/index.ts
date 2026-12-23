@@ -13,6 +13,7 @@ import {
   jobStatusPatchSchema,
   manualJobCreateSchema,
   manualScheduleCreateSchema,
+  noticeCopyRequestSchema,
   ownerAddAdminSchema,
   ownerSourceCreateSchema,
   ownerSourcePatchSchema,
@@ -81,6 +82,7 @@ import { fetchJobAlio, type RunLater } from "./job-alio.ts";
 import { fetchSaraminJobs } from "./job-saramin.ts";
 import { createJobStore, resetDemoJobStoreForTests, type JobStore } from "./job-store.ts";
 import { fetchKosaf } from "./kosaf.ts";
+import { rulesCopy, writeNoticeCopyWithAi } from "./notice-copy.ts";
 import { getFeedStatuses, getSystemStatus, listInquiries, setInquiryStatus } from "./owner-ops.ts";
 import { readTimetable, readTimetableAiConfig } from "./timetable-ai.ts";
 import { fetchVisitStats } from "./visits.ts";
@@ -1663,6 +1665,38 @@ export default {
       const admin = await requireAdmin(request, env, cors);
       if (!admin.ok) return admin.response;
       return jsonResponse({ role: admin.role, userId: admin.userId, via: admin.via }, 200, cors);
+    }
+
+    if (pathname === "/api/admin/notices/copy") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "POST" });
+      }
+      const admin = await requireAdmin(request, env, cors);
+      if (!admin.ok) return admin.response;
+      const userId = admin.userId ?? "token";
+      const limit = checkRateLimit(`notice-copy:${userId}`, 10, 60_000);
+      if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec, cors);
+
+      const parsed = noticeCopyRequestSchema.safeParse(await readJsonBody(request));
+      if (!parsed.success) {
+        return jsonResponse(
+          { error: "invalid_request", message: parsed.error.issues[0]?.message ?? "공지 내용을 확인해 주세요." },
+          400,
+          cors,
+        );
+      }
+      const config = readGeminiConfig(env);
+      if (!config) return jsonResponse(rulesCopy(parsed.data), 200, cors);
+
+      const nowMs = Date.now();
+      const budget = await consumeAiDailyBudget(env, { userId, feature: "notice_copy", nowMs }, fetch);
+      // 한도를 넘었거나 횟수를 못 세어도 일은 멈추지 않게 규칙으로 쓴 글을 준다
+      if (!budget.ok) return jsonResponse(rulesCopy(parsed.data), 200, cors);
+      const written = await writeNoticeCopyWithAi(parsed.data, config, fetch);
+      if (written.engine === "rules") {
+        await refundAiDailyBudget(env, { userId, feature: "notice_copy", userCount: budget.userCount, nowMs }, fetch);
+      }
+      return jsonResponse(written, 200, cors);
     }
 
     if (pathname === "/api/admin/schedules") {

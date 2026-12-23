@@ -61,6 +61,8 @@ export const aiUsageSchema = z.object({
   explain: z.number(),
   jobs: z.number(),
   timetable: z.number(),
+  /** 장학팀 안내 글. 이 칸이 없던 서버의 답도 읽는다 */
+  notice: z.number().default(0),
   /** AI가 실패해서 학생에게 횟수를 돌려준 수. 전체 호출 수에는 들어 있다 */
   refunded: z.number(),
   /** 오늘부터 거꾸로 7일. 부르지 않은 날은 0 */

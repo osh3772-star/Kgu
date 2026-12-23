@@ -1,4 +1,4 @@
-import type { AiCheck, AiNoticeDraft, ScheduleTarget } from "@kgu/shared";
+import { readNoticeFacts, type AiCheck, type AiNoticeDraft, type ScheduleTarget } from "@kgu/shared";
 
 import {
   extractNoticeWithGemini,
@@ -130,7 +130,12 @@ function extractDateRange(text: string): {
   );
 
   if (!fullRange) {
-    return { startsAt: null, endsAt: null };
+    // "2026. 11. 24.(화) 09:00 ~"처럼 날짜 뒤에 점과 요일이 붙는 공문 표기. 시각이 없으면 AI 추출과 같은 값(09:00, 23:59)을 쓴다
+    const facts = readNoticeFacts(text);
+    return {
+      startsAt: facts.startDate ? `${facts.startDate}T${facts.startTime ?? "09:00"}:00+09:00` : null,
+      endsAt: facts.endDate ? `${facts.endDate}T${facts.endTime ?? "23:59"}:00+09:00` : null,
+    };
   }
 
   const startYear = Number(fullRange[1]);

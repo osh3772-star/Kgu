@@ -45,6 +45,7 @@ function AiUsageCard({ usage }: { readonly usage: AiUsage }) {
     ["장학금 설명", usage.explain],
     ["인턴·취업 추천", usage.jobs],
     ["시간표 읽기", usage.timetable],
+    ["장학팀 안내 글", usage.notice],
     ["실패해서 돌려줌", usage.refunded],
   ] as const;
   return (
