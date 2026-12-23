@@ -833,9 +833,13 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
                 ? `(공통 교양표 최소 ${ge.minCredits}학점 · 학과 표와 다르면 교육과정 원문 우선)`
                 : `(최소 ${ge.minCredits}학점)`}
             </strong>
-            <p>
-              {ge.required.map((item) => `${item.name} ${item.credits}학점`).join(" · ")}
-            </p>
+            <ul className="z-ge">
+              {ge.required.map((item) => (
+                <li key={item.name}>
+                  {item.name} <b>{item.credits}학점</b>
+                </li>
+              ))}
+            </ul>
             {ge.note ? <p className="z-grad-note">{ge.note}</p> : null}
           </div>
         ) : null}

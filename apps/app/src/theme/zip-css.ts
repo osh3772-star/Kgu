@@ -397,6 +397,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-grad-detail{background:#fff;border-radius:14px;padding:12px 16px;font-size:15px;line-height:1.5}
 .zip .z-grad-detail strong{display:block;font-size:15px;font-weight:800;color:var(--deep);margin-bottom:4px}
 .zip .z-grad-detail p{margin:0}
+.zip .z-ge{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:0 28px} .zip .z-ge li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--line)} .zip .z-ge b{flex:none;font-weight:750}
 .zip .z-grad-note{margin:0;font-size:14px;color:var(--soft);line-height:1.5;font-weight:600}
 .zip .z-grad-notes{margin:0;padding-left:1.2em;display:grid;gap:4px;font-size:14px;color:var(--soft);line-height:1.5}
 .zip .z-grad-checklist{list-style:none;padding:0;margin:0;display:grid;gap:8px}
@@ -674,11 +675,13 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jprog .z-jhint{margin:0}
 @media (forced-colors:active){.zip .z-jbar{border:1px solid CanvasText} .zip .z-jbar i{background:Highlight;forced-color-adjust:none}}
 .zip .z-jai-body{margin-top:20px;display:grid;gap:18px}
-.zip .z-jai-summary{font-size:20px;font-weight:750;line-height:1.45}
+/* AI가 쓴 글은 문장·항목마다 줄을 나눈다. 굵은 글씨는 첫 문장과 소제목에만 써서 훑어볼 때 눈이 멈출 곳을 만든다 */
+.zip .z-jai-sum{display:grid;gap:10px;max-width:44em;font-size:17px;font-weight:500;line-height:1.6;text-wrap:pretty}
+.zip .z-jai-sum p:first-child{font-size:20px;font-weight:700;line-height:1.5}
 .zip .z-jai-list{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
 .zip .z-jai-item{background:#fff;border-radius:20px;padding:20px;display:grid;gap:8px;align-content:start}
 .zip .z-jai-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.zip .z-jai-scores{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.zip .z-jai-top .z-jdday{padding:0} .zip .z-jai-scores{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .zip .z-jgrade{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:14px;font-weight:800;background:var(--sage-soft);color:var(--deep)}
 .zip .z-jgrade.z-best{background:var(--navy);color:#fff}
 .zip .z-jgrade.z-try{background:var(--mist);color:var(--ink)}
@@ -687,17 +690,26 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jscore-note strong{color:var(--deep);font-weight:800}
 .zip .z-jscore-note.z-jscore-modal{background:var(--mist);color:var(--soft);margin-top:-6px}
 .zip .z-jai-item h3{font-size:20px;font-weight:800;line-height:1.3}
-.zip .z-jai-why{font-size:16px;font-weight:650;color:var(--ink)}
-.zip .z-jai-line{font-size:15px;color:var(--soft);line-height:1.4}
-.zip .z-jai-line strong{color:var(--ink);margin-right:4px}
-.zip .z-jai-tips{padding-left:18px;font-size:15px;color:var(--ink);display:grid;gap:4px}
+.zip .z-jai-why{font-size:17px;font-weight:650;line-height:1.5;color:var(--ink);text-wrap:pretty}
+.zip .z-jai-notes{margin-top:8px}
+.zip .z-jai-notes h4{font-size:15px;font-weight:800;line-height:1.4}
+.zip .z-jai-notes ul{list-style:none;padding:0;margin-top:6px;display:grid;gap:8px}
+.zip .z-jai-notes li{position:relative;padding-left:28px;font-size:16px;font-weight:500;line-height:1.5;text-wrap:pretty}
+.zip .z-jai-notes li:before{content:"";position:absolute;left:0;top:2px;width:20px;height:20px;border-radius:50%;background:var(--mist)}
+.zip .z-n-ok li:before{background:var(--sage-soft)} .zip .z-n-check li:before{content:"!";content:"!" / "";background:#FFDFA8;color:#4A2C05;font-size:14px;font-weight:850;line-height:20px;text-align:center}
+.zip .z-n-ok li:after{content:"";position:absolute;left:6.5px;top:6px;width:6px;height:10px;border:solid var(--deep);border-width:0 2.4px 2.4px 0;transform:rotate(42deg)}
+.zip .z-n-tip li:after{content:"";position:absolute;left:7px;top:9px;width:6px;height:6px;border-radius:50%;background:var(--deep)}
+.zip .z-jai-notes details{margin:0} .zip .z-jai-notes summary{gap:8px;font-size:15px;font-weight:800} .zip .z-jai-notes summary:after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)} .zip .z-jai-notes details[open] summary:after{transform:translateY(2px) rotate(-135deg)}
+.zip .z-jai-item .z-jacts{margin-top:10px} .zip .z-jai-notes:has(summary)+.z-jacts{margin-top:0}
+.zip .z-jai-foot{display:grid;gap:4px;margin:0}
 .zip .z-jroad{margin-top:16px;padding-top:16px;border-top:2px solid rgba(16,42,70,.12)}
 .zip .z-jroad h3{font-size:18px;font-weight:800;margin-bottom:10px}
 .zip .z-jroad ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
 .zip .z-jroad li{background:#fff;border-radius:16px;padding:14px 16px;display:grid;gap:5px;align-content:start}
 .zip .z-jroad strong{font-size:17px;font-weight:800}
 .zip .z-jroad small{font-size:14px;color:var(--soft);font-weight:650}
-.zip .z-jroad p,.zip .z-jroad em{font-size:15px;color:var(--soft);line-height:1.4}
+.zip .z-jroad p{font-size:15px;color:var(--soft);line-height:1.5;text-wrap:pretty}
+.zip .z-jroad .z-jroad-do{margin-top:5px;padding-top:10px;border-top:1px solid var(--line);font-size:16px;font-weight:500;color:var(--ink)} .zip .z-jroad-do b{display:block;font-size:14px;font-weight:800}
 .zip .z-jmirae{display:inline-flex;align-items:center;margin-top:4px;font-size:14px;font-weight:800;color:var(--navy);text-decoration:underline;text-underline-offset:3px}
 .zip .z-jfilters{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:18px}
 .zip .z-jfilters .z-seg button{background:var(--mist);min-height:46px;padding:0 14px;font-size:15px}
@@ -730,7 +742,8 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jmore{display:block;width:100%;min-height:52px;margin-top:14px}
 .zip .z-jhow{margin-top:6px;font-size:15px}
 .zip .z-jhow summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;font-weight:700;text-decoration:underline;text-underline-offset:4px}
-.zip .z-jhow p{line-height:1.55}
+.zip .z-jhow p{line-height:1.55} .zip .z-jhow p+p{margin-top:4px}
+.zip .z-jhow dl{max-width:340px;margin:2px 0 12px;border-top:2px solid var(--mist)} .zip .z-jhow dl div{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:2px solid var(--mist)} .zip .z-jhow dd{margin:0;font-weight:750;font-variant-numeric:tabular-nums} .zip .z-jhow dl div:last-child{font-weight:800}
 .zip .z-jempty{margin-top:20px;padding:24px;border-radius:16px;background:var(--mist);font-size:17px;font-weight:650;text-align:center}
 .zip .z-jmodal-bg{position:fixed;inset:0;z-index:60;background:rgba(16,42,70,.56);display:grid;place-items:center;padding:16px;overflow-y:auto}
 .zip .z-jmodal{width:100%;max-width:680px;max-height:92vh;overflow-y:auto;background:#fff;border-radius:26px;padding:26px 28px;display:grid;gap:16px;color:var(--ink)}
@@ -771,7 +784,10 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
     .zip .z-jsearch{width:100%;flex:1 1 100%}
   .zip .z-jfilters .z-seg{width:100%} .zip .z-jfilters .z-seg button{flex:1 1 auto;padding:0 8px}
   .zip .z-jmodal{padding:20px 18px}
+  .zip .z-jai-sum{font-size:16px} .zip .z-jai-sum p:first-child{font-size:18px} .zip .z-jai-why{font-size:16px}
 }
+/* 휴대폰: 칸 안에 칸이 또 있어 글 폭이 좁아지므로 안쪽 여백을 줄여 한 줄에 글자가 더 들어가게 한다 */
+@media (max-width:480px){.zip.z-jobspage .z-jcard{padding:22px 18px} .zip .z-jai-item{padding:18px 16px}}
 /* 시간표(/timetable). 수업 색은 z-cls-0~7, 글자는 모두 --deep이라 어느 색에서도 대비가 8:1을 넘는다 */
 .zip .z-quiet{border:0;background:none;padding:0;min-height:44px;font-size:17px;font-weight:700;text-align:left;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1.5px}
 .zip .z-quiet:hover{text-decoration-thickness:3px}

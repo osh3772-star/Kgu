@@ -2,11 +2,36 @@ import type { ExplainRequest } from "@kgu/shared";
 import { useEffect, useState } from "react";
 
 import { NavLink, Shape } from "@/components/site/nav-link";
+import { Sentences, Units } from "@/components/site/readable-text";
+import type { EasyExplanation } from "@/content/easy-explanations";
 import { requestAiExplanation, type AiExplainResult } from "@/lib/explain-client";
 import { getSupabase } from "@/lib/supabase";
 import { useManager } from "@/state/manager-store";
 
 type ExplainSuccess = Extract<AiExplainResult, { readonly ok: true }>;
+
+/** 쉬운 설명 한 벌: 요약, 할 일, 놓치기 쉬운 점. 미리 써 둔 설명과 AI가 쓴 설명을 같은 모양으로 보여 준다. */
+export function ExplainBody({ explanation }: { readonly explanation: EasyExplanation }) {
+  return (
+    <>
+      <Sentences className="ai-sum" text={explanation.summary} />
+      <div>
+        <h3>할 일</h3>
+        <ol className="ai-steps">
+          {explanation.steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      </div>
+      {explanation.caution ? (
+        <div className="ai-caution ai-note">
+          <h3>놓치기 쉬운 점</h3>
+          <Sentences text={explanation.caution} />
+        </div>
+      ) : null}
+    </>
+  );
+}
 
 /** 같은 브라우저 세션에서 이미 분석한 공고는 다시 부르지 않는다(비용 절감). */
 const sessionExplainCache = new Map<string, ExplainSuccess>();
@@ -126,7 +151,7 @@ export function AiExplainPanel({
       </div>
 
       {result ? (
-        <>
+        <div className="ai-body">
           {result.jevCheck ? (
             <div
               className={`ai-jev${result.jevCheck.cautionNote ? " warn" : ""}`}
@@ -141,8 +166,9 @@ export function AiExplainPanel({
                 ) : null}
               </div>
               <p className="meta small ai-jev-meta">
-                도전 적합도 {Math.round(result.jevCheck.worthApplying * 100)}% · 원문 추가 확인 필요도{" "}
-                {Math.round(result.jevCheck.needsExtraCheck * 100)}%
+                <Units
+                  text={`도전 적합도 ${Math.round(result.jevCheck.worthApplying * 100)}% · 원문 추가 확인 필요도 ${Math.round(result.jevCheck.needsExtraCheck * 100)}%`}
+                />
               </p>
               {result.jevCheck.cautionNote ? (
                 <p className="ai-caution">{result.jevCheck.cautionNote}</p>
@@ -153,22 +179,14 @@ export function AiExplainPanel({
           <p>
             <span className="tag">AI로 생성됨</span>
           </p>
-          <p>{result.explanation.summary}</p>
-          <ol className="ai-steps">
-            {result.explanation.steps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-          {result.explanation.caution ? (
-            <p className="ai-caution">{result.explanation.caution}</p>
-          ) : null}
+          <ExplainBody explanation={result.explanation} />
           <p className="meta small">
             {resultUsedProfile
               ? "공고 내용과 비식별 조건만 바탕으로 정리했어요"
               : "공고 내용만 바탕으로 정리했어요(내 조건 요약 미전송)"}
             {result.cached ? " (저장된 결과)" : ""}. 최종 자격과 일정은 공고 원문에서 꼭 확인하세요.
           </p>
-        </>
+        </div>
       ) : (
         <>
           <p className="meta small">

@@ -106,7 +106,9 @@ export function YouthPoliciesSection({
           <h2>온통청년 · 맞춤 청년정책·지원금</h2>
           <p className="meta small">
             국무조정실·한국고용정보원 온통청년 공공 API에서 받아온 전국·지자체 청년 지원금, 주거, 교육, 일자리 정책이에요.
-            {syncedDate ? ` 최근 동기화 ${syncedDate}.` : ""}{" "}
+          </p>
+          <p className="meta small">
+            {syncedDate ? `최근 동기화 ${syncedDate} · ` : ""}
             <ExternalLink href={YOUTH_CENTER_URL} label="온통청년 공식 사이트 열기 (새 탭)">
               온통청년 바로가기
             </ExternalLink>

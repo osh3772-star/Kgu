@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { DepartmentPicker } from "@/components/site/department-picker";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
+import { Sentences, Units } from "@/components/site/readable-text";
 import { TopMenu } from "@/components/site/top-menu";
 import { AiProgress } from "@/components/zip/ai-progress";
 import { DemoBanner } from "@/components/zip/demo-banner";
@@ -40,6 +41,7 @@ import {
 import { CAREER_NOTICE_URL, CAREER_SPECS, JOBS_META, ZIP_NAME } from "@/content/zip";
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
+import { useViewportWidth } from "@/hooks/use-viewport-width";
 import { specLabel, specsOf, toggleSpec } from "@/lib/campus";
 import { AI_DONE_HOLD_MS, type AiRun } from "@/lib/ai-progress";
 import { demoJobAiFor, isDemoCareer } from "@/lib/demo-job-ai";
@@ -62,6 +64,7 @@ import {
 import { getSupabase } from "@/lib/supabase";
 import { findEntryByRef } from "@/lib/manager-engine";
 import { useManager } from "@/state/manager-store";
+import { layout } from "@/theme/tokens";
 
 type ListTab = "matched" | "deadline" | "saved";
 
@@ -90,9 +93,44 @@ function toggleList<T extends string>(
   return [...list, value];
 }
 
-/** AI가 문장으로 쓴 것은 띄어쓰기로, 낱말로 쓴 것은 쉼표로 잇는다 */
-function joinNotes(notes: readonly string[]): string {
-  return notes.map((note, i) => (i < notes.length - 1 && !/[.!?…]$/.test(note) ? `${note},` : note)).join(" ");
+/** AI가 준 항목을 소제목 아래 한 줄에 하나씩 보여 준다. 이어 붙이면 휴대폰에서 한 덩어리로 뭉친다 */
+function AiNotes({
+  title,
+  tone,
+  items,
+  folded = false,
+}: {
+  readonly title: string;
+  readonly tone: "ok" | "check" | "tip";
+  readonly items: readonly string[];
+  /** 접어 두고 누르면 펼친다 */
+  readonly folded?: boolean;
+}) {
+  if (items.length === 0) return null;
+  const list = (
+    <ul>
+      {items.map((item, index) => (
+        <li key={index}>{item}</li>
+      ))}
+    </ul>
+  );
+  return (
+    <div className={`z-jai-notes z-n-${tone}`}>
+      {folded ? (
+        <details>
+          <summary>
+            {title} {items.length}개
+          </summary>
+          {list}
+        </details>
+      ) : (
+        <>
+          <h4>{title}</h4>
+          {list}
+        </>
+      )}
+    </div>
+  );
 }
 
 function deadlineDateOnly(iso: string | null): string | null {
@@ -138,6 +176,7 @@ export function JobsView() {
   const { profile } = state;
   const { career, savedJobs } = profile.plan;
   const now = useNow();
+  const width = useViewportWidth();
   const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
 
   const [liveMode, setLiveMode] = useState<"live" | "demo">("demo");
@@ -254,6 +293,20 @@ export function JobsView() {
   /** 방금 받은 결과가 없을 때만 보여 주는, 데모 학생용으로 미리 받아 둔 결과 */
   const storedAi = demoStudent && aiRec === null ? demoJobAiFor(careerProfile) : null;
   const shownRec = aiRec ?? storedAi?.recommendation ?? null;
+  /** 결과 맨 아래에 두는 출처: 언제·무엇으로 받았는지, 오늘 몇 번 썼는지 */
+  const aiSource = storedAi
+    ? `데모 학생과 예시 공고로 ${storedAi.generatedAt.replaceAll("-", ".")}에 받은 결과 · 모델 ${storedAi.model} · 검사 Jev`
+    : [
+        `모델 ${aiModel ?? "solar-mini-4-5"}`,
+        aiCached ? "저장된 결과" : null,
+        aiDailyUsage === null
+          ? null
+          : !signedIn
+            ? "비로그인 1회 체험 완료"
+            : `오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회${aiDailyUsage.used >= aiDailyUsage.limit ? "(모두 사용)" : " 사용"}`,
+      ]
+        .filter(Boolean)
+        .join(" · ");
   const specs = specsOf(profile);
   const nowIso = now === null ? "2026-12-20T09:00:00+09:00" : new Date(now).toISOString();
 
@@ -925,27 +978,9 @@ export function JobsView() {
             <div className="z-jai-body" aria-live="polite">
               <p className="z-jhint z-jmade">
                 <b>AI로 생성됨</b>
-                {storedAi ? (
-                  <span>
-                    데모 학생과 예시 공고로 {storedAi.generatedAt.replaceAll("-", ".")}에 미리 받아 둔 결과예요 · 모델:{" "}
-                    {storedAi.model}, 검사: Jev
-                  </span>
-                ) : (
-                  <span>
-                    모델: {aiModel ?? "solar-mini-4-5"}
-                    {aiCached ? " · 캐시 결과" : ""}
-                    {aiDemo ? " · 예시 공고 후보 기반 분석" : ""}
-                    {aiDailyUsage
-                      ? !signedIn
-                        ? " · 비로그인 1회 체험 완료"
-                        : aiDailyUsage.used >= aiDailyUsage.limit
-                          ? ` · 오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회(모두 사용)`
-                          : ` · 오늘 AI 분석 ${aiDailyUsage.used}/${aiDailyUsage.limit}회 사용`
-                      : ""}
-                  </span>
-                )}
+                {storedAi ? <span>미리 받아 둔 예시 결과예요</span> : aiDemo ? <span>예시 공고로 분석했어요</span> : null}
               </p>
-              <p className="z-jai-summary">{shownRec.overallSummary}</p>
+              <Sentences className="z-jai-sum" text={shownRec.overallSummary} />
               {signedIn && aiDailyExhausted && !aiError ? (
                 <p className="z-jerr" role="status">
                   오늘 AI 맞춤 분석 횟수({aiDailyUsage?.limit ?? 20}회)를 모두 썼어요. 밤 12시(자정)가 지나면 다시 쓸 수 있어요. 아래 조건별 추천 공고는 제한 없이 볼 수 있어요.
@@ -972,23 +1007,10 @@ export function JobsView() {
                       <h3>{matchedEntry.job.title}</h3>
                       <p className="z-jcomp">{matchedEntry.job.company}</p>
                       <p className="z-jai-why">{rec.headlineReason}</p>
-                      {rec.strengths.length > 0 ? (
-                        <p className="z-jai-line">
-                          <strong>맞는 점</strong> {joinNotes(rec.strengths)}
-                        </p>
-                      ) : null}
-                      {rec.gaps.length > 0 ? (
-                        <p className="z-jai-line">
-                          <strong>확인할 점</strong> {joinNotes(rec.gaps)}
-                        </p>
-                      ) : null}
-                      {rec.prepTips.length > 0 ? (
-                        <ul className="z-jai-tips">
-                          {rec.prepTips.map((tip) => (
-                            <li key={tip}>{tip}</li>
-                          ))}
-                        </ul>
-                      ) : null}
+                      <AiNotes title="맞는 점" tone="ok" items={rec.strengths} />
+                      <AiNotes title="확인할 점" tone="check" items={rec.gaps} />
+                      {/* 휴대폰에서는 추천 하나가 한 화면에 들어오게 접어 둔다 */}
+                      <AiNotes title="준비 팁" tone="tip" items={rec.prepTips} folded={width < layout.compactBreakpoint} />
                       <div className="z-jacts">
                         <button
                           type="button"
@@ -1016,7 +1038,10 @@ export function JobsView() {
                         <li key={step.item}>
                           <strong>{step.item}</strong>
                           <p>{step.why}</p>
-                          <em>실천: {step.action}</em>
+                          <p className="z-jroad-do">
+                            <b>해 볼 것</b>
+                            {step.action}
+                          </p>
                           {benefit ? (
                             <NavLink className="z-jmirae" href={benefit.href}>
                               {`${benefit.label}\u00a0→`}
@@ -1028,7 +1053,12 @@ export function JobsView() {
                   </ul>
                 </div>
               ) : null}
-              <p className="z-jhint">{shownRec.caution}</p>
+              <div className="z-jhint z-jai-foot">
+                <p>{shownRec.caution}</p>
+                <p>
+                  <Units text={aiSource} />
+                </p>
+              </div>
             </div>
           ) : skillImpacts.length > 0 ? (
             <div className="z-jroad z-jroad-mini">
@@ -1068,11 +1098,20 @@ export function JobsView() {
             </p>
             <details className="z-jhow">
               <summary>적합도 점수는 이렇게 매겨요</summary>
-              <p>
-                {JOB_SCORE_PARTS.map((part) => `${part.label} ${part.max}점`).join(" + ")} = 100점이에요. AI가 아니라 정해 둔
-                규칙으로 매기고, 합격 가능성을 뜻하지 않아요. AI는 점수가 높은 공고를 골라 맞는 이유와 준비할 것을 글로 풀어
-                줘요.
-              </p>
+              <dl>
+                {JOB_SCORE_PARTS.map((part) => (
+                  <div key={part.label}>
+                    <dt>{part.label}</dt>
+                    <dd>{part.max}점</dd>
+                  </div>
+                ))}
+                <div>
+                  <dt>모두 더하면</dt>
+                  <dd>100점</dd>
+                </div>
+              </dl>
+              <p>AI가 아니라 정해 둔 규칙으로 매기고, 합격 가능성을 뜻하지 않아요.</p>
+              <p>AI는 점수가 높은 공고를 골라 맞는 이유와 준비할 것을 글로 풀어 줘요.</p>
             </details>
           </div>
 

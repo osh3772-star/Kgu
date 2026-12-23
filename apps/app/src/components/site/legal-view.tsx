@@ -1,3 +1,4 @@
+import { Sentences } from "@/components/site/readable-text";
 import { DocFrame } from "@/components/site/site-frame";
 import { LEGAL_EFFECTIVE_DATE, type LegalDoc } from "@/content/legal";
 
@@ -10,7 +11,7 @@ export function LegalView({ doc }: { readonly doc: LegalDoc }) {
         {doc.sections.map((section) => (
           <section key={section.heading}>
             <h2>{section.heading}</h2>
-            <p>{section.body}</p>
+            <Sentences text={section.body} />
           </section>
         ))}
       </article>

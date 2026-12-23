@@ -26,6 +26,7 @@
 
 - 웹에서는 `word-break: keep-all`로 한글을 단어 단위로 줄바꿈하고, 제목에는 `text-wrap: balance`를 씁니다.
 - 설명 문단은 최대 560px, 카드 본문은 최대 620px로 줄 길이를 제한합니다.
+- 여러 문장이나 항목을 한 문단에 이어 붙이지 않습니다. 휴대폰에서 글이 한 덩어리로 뭉칩니다. AI가 쓴 글처럼 길이를 모르는 글은 `Sentences`로 문장마다 문단을 나누고, " · "로 이은 금액·기간은 `Units`로 항목째 줄을 바꿉니다(`apps/app/src/components/site/readable-text.tsx`). 굵은 글씨는 첫 문장과 소제목에만 씁니다.
 - 숫자 배지(`01`, `02`, `03`)는 `tabular-nums`로 폭을 맞춥니다.
 - 12px 미만 글자 크기는 쓰지 않습니다. `apps/app/tests/theme.test.mts`가 `src` 안 모든 `.tsx`의 `fontSize`를 검사합니다.
 

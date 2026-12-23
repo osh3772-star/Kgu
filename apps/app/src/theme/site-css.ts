@@ -141,6 +141,9 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .grow { flex: 1; }
 .stack > * + * { margin-top: 12px; }
 .meta { color: var(--muted); font-size: 15px; }
+/* 긴 글을 문장마다 한 문단으로(readable-text.tsx). .unit은 줄이 바뀔 때 통째로 넘어가는 짧은 항목 */
+.lines { display: grid; gap: 8px; min-width: 0; }
+.unit { display: inline-block; }
 .small { font-size: 14px; }
 
 /* 입력 */
@@ -149,7 +152,7 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: var(--muted); }
 .field .req { color: var(--no); }
-.site input[type=text], .site input[type=email], .site input[type=url], .site input[type=number], .site input[type=date], .site input[type=search], .site select, .site textarea {
+.site input[type=text], .site input[type=email], .site input[type=tel], .site input[type=url], .site input[type=number], .site input[type=date], .site input[type=search], .site select, .site textarea {
   width: 100%; min-width: 0; min-height: 46px; font-size: 16px; color: var(--ink); background: #fff;
   border: 2px solid var(--line); border-radius: 12px; padding: 9px 12px;
 }
@@ -251,8 +254,8 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .save-err-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--no-bg); border: 2px solid var(--no); color: var(--no); font-size: 15px; margin-bottom: 16px; }
 .role-near { display: block; margin: 8px 0 4px; }
 .info-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 16px; padding: 14px 16px; border-radius: 14px; background: var(--card2); border: 2px solid var(--line); }
-.info-more p { flex: 1 1 320px; margin: 0; font-size: 15px; line-height: 1.6; }
-.info-more b { color: var(--brand); }
+.info-more .lines { flex: 1 1 320px; gap: 4px; font-size: 15px; }
+.info-more b { font-size: 17px; color: var(--brand); }
 .demo-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--warn-bg); border: 2px solid var(--warn-line); color: var(--warn); font-size: 14px; margin-bottom: 16px; }
 .next-cycle-note { margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: var(--brand-soft); color: var(--brand); font-size: 13px; line-height: 1.5; }
 .next-cycle-box { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--brand-soft); border: 1px solid var(--line-strong); display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink); }
@@ -286,8 +289,14 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .sch { background: var(--card); border: 2px solid var(--brand); border-radius: 20px; padding: 18px 20px; margin-bottom: 12px; }
 .sch.preparable { border-color: var(--line-strong); border-style: dashed; }
 .sch.excluded { border-color: var(--line-strong); }
-.sch-summary-line { margin-top: 8px; font-size: 14px; color: var(--muted); }
-.sch-summary-line b { color: var(--brand); margin-right: 6px; }
+/* 맞는 조건·확인할 것: 한 줄에 하나씩. 넓은 화면에서는 이름 옆으로 나란히 놓인다 */
+.sch-evidence { margin-top: 10px; font-size: 14px; color: var(--muted); }
+.sch-evidence:is(.met, .left) { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.sch-evidence b { color: var(--brand); }
+.sch-evidence ul { flex: 1 1 260px; list-style: none; display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.sch-evidence li { position: relative; padding-left: 15px; }
+.sch-evidence li::before { content: ""; position: absolute; left: 0; top: .55em; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.sch-evidence.left li::before { border-radius: 2px; background: var(--warn-line); }
 .sch-group { margin: 22px 0 10px; }
 .sch-group h2 span { color: var(--muted); font-size: .8em; margin-left: 4px; }
 .empty-box { padding: 24px 18px; text-align: center; color: var(--muted); border: 2px dashed var(--line-strong); border-radius: 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
@@ -300,11 +309,12 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .sch-head { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .sch h3 { font-size: 20px; margin-top: 8px; }
 .sch-amount { margin-top: 6px; font-size: 17px; color: var(--ink); }
-.sch-amount span { color: var(--muted); font-size: 15px; margin-right: 6px; }
-.sch .desc { margin-top: 6px; font-size: 15px; }
+.sch-amount .label { color: var(--muted); font-size: 15px; margin-right: 6px; }
+.desc { margin-top: 10px; }
 .sch h4 { font-size: 15px; color: var(--muted); margin: 14px 0 6px; }
 .checks-list { list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
 .checks-list li { display: flex; gap: 8px; align-items: baseline; }
+summary + .checks-list { margin-top: 8px; }
 .checks-list .shape { width: .72em; height: .72em; }
 .checks-list .pass { color: var(--ok); }
 .checks-list .need { color: var(--warn); }
@@ -321,9 +331,19 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .cert-hit { margin-top: 8px; font-size: 15px; color: var(--ok); }
 .ai-box { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 14px; padding: 14px 16px; border-radius: 16px; background: var(--brand-soft); border: 2px solid var(--line); font-size: 15px; }
 .ai-box > p { margin: 0; }
+/* details 안쪽에는 바깥 상자의 gap이 닿지 않아서, 본문을 .ai-body 한 겹으로 싸서 간격을 준다 */
+details.ai-box { display: block; }
+.ai-body { display: grid; gap: 16px; width: 100%; }
+details.ai-box > .ai-body { margin-top: 12px; }
+.ai-body h3 { margin-bottom: 6px; font-size: 16px; }
+.ai-sum p:first-child { font-size: 17px; line-height: 1.5; color: var(--brand); }
+.ai-note { padding: 12px 14px; border-radius: 12px; background: var(--warn-bg); }
+.ai-note h3 { color: inherit; }
+/* 배지 바탕이 상자 바탕과 같으면 배지가 안 보인다 */
+.ai-body .tag:not(.ok, .gray) { background: var(--card); }
 .ai-title { display: flex; align-items: center; gap: 8px; color: var(--brand); font-size: 16px; }
 .ai-title .shape { width: .8em; height: .8em; }
-.ai-steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 4px; }
+.ai-steps { padding-left: 1.3em; display: grid; gap: 8px; }
 .ai-caution { color: var(--warn); }
 .ai-privacy { max-width: 46ch; }
 .ai-jev { width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--surface, #fff); border: 2px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
@@ -436,9 +456,9 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
   .site-footer .legal-links a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 .legal { max-width: 760px; }
-.legal section + section { margin-top: 18px; }
-.legal h2 { font-size: 18px; margin-bottom: 4px; }
-.legal p { margin: 0; }
+.legal section { margin-top: 26px; }
+.legal h2 { font-size: 19px; margin-bottom: 8px; }
+.legal .lines { gap: 10px; }
 
 /* 내 정보 탭: 탭마다 따로 채우고 저장한다 */
 .seg { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 18px; }
@@ -455,6 +475,11 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
   .seg [role=tab] { justify-content: center; gap: 4px; min-height: 44px; padding: 8px 6px; border-radius: 12px; font-size: 13px; min-width: 0; }
   .seg .badge { padding: 1px 5px; font-size: 12px; }
   .recv-list li { flex-direction: column; align-items: flex-start; gap: 8px; }
+}
+/* 휴대폰 폭에서는 탭 이름과 배지가 한 줄에 안 들어가 테두리 밖으로 나간다. 위아래로 놓는다 */
+@media (max-width: 430px) {
+  .info-tabs [role=tab] { flex-direction: column; gap: 2px; font-size: 14px; }
+  .info-tabs .shape { display: none; }
 }
 .recv-group { border: 0; padding: 0; margin: 0; min-width: 0; }
 .recv-group legend { padding: 0; }
@@ -582,7 +607,9 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .mj-guide { margin-top: 10px; }
 .mj-guide h5 { margin: 12px 0 4px; font-size: 15px; }
 .mj-guide ul, .mj-guide ol { margin: 0; padding-left: 20px; }
-.mj-unknown { margin-top: 10px !important; color: var(--warn); }
+.mj-guide:not(.sub-helper) :is(ul, ol) { display: grid; gap: 6px; }
+.mj-guide:not(.sub-helper) > ul + p { margin-top: 12px; }
+.mj-unknown { color: var(--warn); }
 .mj-ways { margin: 4px 0 6px; padding-left: 20px; }
 .sub-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
 .sub-copy .meta { flex: 0 0 64px; }
@@ -730,11 +757,13 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .yp-card { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 2px solid var(--line); border-radius: 16px; background: var(--card2); }
 .yp-card h3 { margin: 2px 0 0; font-size: 17px; line-height: 1.35; color: var(--ink); }
 .yp-desc { margin: 2px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink); }
+:is(.yp-card, .yp-detail) .tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .yp-detail { display: flex; flex-direction: column; gap: 10px; }
 .yp-detail-block { padding: 12px 14px; border-radius: 12px; background: var(--card2); border: 2px solid var(--line); }
 .yp-detail-block h3 { margin: 0 0 4px; font-size: 15px; color: var(--brand); }
 .yp-detail-block p { margin: 0; font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 720px) {
+  .yp-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
   .yp-grid { grid-template-columns: minmax(0, 1fr); }
   .yp-search { flex: 1 1 100%; }
 }

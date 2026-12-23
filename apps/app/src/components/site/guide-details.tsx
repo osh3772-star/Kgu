@@ -1,6 +1,7 @@
 import type { ScholarshipGuide } from "@kgu/scholarship-data/kgu-plus";
 
 import { ExternalLink } from "@/components/site/nav-link";
+import { Units } from "@/components/site/readable-text";
 import { formatKstPeriod } from "@/lib/calendar-engine";
 import { guideWindowState } from "@/lib/mirae-jobkki";
 
@@ -26,7 +27,7 @@ export function GuideDetails({
       <ul>
         {guide.windows.map((window) => (
           <li key={window.who}>
-            {window.who}: {formatKstPeriod(window.starts_at, window.ends_at)}
+            {window.who}: <Units text={formatKstPeriod(window.starts_at, window.ends_at)} />
           </li>
         ))}
       </ul>
@@ -54,15 +55,20 @@ export function GuideDetails({
           <li key={line}>{line}</li>
         ))}
       </ul>
-      <p className="meta small">
-        지급: {guide.payment} · 문의: {guide.contact}
-      </p>
+      <h5>지급·문의</h5>
+      <ul>
+        <li>지급: {guide.payment}</li>
+        <li>문의: {guide.contact}</li>
+      </ul>
       {guide.unknowns.length > 0 ? (
-        <ul className="mj-unknown">
-          {guide.unknowns.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
+        <>
+          <h5>아직 확인하지 못한 것</h5>
+          <ul className="mj-unknown">
+            {guide.unknowns.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </>
       ) : null}
       <p className="meta small">
         <ExternalLink href={guide.source.url} label={`${name} 신청 공지 원문 열기 (새 탭)`}>

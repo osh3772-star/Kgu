@@ -47,12 +47,19 @@ export function PublicScholarshipsCard({
       <Text role="heading" aria-level={2} style={styles.heading}>
         한국장학재단 공공데이터 · 지금 모집 중인 장학금
       </Text>
-      <Text style={styles.note}>
-        공공데이터포털(한국장학재단 학자금지원정보)에서 가져온 자료예요.
-        {list?.dataDate ? ` 기준일 ${list.dataDate}.` : ""} 매달 갱신돼서 최신
-        공고와 다를 수 있고, 지역·소속이 제한된 장학금도 섞여 있어요. 신청 전에
-        꼭 홈페이지에서 대상 조건을 확인해요.
-      </Text>
+      <View style={styles.notes}>
+        <Text style={styles.note}>
+          공공데이터포털(한국장학재단 학자금지원정보)에서 가져온 자료예요.
+          {list?.dataDate ? ` 기준일 ${list.dataDate}.` : ""}
+        </Text>
+        <Text style={styles.note}>
+          매달 갱신돼서 최신 공고와 다를 수 있고, 지역·소속이 제한된 장학금도
+          섞여 있어요.
+        </Text>
+        <Text style={styles.note}>
+          신청 전에 꼭 홈페이지에서 대상 조건을 확인해요.
+        </Text>
+      </View>
 
       {state.status === "loading" ? (
         <Text style={styles.note}>불러오는 중이에요...</Text>
@@ -223,6 +230,9 @@ const styles = StyleSheet.create({
     lineHeight: 28,
     fontWeight: "800",
     letterSpacing: -0.3,
+  },
+  notes: {
+    gap: spacing.xs,
   },
   note: {
     color: colors.muted,

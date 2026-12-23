@@ -1,13 +1,14 @@
 import { Fragment, useState, type FormEvent } from "react";
 
 import { PublicScholarshipsCard } from "@/components/public-scholarships-card";
-import { AiExplainPanel } from "@/components/site/ai-explain-panel";
+import { AiExplainPanel, ExplainBody } from "@/components/site/ai-explain-panel";
 import { Dialog } from "@/components/site/dialog";
 import { Dropdown } from "@/components/site/dropdown";
 import { EntryDialog, entryToDraft, type EntryDraft } from "@/components/site/entry-dialog";
 import { MiraeType1Panel } from "@/components/site/mirae-type1-panel";
 import { MiraeType2Panel } from "@/components/site/mirae-type2-panel";
 import { ExternalLink, NavLink, Shape } from "@/components/site/nav-link";
+import { Sentences, Units } from "@/components/site/readable-text";
 import { ReportDialog, type ReportDialogTarget } from "@/components/site/report-dialog";
 import { YouthPoliciesSection } from "@/components/site/youth-policies-section";
 import { usePublicScholarships } from "@/hooks/use-public-scholarships";
@@ -143,14 +144,10 @@ function ScholarshipExplainSection({
         <summary className="ai-title">
           <Shape kind="c" /> 쉽게 보기
         </summary>
-        <p>{easy.summary}</p>
-        <ol className="ai-steps">
-          {easy.steps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-        {easy.caution ? <p className="ai-caution">{easy.caution}</p> : null}
-        <p className="meta small">공고 내용을 쉬운 말로 옮긴 설명이에요. 최종 자격과 일정은 공고 원문에서 확인하세요.</p>
+        <div className="ai-body">
+          <ExplainBody explanation={easy} />
+          <p className="meta small">공고 내용을 쉬운 말로 옮긴 설명이에요. 최종 자격과 일정은 공고 원문에서 확인하세요.</p>
+        </div>
       </details>
     );
   }
@@ -204,12 +201,11 @@ function PublicMatches({
                   <b>{item.name}</b>
                   {item.org ? <span className="meta small"> · {item.org}</span> : null}
                 </p>
-                <p className="sch-amount">
-                  <span>금액</span>
-                  {item.support ?? "운영 기관 공고 확인"}
-                </p>
+                <Amount text={item.support ?? "운영 기관 공고 확인"} />
                 <p className="meta small">
-                  모집 {(item.start ?? "미정").replaceAll("-", ".")} ~ {item.end.replaceAll("-", ".")} · {phase.label}
+                  <Units
+                    text={`모집 ${(item.start ?? "미정").replaceAll("-", ".")} ~ ${item.end.replaceAll("-", ".")} · ${phase.label}`}
+                  />
                 </p>
                 <div className="row actions">
                   <button
@@ -245,25 +241,36 @@ function PublicMatches({
   );
 }
 
-/** 왜 이렇게 판정했는지: 맞은 조건과 남은 조건을 그대로 보여 준다 */
+function Amount({ text }: { readonly text: string }) {
+  return (
+    <p className="sch-amount">
+      <span className="label">금액</span>
+      <Units text={text} />
+    </p>
+  );
+}
+
+/** 왜 이렇게 판정했는지: 맞은 조건과 남은 조건을 한 줄에 하나씩 보여 준다 */
 function Evidence({ evaluation, place }: { readonly evaluation: Evaluation; readonly place: Place }) {
   if (place === "type") {
-    return <p className="sch-summary-line">{evaluation.scholarship.desc}</p>;
+    return <Sentences className="sch-evidence" text={evaluation.scholarship.desc} />;
   }
   const { met, left } = evidenceOf(evaluation);
-  return (
-    <>
-      {place !== "no" && met.length > 0 ? (
-        <p className="sch-summary-line">
-          <b>맞는 조건</b> {met.join(" · ")}
-        </p>
-      ) : null}
-      {left.length > 0 ? (
-        <p className="sch-summary-line">
-          <b>{LEFT_LABEL[place]}</b> {left.join(" · ")}
-        </p>
-      ) : null}
-    </>
+  const rows = [
+    { key: "met", label: "맞는 조건", items: place === "no" ? [] : met },
+    { key: "left", label: LEFT_LABEL[place], items: left },
+  ];
+  return rows.map(({ key, label, items }) =>
+    items.length > 0 ? (
+      <div key={key} className={`sch-evidence ${key}`}>
+        <b>{label}</b>
+        <ul>
+          {items.map((text) => (
+            <li key={text}>{text}</li>
+          ))}
+        </ul>
+      </div>
+    ) : null,
   );
 }
 
@@ -309,14 +316,9 @@ function ScholarshipCard({
       </div>
       <h3 id={titleId}>{item.name}</h3>
       <p className="meta">
-        {item.org} · {item.period || "기간 공고 확인"}
+        <Units text={`${item.org} · ${item.period || "기간 공고 확인"}`} />
       </p>
-      {item.amount ? (
-        <p className="sch-amount">
-          <span>금액</span>
-          {item.amount}
-        </p>
-      ) : null}
+      {item.amount ? <Amount text={item.amount} /> : null}
       <Evidence evaluation={evaluation} place={placeOf(evaluation, nowMs)} />
       {nextCycle ? <p className="next-cycle-note">{nextCycle.summary}</p> : null}
 
@@ -402,15 +404,10 @@ function ScholarshipDetailDialog({
         {item.verifiedNotice ? <span className="tag ok">검수 공고</span> : null}
       </div>
       <p className="meta">
-        {item.org} · {item.period || "기간 공고 확인"}
+        <Units text={`${item.org} · ${item.period || "기간 공고 확인"}`} />
       </p>
-      {item.amount ? (
-        <p className="sch-amount">
-          <span>금액</span>
-          {item.amount}
-        </p>
-      ) : null}
-      {item.desc ? <p className="desc" style={{ marginTop: 8 }}>{item.desc}</p> : null}
+      {item.amount ? <Amount text={item.amount} /> : null}
+      {item.desc ? <Sentences className="desc" text={item.desc} /> : null}
       {nextCycle ? (
         <div className="next-cycle-box" role="note">
           <strong>{nextCycle.badge} 안내</strong>
@@ -1061,12 +1058,7 @@ export function RecommendView() {
               {(explainPublic.start ?? "미정").replaceAll("-", ".")} ~{" "}
               {explainPublic.end.replaceAll("-", ".")}
             </p>
-            {explainPublic.support ? (
-              <p className="sch-amount">
-                <span>금액</span>
-                {explainPublic.support}
-              </p>
-            ) : null}
+            {explainPublic.support ? <Amount text={explainPublic.support} /> : null}
             {explainPublic.income ? (
               <p className="meta small">소득 기준: {explainPublic.income}</p>
             ) : null}

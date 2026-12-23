@@ -274,15 +274,20 @@ export function InfoView() {
         학생 정보 입력
       </h2>
       <div className="info-more">
-        <p>
-          <b>넣을수록 내 대학생활이 꽉 차요.</b> 장학금 상·중·하가 정확해지고, 졸업까지 남은 학점과 인턴·취업 추천이
-          내 정보로 바뀌어요.{" "}
+        <div className="lines">
+          <p>
+            <b>넣을수록 내 대학생활이 꽉 차요.</b>
+          </p>
+          <p>
+            장학금 <span className="unit">상·중·하가</span> 정확해지고, 졸업까지 남은 학점과 인턴·취업 추천이 내 정보로
+            바뀌어요.
+          </p>
           {signedIn ? null : (
-            <>
+            <p>
               <NavLink href="/login?next=/info">로그인</NavLink>하면 폰·PC 어디서든 이어서 넣을 수 있어요.
-            </>
+            </p>
           )}
-        </p>
+        </div>
         <NavLink className="btn sm" href="/my">
           내 대학생활 보기
         </NavLink>
@@ -332,7 +337,7 @@ export function InfoView() {
         <i style={{ width: `${percent}%` }} />
       </div>
 
-      <div className="seg" role="tablist" aria-label="내 정보 나눠 입력하기">
+      <div className="seg info-tabs" role="tablist" aria-label="내 정보 나눠 입력하기">
         {TABS.map((item) => {
           const selected = item.key === tab;
           const badge = tabBadge(item.key);
