@@ -17,7 +17,7 @@ import {
   type Scholarship,
 } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
-import { screenText } from "@/lib/sentences";
+import { plainNumerals, screenText } from "@/lib/sentences";
 import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
 
@@ -64,7 +64,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
 
   useEffect(() => {
     if (!draft) return;
-    setTitle(draft.title);
+    setTitle(plainNumerals(draft.title));
     setDate(draft.date ?? todayKst(Date.now()));
     setEnd(draft.end ?? "");
     setMemo(draft.memo);
@@ -212,7 +212,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
           </p>
         ) : null}
         <div className="grid">
-          <label className="field">
+          <label className="field wide">
             <span>제목</span>
             <input
               type="text"

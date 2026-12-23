@@ -111,7 +111,7 @@ function AiNotes({
   const list = (
     <ul>
       {items.map((item, index) => (
-        <li key={index}>{item}</li>
+        <li key={index}>{screenText(item)}</li>
       ))}
     </ul>
   );
@@ -1012,7 +1012,7 @@ export function JobsView() {
                       </div>
                       <h3>{screenText(matchedEntry.job.title)}</h3>
                       <p className="z-jcomp">{matchedEntry.job.company}</p>
-                      <p className="z-jai-why">{rec.headlineReason}</p>
+                      <p className="z-jai-why">{screenText(rec.headlineReason)}</p>
                       <AiNotes title="맞는 점" tone="ok" items={rec.strengths} />
                       <AiNotes title="확인할 점" tone="check" items={rec.gaps} />
                       {/* 휴대폰에서는 추천 하나가 한 화면에 들어오게 접어 둔다 */}

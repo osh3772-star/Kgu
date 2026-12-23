@@ -89,7 +89,7 @@ import {
   type ManagerProfile,
 } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
-import { screenText } from "@/lib/sentences";
+import { courseText, screenText } from "@/lib/sentences";
 import {
   DEFAULT_PLAN,
   EARNED_MAX,
@@ -383,7 +383,7 @@ export function MyView() {
         <section className="z-now" aria-live="polite" aria-labelledby="screen-title-my">
           <div>
             <h1 id="screen-title-my" tabIndex={-1} ref={headRef}>
-              {first ? first.headline : todos.done.length > 0 ? "지금 할 일은 다 했어요" : "지금 급한 일은 없어요"}
+              {first ? screenText(first.headline) : todos.done.length > 0 ? "지금 할 일은 다 했어요" : "지금 급한 일은 없어요"}
             </h1>
             <p className="z-when">
               {first
@@ -581,7 +581,7 @@ function TodoRows({
             />
             <div>
               <strong>{screenText(todo.title)}</strong>
-              <em>{todo.sub}</em>
+              <em>{screenText(todo.sub)}</em>
               {todo.more ? <em className="z-cond">{screenText(todo.more)}</em> : null}
             </div>
             {todo.right ? <b>{todo.right}</b> : <span />}
@@ -841,7 +841,7 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
               : "공식 학과 목록에서 전공을 고르면 졸업학점·단일전공·교양 최소학점을 바로 보여 줘요."}
           </p>
         )}
-        {rule?.note ? <p className="z-grad-note">{rule.note}</p> : null}
+        {rule?.note ? <p className="z-grad-note">{screenText(rule.note)}</p> : null}
         {ge ? (
           <div className="z-grad-detail">
             <strong>
@@ -857,7 +857,7 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
                 </li>
               ))}
             </ul>
-            {ge.note ? <p className="z-grad-note">{ge.note}</p> : null}
+            {ge.note ? <p className="z-grad-note">{screenText(ge.note)}</p> : null}
           </div>
         ) : null}
         {spec?.assessment ? (
@@ -915,7 +915,7 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
                   <span className="z-check-box" aria-hidden="true">{checked ? "✓" : ""}</span>
                   <span>
                     <strong>{item.name}</strong>
-                    <em>{item.rule}</em>
+                    <em>{screenText(item.rule)}</em>
                   </span>
                 </button>
               </li>
@@ -936,8 +936,8 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
                   <span className="z-check-box" aria-hidden="true">{checked ? "✓" : ""}</span>
                   <span>
                     <strong>{area.name}</strong>
-                    <em>{area.rule}</em>
-                    {area.tourismRule ? <em>{area.tourismRule}</em> : null}
+                    <em>{screenText(area.rule)}</em>
+                    {area.tourismRule ? <em>{screenText(area.tourismRule)}</em> : null}
                     {hint ? <em className="z-grad-hint">{hint}</em> : null}
                   </span>
                 </button>
@@ -1038,7 +1038,7 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
                   <button type="button" aria-pressed={taken} onClick={() => toggleTaken(course.name)}>
                     <span className="z-check-box" aria-hidden="true">{taken ? "✓" : ""}</span>
                     <span>
-                      <strong>{course.name}</strong>
+                      <strong>{courseText(course.name)}</strong>
                       <span className="z-course-meta">
                         {course.kindLabel}
                         {course.credits !== null ? ` · ${course.credits}학점` : ""}
@@ -1083,10 +1083,10 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
                   <button type="button" aria-pressed={taken} onClick={() => toggleTaken(course.name)}>
                     <span className="z-check-box" aria-hidden="true">{taken ? "✓" : ""}</span>
                     <span>
-                      <strong>{course.name}</strong>
+                      <strong>{courseText(course.name)}</strong>
                       <span className="z-course-meta">
                         필수교양{course.credits !== null ? ` · ${course.credits}학점` : ""}
-                        {course.hint ? ` · ${course.hint}` : ""}
+                        {course.hint ? screenText(` · ${course.hint}`) : ""}
                       </span>
                     </span>
                     <em>{taken ? "이수 완료" : termOf(course.name) || "미이수"}</em>
@@ -1117,8 +1117,8 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
             <span className="z-grad-basis">{KGU_CORE_BASIS}</span>
           </div>
           <p className="z-grad-note">
-            {core.needed === core.areas.length ? "영역마다 1과목 이상" : `${core.areas.length}개 영역 중 ${core.needed}개에서 1과목 이상씩`}, 합쳐서 {core.credits}학점 이상 들어야
-            해요. {accredited ? `공학인증 대상자는 그 대신 ${accredited}${objectParticle(accredited)} 들어요. ` : ""}들은 영역을 누르거나 아래에서 과목을 골라 주세요.
+            {core.needed === core.areas.length ? "영역마다 1과목 이상" : `${core.areas.length}개 영역 중 ${core.needed}개에서 1과목 이상씩`}, 합쳐서{" "}
+            {screenText(`${core.credits}학점 이상`)} 들어야 해요. {accredited ? `공학인증 대상자는 그 대신 ${accredited}${objectParticle(accredited)} 들어요. ` : ""}들은 영역을 누르거나 아래에서 과목을 골라 주세요.
           </p>
           <ul className="z-courses">
             {core.areas.map((item) => (
@@ -1191,7 +1191,7 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
             <h3>지정 전공선택 ({desElecTaken} / {spec.designatedElectives.choose}과목 선택)</h3>
           </div>
           {spec.designatedElectives.note ? (
-            <p className="z-grad-note">{spec.designatedElectives.note}</p>
+            <p className="z-grad-note">{screenText(spec.designatedElectives.note)}</p>
           ) : null}
           <div className="z-pool-chips">
             {spec.designatedElectives.courses.map((course) => (
@@ -1340,10 +1340,10 @@ function MoneyPane({
             {youthTop.map(({ policy, daysLeft }) => (
               <li key={policy.plcyNo}>
                 <div>
-                  <strong>{policy.title}</strong>
+                  <strong>{screenText(policy.title)}</strong>
                   <em>
                     {policy.lclsfNm || "청년정책"} · {formatYouthPolicyRegionLabel(policy)}
-                    {daysLeft !== null ? (daysLeft === 0 ? " · 오늘 마감" : ` · ${daysLeft}일 남음`) : ""}
+                    {daysLeft !== null ? screenText(daysLeft === 0 ? " · 오늘 마감" : ` · ${daysLeft}일 남음`) : ""}
                   </em>
                 </div>
                 <ExternalLink
@@ -1440,7 +1440,7 @@ function JobsPane({
             className={entry.score >= 75 && entry.eligible ? "z-fit" : undefined}
           >
             <div>
-              <strong>{entry.job.title}</strong>
+              <strong>{screenText(entry.job.title)}</strong>
               <span className="z-need">
                 <i className="z-y">{entry.job.company}</i>
                 <i>{JOB_EMPLOYMENT_TYPE_LABELS[entry.job.employmentType]}</i>

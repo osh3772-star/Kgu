@@ -430,7 +430,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
               <Text style={styles.profileBarLabel}>맞춤 정렬 기준</Text>
               <Text style={styles.profileBarValue}>
                 {profileSummaryParts.length > 0
-                  ? profileSummaryParts.join(" · ")
+                  ? screenText(profileSummaryParts.join(" · "))
                   : "조건 미설정 (전체 일정 표시)"}
               </Text>
             </View>

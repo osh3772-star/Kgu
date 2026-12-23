@@ -46,7 +46,7 @@ export function PublicScholarshipsCard({
   return (
     <View style={[styles.card, compact && styles.cardCompact]}>
       <Text role="heading" aria-level={2} style={styles.heading}>
-        한국장학재단 공공데이터 · 지금 모집 중인 장학금
+        {screenText("한국장학재단 공공데이터 · 지금 모집 중인 장학금")}
       </Text>
       <View style={styles.notes}>
         <Text style={styles.note}>

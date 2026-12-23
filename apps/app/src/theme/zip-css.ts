@@ -726,6 +726,8 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jbadges{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
 .zip .z-jb-type,.zip .z-jb-src,.zip .z-jb-saved,.zip .z-jdday{display:inline-flex;align-items:center;padding:2px 9px;border-radius:8px;font-size:13px;font-weight:750;background:#fff;color:var(--ink)}
 .zip .z-jb-src.z-sample{background:var(--cream);color:var(--deep)}
+/* 상세 창은 바탕이 흰색이라 흰 딱지가 안 보이고 글자만 안으로 밀려 보인다 */
+.zip .z-jmodal .z-jb-type,.zip .z-jmodal .z-jb-src,.zip .z-jmodal .z-jdday:not(.z-hot){background:var(--mist)}
 .zip .z-jb-saved{background:var(--navy);color:#fff}
 .zip .z-jdday.z-hot{background:var(--orange);color:var(--deep)}
 .zip .z-jitem h3{font-size:21px;font-weight:800;line-height:1.3}
@@ -933,8 +935,8 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
   .zip .z-checks li{gap:14px;padding:12px;align-items:flex-start} .zip .z-checks img{width:96px} .zip .z-checks strong{font-size:17px} .zip .z-checks span{gap:8px 14px}
   .zip .z-import>.z-import-save{flex-wrap:nowrap;gap:16px;margin:0 -12px -24px;padding:12px 20px max(14px,env(safe-area-inset-bottom));border-radius:0} .zip .z-import-save .z-btn{flex:1 1 auto;padding:0 12px;font-size:19px} .zip .z-import-save .z-quiet{flex:none} .zip .z-import>.z-import-save:has(>p){flex-wrap:wrap;gap:8px 16px} .zip .z-import-save:has(>p) .z-btn{flex:1 1 0;min-width:0}
   /* 360px 화면에서도 "종합102호"가 한 줄에 들어가는 폭 */
-  .zip .z-week{--hh:58px;grid-template-columns:16px repeat(var(--days),minmax(0,1fr));gap:0 2px} .zip .z-week-day li{left:1px;right:1px}
-  .zip .z-week-hours span{font-size:13px} .zip .z-week-day>b{font-size:15px}
+  .zip .z-week{--hh:58px;grid-template-columns:17px repeat(var(--days),minmax(0,1fr));gap:0 2px} .zip .z-week-day li{left:1px;right:1px}
+  .zip .z-week-hours span{font-size:13px;letter-spacing:-.04em;white-space:nowrap} .zip .z-week-day>b{font-size:15px}
   .zip .z-cls{padding:4px;gap:1px;border-radius:8px;line-height:1.22} .zip .z-cls strong{font-size:13px} .zip .z-cls span{font-size:13px;-webkit-line-clamp:3}
   .zip .z-termfields{grid-template-columns:minmax(0,1fr)} .zip .z-termdates{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} .zip .z-termfields input{padding:0 6px 0 10px;font-size:16px}
   .zip .z-review-foot .z-jmade{margin-left:0}
@@ -1166,7 +1168,7 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-hero h1{font-size:min(10.6vw,52px)}
 .zip .z-lead{font-size:17px;margin-top:10px}
 .zip .z-peek{margin-top:18px;padding:12px 14px 14px}
-.zip .z-peek dt{font-size:13px} .zip .z-peek dd{font-size:min(7.4vw,30px)}
+.zip .z-peek dl{grid-template-columns:minmax(0,1fr) minmax(0,.8fr) auto} .zip .z-peek dt{font-size:13px} .zip .z-peek dd{font-size:min(7.4vw,30px)}
 .zip .z-cta{margin-top:16px}
 .zip .z-cta .z-btn{width:100%;min-height:58px}
 .zip .z-cta p{width:100%;text-align:center;font-size:15px}

@@ -863,7 +863,7 @@ export function RecommendView() {
 
       <details className="card report" open={width >= layout.compactBreakpoint}>
         <summary>
-          한눈에 보기 · 추천 {report.picks.length}건 · 부족 서류 {report.missingDocs.length}건
+          {screenText(`한눈에 보기 · 추천 ${report.picks.length}건 · 부족\u00a0서류\u00a0${report.missingDocs.length}건`)}
         </summary>
         <p className="card-sub" style={{ marginTop: 8 }}>
           입력한 조건과 서류함을 하나씩 맞춰 본 결과예요. 최종 자격은 공고에서 확인하세요.
@@ -1003,7 +1003,7 @@ export function RecommendView() {
                 <h2>
                   {title} <span>{items.length}</span>
                 </h2>
-                <p className="meta">{note}</p>
+                <p className="meta">{screenText(note)}</p>
               </div>
               {items.map((evaluation) => (
                 <ScholarshipCard

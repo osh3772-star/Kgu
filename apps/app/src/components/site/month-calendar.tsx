@@ -561,8 +561,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                     {entryTitle(entry)}
                     {entry.end ? (
                       <span className="when">
-                        {" "}
-                        · {formatDayTitle(entry.date)} ~ {formatDayTitle(entry.end)}
+                        {screenText(` · ${formatDayTitle(entry.date)} ~ ${formatDayTitle(entry.end)}`)}
                       </span>
                     ) : null}
                     {entry.memo && entry.title ? <span className="memo">{entry.memo}</span> : null}
@@ -602,8 +601,9 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                   {screenText(event.title)}
                   {event.start || event.end ? (
                     <span className="when">
-                      {" "}
-                      · {event.start ? formatDayTitle(event.start) : "?"} ~ {event.end ? formatDayTitle(event.end) : "?"}
+                      {screenText(
+                        ` · ${event.start ? formatDayTitle(event.start) : "?"} ~ ${event.end ? formatDayTitle(event.end) : "?"}`,
+                      )}
                     </span>
                   ) : null}
                 </span>

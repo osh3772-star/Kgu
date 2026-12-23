@@ -51,7 +51,7 @@ function DocRow({
           { value: "", label: options.length > 0 ? "서류함에서 고르기" : "맞는 파일이 없어요" },
           ...options.map((file) => ({
             value: file.id,
-            label: `${file.name}${file.issued ? ` · ${file.issued} 발급` : ""}`,
+            label: `${file.name}${file.issued ? ` (${file.issued} 발급)` : ""}`,
           })),
         ]}
       />

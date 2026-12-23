@@ -9,15 +9,30 @@ const JOINER = "\u2060";
 const SOFT_BREAK = "\u200B";
 const ROMAN = "ⅠⅡⅢⅣⅤ";
 
+/** 한 덩어리로 읽어야 뜻이 통하는 말. 사이 빈칸에서 줄이 바뀌지 않게 한다: "1월 5일 (화)", "소득 5구간", "적합도 상", "7일 남음", "12학점 이상" */
+const KEEP_TOGETHER: readonly RegExp[] = [
+  /(\d월) (?=\d)/g,
+  /(\d일) (?=\([월화수목금토일]\))/g,
+  /(소득) (?=\d)/g,
+  /(적합도) (?=[상중하\d])/g,
+  /(\d(?:일|개|건|구간|학점|점|학년|학기|세|회|시간)?) (?=남음|남았|이상|이하|이내|미만)/g,
+];
+
+/** Ⅰ·Ⅱ를 숫자로 적는다. 보이지 않는 글자는 넣지 않으므로 저장할 글에도 쓸 수 있다 */
+export function plainNumerals(text: string): string {
+  return text.replace(/([가-힣]?)([Ⅰ-Ⅴ])/g, (_, before: string, mark: string) => `${before}${before ? " " : ""}${ROMAN.indexOf(mark) + 1}`);
+}
+
 /**
  * 이름·제목을 화면에 그릴 때만 쓴다. 찾기, 저장, 캘린더 내보내기에는 원래 글자를 그대로 쓴다.
- * - 붙여 쓴 가운뎃점을 앞 글자와 묶어 줄이 "·"로 시작하지 않게 한다.
+ * - 가운뎃점을 앞 글자와 묶어 줄이 "·"로 시작하지 않게 한다(띄어 쓴 " · "도 앞은 줄바꿈 없는 빈칸으로).
  * - Ⅰ·Ⅱ는 제목 글꼴에 없어 막대(ㅣ)처럼 보인다. 숫자로 적는다: "Ⅰ유형" → "1유형", "유형Ⅱ" → "유형 2"
+ * - 날짜와 요일, "소득 5구간"처럼 한 덩어리인 말은 두 줄로 갈리지 않게 묶는다.
  */
 export function screenText(text: string): string {
-  return text
-    .replace(/([가-힣]?)([Ⅰ-Ⅴ])/g, (_, before: string, mark: string) => `${before}${before ? " " : ""}${ROMAN.indexOf(mark) + 1}`)
-    .replace(/(\S)·/g, `$1${JOINER}·`);
+  return KEEP_TOGETHER.reduce((out, rule) => out.replace(rule, "$1\u00a0"), plainNumerals(text))
+    .replace(/ · /g, "\u00a0· ")
+    .replace(/([^\s])·/g, `$1${JOINER}·`);
 }
 
 /**
@@ -25,12 +40,21 @@ export function screenText(text: string): string {
  * 가운데에서 나눌 자리를 넣는다("데이터베/이스" 대신 "데이터/베이스"). 더 긴 이름은 칸이 알아서 자른다.
  */
 export function cellText(text: string): string {
-  return text
-    .replace(/[가-힣]{5,}/g, (run) => {
-      const half = Math.floor(run.length / 2);
-      return run.length > 8 ? run : `${run.slice(0, half)}${SOFT_BREAK}${run.slice(half)}`;
-    })
-    .replace(/([가-힣])(\d)/g, `$1${SOFT_BREAK}$2`);
+  return splitMiddle(text, 5, 8).replace(/([가-힣])(\d)/g, `$1${SOFT_BREAK}$2`);
+}
+
+/** 목록에 넣는 과목 이름. 띄어쓰기 없는 아홉~열두 글자 이름이 "지역문제의창의적해/결"처럼 한 글자만 남기고 끊기지 않게 한다 */
+export function courseText(text: string): string {
+  return splitMiddle(text, 9, 12);
+}
+
+/** 붙여 쓴 한글이 min~max 글자면 가운데에 줄을 바꿔도 되는 자리를 넣는다 */
+function splitMiddle(text: string, min: number, max: number): string {
+  return text.replace(/[가-힣]+/g, (run) => {
+    if (run.length < min || run.length > max) return run;
+    const half = Math.floor(run.length / 2);
+    return `${run.slice(0, half)}${SOFT_BREAK}${run.slice(half)}`;
+  });
 }
 
 /** 점으로 끝나도 문장이 끝난 것이 아닌 영어 줄임말 */

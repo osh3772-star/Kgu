@@ -163,6 +163,8 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: var(--muted); }
 .field .req { color: var(--no); }
+/* 제목처럼 긴 글을 넣는 칸은 한 줄을 다 쓴다 */
+.grid > .field.wide { grid-column: 1 / -1; }
 .site input[type=text], .site input[type=email], .site input[type=tel], .site input[type=url], .site input[type=number], .site input[type=date], .site input[type=search], .site select, .site textarea {
   width: 100%; min-width: 0; min-height: 46px; font-size: 16px; color: var(--ink); background: #fff;
   border: 2px solid var(--line); border-radius: 12px; padding: 9px 12px;
@@ -440,7 +442,9 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .dd-sub { font-size: 13px; color: var(--muted); }
 .dd-opt.sel .dd-sub { color: rgba(255, 255, 255, .86); }
 .site input[readonly].auto-field { background: var(--card2); color: var(--brand); }
-@media (max-width: 640px) { .dd-opt { min-height: 44px; display: flex; align-items: center; } .dd-opt-row { align-items: flex-start; justify-content: center; } }
+@media (max-width: 640px) { .dd-opt { min-height: 44px; display: flex; align-items: center; } .dd-opt-row { align-items: flex-start; justify-content: center; }
+  /* 휴대폰은 칸이 좁아 파일 이름이 "…tx…"로 잘린다. 긴 이름만 두 줄로 보여 준다 */
+  .dd-lab { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; } }
 
 /* 시작 화면 버튼이 다음 화면 카드로 늘어나는 전환(받은 디자인의 morph) */
 .morph { position: fixed; z-index: 200; display: grid; place-items: center; box-sizing: border-box; background: var(--brand); border: 2px solid var(--brand); border-radius: 18px; color: var(--on-brand); font-size: 23px; pointer-events: none; overflow: hidden; white-space: nowrap;
@@ -610,6 +614,8 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .mj-edit { margin-top: 18px; padding-top: 14px; border-top: 2px solid var(--line); }
 .mj-edit h3 { margin: 14px 0 8px; font-size: 17px; }
 .mj-add { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+/* 바로 위 안내 글과 붙어 한 문단처럼 보이지 않게 한다 */
+.field + .mj-add { margin-top: 12px; }
 .mj-add .field { min-width: 0; }
 .mj-add .grow { flex: 1 1 200px; }
 .mj-list { list-style: none; margin: 8px 0; padding: 0; }
