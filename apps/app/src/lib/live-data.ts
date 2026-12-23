@@ -273,6 +273,8 @@ export async function fetchLiveSchedules(
   try {
     const response = await fetchImpl(`${base}/api/schedules`, {
       headers: { accept: "application/json" },
+      // 브라우저가 저장해 둔 옛 목록을 쓰면 방금 공개하거나 숨긴 공고가 몇 분 동안 그대로 보인다. 서버가 1분 저장해 두므로 부담은 없다
+      cache: "no-cache",
     });
     if (!response.ok) {
       return null;

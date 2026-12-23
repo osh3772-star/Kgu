@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { checkNotice, inventedParts, koreanDate, periodText, readNoticeFacts, writeNoticeCopy, type NoticeItemKey } from "./notice-assist.ts";
+import { AI_NOTICE_COPY_JSON_SCHEMA, aiNoticeCopySchema } from "./notice-copy.ts";
+
+const FULL = `[가상 공지] 2027학년도 1학기 도약 장학금
+1. 신청 기간: 2027. 1. 11.(월) 09:00 ~ 1. 22.(금) 17:00
+2. 신청 대상: 2~4학년 재학생 중 학자금 지원구간 8구간 이하
+3. 성적 기준: 직전 학기 평점 3.0/4.5 이상, 12학점 이상 이수
+4. 지원 금액: 1인당 100만 원
+5. 신청 방법: 학과 사무실에 신청서 제출
+6. 제출 서류: 신청서 1부, 성적증명서 1부, 통장 사본
+7. 중복 수혜: 국가장학금과 함께 받을 수 있음
+8. 결과 발표: 2027. 2. 5.(금)
+9. 문의: 장학팀 031-000-0000`;
+
+const states = (text: string) => Object.fromEntries(checkNotice(text).map((item) => [item.key, item.state])) as Record<NoticeItemKey, string>;
+
+test("다 적힌 공지는 열 가지가 모두 있고 값도 그대로 읽는다", () => {
+  assert.deepEqual([...new Set(Object.values(states(FULL)))], ["ok"]);
+  assert.deepEqual(readNoticeFacts(FULL), {
+    startDate: "2027-01-11",
+    startTime: "09:00",
+    endDate: "2027-01-22",
+    endTime: "17:00",
+    grades: [2, 3, 4],
+    maxIncomeBand: 8,
+    minGpa: 3,
+    gpaScale: "4.5",
+    minCredits: 12,
+    amount: "1인당 100만 원",
+    docs: ["신청서", "성적증명서", "통장 사본"],
+    howToApply: "학과 사무실에 신청서 제출",
+    overlap: "국가장학금과 함께 받을 수 있음",
+    result: "2027. 2. 5.(금)",
+    contact: "장학팀 031-000-0000",
+  });
+});
+
+test("공문에 흔한 날짜 표기를 읽는다", () => {
+  const cases: readonly (readonly [string, string, string, string | null])[] = [
+    ["신청기간: 2026. 11. 24.(화) 09:00 ~ 2027. 1. 7.(목) 18:00", "2026-11-24", "2027-01-07", "18:00"],
+    ["접수 기간 : 2026.12.09(수) 10:00~12.11(금) 23:59", "2026-12-09", "2026-12-11", "23:59"],
+    ["신청 기간: 2027년 3월 2일 ~ 3월 12일 오후 6시까지", "2027-03-02", "2027-03-12", "18:00"],
+    ["신청 기간: 2026-12-22 09:00 ~ 2027-01-05 24:00", "2026-12-22", "2027-01-05", "23:59"],
+    ["신청 기간: 2026. 12. 28. ~ 1. 8.", "2026-12-28", "2027-01-08", null],
+    ["2027학년도 1학기 안내\n신청 기간: 3. 2.(화)부터 3. 5.(금) 17시까지", "2027-03-02", "2027-03-05", "17:00"],
+  ];
+  for (const [text, start, end, time] of cases) {
+    const facts = readNoticeFacts(text);
+    assert.deepEqual([facts.startDate, facts.endDate, facts.endTime], [start, end, time], text);
+  }
+});
+
+test("없는 날짜나 신청 기간이 아닌 기간은 신청 기간으로 읽지 않는다", () => {
+  for (const text of [
+    "신청 기간: 2027. 2. 30. ~ 2. 31.",
+    "근무 기간: 2027. 3. 2. ~ 6. 18.",
+    "결과 발표 기간: 2027. 2. 1. ~ 2. 5.",
+    "신청 기간: 3. 2. ~ 3. 5.",
+    "신청 기간: 추후 공지",
+  ]) {
+    assert.equal(readNoticeFacts(text).endDate, null, text);
+    assert.equal(states(text).period, "missing", text);
+  }
+});
+
+test("마감 시각은 기간 줄에 없으면 따로 적은 줄에서 읽는다", () => {
+  const text = "신청 기간: 2027. 1. 11. ~ 1. 22.\n마감 시각: 오후 5시까지\n결과 발표: 2월 5일 10:00";
+  assert.equal(readNoticeFacts(text).endTime, "17:00");
+  // 발표 시각을 마감 시각으로 읽으면 안 된다
+  assert.equal(readNoticeFacts("신청 기간: 2027. 1. 11. ~ 1. 22.\n결과 발표: 2월 5일 10:00까지").endTime, null);
+});
+
+test("모자란 내용은 unclear, 없는 내용은 missing이고 까닭과 문장 틀이 있다", () => {
+  const items = checkNotice("신청 기간: 2027. 1. 11. ~ 1. 22.\n신청 대상: 우수 학생\n성적 기준: 평점 3.0 이상\n결과 발표: 추후 공지\n문의: 장학팀");
+  const state = Object.fromEntries(items.map((item) => [item.key, item.state]));
+  assert.deepEqual(state, {
+    period: "ok",
+    closeTime: "missing",
+    target: "unclear",
+    grade: "unclear",
+    amount: "missing",
+    docs: "missing",
+    apply: "missing",
+    overlap: "missing",
+    result: "unclear",
+    contact: "unclear",
+  });
+  for (const item of items) {
+    assert.equal(item.tip === null, item.state === "ok", item.key);
+    assert.ok(item.ask.endsWith("?"));
+  }
+  assert.match(items.find((item) => item.key === "grade")?.tip ?? "", /4\.5 만점인지 4\.3 만점인지/);
+});
+
+test("모자란 줄 뒤에 제대로 적은 줄을 덧붙이면 채운 것으로 본다", () => {
+  const poor = "신청 대상: 우수 학생\n성적 기준: 평점 3.0 이상\n결과 발표: 추후 공지\n문의: 장학팀";
+  const state = states(`${poor}\n신청 대상: 3학년 재학생\n성적 기준: 평점 3.0/4.5 이상\n결과 발표: 2월 5일\n문의: 장학팀 031-000-0000`);
+  assert.deepEqual([state.target, state.grade, state.result, state.contact], ["ok", "ok", "ok", "ok"]);
+});
+
+test("빈칸이 남은 문장 틀을 넣어도 채운 것으로 세지 않는다", () => {
+  const filled = checkNotice("장학금 안내").map((item) => item.template).join("\n");
+  const state = states(`장학금 안내\n${filled}`);
+  for (const key of ["period", "closeTime", "contact", "result", "amount", "grade"] as const) {
+    assert.notEqual(state[key], "ok", key);
+  }
+});
+
+test("성적 제한이나 서류가 없다고 적은 것도 적은 것으로 본다", () => {
+  const state = states("성적 기준: 성적 제한 없음\n제출 서류: 없음");
+  assert.equal(state.grade, "ok");
+  assert.equal(state.docs, "ok");
+});
+
+test("규칙으로 쓴 안내 글에는 공지에 있는 것만 들어간다", () => {
+  const copy = writeNoticeCopy({ title: "도약 장학금", text: FULL, sourceUrl: "https://example.ac.kr/1" });
+  assert.match(copy.message, /^도약 장학금\n\n신청: 1월 11일\(월\) 09:00 ~ 1월 22일\(금\) 17:00\n대상: 2~4학년, 소득 8구간 이하, 평점 3\.0\/4\.5 이상, 12학점 이상 이수\n/);
+  assert.match(copy.message, /원문: https:\/\/example\.ac\.kr\/1$/);
+  assert.equal(copy.faqs.length, 10);
+  assert.deepEqual(inventedParts(`${copy.message.split("원문:")[0]} ${copy.faqs.map((faq) => faq.answer).join(" ")}`, FULL), []);
+
+  const short = writeNoticeCopy({ title: "도약 장학금", text: "신청 기간: 2027. 1. 11. ~ 1. 22." });
+  assert.equal(short.message, "도약 장학금\n\n신청: 1월 11일(월) ~ 1월 22일(금)");
+  assert.deepEqual(short.faqs.map((faq) => faq.question), ["언제부터 언제까지 신청하나요?"]);
+});
+
+test("AI가 지어낸 숫자와 틀린 요일을 잡고, 표기만 다른 것은 넘긴다", () => {
+  assert.deepEqual(inventedParts("1월 22일(금) 오후 5시까지, 1,000,000원", FULL), []);
+  assert.deepEqual(inventedParts("1월 25일까지 200만 원", FULL), ["25", "200"]);
+  assert.deepEqual(inventedParts("1월 22일(목)까지", FULL), ["1월 22일(목)"]);
+  assert.deepEqual(inventedParts("문의 031-123-0000", FULL), ["123"]);
+  assert.equal(koreanDate("2027-02-05"), "2월 5일(금)");
+  const facts = readNoticeFacts(FULL);
+  assert.equal(periodText({ ...facts, startDate: null }), "1월 22일(금) 17:00까지");
+  assert.equal(periodText({ ...facts, startDate: null, endDate: null }), null);
+});
+
+test("AI 답 형식(zod)과 모델에 넘기는 형식이 같다", () => {
+  assert.deepEqual(Object.keys(aiNoticeCopySchema.shape).sort(), [...AI_NOTICE_COPY_JSON_SCHEMA.required].sort());
+  assert.deepEqual(Object.keys(aiNoticeCopySchema.shape.faqs.element.shape).sort(), [...AI_NOTICE_COPY_JSON_SCHEMA.properties.faqs.items.required].sort());
+});

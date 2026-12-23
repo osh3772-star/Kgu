@@ -15,7 +15,7 @@ const calm: OwnerOverview = {
   recentAudit: [],
   newInquiries: 0,
   jobs: { draft: 0, verified: 0 },
-  aiUsage: { limit: 300, today: 17, explain: 5, jobs: 10, timetable: 2, refunded: 0, days: [{ date: "2026-12-23", count: 17 }] },
+  aiUsage: { limit: 300, today: 17, explain: 5, jobs: 10, timetable: 2, notice: 0, refunded: 0, days: [{ date: "2026-12-23", count: 17 }] },
   configuredKeys: [...SERVER_KEYS],
 };
 

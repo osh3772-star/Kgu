@@ -484,6 +484,10 @@ export function LandingView() {
               </li>
               <li>모르는 질문은 건너뛰어도 돼요. 아는 만큼만 채워져요.</li>
               <li>
+                AI가 읽은 학교 공지는 사람이 원문과 맞춰 본 뒤에만 공개해요.{" "}
+                <NavLink href="/admin">장학팀 화면</NavLink>을 가상 공지로 체험해 볼 수 있어요.
+              </li>
+              <li>
                 <NavLink href="/login">로그인</NavLink>하면 폰·PC 어디서든 이어 보고, 인턴·취업 AI 추천도 하루 20회까지 받아요.
               </li>
             </ul>
@@ -523,6 +527,7 @@ export function LandingView() {
           <NavLink href="/privacy">개인정보처리방침</NavLink>
           <NavLink href="/terms">이용약관</NavLink>
           <NavLink href="/contact">문의하기</NavLink>
+          <NavLink href="/admin">장학팀 화면</NavLink>
         </nav>
         <small className="z-copy">© 2026 대학생zip</small>
       </footer>

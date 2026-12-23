@@ -1480,6 +1480,48 @@ export function entryDraftFor(scholarship: Scholarship): {
   };
 }
 
+/** 공고에 적힌 대상 조건을 판정 규칙으로 바꾼다. 적히지 않은 조건은 넣지 않는다. */
+function rulesFromTarget(target: CalendarScheduleItem["target"]): ScholarshipRules {
+  return {
+    ...(target.grades?.length ? { years: target.grades } : {}),
+    ...(target.minSemester !== undefined ? { minSemesters: target.minSemester } : {}),
+    ...(target.maxSemester !== undefined ? { maxSemesters: target.maxSemester } : {}),
+    ...(target.majors?.length ? { majors: target.majors } : {}),
+    ...(target.fields?.length ? { fields: target.fields } : {}),
+    ...(target.requiresParttimeJob === true ? { requiresParttimeJob: true } : {}),
+    ...(target.maxIncomeBand !== undefined ? { maxBracket: target.maxIncomeBand } : {}),
+    ...(target.minGpa !== undefined ? { minGpa: target.minGpa } : {}),
+    ...(target.gpaScale !== undefined ? { minGpaScale: target.gpaScale } : {}),
+    ...(target.minCredits !== undefined ? { minCredits: target.minCredits } : {}),
+    ...(target.regions?.length ? { regions: target.regions } : {}),
+    ...(target.needAny?.length ? { needAny: target.needAny } : {}),
+  };
+}
+
+/**
+ * 장학팀이 대표 카드에 직접 연결해 승인한 공고(catalogKey)의 내용을 카드에 덮어쓴다.
+ * 공고에 적힌 것만 바꾸고 나머지는 카드의 공식 기준을 그대로 쓴다. 이름으로 짐작해 이은 공고에는 쓰지 않는다.
+ */
+function withNoticeDetails(card: Scholarship, item: CalendarScheduleItem): Scholarship {
+  const notice = rulesFromTarget(item.target);
+  const { minGpaRatio, minPercentile, minGpa, minGpaScale, minCredits, minCreditsByGrade, ...rest } = card.rules;
+  const rules: ScholarshipRules = {
+    ...rest,
+    // 같은 조건의 옛 기준과 새 기준이 함께 남지 않게 성적과 이수학점은 통째로 바꾼다
+    ...(notice.minGpa === undefined ? { minGpaRatio, minPercentile, minGpa, minGpaScale } : {}),
+    ...(notice.minCredits === undefined ? { minCredits, minCreditsByGrade } : {}),
+    ...notice,
+  };
+  return {
+    ...card,
+    rules: Object.fromEntries(Object.entries(rules).filter(([, value]) => value !== undefined)),
+    ...(item.amount ? { amount: item.amount } : {}),
+    ...(item.requiredDocuments?.length ? { docs: item.requiredDocuments.map((name) => doc(name)) } : {}),
+    ...(item.eligibility?.length ? { eligibilityLines: item.eligibility } : {}),
+    ...(item.howToApply ? { howToApply: item.howToApply } : {}),
+  };
+}
+
 /** 서버에서 검수 완료된 일정(CalendarScheduleItem)을 추천 탐색용 Scholarship으로 바꾼다. */
 export function scheduleToScholarship(item: CalendarScheduleItem): Scholarship {
   const deadline = item.endsAt ? item.endsAt.slice(0, 10) : null;
@@ -1527,18 +1569,7 @@ export function scheduleToScholarship(item: CalendarScheduleItem): Scholarship {
     generic: false,
     rules: {
       status: ["재학"],
-      ...(target.grades?.length ? { years: target.grades } : {}),
-      ...(target.minSemester !== undefined ? { minSemesters: target.minSemester } : {}),
-      ...(target.maxSemester !== undefined ? { maxSemesters: target.maxSemester } : {}),
-      ...(target.majors?.length ? { majors: target.majors } : {}),
-      ...(target.fields?.length ? { fields: target.fields } : {}),
-      ...(target.requiresParttimeJob === true ? { requiresParttimeJob: true } : {}),
-      ...(target.maxIncomeBand !== undefined ? { maxBracket: target.maxIncomeBand } : {}),
-      ...(target.minGpa !== undefined ? { minGpa: target.minGpa } : {}),
-      ...(target.gpaScale !== undefined ? { minGpaScale: target.gpaScale } : {}),
-      ...(target.minCredits !== undefined ? { minCredits: target.minCredits } : {}),
-      ...(target.regions?.length ? { regions: target.regions } : {}),
-      ...(target.needAny?.length ? { needAny: target.needAny } : {}),
+      ...rulesFromTarget(target),
       ...(criteriaKnown ? {} : { unverifiedCriteria: true }),
     },
     docs: (item.requiredDocuments ?? []).map((name) => doc(name)),
@@ -1610,7 +1641,7 @@ export function mergeCatalogWithSchedules(
         ? formatKstPeriod(match.startsAt, match.endsAt, match.recurringLabel)
         : item.period;
     return {
-      ...item,
+      ...(match.catalogKey ? withNoticeDetails(item, match) : item),
       period: nextPeriod,
       deadline: deadline && /^\d{4}-\d{2}-\d{2}$/.test(deadline) ? deadline : item.deadline,
       deadlineTime: timeMatch?.[1] ?? item.deadlineTime ?? null,

@@ -9,7 +9,7 @@
  * - AI 호출이 실패하면 refundAiDailyBudget으로 그 사용자의 횟수만 돌려준다(전체 횟수는 그대로).
  */
 
-export type AiBudgetFeature = "explain" | "jobs_recommend" | "timetable";
+export type AiBudgetFeature = "explain" | "jobs_recommend" | "timetable" | "notice_copy";
 
 export type AiBudgetEnv = {
   SUPABASE_URL?: string;
@@ -23,12 +23,15 @@ export type AiBudgetEnv = {
 
 /**
  * DB 함수(20261223000000_ai_daily_usage.sql)는 기능 이름을 explain·jobs_recommend만 받는다.
- * 시간표는 explain 칸을 빌리되 사용자 열쇠 앞에 timetable:을 붙여 설명 횟수와 섞이지 않게 센다.
+ * 시간표와 장학팀 안내 글은 explain 칸을 빌리되 사용자 열쇠 앞에 이름을 붙여 설명 횟수와 섞이지 않게 센다.
  */
 export const TIMETABLE_BUCKET_PREFIX = "timetable:";
+export const NOTICE_COPY_BUCKET_PREFIX = "notice:";
 
 function budgetBucket(feature: AiBudgetFeature, userId: string): { readonly feature: "explain" | "jobs_recommend"; readonly userId: string } {
-  return feature === "timetable" ? { feature: "explain", userId: `${TIMETABLE_BUCKET_PREFIX}${userId}` } : { feature, userId };
+  if (feature === "timetable") return { feature: "explain", userId: `${TIMETABLE_BUCKET_PREFIX}${userId}` };
+  if (feature === "notice_copy") return { feature: "explain", userId: `${NOTICE_COPY_BUCKET_PREFIX}${userId}` };
+  return { feature, userId };
 }
 
 export type AiBudgetResult =
@@ -57,6 +60,8 @@ export const DEFAULT_GUEST_TRIAL_LIMIT_JOBS = 1;
 export const DEFAULT_USER_LIMIT_TIMETABLE = 30;
 /** 비로그인은 주소(IP)로 센다. 학교 와이파이처럼 여럿이 한 주소를 같이 쓰는 곳을 생각해 넉넉히 둔다 */
 export const DEFAULT_GUEST_LIMIT_TIMETABLE = 20;
+/** 장학팀이 하루에 올리는 공지는 몇 건이다. 고쳐 가며 다시 쓰는 것까지 넉넉히 둔다 */
+export const DEFAULT_USER_LIMIT_NOTICE_COPY = 30;
 export const DEFAULT_GLOBAL_LIMIT = 300;
 
 const KST_OFFSET_MS = 9 * 3_600_000;
@@ -85,7 +90,9 @@ export function readAiBudgetLimits(
       ? parsePositiveLimit(env.AI_DAILY_USER_LIMIT_EXPLAIN, DEFAULT_USER_LIMIT_EXPLAIN)
       : feature === "timetable"
         ? parsePositiveLimit(env.AI_DAILY_USER_LIMIT_TIMETABLE, DEFAULT_USER_LIMIT_TIMETABLE)
-        : parsePositiveLimit(env.AI_DAILY_USER_LIMIT_JOBS, DEFAULT_USER_LIMIT_JOBS);
+        : feature === "notice_copy"
+          ? DEFAULT_USER_LIMIT_NOTICE_COPY
+          : parsePositiveLimit(env.AI_DAILY_USER_LIMIT_JOBS, DEFAULT_USER_LIMIT_JOBS);
   const globalLimit = parsePositiveLimit(env.AI_DAILY_GLOBAL_LIMIT, DEFAULT_GLOBAL_LIMIT);
   return { userLimit, globalLimit };
 }

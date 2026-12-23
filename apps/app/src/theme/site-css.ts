@@ -671,6 +671,53 @@ details.ai-box > .ai-body { margin-top: 12px; }
   .admin-span-2 { grid-column: auto; }
 }
 
+/* 공지 도우미(/admin): 왼쪽은 공지와 빠진 내용, 오른쪽은 그 공지로 만든 결과 */
+.nh { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
+.nh-col { min-width: 0; }
+.nh-form { margin-top: 14px; }
+.nh .nh-text { font-size: 16px; line-height: 1.75; field-sizing: content; min-height: 200px; max-height: 60vh; }
+.nh-msg { margin-top: 12px; }
+.nh-meter { height: 12px; margin: 12px 0 4px; border-radius: 6px; background: linear-gradient(var(--brand), var(--brand)) 0 / calc(100% * var(--v)) 100% no-repeat var(--brand-soft); }
+.nh-asks { list-style: none; margin: 0; padding: 0; }
+.nh-asks li { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.nh-asks li > div { min-width: 0; }
+.nh-asks strong { display: block; font-weight: 400; font-size: 17px; line-height: 1.4; }
+.nh-asks .btn { flex: none; }
+.nh-all { margin-top: 12px; }
+.nh-found { list-style: none; margin: 0; padding: 0; }
+.nh-found li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.nh-found b { font-weight: 400; color: var(--muted); }
+.nh-found span { overflow-wrap: anywhere; }
+.nh-preview { margin-top: 14px; padding: 16px; border-radius: 16px; border: 2px solid var(--line); background: var(--card2); }
+.nh-preview h3 { margin: 8px 0 10px; font-size: 19px; line-height: 1.35; overflow-wrap: anywhere; }
+.nh-preview dl { margin: 0; display: grid; gap: 6px; }
+.nh-preview dl > div { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; }
+.nh-preview dt { color: var(--muted); }
+.nh-preview dd { margin: 0; overflow-wrap: anywhere; }
+.nh-preview dd.none { color: var(--warn); }
+.nh-students { list-style: none; margin: 6px 0 0; padding: 0; }
+.nh-students li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.nh-students b { font-weight: 400; }
+.nh-students p { margin-top: 2px; font-size: 15px; color: var(--muted); }
+.nh-students .tag { flex: none; }
+.nh-publish { margin-top: 14px; }
+.nh-publish .row { margin-top: 10px; }
+.nh-done { color: var(--ok); }
+.nh-message { margin-top: 12px; padding: 14px 16px; border-radius: 14px; border: 2px solid var(--line); background: var(--card2); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+.nh-faq-head { margin-top: 20px; }
+.nh-faq-head h3 { font-size: 17px; }
+.nh-faqs { margin: 4px 0 0; }
+.nh-faqs > div { padding: 10px 0; border-top: 1px solid var(--line); }
+.nh-faqs > div:first-child { border-top: 0; }
+.nh-faqs dd { margin: 2px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 960px) { .nh { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .nh-asks li { flex-direction: column; align-items: stretch; }
+  .nh-all { width: 100%; }
+  .nh-publish .btn { flex: 1 1 100%; }
+}
+@media (forced-colors: active) { .nh-meter { forced-color-adjust: none; } }
+
 /* 개발자 대시보드(/dev). 크기를 견주는 막대는 남색 한 가지만 쓰고 숫자를 막대 끝에 붙인다. --v는 0~1 비율 */
 .dv-tabs { margin: 0; }
 /* 왼쪽: 방문자 → 관심 화면, 오른쪽: 확인할 것 → 어떤 사람들. 좁으면 한 줄로 쌓고 확인할 것을 방문자 바로 뒤로 올린다 */

@@ -106,11 +106,15 @@ test("서버 일정: 목록이 아니면 null", () => {
 
 test("서버 일정 가져오기: 주소·성공·실패·네트워크 오류", async () => {
   const urls: string[] = [];
-  const ok: typeof fetch = async (input) => {
+  const caches: (string | undefined)[] = [];
+  const ok: typeof fetch = async (input, init) => {
     urls.push(String(input));
+    caches.push(init?.cache);
     return jsonResponse({ schedules: [API_ROW] });
   };
   assert.equal((await fetchLiveSchedules("https://api.test/", ok))?.length, 1);
+  // 방금 공개한 공고가 브라우저에 저장된 옛 목록에 가려지지 않는다
+  assert.deepEqual(caches, ["no-cache"]);
   assert.deepEqual(urls, ["https://api.test/api/schedules"]);
 
   const bad: typeof fetch = async () => jsonResponse({}, 500);

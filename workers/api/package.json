@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/index.test.ts src/store.test.ts src/gemini.test.ts src/explain.test.ts src/kosaf.test.ts src/review.test.ts src/jev.test.ts src/hardening.test.ts src/admin-rbac.test.ts src/jobs.test.ts src/account-budget.test.ts src/youth-policy.test.ts src/contact.test.ts src/timetable.test.ts src/owner-ops.test.ts src/visits.test.ts"
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/index.test.ts src/store.test.ts src/gemini.test.ts src/explain.test.ts src/kosaf.test.ts src/review.test.ts src/jev.test.ts src/hardening.test.ts src/admin-rbac.test.ts src/jobs.test.ts src/account-budget.test.ts src/youth-policy.test.ts src/contact.test.ts src/timetable.test.ts src/owner-ops.test.ts src/visits.test.ts src/notice-copy.test.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261216.1",
