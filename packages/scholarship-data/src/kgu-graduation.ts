@@ -142,19 +142,21 @@ export const KGU_COMMON_GRADUATION = {
   sourceUrl: KGU_GRADUATION_RULE_URL,
 } as const;
 
-/** 이름을 확인한 필수교양 과목. aliases는 같은 요건을 채우는 다른 과목 이름(대학영어1~5 등) */
-export type GeneralCourse = CourseItem & { readonly aliases?: readonly string[] };
+/** 이름을 확인한 필수교양 과목. aliases는 같은 요건을 채우는 다른 과목 이름, hint는 고를 수 있는 과목이 여럿일 때 보여 줄 설명 */
+export type GeneralCourse = CourseItem & { readonly aliases?: readonly string[]; readonly hint?: string };
 
 export type GeneralRequirement = {
   readonly name: string;
   readonly credits: number;
   readonly note?: string;
-  /** 이 요건에 드는 과목 중 이름을 확인한 것. 외국어영역처럼 과목 목록이 없으면 비운다(추측하지 않는다). */
+  /** 이 요건에 드는 과목 중 이름을 확인한 것. 과목 목록이 없으면 비운다(추측하지 않는다). */
   readonly courses?: readonly GeneralCourse[];
   /** 핵심교양: KGU_CORE_AREAS 6개 영역 중 서로 다른 몇 개 영역에서 1과목씩 들어야 하는지. 영역이 다른 2022학번에는 적지 않는다 */
   readonly coreAreas?: number;
   /** 공학인증 대상자가 영역을 채우는 대신 듣는 핵심교양 과목. 둘 다 같은 영역이라 영역으로만 세면 모자라 보인다 */
   readonly accredited?: readonly string[];
+  /** accredited가 적힌 마지막 학번. 없으면 그 표의 모든 학번에 댄다 */
+  readonly accreditedUntil?: number;
 };
 
 export type GeneralEducationSpec = {
@@ -166,11 +168,36 @@ export type GeneralEducationSpec = {
 };
 
 const GE_THINKING: GeneralCourse = { name: "사고와 표현", credits: 3 };
-// 단계별 이름은 졸업인증제 외국어인증 기준의 "대학영어 1~5 총 15학점"에서 왔다. 필수는 그중 3학점이다.
+// 인성·기초교양 이름은 2025학년도 교육과정 책자 23·30쪽과 맞춰 봤다(docs/sources.md 12절).
 const GE_ENGLISH: GeneralCourse = {
   name: "대학영어",
   credits: 3,
-  aliases: ["대학영어1", "대학영어2", "대학영어3", "대학영어4", "대학영어5"],
+  aliases: ["대학영어1"],
+};
+// 책자 30쪽 "외영(외국어영역)" 14과목. 대학영어2~5는 필수 "대학영어"가 아니라 여기에 든다.
+const GE_FOREIGN: GeneralCourse = {
+  name: "외국어영역",
+  credits: 3,
+  hint: "대학영어2~5나 독일어·중국어·일본어·프랑스어·러시아어의 입문·회화 중 1과목",
+  aliases: [
+    "대학영어2",
+    "대학영어3",
+    "대학영어3(생활영어)",
+    "대학영어4",
+    "대학영어4(읽기와쓰기)",
+    "대학영어5",
+    "대학영어5(시사영어)",
+    "독일어입문",
+    "중국어입문",
+    "일본어입문",
+    "프랑스어입문",
+    "러시아어입문",
+    "독일어회화",
+    "러시아어회화",
+    "일본어회화",
+    "중국어회화",
+    "프랑스어회화",
+  ],
 };
 const GE_COMPUTING: GeneralCourse = { name: "컴퓨팅사고", credits: 3 };
 const GE_SOFTWARE: GeneralCourse = { name: "소프트웨어기초", credits: 3 };
@@ -181,10 +208,12 @@ const GE_LOCAL: GeneralCourse = { name: "지역문제의창의적해결", credit
 const GE_LOCAL_2023: GeneralCourse = { ...GE_LOCAL, aliases: ["창의적문제해결"] };
 const GE_CREATIVE: GeneralCourse = { name: "창의적 문제해결", credits: 3 };
 
+const ACCREDITED_COURSES: readonly string[] = ["공학윤리", "특허와기술개발"];
+
 const GE_COMMON_LANG: readonly GeneralRequirement[] = [
   { name: "사고와 표현", credits: 3, courses: [GE_THINKING] },
   { name: "대학영어", credits: 3, courses: [GE_ENGLISH] },
-  { name: "외국어영역", credits: 3 },
+  { name: "외국어영역", credits: 3, courses: [GE_FOREIGN] },
 ];
 
 export const KGU_GENERAL_EDUCATION: Readonly<
@@ -298,7 +327,7 @@ export const KGU_GENERAL_EDUCATION: Readonly<
           name: "핵심교양(2영역+)",
           credits: 6,
           coreAreas: 2,
-          accredited: ["공학윤리", "특허와기술개발"],
+          accredited: ACCREDITED_COURSES,
           note: "공학인증 대상자는 공학윤리·특허와기술개발 6학점",
         },
       ],
@@ -312,7 +341,7 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       required: [
         { name: "인성교양(진성애인성·지역문제 등)", credits: 6, courses: [GE_CHARACTER, GE_LOCAL] },
         { name: "핵심교양(6영역 각 1과목+)", credits: 18, coreAreas: 6 },
-        { name: "기초교양(언어·컴퓨팅사고)", credits: 12, courses: [GE_THINKING, GE_ENGLISH, GE_COMPUTING] },
+        { name: "기초교양(언어·컴퓨팅사고)", credits: 12, courses: [GE_THINKING, GE_ENGLISH, GE_FOREIGN, GE_COMPUTING] },
       ],
       sourceUrl: KGU_CURRICULUM_URL,
       note: "중앙 교육과정 구성 표 기준(적용 학번 명시는 미확인).",
@@ -323,7 +352,7 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       required: [
         { name: "인성교양(진성애인성·지역문제 등)", credits: 6, courses: [GE_CHARACTER, GE_LOCAL] },
         { name: "핵심교양(6영역 각 1과목+)", credits: 18, coreAreas: 6 },
-        { name: "기초교양(언어·SW기초)", credits: 12, courses: [GE_THINKING, GE_ENGLISH, GE_SOFTWARE] },
+        { name: "기초교양(언어·SW기초)", credits: 12, courses: [GE_THINKING, GE_ENGLISH, GE_FOREIGN, GE_SOFTWARE] },
       ],
       sourceUrl: KGU_CURRICULUM_URL,
       note: "중앙 교육과정 구성 표 기준(적용 학번 명시는 미확인).",
@@ -333,8 +362,9 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       minCredits: 21,
       required: [
         { name: "인성교양(진성애인성·지역문제 등)", credits: 6, courses: [GE_CHARACTER, GE_LOCAL] },
-        { name: "핵심교양(2영역+)", credits: 6, coreAreas: 2 },
-        { name: "기초교양(사고·영어·외국어)", credits: 9, courses: [GE_THINKING, GE_ENGLISH] },
+        // 공학인증 문구는 2025 책자 11쪽에 있고 2026 표에는 없다
+        { name: "핵심교양(2영역+)", credits: 6, coreAreas: 2, accredited: ACCREDITED_COURSES, accreditedUntil: 2025 },
+        { name: "기초교양(사고·영어·외국어)", credits: 9, courses: [GE_THINKING, GE_ENGLISH, GE_FOREIGN] },
       ],
       sourceUrl: KGU_CURRICULUM_URL,
       note: "중앙 교육과정 구성 표 기준(2025 파일은 공학인증 전문교양 6학점 별도 표기).",
@@ -2030,7 +2060,7 @@ export function generalEducationFor(
 export function courseKey(name: string): string {
   return name
     .normalize("NFKC")
-    .replace(/[\s·.,_()-]+/g, "")
+    .replace(/[\s·ᆞ・‧.,:_()-]+/g, "")
     .replace(/(?<![A-Za-z])(III|II|I)$/, (roman) => String(roman.length))
     .toLowerCase();
 }
@@ -2060,10 +2090,12 @@ export function coreRequirementFor(
 ): CoreRequirement | null {
   const item = generalEducationFor(major, admissionYear)?.required.find((entry) => entry.coreAreas !== undefined);
   if (!item?.coreAreas) return null;
-  return { needed: item.coreAreas, credits: item.credits, areas: KGU_CORE_AREAS, accredited: item.accredited ?? [] };
+  const year = parseEntryYear(admissionYear);
+  const inForce = item.accreditedUntil === undefined || (year !== null && year <= item.accreditedUntil);
+  return { needed: item.coreAreas, credits: item.credits, areas: KGU_CORE_AREAS, accredited: (inForce && item.accredited) || [] };
 }
 
-/** 여기서 셀 수 없는 필수교양(외국어영역, 2022학번 핵심교양 등)과 그 학점. 학생이 직접 확인하도록 알려 준다. */
+/** 여기서 셀 수 없는 필수교양(2022학번의 핵심교양과 진·성·애)과 그 학점. 학생이 직접 확인하도록 알려 준다. */
 export function uncountedGeneralEducation(
   spec: GeneralEducationSpec,
 ): readonly { readonly name: string; readonly credits: number }[] {

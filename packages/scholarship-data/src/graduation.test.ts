@@ -163,24 +163,38 @@ test("교양 A·B·C 그룹 최소학점이 입학년도 구간별로 맞는다"
 
 test("필수교양은 이름을 확인한 과목만 세고, 나머지는 학점으로 남긴다", () => {
   const names = (major: string, year: string) => generalRequiredCoursesFor(major, year).map((course) => course.name);
-  assert.deepEqual(names("경영학전공", "2024"), ["진성애인성", "지역문제의창의적해결", "사고와 표현", "대학영어", "소프트웨어기초"]);
-  assert.deepEqual(names("컴퓨터공학전공", "2026"), ["진성애인성", "지역문제의창의적해결", "사고와 표현", "대학영어"]);
+  const common = ["진성애인성", "지역문제의창의적해결", "사고와 표현", "대학영어", "외국어영역"];
+  assert.deepEqual(names("경영학전공", "2024"), [...common, "소프트웨어기초"]);
+  assert.deepEqual(names("국어국문학과", "2025"), [...common, "컴퓨팅사고"]);
+  assert.deepEqual(names("컴퓨터공학전공", "2026"), common);
   assert.deepEqual(names("경영학전공", "2021"), []);
   for (const byGroup of Object.values(KGU_GENERAL_EDUCATION)) {
     for (const spec of Object.values(byGroup)) {
-      const left = uncountedGeneralEducation(spec);
-      assert.ok(left.length > 0 && left.every((item) => item.credits > 0), spec.label);
       for (const item of spec.required) {
         const named = (item.courses ?? []).reduce((sum, course) => sum + (course.credits ?? 0), 0);
         assert.ok(named <= item.credits, `${spec.label} ${item.name}`);
       }
+      assert.ok(uncountedGeneralEducation(spec).every((item) => item.credits > 0), spec.label);
     }
   }
-  assert.deepEqual(uncountedGeneralEducation(KGU_GENERAL_EDUCATION["2025plus"].A), [
-    { name: "기초교양(언어·컴퓨팅사고)", credits: 3 },
+  // 2024학번부터는 모두 이름으로 셀 수 있고, 2022학번은 핵심교양 영역이 다르고 진·성·애 과목 이름을 모른다
+  for (const year of ["2024", "2025plus"] as const) {
+    for (const group of ["A", "B", "C"] as const) assert.deepEqual(uncountedGeneralEducation(KGU_GENERAL_EDUCATION[year][group]), [], `${year} ${group}`);
+  }
+  assert.deepEqual(uncountedGeneralEducation(KGU_GENERAL_EDUCATION["2022"].C), [
+    { name: "진·성·애(인성)", credits: 4 },
+    { name: "핵심교양(2영역+)", credits: 6 },
   ]);
-  // 영역이 다른 2022학번 핵심교양은 여전히 셀 수 없다
-  assert.deepEqual(uncountedGeneralEducation(KGU_GENERAL_EDUCATION["2022"].C).at(-1), { name: "핵심교양(2영역+)", credits: 6 });
+});
+
+test("대학영어2~5는 필수 대학영어가 아니라 외국어영역이다(2025 책자 30쪽)", () => {
+  const courses = generalRequiredCoursesFor("경영학전공", "2025");
+  const slot = (name: string) =>
+    courses.filter((course) => [course.name, ...(course.aliases ?? [])].some((item) => courseKey(item) === courseKey(name))).map((course) => course.name);
+  assert.deepEqual(slot("대학영어"), ["대학영어"]);
+  for (const name of ["대학영어2", "대학영어3(생활영어)", "대학영어4(읽기와쓰기)", "대학영어5(시사영어)", "일본어입문", "프랑스어회화"]) {
+    assert.deepEqual(slot(name), ["외국어영역"], name);
+  }
 });
 
 test("핵심교양 과목표는 책자처럼 6개 영역 122과목이고, 코드와 이름이 겹치지 않는다", () => {
@@ -188,7 +202,7 @@ test("핵심교양 과목표는 책자처럼 6개 영역 122과목이고, 코드
     KGU_CORE_AREAS.map((area) => [area.name, area.courses.length]),
     [
       ["인간의 본성과 공동체의 가치", 18],
-      ["사회와 정치·경제적 현실", 20],
+      ["사회와 정치경제적 현실", 20],
       ["역사와 다원적 세계", 22],
       ["과학기술과 현대문명", 20],
       ["심미적 공감과 삶의 토대", 23],
@@ -202,6 +216,28 @@ test("핵심교양 과목표는 책자처럼 6개 영역 122과목이고, 코드
     assert.ok(course.name.trim() === course.name && course.name.length > 1, course.name);
   }
   assert.equal(new Set(courses.map((course) => course.code)).size, courses.length);
+  // 개수와 코드가 맞아도 이름은 틀릴 수 있다. 책자 24~29쪽에서 뽑은 짝을 영역마다 맞춰 본다
+  const book: Readonly<Record<string, string>> = {
+    AT017: "에피소드로읽는서양철학의인물과사상",
+    AT023: "공동체의윤리와개인",
+    AS060: "현대사회와범죄",
+    AT015: "삶과노동인권",
+    AS421: "명저와문화콘텐츠읽기",
+    AS470: "다중매체로상상하는동아시아공동체",
+    AT049: "이공계학부생들을위한바이오기술의이해",
+    AS916: "공학윤리",
+    AT053: "긍정마인드와자기성장",
+    AS410: "서양연극인문학",
+    HJ099: "대중예술과감성시대의미학",
+    HJ098: "연기예술의이해와감상",
+    AS500: "호모나랜스:이야기하는인간",
+    AT061: "숲과인간",
+    AT067: "스포츠와삶",
+    AS441: "게임이론과성공적의사결정",
+    AT106: "좋은삶을위한배움과뇌과학",
+  };
+  const byCode = new Map(courses.map((course) => [course.code, course.name]));
+  for (const [code, name] of Object.entries(book)) assert.equal(byCode.get(code), name, code);
   const named = generalRequiredCoursesFor("경영학전공", "2024").concat(generalRequiredCoursesFor("국어국문학과", "2024"));
   const keys = [...courses.map((course) => courseKey(course.name)), ...new Set(named.map((course) => courseKey(course.name)))];
   assert.equal(new Set(keys).size, keys.length);
@@ -229,5 +265,7 @@ test("핵심교양 영역 기준은 6개 영역을 쓰는 학번에만 댄다", 
     ["과학기술과 현대문명"],
   );
   assert.deepEqual(coreRequirementFor("경영학전공", "2024")?.accredited, []);
-  assert.deepEqual(coreRequirementFor("컴퓨터공학전공", "2026")?.accredited, []);
+  // 공학인증 문구는 2024학번 안내와 2025 책자에만 있다. 학번을 모르면 대지 않는다
+  assert.deepEqual(coreRequirementFor("컴퓨터공학전공", "2025")?.accredited, accredited);
+  for (const year of ["2026", ""]) assert.deepEqual(coreRequirementFor("컴퓨터공학전공", year)?.accredited, [], year);
 });

@@ -1077,7 +1077,10 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
                     <span className="z-check-box" aria-hidden="true">{taken ? "✓" : ""}</span>
                     <span>
                       <strong>{course.name}</strong>
-                      <span className="z-course-meta">필수교양{course.credits !== null ? ` · ${course.credits}학점` : ""}</span>
+                      <span className="z-course-meta">
+                        필수교양{course.credits !== null ? ` · ${course.credits}학점` : ""}
+                        {course.hint ? ` · ${course.hint}` : ""}
+                      </span>
                     </span>
                     <em>{taken ? "이수 완료" : termOf(course.name) || "미이수"}</em>
                   </button>

@@ -93,8 +93,18 @@ export function classTone(classes: readonly TimetableClass[], name: string): num
 
 type TermId = { readonly year: number; readonly term: TermKey };
 
-/** 시간표에서 찾은 필수과목. kind는 전공필수·핵심교양 같은 구분, credits는 공식 표의 학점(모르면 null), terms는 그 과목이 있던 학기 */
-export type HeardCourse = { readonly name: string; readonly kind: string; readonly credits: number | null; readonly terms: readonly TermId[] };
+/** 시간표에서 찾은 필수과목 */
+export type HeardCourse = {
+  /** 채운 요건의 이름(재무관리, 외국어영역 등) */
+  readonly name: string;
+  /** 시간표에 적힌 이름이 요건 이름과 다를 때 그 이름(외국어영역을 채운 "일본어입문" 등) */
+  readonly heardAs: readonly string[];
+  /** 전공필수·필수교양·핵심교양 같은 구분 */
+  readonly kind: string;
+  /** 공식 표의 학점. 모르면 null */
+  readonly credits: number | null;
+  readonly terms: readonly TermId[];
+};
 
 /** 찾은 과목에 대한 학생의 답 */
 export type HeardAnswer = {
@@ -123,7 +133,7 @@ export function coursesToMark(
   if (!spec) return [];
   const ended = timetables
     .filter((item) => item.to < today)
-    .map(({ year, term, classes }) => ({ year, term, keys: new Set(classes.map((entry) => courseKey(entry.name))) }));
+    .map(({ year, term, classes }) => ({ year, term, names: new Map(classes.map((entry) => [courseKey(entry.name), entry.name])) }));
   const official = [
     ...ofKind("학부필수", spec.facultyRequired),
     ...ofKind("전공필수", spec.majorRequired),
@@ -137,13 +147,12 @@ export function coursesToMark(
   return official.flatMap((course) => {
     const key = courseKey(course.name);
     if (seen.has(key)) return [];
-    const keys = [course.name, ...(course.aliases ?? [])].map(courseKey);
-    const terms = ended
-      .filter((item) => keys.some((name) => item.keys.has(name)) && !skipped.has(skipId(item, course.name)))
-      .map(({ year, term }) => ({ year, term }));
-    if (terms.length === 0) return [];
+    const others = (course.aliases ?? []).map(courseKey);
+    const found = ended.filter((item) => [key, ...others].some((name) => item.names.has(name)) && !skipped.has(skipId(item, course.name)));
+    if (found.length === 0) return [];
     seen.add(key);
-    return [{ name: course.name, kind: course.kind, credits: course.credits, terms }];
+    const heardAs = [...new Set(found.flatMap((item) => others.flatMap((name) => item.names.get(name) ?? [])))];
+    return [{ name: course.name, heardAs, kind: course.kind, credits: course.credits, terms: found.map(({ year, term }) => ({ year, term })) }];
   });
 }
 
