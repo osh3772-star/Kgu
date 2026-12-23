@@ -296,3 +296,11 @@ Graph API Business Discovery는 대상이 비즈니스·크리에이터 계정�
 - TODO(확인 필요): 경기대 총학생회 공식 인스타그램 계정과 비즈니스·크리에이터 계정 여부, Meta Standard 액세스에서 Business Discovery 가능 여부. 학교 공식 계정은 `@kyonggi_univ`로 확인했지만 총학생회 계정은 아닙니다.
 - TODO(확인 필요): Firecrawl 단일 `/scrape`의 실제 User-Agent와 robots.txt 해석 방식은 API 키 없이 시험하지 못했습니다. Crawl 문서에는 robots.txt 기본 준수와 Enterprise 전용 `ignoreRobotsTxt`·`robotsUserAgent`만 확인했습니다. 경기대 robots.txt가 일반 에이전트에 `Disallow: /`이므로 경기대 자동 수집은 시도하지 않고 관리자 수동 등록을 기본 경로로 둡니다.
 - TODO(확인 필요): 학사일정은 학교 사정으로 바뀔 수 있고, 2027-1 개강일은 확인한 페이지 범위 밖입니다.
+
+## 캘린더 앱 아이콘
+
+캘린더 화면의 "휴대폰 캘린더에서도 보기"에서 어느 앱인지 알려 주려고 각 회사의 앱 아이콘을 모양과 색을 바꾸지 않고 쓴다. 상표는 각 회사의 것이고, 우리 로고나 광고에는 쓰지 않는다. 2026-12-23에 받았다.
+
+- 삼성 캘린더: Google Play `com.samsung.android.calendar`
+- 애플 캘린더: App Store `id1108185179`
+- 구글 캘린더: App Store `id909319292`

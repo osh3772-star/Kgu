@@ -612,8 +612,8 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .cs-app { display: grid; align-content: start; justify-items: center; gap: 2px; padding: 12px 6px; border-radius: 14px; border: 2px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
 .cs-app:hover { border-color: var(--brand); }
 .cs-app[aria-pressed=true] { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
-.cs-app img { width: auto; max-width: 100%; height: 72px; margin-bottom: 4px; object-fit: contain; }
-@media (max-width: 640px) { .cs-app img { height: 58px; } }
+/* 휴대폰에서 늘 보는 진짜 앱 아이콘. 흰 아이콘이 흰 칸에 묻히지 않게 옅은 그림자를 준다 */
+.cs-app img { width: 56px; height: 56px; margin-bottom: 6px; filter: drop-shadow(0 1px 2px rgba(16, 42, 70, .32)); }
 .cs-app b { font-size: 16px; font-weight: 800; }
 .cs-app span { font-size: 13px; color: var(--muted); }
 .cs-msg:not(:empty) { margin-top: 14px; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--line); font-weight: 600; }

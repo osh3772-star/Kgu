@@ -56,10 +56,10 @@ function toSyncInput(entry: CalendarEntry): SyncEntryInput {
   };
 }
 
-const APPS: readonly { readonly id: CalendarApp; readonly name: string; readonly sub: string; readonly image: string; readonly width: number }[] = [
-  { id: "galaxy", name: "갤럭시", sub: "삼성 캘린더", image: "/zip/galaxy.webp", width: 50 },
-  { id: "iphone", name: "아이폰", sub: "애플 캘린더", image: "/zip/iphone.webp", width: 50 },
-  { id: "google", name: "구글", sub: "모든 기기", image: "/zip/devices.webp", width: 88 },
+const APPS: readonly { readonly id: CalendarApp; readonly name: string; readonly sub: string; readonly image: string }[] = [
+  { id: "galaxy", name: "갤럭시", sub: "삼성 캘린더", image: "/zip/app-samsung.webp" },
+  { id: "iphone", name: "아이폰", sub: "애플 캘린더", image: "/zip/app-apple.webp" },
+  { id: "google", name: "구글", sub: "구글 캘린더", image: "/zip/app-google.webp" },
 ];
 
 /** 지금 쓰는 기기. 화면이 뜬 뒤에 알 수 있어서 처음에는 모두 모른다고 둔다(정적 HTML과 첫 그림이 같아야 한다) */
@@ -377,7 +377,7 @@ export function CalendarSync({
       <div className="cs-apps" role="group" aria-label="쓰는 캘린더">
         {APPS.map((item) => (
           <button key={item.id} type="button" className="cs-app" aria-pressed={app === item.id} onClick={() => choose(item.id)}>
-            <img src={item.image} alt="" width={item.width} height={72} />
+            <img src={item.image} alt="" width={56} height={56} />
             <b>{item.name}</b>
             <span>{item.sub}</span>
           </button>
