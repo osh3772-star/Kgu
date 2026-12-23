@@ -34,11 +34,14 @@ import {
   type SpecKey,
   type TopicKey,
 } from "../content/zip.ts";
-import { evaluateSchedule, type CalendarScheduleItem } from "./calendar-engine.ts";
+import { evaluateSchedule, type CalendarScheduleItem, type MatchEligibility } from "./calendar-engine.ts";
+import { pickCertificates } from "./cert-guide.ts";
 import {
   daysUntil,
   DEFAULT_PROFILE,
   effectiveBracket,
+  entryDraftFor,
+  evidenceOf,
   placeOf,
   scheduleCardIds,
   scheduleToScholarship,
@@ -47,8 +50,10 @@ import {
   type Fit,
   type ManagerProfile,
   type Prepared,
+  type Scholarship,
   type ScholarshipKind,
 } from "./manager-engine.ts";
+import { activeLangs, estimateType1, estimateType2, man, MIRAE_TYPE1_HREF, type1Items } from "./mirae-jobkki.ts";
 import { kstDay, todayKst } from "./month-grid.ts";
 import { jobSourceUrl } from "./source-link.ts";
 
@@ -225,6 +230,53 @@ export function splitTerms(left: number, load: number, required: readonly TermCo
   return terms;
 }
 
+// ── 졸업인증제 ──────────────────────────────────────────────────────────────
+
+/** 레벨로 나오는 말하기 시험의 순서(낮음 → 높음) */
+const SPEAKING_LEVELS = ["NL", "NM", "NH", "IL", "IM1", "IM2", "IM3", "IH", "AL", "AM", "AH"];
+
+/** 외국어인증 기준(졸업요건 안내의 일반 기준). 토익스피킹 90점은 2022년 6월부터 IL이다 */
+const LANGUAGE_CERT: Readonly<Record<string, number | string>> = {
+  toeic: 650,
+  toefl_ibt: 70,
+  new_teps: 245,
+  toeic_speaking_before_2022_06_04: 90,
+  toeic_speaking_after_2022_06_04: "IL",
+  opic: "IL",
+};
+
+export type GradCertCheck = {
+  /** 내 정보로 보아 기준을 넘었다. 화면에서 채운 영역으로 센다 */
+  readonly met: boolean;
+  readonly text: string;
+};
+
+/**
+ * 졸업인증제 영역을 내 정보(어학 점수, KGU+ 포인트, 복수전공)로 본다. 알 수 없으면 null.
+ * 기준 점수가 다를 수 있는 관광 계열과, 다니는 중인 복수전공은 채웠다고 하지 않고 참고만 적는다.
+ */
+export function gradCertCheck(id: string, profile: ManagerProfile): GradCertCheck | null {
+  if (id === "kguPlus") {
+    const { points } = estimateType2(profile);
+    if (points === null) return null;
+    return points >= 140 ? { met: true, text: `KGU+ ${points}점으로 기준을 넘었어요` } : { met: false, text: `KGU+ ${points}점, ${140 - points}점 더 모으면 돼요` };
+  }
+  if (id === "multiMajor") return profile.doubleMajor ? { met: false, text: "복수전공을 마치면 채워져요" } : null;
+  if (id !== "language") return null;
+  const passed = activeLangs(profile).find(({ test, score }) => {
+    const need = LANGUAGE_CERT[test];
+    if (typeof need === "number") return Number(score.replace(/[^0-9.]/g, "")) >= need;
+    return need !== undefined && SPEAKING_LEVELS.indexOf(score.trim().toUpperCase()) >= SPEAKING_LEVELS.indexOf(need);
+  });
+  if (!passed) return null;
+  const mine = estimateType1({ ...profile, hasCert: false }).langs.find((lang) => lang.test === passed.test && lang.score === passed.score);
+  const label = `${mine?.label ?? passed.test} ${passed.score}${/^\d+$/.test(passed.score.trim()) ? "점" : ""}`;
+  const higher = /관광|호텔|외식/.test(profile.major) && !(passed.test === "toeic" && Number(passed.score) >= 700);
+  return higher
+    ? { met: false, text: `${label}, 관광 계열은 기준이 더 높을 수 있어요. 학과에 확인해 주세요` }
+    : { met: true, text: `${label}, 기준을 넘었어요` };
+}
+
 // ── 장학금 ──────────────────────────────────────────────────────────────────
 
 export function incomeBand(bracket: number | null): IncomeBand | null {
@@ -270,6 +322,10 @@ export type FitItem = {
 export type FitGroups = Readonly<Record<Fit | "유형" | "준비", readonly FitItem[]>>;
 
 const NEED_WORDS: readonly (readonly [RegExp, string])[] = [
+  [/^공고 조건/, "공고 조건"],
+  [/^자격증|목록표/, "자격증 이름"],
+  [/^어학|어학 표|계열 그룹|점수를 숫자/, "어학 점수"],
+  [/(휴학생|졸업예정자)도/, "학적 조건"],
   [/석차/, "학과 석차"],
   [/올해/, "올해 공고"],
   [/백분위/, "백분위 점수"],
@@ -310,6 +366,30 @@ export function bandAmount(id: string, bracket: number | null): string | null {
   return null;
 }
 
+/**
+ * 내 정보로 정해지는 금액과 그 까닭. 정해지지 않으면 null이고, 그때는 공고 금액을 그대로 쓴다.
+ * 전체 금액표만 보여 주면 자격증을 넣어도 화면이 바뀌지 않아 무엇이 이어졌는지 알 수 없다.
+ */
+export function myAmount(id: string, profile: ManagerProfile): { readonly amount: string; readonly note: string } | null {
+  const bracket = effectiveBracket(profile);
+  const band = bandAmount(id, bracket);
+  if (band) return { amount: band, note: bracket === 0 ? "내 구간 금액이에요" : `내 ${bracket}구간 금액이에요` };
+  if (id === "mj1") {
+    const estimate = estimateType1(profile);
+    if (estimate.total === 0) return null;
+    return { amount: man(estimate.total), note: `${type1Items(estimate).map((item) => item.name).join(", ")} 기준이에요` };
+  }
+  if (id === "mj2") {
+    const { points, payout, reached, received, next } = estimateType2(profile);
+    if (points === null) return null;
+    if (payout > 0 && reached) return { amount: man(payout), note: `KGU+ ${points}점, ${reached.grade}등급이에요` };
+    if (!next) return null;
+    const amount = next.tier.amount - (received?.amount ?? 0);
+    return { amount: man(amount), note: `${next.need}점 더 모으면 ${next.tier.grade}등급이에요` };
+  }
+  return null;
+}
+
 function scholarshipAmount(id: string, amount: string, bracket: number | null): string {
   if (id === "nat1") return grantResult(incomeBand(bracket)).value;
   const short = SHORT_AMOUNTS[id];
@@ -336,7 +416,8 @@ export function fitGroups(
       id: scholarship.id,
       kind: scholarship.kind,
       name: scholarshipName(scholarship.name),
-      amount: scholarshipAmount(scholarship.id, scholarship.amount, bracket),
+      amount:
+        place === "next" ? (myAmount(scholarship.id, profile)?.amount ?? scholarshipAmount(scholarship.id, scholarship.amount, bracket)) : scholarshipAmount(scholarship.id, scholarship.amount, bracket),
       needs: [...new Set(gaps.filter((gap) => gap.tone === "need").map((gap) => needWord(gap.text)))],
       daysLeft: place === "now" ? daysUntil(scholarship.deadline, nowMs, scholarship.deadlineTime) : null,
     };
@@ -426,6 +507,11 @@ export function bestNextSpec(ranked: readonly RankedJob[]): { readonly key: Spec
   return best;
 }
 
+/** 첫 화면 예시 학생이 가진 자격증. 고른 전공의 첫 추천 자격증을 쓴다 */
+export function demoCertificate(student: DemoStudent): string {
+  return pickCertificates({ ...DEFAULT_PROFILE, major: demoMajor(student.major).name }, 1)[0]?.label ?? "";
+}
+
 /** 예시 학생을 장학닷컴 판정 규칙에 넣을 수 있는 모양으로 바꾼다. */
 export function demoProfile(student: DemoStudent): ManagerProfile {
   const major = demoMajor(student.major).name;
@@ -442,6 +528,7 @@ export function demoProfile(student: DemoStudent): ManagerProfile {
     credits: knows("credits") ? "18" : "",
     bracket: knows("bracket") ? "5" : "",
     hasCert: knows("cert"),
+    certs: knows("cert") ? [demoCertificate(student)] : [],
   };
 }
 
@@ -514,6 +601,36 @@ function surenessOf(
   const { eligibility } = evaluateSchedule(item, toCalendarProfile(profile), nowIso);
   if (eligibility === "mismatch") return null;
   return unknown ? 2 : eligibility === "check" ? 1 : 0;
+}
+
+export type ScheduleVerdict = {
+  readonly eligibility: MatchEligibility;
+  /** match면 맞는 까닭, 아니면 남은 것 */
+  readonly reasons: string[];
+  /** 이 공고가 보이는 장학금 목록의 카드. 세금·장려금과 이미 받은 장학금은 null */
+  readonly card: Scholarship | null;
+};
+
+/**
+ * 캘린더 카드의 판정. 장학금 목록이 쓴 판정(evaluations)을 그대로 쓴다.
+ * 캘린더가 따로 판정하면 평점이나 지역을 보지 않아, 목록에서 제외된 공고에 "내 조건 일치"가 붙는다(2026-12-23 운영에서 확인).
+ */
+export function scheduleVerdict(
+  item: CalendarScheduleItem,
+  profile: ManagerProfile,
+  evaluations: readonly Evaluation[],
+  nowIso: string,
+): ScheduleVerdict {
+  const ids = scheduleCardIds(item);
+  if (ids.length === 0) {
+    const { eligibility, reasons } = evaluateSchedule(item, toCalendarProfile(profile), nowIso);
+    return { eligibility, reasons, card: null };
+  }
+  const found = ids.map((id) => evaluations.find((entry) => entry.scholarship.id === id)).find((entry) => entry !== undefined);
+  if (!found) return { eligibility: "mismatch", reasons: ["이미 받았다고 표시한 장학금이에요"], card: null };
+  const { met, left } = evidenceOf(found);
+  const eligibility = !found.eligible ? "mismatch" : found.fit === "상" ? "match" : "check";
+  return { eligibility, reasons: [...(eligibility === "match" ? met : left)], card: found.scholarship };
 }
 
 /** 국가장학금 서류처럼 국가장학금에 딸린 일. 국가장학금이 안 되면 null, 되면 국가장학금만큼 확실하다. */
@@ -632,6 +749,8 @@ export type Todo = {
   readonly hot: boolean;
   /** 주요 버튼(공식 사이트나 사이트 안 화면) */
   readonly action: { readonly label: string; readonly href: string; readonly external: boolean } | null;
+  /** 준비함에 담은 장학금이면 서류가 얼마나 모였는지. 할 일을 따로 하나 더 만들지 않고 여기에 붙인다 */
+  readonly prep: { readonly label: string; readonly href: string } | null;
   readonly sourceUrl: string | null;
   readonly sureness: Sureness;
   readonly sort: number;
@@ -663,10 +782,15 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
   const left = leftCredits(profile);
   const reqCourses = remainingRequiredCourses(profile);
   const hasOfficialCourses = (officialRequiredCoursesFor(profile.major)?.length ?? 0) > 0;
-  const nextCourses = (splitTerms(left, plan.load, reqCourses)[0]?.blocks ?? [])
+  // 들은 과목을 하나도 안 적은 학생에게 1학년 과목을 "담아요"라고 하지 않는다. 1학년은 안 들은 것이 맞다
+  const knowsCourses = plan.takenCourses.length > 0 || plan.required.length > 0 || profile.year === "1";
+  const nextCourses = (knowsCourses ? (splitTerms(left, plan.load, reqCourses)[0]?.blocks ?? []) : [])
     .filter((block) => block.required)
     .map((block) => block.name);
   const all: Todo[] = [];
+  const preparedBy = new Map(prepared.map((item) => [item.sid, item]));
+  /** 할 일로 이미 올린 장학금 카드 → 그 할 일의 마감일 */
+  const covered = new Map<string, string>();
 
   const dated = (
     base: Pick<Todo, "id" | "topic" | "title" | "action" | "sourceUrl"> & {
@@ -678,8 +802,14 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
       readonly more?: string;
       readonly name: string;
       readonly sureness?: Sureness;
+      /** 이 할 일이 가리키는 장학금 카드 */
+      readonly card?: Scholarship | null;
     },
   ): void => {
+    const box = base.card ? preparedBy.get(base.card.id) : undefined;
+    if (base.card) covered.set(base.card.id, base.to);
+    // 준비함에서 제출 완료로 바꾼 장학금은 할 일이 아니다
+    if (box?.status === "제출 완료") return;
     if (isPastDate(base, today, nowMs)) return;
     const toEnd = dayGap(today, base.to);
     const toStart = dayGap(today, base.from);
@@ -698,6 +828,12 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
       right: open ? (toEnd > 0 ? `${toEnd}일 남음` : "오늘까지") : `${toStart}일 뒤`,
       hot: open && toEnd <= HOT_DAYS,
       action: base.action,
+      prep: box
+        ? {
+            label: box.docs.length > 0 ? `준비함 서류 ${box.docs.filter((row) => row.fileId !== "").length}/${box.docs.length}` : "준비함에 있어요",
+            href: "/prepare",
+          }
+        : null,
       sourceUrl: base.sourceUrl,
       sureness: base.sureness ?? 0,
       sort: open ? toEnd : toStart,
@@ -725,8 +861,40 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
       topic: "coins",
       action: apply,
       sureness,
+      card: evaluations.find((entry) => scheduleCardIds(item).includes(entry.scholarship.id))?.scholarship ?? null,
       // 앱이 판정하지 못한 조건을 할 일 옆에 적어, 안 되는 학생이 헛걸음하지 않게 한다
       ...(sureness === 2 ? { more: item.target.note ? `먼저 확인해요: ${item.target.note}` : "공고에서 조건을 먼저 확인해요" } : {}),
+    });
+  }
+
+  // 캘린더 공고로 따로 올라오지 않았지만 지금 신청할 수 있는 장학금(국가근로, 직접 추가한 장학금).
+  // 목록에서는 "지금 신청할 수 있어요"인데 할 일에 없으면 마감을 놓친다
+  for (const entry of evaluations) {
+    const { scholarship } = entry;
+    if (placeOf(entry, nowMs) !== "now" || !scholarship.deadline || covered.has(scholarship.id)) continue;
+    if (scholarship.appliedWith && covered.has(scholarship.appliedWith)) continue;
+    const endsAt = `${scholarship.deadline}T${scholarship.deadlineTime ?? "23:59"}:00+09:00`;
+    const name = shortTitle(scholarship.name);
+    const title = DOING.test(name) ? name : `${name} 신청`;
+    dated({
+      id: `card:${scholarship.id}`,
+      topic: "coins",
+      name: title,
+      title: toDo(title),
+      from: today,
+      to: scholarship.deadline,
+      endsAt,
+      until: untilText(endsAt),
+      action:
+        scholarship.org === "한국장학재단"
+          ? { label: "신청하러 가기", href: KOSAF_APPLY_URL, external: true }
+          : scholarship.sourceUrl
+            ? { label: "공고 보러 가기", href: scholarship.sourceUrl, external: true }
+            : null,
+      sourceUrl: scholarship.sourceUrl,
+      sureness: entry.fit === "상" ? 0 : scholarship.rules.unverifiedCriteria || scholarship.generic ? 2 : 1,
+      more: scholarship.notes?.[0] ?? "",
+      card: scholarship,
     });
   }
 
@@ -748,12 +916,16 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
           ? many
             ? `${nextCourses[0]}, ${nextCourses[1]} 등 ${nextCourses.length}과목을 담아요`
             : `${nextCourses.join(", ")}${objectParticle(last)} 담아요`
-          : "",
+          : item.course && !knowsCourses && reqCourses.length > 0
+            ? "필수과목에서 들은 과목을 체크하면 담을 과목을 알려 줘요"
+            : "",
     });
   }
 
   for (const item of prepared) {
     if (item.status === "제출 완료" || !/^\d{4}-\d{2}-\d{2}$/.test(item.deadline)) continue;
+    // 같은 장학금이 위에 있으면 거기에 준비함 표시를 붙였다. 마감일을 따로 고친 것만 하나 더 알려 준다
+    if (covered.get(item.sid) === item.deadline) continue;
     const name = nameOf(item.sid);
     if (!name) continue;
     dated({
@@ -797,6 +969,7 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
       right: "",
       hot: false,
       action: { label, href, external: false },
+      prep: null,
       sourceUrl: null,
       sureness: 0,
       sort: all.length,
@@ -807,6 +980,14 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
   }
   if (!hasOfficialCourses && plan.required.length === 0 && left > 0) {
     prep("required", "books", "남은 필수과목 적어 두기", "적어 두면 수강신청 때 알려 줘요", "적기", "#plan");
+  }
+  // 신청 기간은 아니지만 내 자격증·어학으로 받을 수 있는 돈. 장학금 탭에만 두면 다음 신청 때 놓친다
+  const jobkki = evaluations.find((entry) => entry.scholarship.id === "mj1" && placeOf(entry, nowMs) === "next");
+  const { total } = estimateType1(profile);
+  if (jobkki && total > 0) {
+    // 체크해도 다음 회차에는 다시 나오게 회차마다 다른 id를 쓴다
+    const round = entryDraftFor(jobkki.scholarship, nowMs).date ?? "";
+    prep(`mj1:${round}`, "coins", `자격증·어학 장학금 ${man(total)} 준비하기`, "신청은 보통 6월과 12월 첫째 주예요", "준비할 것 보기", MIRAE_TYPE1_HREF);
   }
   if (bracket === null) {
     prep("bracket", "coins", "내 지원구간 알아보기", "구간을 알면 장학금 금액이 정확해져요", "고르기", "#money");

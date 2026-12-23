@@ -26,10 +26,12 @@ import {
   demoResults,
   fitCount,
   fitGroups,
+  gradCertCheck,
   graduationCredits,
   grantResult,
   incomeBand,
   leftText,
+  myAmount,
   myResults,
   myResultStates,
   nextDate,
@@ -37,6 +39,7 @@ import {
   quickNeeds,
   rankJobs,
   remainingRequiredCourses,
+  scheduleVerdict,
   shortTitle,
   specsOf,
   splitTerms,
@@ -48,10 +51,13 @@ import {
   analyze,
   DEFAULT_PROFILE,
   DEFAULT_STATE,
+  evaluateScholarship,
   mergeCatalogWithSchedules,
   parseProfile,
+  scheduleToScholarship,
   withoutReceived,
   type ManagerProfile,
+  type Prepared,
 } from "../src/lib/manager-engine.ts";
 import { DEFAULT_PLAN, mergePlans, parsePlan } from "../src/lib/student-plan.ts";
 
@@ -164,7 +170,9 @@ test("장학금은 장학닷컴 판정 그대로 상·중·하로 나뉘고, 정
 
 test("할 일은 마감이 빠른 것부터, 지금과 나중으로 나뉜다", () => {
   const list = todos(student());
-  assert.deepEqual(list.now.map((item) => item.id), ["nat", "consent-2027-1"]);
+  // 국가근로는 캘린더 공고로 올라오지 않아도 신청 기간이면 할 일에 나온다. 다자녀는 국가장학금 신청서로 같이 하므로 따로 만들지 않는다
+  assert.deepEqual(list.now.map((item) => item.id), ["nat", "card:natwork", "consent-2027-1"]);
+  assert.deepEqual([list.now[1]?.title, list.now[1]?.sub], ["국가근로장학금 신청하기", "1월 7일 18시까지"]);
   assert.equal(list.now[0]?.headline, "지금은 국가장학금 1차 신청 기간이에요");
   assert.equal(list.now[0]?.title, "국가장학금 1차 신청하기");
   assert.equal(list.now[0]?.sub, "1월 7일 18시까지");
@@ -448,7 +456,7 @@ const nowIds = (profile: ManagerProfile, received: readonly string[] = []) =>
 
 test("할 일 제목은 마감이 더 빠른 공고보다 조건이 확실한 장학금이 먼저다", () => {
   const good = student({ gpa: "3.85", credits: "18", field: "이공·자연" });
-  assert.deepEqual(nowIds(good), ["nat", "consent-2027-1", "hscf", "emons", "hyean"]);
+  assert.deepEqual(nowIds(good), ["nat", "card:natwork", "consent-2027-1", "hscf", "emons", "hyean"]);
   const list = buildTodos({ profile: good, schedules: REAL, evaluations: judged(good, REAL), prepared: [], nameOf: () => null, nowMs: NOW }).now;
   assert.equal(list[0]?.headline, "지금은 국가장학금 1차 신청 기간이에요");
   // 앱이 판정하지 못한 조건은 할 일 옆에 적고, 제목으로 올라가도 단정하지 않는다
@@ -509,4 +517,92 @@ test("내 구간 금액은 구간을 알 때만 나오고, 숫자는 공고 금�
     assert.ok(text("nat3").includes(`${band.first}만`));
     if (band.third !== null) assert.ok(text("nat3").includes(`${band.third}만`));
   }
+});
+
+test("캘린더는 장학금 목록과 같은 판정을 보여 준다", () => {
+  const nowIso = new Date(NOW).toISOString();
+  for (const profile of [
+    student({ gpa: "3.0", credits: "18" }),
+    student({ gpa: "3.85", credits: "18", field: "이공·자연" }),
+    student({ gpa: "", credits: "", bracket: "" }),
+    student({ gpa: "4.2", credits: "18", status: "휴학" }),
+  ]) {
+    const evaluations = judged(profile, REAL);
+    for (const item of REAL) {
+      const verdict = scheduleVerdict(item, profile, evaluations, nowIso);
+      const card = evaluations.find((entry) => entry.scholarship.id === verdict.card?.id);
+      assert.ok(card, item.id);
+      assert.equal(verdict.eligibility !== "mismatch", card.eligible, item.id);
+      assert.equal(verdict.eligibility === "match", card.fit === "상", item.id);
+      assert.ok(verdict.reasons.length > 0, item.id);
+    }
+  }
+  // 2026-12-23까지 경기 학생에게도 "내 조건 일치"로 맨 위에 떴다
+  const mine = student({ gpa: "3.85", credits: "18" });
+  const region = REAL.find((item) => item.id === "hscf");
+  assert.ok(region);
+  const verdict = scheduleVerdict(region, mine, judged(mine, REAL), nowIso);
+  assert.deepEqual([verdict.eligibility, verdict.reasons], ["check", ["공고 조건: 부산·울산·경남 지역 고등학교 출신"]]);
+  // 캘린더에서 담은 국가장학금은 목록의 국가장학금 카드다. 다른 id로 담으면 준비함에서 찾지 못한다
+  assert.equal(scheduleVerdict(national, mine, judged(mine, REAL), nowIso).card?.id, "nat1");
+  assert.equal(scheduleVerdict(national, mine, judged(mine, REAL, ["nat1"]), nowIso).eligibility, "mismatch");
+});
+
+test("휴학생은 공고가 안 된다고 적었을 때만 뺀다", () => {
+  const verdict = (eligibility: string[], note: string, status: ManagerProfile["status"]) => {
+    const item = foundation("x", "장학생 모집", "2027-01-20T23:59:00+09:00", { note }, eligibility);
+    return evaluateScholarship(scheduleToScholarship(item), student({ gpa: "4.0", credits: "18", status }));
+  };
+  const silent = verdict(["국내 대학에서 한 학기 이상 수료"], "2027년 1학기에 재학 예정인 학생", "휴학");
+  assert.equal(silent.eligible, true);
+  assert.ok(silent.gaps.some((gap) => gap.text.includes("휴학생도 신청할 수 있는지")));
+  assert.equal(verdict(["휴학생, 졸업유예생 제외"], "", "휴학").eligible, false);
+  // 졸업예정자만 뺀 공고는 휴학생을 빼지 않는다
+  assert.equal(verdict(["2027년 2월 졸업 예정자 제외"], "", "휴학").eligible, true);
+  assert.equal(verdict(["2027년 2월 졸업 예정자 제외"], "", "졸업예정").eligible, false);
+});
+
+test("준비함에 담은 장학금은 할 일 하나로 합치고, 제출을 마치면 할 일에서 뺀다", () => {
+  const box = (status: Prepared["status"], deadline = "2027-01-07"): Prepared => ({
+    id: "p1", sid: "nat1", status, memo: "", deadline,
+    docs: [{ id: "d1", name: "재학증명서", cats: ["enrollment"], fileId: "f1" }, { id: "d2", name: "가족관계증명서", cats: ["income"], fileId: "" }],
+  });
+  const list = (item: Prepared) =>
+    buildTodos({ profile: student(), schedules: [national], evaluations: judged(student(), [national]), prepared: [item], nameOf: () => "국가장학금 Ⅰ유형", nowMs: NOW }).now;
+  const together = list(box("준비중"));
+  assert.deepEqual(together.map((todo) => todo.id), ["nat", "card:natwork", "consent-2027-1"]);
+  assert.deepEqual(together[0]?.prep, { label: "준비함 서류 1/2", href: "/prepare" });
+  assert.equal(list(box("제출 완료")).some((todo) => todo.id === "nat"), false);
+  // 학생이 마감일을 따로 고쳤으면 그날도 알려 준다
+  assert.ok(list(box("준비중", "2027-01-03")).some((todo) => todo.id === "prep:p1"));
+});
+
+test("들은 과목을 모르는 학생에게는 담을 과목을 짐작해 말하지 않는다", () => {
+  const more = (profile: ManagerProfile) => todos(profile).soon.find((item) => item.id === "register-2027-1")?.more ?? "";
+  assert.match(more(student({ year: "3" })), /들은 과목을 체크하면/);
+  assert.match(more(student({ year: "3" }, { takenCourses: ["경영학원론"] })), /담아요/);
+  assert.match(more(student({ year: "1" })), /담아요/);
+});
+
+test("졸업인증제는 넣어 둔 점수로 채운 영역을 알아본다", () => {
+  const mine = (patch: Partial<ManagerProfile>) => student({ hasLang: true, ...patch });
+  assert.equal(gradCertCheck("kguPlus", mine({ kguPoints: "240" }))?.met, true);
+  assert.deepEqual(gradCertCheck("kguPlus", mine({ kguPoints: "100" })), { met: false, text: "KGU+ 100점, 40점 더 모으면 돼요" });
+  assert.equal(gradCertCheck("language", mine({ langScores: [{ test: "toeic", score: "820" }] }))?.met, true);
+  assert.equal(gradCertCheck("language", mine({ langScores: [{ test: "toeic", score: "600" }] })), null);
+  assert.equal(gradCertCheck("language", mine({ langScores: [{ test: "opic", score: "im2" }] }))?.met, true);
+  assert.equal(gradCertCheck("language", mine({ langScores: [{ test: "opic", score: "NH" }] })), null);
+  // 관광 계열은 기준이 달라 채웠다고 하지 않는다
+  assert.equal(gradCertCheck("language", mine({ major: "호텔경영전공", langScores: [{ test: "toeic", score: "680" }] }))?.met, false);
+  assert.equal(gradCertCheck("multiMajor", mine({ doubleMajor: true }))?.met, false);
+  assert.equal(gradCertCheck("deepMajor", mine({})), null);
+});
+
+test("내 금액은 자격증·어학·포인트로 정해지면 표 대신 내 것을 보여 준다", () => {
+  const mine = student({ admissionYear: "2024", langGroup: "3", hasCert: true, certs: ["정보처리기사"], hasLang: true, langScores: [{ test: "toeic", score: "820" }], kguPoints: "240" });
+  assert.deepEqual(myAmount("mj1", mine), { amount: "50만원", note: "정보처리기사, TOEIC 820 기준이에요" });
+  assert.deepEqual(myAmount("mj2", mine), { amount: "30만원", note: "60점 더 모으면 C등급이에요" });
+  assert.deepEqual(myAmount("mj2", { ...mine, kguPoints: "430", type2Received: "C" }), { amount: "20만원", note: "KGU+ 430점, B등급이에요" });
+  assert.equal(myAmount("mj1", student()), null);
+  assert.equal(myAmount("cmerit", mine), null);
 });

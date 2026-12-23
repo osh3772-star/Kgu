@@ -1,10 +1,11 @@
-import { findKguDepartment, inferLangGroupForDepartment, type KguDepartment } from "@kgu/scholarship-data/departments";
+import { findKguDepartment } from "@kgu/scholarship-data/departments";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import { CertLangEditor } from "@/components/site/cert-lang-editor";
 import { DepartmentPicker } from "@/components/site/department-picker";
 import { Dropdown } from "@/components/site/dropdown";
+import { ReceivedTier } from "@/components/site/mirae-type2-panel";
 import { ExternalLink, NavLink, Shape } from "@/components/site/nav-link";
 import { JOB_CATEGORY_OPTIONS, JOB_REGION_OPTIONS, roleOptionsFor } from "@/content/job-catalog";
 import type { ShapeKind } from "@/content/screens";
@@ -20,6 +21,8 @@ import {
   REGIONS,
   sectionMissing,
   STATUSES,
+  withAdmissionYear,
+  withMajor,
   type FlagKey,
   type InfoSection,
   type ManagerProfile,
@@ -185,33 +188,6 @@ export function InfoView() {
   const matchedDept = findKguDepartment(profile.major);
   const matchedDept2 = profile.doubleMajor ? findKguDepartment(profile.major2) : null;
   const resolvedCollege = matchedDept?.college ?? profile.college;
-
-  const applyMajorChange = (rawMajor: string) => {
-    const dept = findKguDepartment(rawMajor);
-    if (!dept) {
-      setProfile({ major: rawMajor, college: "" });
-      return;
-    }
-    const inferredLangGroup = inferLangGroupForDepartment(dept, profile.admissionYear);
-    setProfile({
-      major: rawMajor,
-      college: dept.college,
-      ...(dept.field ? { field: dept.field } : {}),
-      ...(!profile.langGroup && inferredLangGroup ? { langGroup: inferredLangGroup } : {}),
-      ...(!profile.campus && dept.campus ? { campus: dept.campus } : {}),
-    });
-  };
-
-  const applyMajorSelect = (dept: KguDepartment) => {
-    const inferredLangGroup = inferLangGroupForDepartment(dept, profile.admissionYear);
-    setProfile({
-      major: dept.name,
-      college: dept.college,
-      field: dept.field,
-      ...(inferredLangGroup ? { langGroup: inferredLangGroup } : {}),
-      ...(!profile.campus && dept.campus ? { campus: dept.campus } : {}),
-    });
-  };
 
   const index = TABS.findIndex((item) => item.key === tab);
   const current = TABS[index] ?? TABS[0];
@@ -390,11 +366,7 @@ export function InfoView() {
               <Field name="major" label="학과·전공" important hint="목록에서 고르면 단과대학·계열이 자동으로 채워져요">
                 <DepartmentPicker
                   value={profile.major}
-                  onChange={applyMajorChange}
-                  onPick={(name) => {
-                    const dept = findKguDepartment(name);
-                    if (dept) applyMajorSelect(dept);
-                  }}
+                  onChange={(major) => setProfile(withMajor(profile, major))}
                   placeholder="예: 경영학부, AI컴퓨터공학부"
                 />
               </Field>
@@ -472,11 +444,7 @@ export function InfoView() {
               <Field label="입학년도" hint="졸업학점·교양 기준과 미래잡끼 어학 표가 학번마다 달라요">
                 <Dropdown
                   value={profile.admissionYear}
-                  onChange={(value) => {
-                    const dept = findKguDepartment(profile.major);
-                    const nextLangGroup = dept ? inferLangGroupForDepartment(dept, value) : null;
-                    setProfile({ admissionYear: value, langGroup: nextLangGroup ?? "" });
-                  }}
+                  onChange={(value) => setProfile(withAdmissionYear(profile, value))}
                   options={[
                     { value: "", label: "선택 안 함" },
                     ...ADMISSION_YEARS.map((year) => ({ value: year, label: `${year}년(${year.slice(2)}학번)` })),
@@ -617,9 +585,11 @@ export function InfoView() {
                 공인 어학 성적이 있어요
               </label>
             </div>
-            <CertLangEditor profile={profile} setProfile={setProfile} />
+            <div data-field="certs">
+              <CertLangEditor profile={profile} setProfile={setProfile} />
+            </div>
             <div className="grid" style={{ marginTop: 14 }}>
-              <Field label="지금 KGU+ 포인트" hint="BARUN > 비교과활동 > 나의 비교과내역 > KGU+포인트에서 확인해요">
+              <Field name="kguPoints" label="지금 KGU+ 포인트" hint="BARUN > 비교과활동 > 나의 비교과내역 > KGU+포인트에서 확인해요">
                 <input
                   type="text"
                   inputMode="numeric"
@@ -630,18 +600,7 @@ export function InfoView() {
                 />
               </Field>
               <Field label="미래잡끼 유형 2로 이미 받은 등급" hint="등급마다 한 번만 받고, 더 높은 등급은 차액만 받아요">
-                <Dropdown
-                  value={profile.type2Received}
-                  onChange={(value) =>
-                    setProfile({ type2Received: value === "A" || value === "B" || value === "C" ? value : "" })
-                  }
-                  options={[
-                    { value: "", label: "받은 적 없음" },
-                    { value: "C", label: "C등급(300점) 받았어요" },
-                    { value: "B", label: "B등급(400점) 받았어요" },
-                    { value: "A", label: "A등급(500점) 받았어요" },
-                  ]}
-                />
+                <ReceivedTier profile={profile} />
               </Field>
             </div>
             <div className="info-career-box">

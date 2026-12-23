@@ -6,11 +6,15 @@ import {
   estimateType1,
   KGU_PLUS_POINT_GUIDE,
   languageResultText,
+  man,
   TYPE1_GUIDE,
 } from "@/lib/mirae-jobkki";
 
-function man(won: number): string {
-  return `${(won / 10_000).toLocaleString("ko-KR")}만원`;
+/** 받을 금액. 이미 받았거나 같은 종류로 받은 것이 있으면 그 까닭을 적는다 */
+function payText(item: { readonly pay: number; readonly used: boolean }, amount: number): string {
+  if (item.used) return "이미 받았어요";
+  if (item.pay === amount) return man(amount);
+  return item.pay > 0 ? `차액 ${man(item.pay)}` : "같은 종류라 한 번만 받아요";
 }
 
 /**
@@ -38,9 +42,12 @@ export function MiraeType1Panel({
           <ul className="mj-list">
             {estimate.certs.map((cert) => (
               <li key={cert.name}>
-                <span>{cert.name}</span>
-                <span className="tag ok">
-                  자격증 {cert.grade}등급 · {man(cert.amount)}
+                <span>
+                  {cert.label}
+                  {cert.condition ? <span className="meta small"> ({cert.condition})</span> : null}
+                </span>
+                <span className={cert.pay > 0 ? "tag ok" : "tag gray"}>
+                  자격증 {cert.grade}등급 · {payText(cert, cert.amount)}
                   {cert.needsCheck ? " (원문 확인)" : ""}
                 </span>
               </li>
@@ -56,8 +63,10 @@ export function MiraeType1Panel({
                 <span>
                   {lang.label} {lang.score}
                 </span>
-                <span className={lang.result.status === "ok" ? "tag ok" : "tag gray"}>
-                  {languageResultText(lang.result)}
+                <span className={lang.pay > 0 ? "tag ok" : "tag gray"}>
+                  {lang.result.status === "ok" && lang.pay !== lang.result.amount
+                    ? `어학 ${lang.result.grade}등급 · ${payText(lang, lang.result.amount)}`
+                    : languageResultText(lang.result)}
                 </span>
               </li>
             ))}

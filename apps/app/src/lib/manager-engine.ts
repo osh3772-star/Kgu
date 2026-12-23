@@ -12,11 +12,12 @@
  * 브라우저·React에 기대지 않는 순수 함수만 둔다. node --test로 바로 검사한다.
  */
 
-import { findKguDepartment } from "@kgu/scholarship-data/departments";
-import { kguPlusScholarship } from "@kgu/scholarship-data/kgu-plus";
+import { findKguDepartment, inferLangGroupForDepartment } from "@kgu/scholarship-data/departments";
 import { googleCalendarLink, normalizeReminderDays } from "@kgu/shared/ics";
 
 import { formatKstPeriod, type CalendarScheduleItem } from "./calendar-engine.ts";
+import { findCertificate } from "./certificates.ts";
+import { estimateType2, type1Check } from "./mirae-jobkki.ts";
 import { DEFAULT_PLAN, parsePlan, type StudentPlan } from "./student-plan.ts";
 
 export type ScholarshipKind = "교내" | "교외";
@@ -63,6 +64,8 @@ export type ManagerProfile = {
   kguPoints: string;
   /** 미래잡끼 유형Ⅱ에서 이미 받은 가장 높은 등급(없으면 빈 값) */
   type2Received: "" | "A" | "B" | "C";
+  /** 미래잡끼 유형Ⅰ로 이미 받은 것(자격증 이름, "toeic 820"처럼 시험과 점수). 같은 것은 다시 신청할 수 없다 */
+  type1Used: string[];
   /** 제출 서류 준비용(선택, 본인만 봄): 이름·학번·연락처·캠퍼스 */
   realName: string;
   studentId: string;
@@ -119,6 +122,7 @@ export const DEFAULT_PROFILE: ManagerProfile = {
   langGroup: "",
   kguPoints: "",
   type2Received: "",
+  type1Used: [],
   realName: "",
   studentId: "",
   phone: "",
@@ -329,6 +333,8 @@ export type ScholarshipRules = {
   readonly minPercentile?: { readonly base: number; readonly lowIncome: number };
   /** 이 학기에 재학(복학)하면 받을 수 있다. 휴학·졸업예정이어도 빼지 않고 확인으로 남긴다. 예: "2027년 1학기" */
   readonly enrolledIn?: string;
+  /** 공고에 안 된다는 말이 없는 학적. 빼지 않고 확인으로 남긴다(공고에 없는 조건을 만들지 않는다) */
+  readonly askStatus?: readonly AcademicStatus[];
   /** 입학 후 첫 학기는 성적·이수학점 기준 면제 */
   readonly exemptFirst?: boolean;
   readonly minCredits?: number;
@@ -364,6 +370,8 @@ export type Scholarship = {
   readonly nextCycleHint?: string;
   /** 마감 후 미리 준비할 행동 안내(서류함·비교과 등). */
   readonly prepHint?: string;
+  /** 신청을 받는 달(학교의 연간 안내에 적힌 것만). 다음 공고를 확인할 날을 정할 때 쓴다 */
+  readonly applyMonths?: readonly number[];
   /** 서버(/api/schedules)에서 검수 완료된 공고인지 */
   readonly verifiedNotice?: boolean;
   readonly desc: string;
@@ -371,8 +379,10 @@ export type Scholarship = {
   readonly sourceLabel: string;
   /** 공식 기준을 다 알지 못한다(지난 학년도 안내, 학교 추천 등). 확인할 조건이 늘 하나 남아 적합도 '상'이 되지 않는다. */
   readonly generic: boolean;
-  /** generic일 때 무엇을 확인해야 하는지 */
+  /** 앱이 판정하지 못해 학생이 확인해야 하는 것(generic이거나 unverifiedCriteria일 때) */
   readonly confirm?: string;
+  /** 이 장학금의 신청서로 같이 신청한다(예: 다자녀는 국가장학금 신청서). 할 일을 두 번 만들지 않는다 */
+  readonly appliedWith?: string;
   /** 재단·지역마다 조건과 금액이 다른 유형(공고 하나가 아니다). 적합도를 매기지 않고 지금 모집 중인 공고를 찾아보게 한다. */
   readonly varies?: boolean;
   /** 판정에 넣지 않는 안내(예: 자격이 맞아도 학교가 뽑는다) */
@@ -466,6 +476,8 @@ export function evaluateScholarship(
     } else if (rules.enrolledIn) {
       const back = profile.status === "휴학" ? "복학" : "재학";
       add("need", `${rules.enrolledIn}에 ${back}하면 신청할 수 있어요 (지금: ${profile.status})`);
+    } else if (rules.askStatus?.includes(profile.status)) {
+      add("need", `${profile.status === "휴학" ? "휴학생" : "졸업예정자"}도 신청할 수 있는지 공고에서 확인해 주세요`);
     } else {
       add("fail", `${rules.status.join("·")} 학생만 신청할 수 있어요 (지금: ${profile.status})`);
     }
@@ -833,16 +845,8 @@ export function evaluateScholarship(
   }
 
   if (rules.needCertOrLang) {
-    const hasCert = profile.hasCert || profile.certs.length > 0;
-    const hasLang = profile.hasLang || profile.langScores.length > 0;
-    if (hasCert || hasLang) {
-      const what = [hasCert ? "자격증" : "", hasLang ? "어학 성적" : ""]
-        .filter(Boolean)
-        .join("·");
-      add("pass", `${what} 있음`);
-    } else {
-      add("fail", "공인 어학 성적이나 자격증을 취득하면 신청할 수 있어요", undefined, true);
-    }
+    const { tone, text } = type1Check(profile);
+    add(tone, text, undefined, true);
   }
 
   if (rules.minVolunteer !== undefined) {
@@ -882,23 +886,24 @@ export function evaluateScholarship(
   }
 
   if (rules.unverifiedCriteria) {
-    add("need", "공고의 세부 자격 조건을 아직 정리하지 못했어요. 원문에서 대상 조건을 확인해 주세요");
+    // 앱이 판정하지 못하는 조건은 무엇인지 그대로 적는다. "확인하세요"만 있으면 부산 고교 출신 전용인지 알 수 없다
+    add("need", scholarship.confirm ? `공고 조건: ${scholarship.confirm}` : "공고의 세부 자격 조건을 아직 정리하지 못했어요. 원문에서 대상 조건을 확인해 주세요");
   }
 
   if (scholarship.kguPlus) {
-    const points = /^\d+$/.test(profile.kguPoints) ? Number(profile.kguPoints) : null;
-    const rank = { "": 0, C: 1, B: 2, A: 3 } as const;
-    // 낮은 등급부터. 유형Ⅱ 등급표(공지)와 같다.
-    const tiers = [...kguPlusScholarship.tiers].sort((a, b) => a.min_points - b.min_points);
-    const reached = points === null ? undefined : [...tiers].reverse().find((tier) => points >= tier.min_points);
+    const { points, reached, received, next, certPoints, withCerts } = estimateType2(profile);
     if (points === null) {
       add("need", "KGU+ 포인트를 입력하거나 BARUN에서 확인하세요", { href: KGU_PLUS_URL, label: "미래잡끼 열기" });
-    } else if (!reached) {
-      add("fail", `KGU+ 포인트 ${points}점: C등급(${tiers[0]?.min_points ?? 300}점)까지 모자라요`, undefined, true);
-    } else if (rank[reached.grade] <= rank[profile.type2Received]) {
-      add("fail", `이미 ${profile.type2Received}등급을 받았어요. 더 높은 등급에 닿아야 해요`);
-    } else {
+    } else if (reached && !(received && received.minPoints >= reached.minPoints)) {
       add("pass", `KGU+ 포인트 ${points}점: ${reached.grade}등급까지 닿아요`);
+    } else if (received) {
+      add("fail", `이미 ${received.grade}등급을 받았어요. 더 높은 등급에 닿아야 해요`);
+    } else if (next) {
+      add("fail", `KGU+ 포인트 ${points}점: ${next.tier.grade}등급(${next.tier.minPoints}점)까지 ${next.need}점 남았어요`, undefined, true);
+    }
+    // 이미 신청했는지는 앱이 모르므로 받을 수 있다고만 말한다
+    if (certPoints > 0) {
+      add("info", `내 자격증으로 ${certPoints}점을 더 신청할 수 있어요${withCerts ? `. 받으면 ${withCerts.grade}등급이에요` : ""} (아직 신청 안 했다면)`);
     }
   }
 
@@ -1455,8 +1460,11 @@ export function parseEntries(raw: unknown): CalendarEntry[] {
   return entries.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
 }
 
-/** 장학금을 캘린더에 넣을 때 기본값: 마감일이 있으면 그날, 없으면 null(사용자가 날짜를 고른다) */
-export function entryDraftFor(scholarship: Scholarship): {
+/**
+ * 장학금을 캘린더에 넣을 때 기본값: 마감일이 남았으면 그날, 없으면 null(사용자가 날짜를 고른다).
+ * 마감이 지났으면 지난 날짜를 넣지 않고 "다음 공고 확인"으로 바꾼다. 신청하는 달을 아는 장학금만 그 2주 전을 채운다.
+ */
+export function entryDraftFor(scholarship: Scholarship, nowMs: number = Date.now()): {
   readonly title: string;
   readonly date: string | null;
   readonly memo: string;
@@ -1464,6 +1472,16 @@ export function entryDraftFor(scholarship: Scholarship): {
   readonly ref: string;
   readonly reminderDays: readonly number[];
 } {
+  if ((daysUntil(scholarship.deadline, nowMs, scholarship.deadlineTime) ?? 0) < 0) {
+    return {
+      title: `${scholarship.name} 다음 공고 확인`,
+      date: nextNoticeCheck(scholarship.applyMonths ?? [], nowMs),
+      memo: scholarship.nextCycleHint ?? "",
+      url: scholarship.sourceUrl,
+      ref: `sch:${scholarship.id}`,
+      reminderDays: [0],
+    };
+  }
   return {
     title: scholarship.deadline ? `${scholarship.name} 마감` : scholarship.name,
     date: scholarship.deadline,
@@ -1478,6 +1496,18 @@ export function entryDraftFor(scholarship: Scholarship): {
     ref: `sch:${scholarship.id}`,
     reminderDays: [7, 3, 1],
   };
+}
+
+/** 다음 신청 달이 시작하기 2주 전(그 전에 공고가 나온다). 신청하는 달을 모르면 null */
+function nextNoticeCheck(months: readonly number[], nowMs: number): string | null {
+  const today = kstDateStr(nowMs);
+  const year = Number(today.slice(0, 4));
+  return (
+    [year, year + 1]
+      .flatMap((y) => months.map((month) => new Date(Date.UTC(y, month - 1, 1) - 14 * 86_400_000).toISOString().slice(0, 10)))
+      .sort()
+      .find((day) => day > today) ?? null
+  );
 }
 
 /** 공고에 적힌 대상 조건을 판정 규칙으로 바꾼다. 적히지 않은 조건은 넣지 않는다. */
@@ -1520,6 +1550,19 @@ function withNoticeDetails(card: Scholarship, item: CalendarScheduleItem): Schol
     ...(item.eligibility?.length ? { eligibilityLines: item.eligibility } : {}),
     ...(item.howToApply ? { howToApply: item.howToApply } : {}),
   };
+}
+
+/**
+ * 공고 글이 휴학생·졸업예정자를 뺀다고 적었는지 본다. 적혀 있을 때만 제외하고, 말이 없으면 확인으로 남긴다.
+ * 예전에는 모든 공고에 "재학생만"을 붙여, 휴학증명서를 받는 장학금까지 휴학생에게 숨겼다(2026-12-23 운영에서 확인).
+ */
+function statusRuleOf(item: CalendarScheduleItem): Pick<ScholarshipRules, "status" | "askStatus"> {
+  const lines = [...(item.eligibility ?? []), item.target.note ?? ""];
+  const excluded = (who: RegExp): boolean => lines.some((line) => who.test(line) && /제외|불가|안 돼|받을 수 없/.test(line));
+  const ask: AcademicStatus[] = [];
+  if (!excluded(/휴학/)) ask.push("휴학");
+  if (!excluded(/졸업\s*예정/)) ask.push("졸업예정");
+  return { status: ["재학"], ...(ask.length > 0 ? { askStatus: ask } : {}) };
 }
 
 /** 서버에서 검수 완료된 일정(CalendarScheduleItem)을 추천 탐색용 Scholarship으로 바꾼다. */
@@ -1569,8 +1612,9 @@ export function scheduleToScholarship(item: CalendarScheduleItem): Scholarship {
     sourceUrl: item.sourceUrl,
     sourceLabel: item.sourceLabel || "공식 공지 원문",
     generic: false,
+    ...(target.note?.trim() ? { confirm: target.note.trim() } : {}),
     rules: {
-      status: ["재학"],
+      ...statusRuleOf(item),
       ...rulesFromTarget(target),
       ...(criteriaKnown ? {} : { unverifiedCriteria: true }),
     },
@@ -1774,11 +1818,64 @@ export function ageRangeFromBirthYear(
   return [age - 1, age];
 }
 
+/** 목록표의 같은 자격증인지. "컴활 1급"과 "컴퓨터활용능력 1급"은 같다 */
+function sameCertificate(a: string, b: string): boolean {
+  return a.trim() === b.trim() || (findCertificate(a)?.label ?? a) === (findCertificate(b)?.label ?? b);
+}
+
+/** 내 자격증에 더한다. 내 정보, 서류함, 전공 자격증 안내가 모두 이것으로 넣어 한 곳에 모인다. 이미 있으면 그대로 */
+export function withCertificate(profile: ManagerProfile, name: string): Partial<ManagerProfile> {
+  const typed = name.trim().slice(0, 80);
+  if (!typed) return {};
+  if (profile.certs.some((mine) => sameCertificate(mine, typed))) return profile.hasCert ? {} : { hasCert: true };
+  if (profile.certs.length >= CERTS_MAX) return {};
+  return { certs: [...profile.certs, findCertificate(typed)?.label ?? typed], hasCert: true };
+}
+
+/** 내 자격증에서 뺀다. 마지막 하나를 빼면 "자격증이 있어요"도 끈다 */
+export function withoutCertificate(profile: ManagerProfile, name: string): Partial<ManagerProfile> {
+  const certs = profile.certs.filter((mine) => !sameCertificate(mine, name));
+  return { certs, ...(certs.length === 0 ? { hasCert: false } : {}) };
+}
+
+/** 학과·입학년도를 알 때 어학 지급표의 계열 그룹. 모르면 빈 값 */
+function langGroupFor(major: string, admissionYear: string): string {
+  const dept = findKguDepartment(major);
+  return (dept && inferLangGroupForDepartment(dept, admissionYear)) ?? "";
+}
+
+/**
+ * 학과를 바꿀 때 같이 바뀌는 값(단과대·계열·캠퍼스·어학 그룹).
+ * 시작 질문, 내 정보, 인턴·취업이 모두 이 함수를 쓴다. 한 곳이라도 빠지면 그 화면으로 들어온 학생은 토익을 넣어도 0원이 된다.
+ */
+export function withMajor(profile: ManagerProfile, major: string): Partial<ManagerProfile> {
+  const dept = findKguDepartment(major);
+  const before = findKguDepartment(profile.major);
+  // 학생이 직접 고른 값은 두고, 전 학과에서 저절로 들어간 값만 새 학과 것으로 바꾼다
+  const autoField = before !== null && profile.field === before.field;
+  const autoCampus = !profile.campus || profile.campus === before?.campus;
+  return {
+    major,
+    college: dept?.college ?? "",
+    ...(dept?.field ? { field: dept.field } : autoField ? { field: "" } : {}),
+    ...(autoCampus ? { campus: dept?.campus ?? "" } : {}),
+    ...(dept ? { langGroup: langGroupFor(major, profile.admissionYear) } : {}),
+  };
+}
+
+/** 입학년도를 바꿀 때 같이 바뀌는 값. 어학 지급표가 학번마다 다르다 */
+export function withAdmissionYear(profile: ManagerProfile, admissionYear: string): Partial<ManagerProfile> {
+  return { admissionYear, langGroup: langGroupFor(profile.major, admissionYear) };
+}
+
 export function parseProfile(raw: unknown): ManagerProfile {
   const record = isRecord(raw) ? raw : {};
   const base = DEFAULT_PROFILE;
   const major = str(record["major"]);
   const matchedDept = findKguDepartment(major);
+  const admissionYear = /^\d{4}$/.test(str(record["admissionYear"])) ? str(record["admissionYear"]) : "";
+  const certs = [...new Set(strings(record["certs"]).map((name) => name.trim().slice(0, 80)).filter(Boolean))].slice(0, CERTS_MAX);
+  const langScores = parseLangScores(record["langScores"]);
   return {
     school: str(record["school"], base.school),
     college: matchedDept?.college || str(record["college"]).trim().slice(0, 60),
@@ -1794,23 +1891,23 @@ export function parseProfile(raw: unknown): ManagerProfile {
     gpaMax: oneOf(record["gpaMax"], GPA_SCALES, "4.5"),
     credits: str(record["credits"]),
     volunteer: str(record["volunteer"]),
-    hasCert: bool(record["hasCert"]),
-    hasLang: bool(record["hasLang"]),
-    admissionYear: /^\d{4}$/.test(str(record["admissionYear"])) ? str(record["admissionYear"]) : "",
+    // 이름만 있고 표시가 없는 예전 값은 "있어요"로 읽는다. 학생이 끈 것(false)은 그대로 둔다
+    hasCert: record["hasCert"] === undefined ? certs.length > 0 : bool(record["hasCert"]),
+    hasLang: record["hasLang"] === undefined ? langScores.length > 0 : bool(record["hasLang"]),
+    admissionYear,
     birthYear: (() => {
       const y = str(record["birthYear"]).trim();
       if (!/^\d{4}$/.test(y)) return "";
       const n = Number(y);
       return n >= 1960 && n <= 2015 ? y : "";
     })(),
-    certs: [...new Set(strings(record["certs"]).map((name) => name.trim().slice(0, 80)).filter(Boolean))].slice(
-      0,
-      CERTS_MAX,
-    ),
-    langScores: parseLangScores(record["langScores"]),
-    langGroup: oneOf(record["langGroup"], LANG_GROUPS, ""),
+    certs,
+    langScores,
+    // 시작 질문으로 학과만 넣은 학생은 비어 있다. 학과와 학번으로 채운다
+    langGroup: oneOf(record["langGroup"], LANG_GROUPS, "") || langGroupFor(major, admissionYear),
     kguPoints: str(record["kguPoints"]).replace(/\D/g, "").slice(0, 5),
     type2Received: oneOf(record["type2Received"], ["", "A", "B", "C"] as const, ""),
+    type1Used: [...new Set(strings(record["type1Used"]).map((name) => name.trim().slice(0, 80)).filter(Boolean))].slice(0, CERTS_MAX + LANG_SCORES_MAX),
     realName: str(record["realName"]).trim().slice(0, 30),
     studentId: str(record["studentId"]).replace(/\D/g, "").slice(0, 12),
     phone: str(record["phone"]).replace(/[^0-9-]/g, "").slice(0, 15),

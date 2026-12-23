@@ -188,12 +188,18 @@ test("findMiraeJobkkiBenefitForItem은 자격증·어학을 미래잡끼 유형�
   const cert = findMiraeJobkkiBenefitForItem("정보처리기사");
   assert.ok(cert);
   assert.match(cert.label, /미래잡끼 유형Ⅰ/);
-  assert.equal(cert.href, "/recommend");
+  // 목록만 열면 이번 신청이 끝난 미래잡끼는 안 보인다. 상세 창을 바로 연다
+  assert.equal(cert.href, "/recommend?open=mj1");
+  // 공고는 "컴퓨터활용능력 1급"처럼 적고, 기술 이름만 적기도 한다
+  assert.match(findMiraeJobkkiBenefitForItem("컴퓨터활용능력 1급")?.label ?? "", /C등급 · 10만원/);
+  assert.match(findMiraeJobkkiBenefitForItem("SQL")?.label ?? "", /SQLD 따면 .*30만원/);
 
   const lang = findMiraeJobkkiBenefitForItem("토익 700점");
   assert.ok(lang);
   assert.match(lang.label, /어학/);
 
+  // 공모전 수상은 돈이 아니라 KGU+ 포인트로 이어진다
+  assert.deepEqual(findMiraeJobkkiBenefitForItem("공모전 수상")?.href, "/recommend?open=mj2");
   assert.equal(findMiraeJobkkiBenefitForItem("Figma"), null);
 });
 

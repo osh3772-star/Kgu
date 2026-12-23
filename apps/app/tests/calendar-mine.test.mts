@@ -66,14 +66,33 @@ test("저장된 상태에 entries가 없으면 빈 목록이다", () => {
 test("entryDraftFor는 마감일이 있으면 그날로, 금액·기간을 메모에 넣는다", () => {
   const nat1 = SCHOLARSHIP_CATALOG.find((item) => item.id === "nat1");
   assert.ok(nat1);
-  const draft = entryDraftFor(nat1);
+  const open = Date.parse("2026-12-23T12:00:00+09:00");
+  const draft = entryDraftFor(nat1, open);
   assert.equal(draft.date, "2027-01-07");
   assert.equal(draft.ref, "sch:nat1");
   assert.match(draft.title, /마감$/);
   assert.match(draft.memo, /금액: .*600만/);
   const cmerit = SCHOLARSHIP_CATALOG.find((item) => item.id === "cmerit");
   assert.ok(cmerit);
-  assert.equal(entryDraftFor(cmerit).date, null);
+  assert.equal(entryDraftFor(cmerit, open).date, null);
+});
+
+test("마감이 지난 장학금은 지난 날짜 대신 다음 공고를 확인할 날을 넣는다", () => {
+  const byId = (id: string) => {
+    const found = SCHOLARSHIP_CATALOG.find((item) => item.id === id);
+    assert.ok(found, id);
+    return found;
+  };
+  const closed = Date.parse("2026-12-23T12:00:00+09:00");
+  const mj1 = entryDraftFor(byId("mj1"), closed);
+  assert.equal(mj1.title, "미래잡끼 장학금 유형Ⅰ (어학·자격증) 다음 공고 확인");
+  // 학교 연간 안내는 6월·12월 첫째 주 신청이다. 그 2주 전
+  assert.equal(mj1.date, "2027-05-18");
+  assert.equal(entryDraftFor(byId("mj1"), Date.parse("2027-06-20T12:00:00+09:00")).date, "2027-11-17");
+  // 신청하는 달을 모르는 장학금은 날짜를 지어내지 않는다
+  assert.equal(entryDraftFor(byId("nat1"), Date.parse("2027-01-20T12:00:00+09:00")).date, null);
+  // 마감 전이면 전과 같다
+  assert.equal(entryDraftFor(byId("mj1"), Date.parse("2026-12-01T12:00:00+09:00")).date, "2026-12-04");
 });
 
 test("목록의 금액은 출처 있는 숫자로 채웠다", () => {

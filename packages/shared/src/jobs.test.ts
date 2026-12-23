@@ -365,3 +365,38 @@ test("화면에 보여 주는 점수 구성은 합이 100점이고, 조건이 �
   };
   assert.equal(evaluateJobForStudent(job, perfect, NOW).score, 100);
 });
+
+test("희망 직무를 안 고른 학생은 학과와 가까운 직무 공고가 먼저 온다", () => {
+  const base = SAMPLE_JOBS[0]!;
+  const post = (id: string, jobCategories: JobPosting["jobCategories"], over: Partial<JobPosting> = {}): JobPosting => ({
+    ...base, id, title: id, jobCategories, majors: [], fields: [], targetGrades: [], preferredSkills: [], requiredSpecs: [], ...over,
+  });
+  // 2026-12-23 운영에서 회계 전공 학생의 맨 위 30건이 의사 초빙·운전원 공고였다
+  const doctor = post("의사 초빙", ["health_medical"], { requiredSpecs: ["cert"], requirements: ["전문의자격증 소지자"] });
+  const office = post("회계 사무", ["business_finance"]);
+  const student: CareerProfile = {
+    ...DEV_PROFILE, major: "회계세무학전공", field: "인문·사회", targetRoles: [], certs: ["전산세무 2급"], specs: ["cert"], skills: [],
+  };
+  const [first, second] = rankJobPostings([doctor, office], student, NOW);
+  assert.equal(first?.job.id, "회계 사무");
+  assert.ok(first?.matched.includes("전공과 가까운 직무"));
+  assert.equal(second?.matched.length, second?.matched.filter((item) => item !== "자격증").length);
+  // 희망 직무를 고르면 그것이 먼저다
+  assert.ok(evaluateJobForStudent(office, { ...student, targetRoles: ["business_finance"] }, NOW).score > (first?.score ?? 0));
+});
+
+test("공고가 찾는 자격증은 이름과 급수가 맞을 때만 맞는 조건으로 센다", () => {
+  const job: JobPosting = {
+    ...SAMPLE_JOBS[0]!, id: "cert-name", requiredSpecs: ["cert"], requiredCerts: [],
+    requirements: ["컴퓨터활용능력 1급 이상 소지자 우대"], preferred: ["정보처리기사 우대"], evidenceQuote: "",
+  };
+  const with_ = (certs: string[]) => evaluateJobForStudent(job, { ...DEV_PROFILE, certs }, NOW);
+  assert.ok(with_(["정보처리기사"]).matched.includes("정보처리기사"));
+  assert.ok(with_(["컴퓨터활용능력 1급"]).matched.includes("컴퓨터활용능력 1급"));
+  const lower = with_(["컴퓨터활용능력 2급"]);
+  assert.equal(lower.matched.includes("컴퓨터활용능력 2급"), false);
+  assert.ok(lower.checkItems.some((item) => item.includes("내 자격증인지")));
+  assert.ok(lower.score < with_(["컴퓨터활용능력 1급"]).score);
+  // 자격증이 하나도 없으면 전처럼 부족한 스펙으로 남는다
+  assert.deepEqual(evaluateJobForStudent(job, { ...DEV_PROFILE, certs: [], specs: [] }, NOW).missingSpecs, ["cert"]);
+});

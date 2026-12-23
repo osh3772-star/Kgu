@@ -13,11 +13,13 @@ import {
 import {
   createDemoStudentProfile,
   DEMO_PREPARED_IDS,
+  isDemoStudent,
 } from "@/content/demo-student";
 import { SCHOLARSHIP_CATALOG } from "@/content/scholarship-catalog";
 import { mergeManagerStates } from "@/lib/calendar-mine";
 import {
   createPrepared,
+  DEFAULT_PROFILE,
   DEFAULT_STATE,
   ENTRY_MAX,
   findEntryByRef,
@@ -28,6 +30,7 @@ import {
   parseReceived,
   receivedKey,
   toCalendarProfile,
+  withCertificate,
   type CalendarEntry,
   type GoogleSyncState,
   type ManagerProfile,
@@ -37,6 +40,7 @@ import {
   type Scholarship,
   type VaultFileMeta,
 } from "@/lib/manager-engine";
+import { withType1Received } from "@/lib/mirae-jobkki";
 import { getSupabase } from "@/lib/supabase";
 import {
   addSampleFiles,
@@ -123,7 +127,7 @@ type ManagerStoreValue = {
   readonly addSamples: () => Promise<number | null>;
   readonly downloadBackup: () => Promise<Blob | null>;
   readonly restoreBackup: (file: File) => Promise<boolean>;
-  /** 1클릭 데모 학생 체험 중인지 여부 */
+  /** 1클릭 데모 학생 체험 중인지. 무엇을 눌러 보든 끝내기·로그인·백업 불러오기 전까지 그대로다 */
   readonly isDemoPreset: boolean;
   /** 덮어쓰기 경고가 필요한 기존 입력·서류 데이터가 있는지 */
   readonly hasUserData: boolean;
@@ -228,31 +232,10 @@ function relinkFile(state: ManagerState, fromId: string, toId: string): ManagerS
 function hasMeaningfulLocalData(local: { state: ManagerState; saved: boolean }, localFileCount: number): boolean {
   if (localFileCount > 0) return true;
   if (!local.saved) return false;
-  const p = local.state.profile;
-  const hasProfile =
-    p.major !== "" ||
-    p.year !== "" ||
-    p.semesters !== "" ||
-    p.gpa !== "" ||
-    p.credits !== "" ||
-    p.bracket !== "" ||
-    p.region !== "" ||
-    p.children !== "" ||
-    p.volunteer !== "" ||
-    p.basic ||
-    p.nearPoor ||
-    p.disabled ||
-    p.veteran ||
-    p.singleParent ||
-    p.sibling ||
-    p.hasCert ||
-    p.hasLang ||
-    p.hasJob ||
-    p.plan.answered ||
-    p.plan.career.targetRoles.length > 0 ||
-    p.plan.career.skills.length > 0 ||
-    p.plan.savedJobs.length > 0 ||
-    p.plan.timetables.length > 0;
+  // 칸을 하나씩 적어 두면 나중에 생긴 칸(자격증 이름, KGU+ 포인트, 들은 과목)을 빠뜨린다. 처음 값과 다르면 모두 센다
+  const profile = local.state.profile as Record<string, unknown>;
+  const empty = DEFAULT_PROFILE as Record<string, unknown>;
+  const hasProfile = Object.keys(empty).some((key) => JSON.stringify(profile[key]) !== JSON.stringify(empty[key]));
   return (
     hasProfile ||
     local.state.custom.length > 0 ||
@@ -425,12 +408,14 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
     const openAccount = async (client: SupabaseClient, userId: string, gen: number): Promise<void> => {
       setReady(false);
       // 데모 학생 체험 중 로그인하면 가짜 데이터·예시 파일이 실제 계정으로 이관되지 않도록 먼저 비운다.
-      if (readDemoPresetFlag()) {
+      // 학과나 학년을 자기 것으로 고쳤으면 지우지 않고, 아래에서 합칠지 묻는다.
+      const demo = readDemoPresetFlag();
+      if (demo && isDemoStudent(readSavedState().state.profile)) {
         clearSavedState(STORAGE_KEY);
         clearSavedState(DIRTY_KEY);
-        writeDemoPresetFlag(false);
         await clearLocalFiles().catch(() => undefined);
       }
+      writeDemoPresetFlag(false);
       const remote = remoteFileStore(client, userId);
       try {
         const loaded = await loadRemoteState(client);
@@ -450,6 +435,10 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
           if (hasMeaningfulLocalData(local, localFiles.length)) {
             conflict = { localState: local.state, localFileCount: localFiles.length };
           }
+        } else if (demo && local.saved) {
+          // 데모에서 고쳐 쓴 정보에는 가상 자격증·포인트가 섞여 있다. 새 계정에 저절로 옮기지 않는다
+          result = { state: DEFAULT_STATE, saved: false };
+          conflict = { localState: local.state, localFileCount: localFiles.length };
         } else {
           result = await migrateLocal(client, userId, remote, gen);
         }
@@ -659,11 +648,10 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ManagerStoreValue>(() => {
     const store = (): FileStore | null => backendRef.current?.store ?? null;
-    const clearDemoIfActive = (): void => {
-      if (readDemoPresetFlag()) {
-        writeDemoPresetFlag(false);
-      }
-      setIsDemoPreset(false);
+    /** 서류함에 이름을 적어 올린 자격증을 내 정보에도 넣는다. 따로 두면 서류는 있는데 "자격증을 따면 신청할 수 있어요"가 뜬다 */
+    const linkCertificate = (info: Pick<NewFileInfo, "cat" | "certName">): void => {
+      if (info.cat !== "cert" || !info.certName.trim()) return;
+      setState((prev) => ({ ...prev, profile: { ...prev.profile, ...withCertificate(prev.profile, info.certName) } }));
     };
     return {
       ready,
@@ -679,7 +667,6 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
       resolveMerge,
       notify,
       setProfile: (patch) => {
-        clearDemoIfActive();
         setState((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
       },
       addCategory: (name) => {
@@ -687,17 +674,14 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
         if (!trimmed) return null;
         const found = state.cats.find((cat) => cat.name === trimmed);
         if (found) return found.id;
-        clearDemoIfActive();
         const id = makeId("u_");
         setState((prev) => ({ ...prev, cats: [...prev.cats, { id, name: trimmed }] }));
         return id;
       },
       addCustom: (scholarship) => {
-        clearDemoIfActive();
         setState((prev) => ({ ...prev, custom: [...prev.custom, scholarship] }));
       },
       removeCustom: (id) => {
-        clearDemoIfActive();
         setState((prev) => ({
           ...prev,
           custom: prev.custom.filter((item) => item.id !== id),
@@ -706,11 +690,11 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
         }));
       },
       setReceived: (scholarshipId, received, scholarship) => {
-        clearDemoIfActive();
         const nowMs = Date.now();
         const target = scholarship ?? catalog.find((item) => item.id === scholarshipId);
         const key = target ? receivedKey(target, nowMs) : scholarshipId;
-        setState((prev) => {
+        setState((before) => {
+          const prev = scholarshipId === "mj1" ? { ...before, profile: withType1Received(before.profile, received) } : before;
           if (received) {
             const nextReceived = parseReceived([key, ...prev.received]);
             const nextPrepared = prev.prepared.map((item) =>
@@ -776,7 +760,6 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
         if (stateRef.current.prepared.some((item) => item.sid === scholarship.id)) {
           return false;
         }
-        clearDemoIfActive();
         const prepared = createPrepared(scholarship, filesRef.current, () => makeId("p"));
         setState((prev) => ({ ...prev, prepared: [prepared, ...prev.prepared] }));
         return true;
@@ -855,6 +838,7 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
             );
           }
         }
+        if (added.length > 0) linkCertificate(info);
         await refreshFiles();
         return added;
       },
@@ -867,6 +851,7 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
           notify(errorText(error, "파일 정보를 고치지 못했어요"));
           return false;
         }
+        linkCertificate(meta);
         await refreshFiles();
         return true;
       },
@@ -924,6 +909,8 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
           return false;
         }
         setState(parseManagerState(imported.state));
+        writeDemoPresetFlag(false);
+        setIsDemoPreset(false);
         await refreshFiles();
         return true;
       },

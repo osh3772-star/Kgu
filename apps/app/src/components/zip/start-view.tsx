@@ -1,4 +1,3 @@
-import { findKguDepartment } from "@kgu/scholarship-data/departments";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { DepartmentPicker } from "@/components/site/department-picker";
@@ -18,7 +17,7 @@ import {
   type CoreStep,
   type InfoTarget,
 } from "@/lib/campus";
-import { analyze, withoutReceived, type ManagerProfile } from "@/lib/manager-engine";
+import { analyze, withAdmissionYear, withMajor, withoutReceived, type ManagerProfile } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
 import { prefersReducedMotion } from "@/lib/page-motion";
 import { EARNED_MAX } from "@/lib/student-plan";
@@ -143,8 +142,7 @@ export function StartView() {
       bodyRef.current?.querySelector<HTMLInputElement>("input")?.focus();
       return;
     }
-    const department = findKguDepartment(name);
-    next({ major: name, college: department?.college ?? "", field: department?.field ?? "" });
+    next(withMajor(profile, name));
   };
   const submitEarned = (): void => {
     if (earnedNumber === null) {
@@ -314,7 +312,7 @@ export function StartView() {
                         key={value}
                         type="button"
                         aria-pressed={profile.admissionYear === value}
-                        onClick={() => setProfile({ admissionYear: profile.admissionYear === value ? "" : value })}
+                        onClick={() => setProfile(withAdmissionYear(profile, profile.admissionYear === value ? "" : value))}
                       >
                         {value}
                       </button>

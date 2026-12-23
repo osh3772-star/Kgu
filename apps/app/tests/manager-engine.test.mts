@@ -93,7 +93,7 @@ test("확인이 필요한 조건 수로 상·중·하를 매긴다", () => {
 test("공식 기준을 다 아는 장학금만 상이 될 수 있다: 올해 공고를 봐야 하는 것은 확인이 남고, 유형은 등급이 없다", () => {
   // 모든 조건을 채운 학생이어도 마찬가지다
   const perfect = student({
-    gpa: "4.5", volunteer: "200", children: "3", hasCert: true, hasLang: true, kguPoints: "900", semesters: "7",
+    gpa: "4.5", volunteer: "200", children: "3", hasCert: true, certs: ["정보처리기사"], kguPoints: "900", semesters: "7",
     veteran: true, disabled: true, singleParent: true, sibling: true, basic: true,
   });
   const top = new Set<string>();
@@ -160,7 +160,9 @@ test("미래잡끼 유형Ⅰ은 자격증이나 어학 성적이 있어야 하�
   assert.equal(missingCert.eligible, false);
   assert.equal(missingCert.preparable, true);
   assert.equal(evaluateScholarship(mj1, student({ hasLang: true })).eligible, true);
-  const [required] = mj1.docs;
+  // 공지 38402: 신청서, 사본, 통장사본 셋을 모두 내야 접수된다
+  assert.deepEqual(mj1.docs.map((item) => item.cats), [["form"], ["cert", "lang"], ["bank"]]);
+  const required = mj1.docs[1];
   assert.ok(required);
   assert.ok(fileMatchesDoc(file({ cat: "cert", docType: "자격증 사본" }), required));
   assert.ok(fileMatchesDoc(file({ cat: "lang", docType: "어학 성적표" }), required));
@@ -204,7 +206,7 @@ test("추천 순서: 지금 신청 → 공고 대기 → 유형 → 다음 준�
 });
 
 test("마감이 지난 장학금은 조건이 맞아도 상·중·하로 세지 않고 다음 준비로 보낸다", () => {
-  const holder = student({ hasCert: true });
+  const holder = student({ hasCert: true, certs: ["정보처리기사"] });
   const mj1 = evaluateScholarship(byId("mj1"), holder);
   const open = Date.parse("2026-12-01T09:00:00+09:00");
   assert.equal(placeOf(mj1, open), "now");

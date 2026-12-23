@@ -712,6 +712,9 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .mj-list li:first-child { border-top: 0; }
 .mj-list li > span:first-child { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 .mj-list .tag { white-space: normal; }
+.mj-worth { display: flex; flex-wrap: wrap; gap: 6px; }
+.mj-similar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.mj-similar > .meta { flex-basis: 100%; }
 .mj-panel { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--card2); border: 2px solid var(--line); }
 .mj-panel h4 { margin: 0 0 6px; }
 .mj-total { margin: 8px 0 4px; }

@@ -1,8 +1,8 @@
-import { findKguDepartment } from "@kgu/scholarship-data/departments";
 import {
   computeSkillImpact,
   JOB_SCORE_PARTS,
   rankJobPostings,
+  rolesFromMajor,
   type AiJobRecommendation,
   type EvaluatedJob,
   type JobCategory,
@@ -34,7 +34,6 @@ import {
   COMMON_SKILLS,
   ROLE_SKILL_PRESETS,
   roleOptionsFor,
-  rolesFromMajor,
   SAVED_JOB_STAGE_LABELS,
   SAVED_JOB_STAGE_OPTIONS,
 } from "@/content/job-catalog";
@@ -62,7 +61,7 @@ import {
   type SavedJobStage,
 } from "@/lib/student-plan";
 import { getSupabase } from "@/lib/supabase";
-import { findEntryByRef } from "@/lib/manager-engine";
+import { findEntryByRef, withMajor } from "@/lib/manager-engine";
 import { screenText } from "@/lib/sentences";
 import { jobSourceUrl, sourceLinkText } from "@/lib/source-link";
 import { useManager } from "@/state/manager-store";
@@ -373,12 +372,7 @@ export function JobsView() {
 
   const applyMajor = (value: string) => {
     setMajorDraft(value);
-    const dept = findKguDepartment(value);
-    setProfile({
-      major: value,
-      college: dept?.college ?? "",
-      field: dept?.field ?? "",
-    });
+    setProfile(withMajor(profile, value));
   };
 
   const updateJobStage = (job: JobPosting, stage: SavedJobStage | null) => {

@@ -1,5 +1,6 @@
 import type { CareerSpecKey, JobRegion } from "./enums.ts";
 import type { CareerProfile, JobPosting } from "./jobs.ts";
+import { rolesFromMajor } from "./major-roles.ts";
 
 /**
  * 1차 결정론적 인턴·취업 공고 매칭 엔진(0원 · 즉시 계산).
@@ -126,6 +127,33 @@ function certTokenMatches(studentCert: string, requiredCert: string): boolean {
   return tokenMatchesWithMinLen(studentCert, requiredCert, 3);
 }
 
+/** 자격증 이름에서 급수와 괄호를 뗀 줄기와 급수. "전산회계 1급/2급" → 전산회계, 1급 */
+function certStem(name: string): { readonly stem: string; readonly grade: number | null } {
+  const plain = name.replace(/\([^()]*\)/g, " ");
+  const grade = /(\d)\s*급/.exec(plain)?.[1];
+  return {
+    stem: normalizeToken(plain.replace(/[\d,/\s]*\d\s*\+?\s*급/g, " ")),
+    grade: grade === undefined ? null : Number(grade),
+  };
+}
+
+/**
+ * 공고 글에 이름이 적힌 내 자격증. 없으면 null.
+ * 공고가 "자격증 소지자"를 찾는다고 해서 내 자격증이 맞는 것은 아니다(의사 면허를 찾는 공고에 전산회계가 맞을 수 없다).
+ */
+function certNamedIn(job: JobPosting, certs: readonly string[]): string | null {
+  const text = normalizeToken([...job.requirements, ...job.preferred, job.evidenceQuote].join(" "));
+  const named = certs.find((name) => {
+    const { stem, grade } = certStem(name);
+    const at = stem.length >= 3 ? text.indexOf(stem) : -1;
+    if (at < 0) return false;
+    const asked = /^(\d)급/.exec(text.slice(at + stem.length))?.[1];
+    // 급수가 적혀 있으면 내 급수가 같거나 더 높아야(숫자가 작아야) 한다
+    return asked === undefined || (grade !== null && grade <= Number(asked));
+  });
+  return named ?? null;
+}
+
 function normalizeGpaTo45(gpa: number, scale: CareerProfile["gpaMax"]): number {
   if (scale === "4.3") return (gpa / 4.3) * 4.5;
   if (scale === "4.0") return (gpa / 4.0) * 4.5;
@@ -191,6 +219,9 @@ export const JOB_SCORE_PARTS: readonly { readonly label: string; readonly max: n
   { label: "지역·시기", max: 15 },
 ];
 
+const ROLE_WANTED = "희망 직무 일치";
+const ROLE_NEAR_MAJOR = "전공과 가까운 직무";
+
 /** 공고 하나와 학생의 비식별 커리어 프로필을 비교해 적합도(JOB_SCORE_PARTS)와 갭을 계산한다. */
 export function evaluateJobForStudent(
   job: JobPosting,
@@ -239,12 +270,18 @@ export function evaluateJobForStudent(
 
   // ── 1) 희망 직무군 (30점) ─────────────────────────────────────────────────
   let roleScore = 20;
-  if (profile.targetRoles.length > 0) {
+  // 희망 직무를 아직 안 골랐으면 학과와 가까운 직무를 앞에 둔다. 고른 것이 아니므로 만점은 주지 않는다
+  const nearRoles = profile.targetRoles.length > 0 ? [] : rolesFromMajor(profile.major);
+  if (profile.targetRoles.length > 0 || nearRoles.length > 0) {
     if (job.jobCategories.length === 0 || job.jobCategories.includes("other")) {
       roleScore = 15;
     } else if (job.jobCategories.some((cat) => profile.targetRoles.includes(cat))) {
       roleScore = 30;
-      matched.push("희망 직무 일치");
+      matched.push(ROLE_WANTED);
+    } else if (job.jobCategories.some((cat) => nearRoles.includes(cat))) {
+      // 가장 가까운 직무를 조금 더 앞에 둔다
+      roleScore = job.jobCategories.some((cat) => cat === nearRoles[0]) ? 26 : 23;
+      matched.push(ROLE_NEAR_MAJOR);
     } else {
       roleScore = 6;
     }
@@ -307,8 +344,19 @@ export function evaluateJobForStudent(
   let criteriaHit = 0;
 
   for (const spec of job.requiredSpecs) {
+    // 자격증 이름까지 적힌 공고는 아래에서 이름으로 맞춘다
+    if (spec === "cert" && job.requiredCerts.length > 0) continue;
     criteriaTotal += 1;
-    if (specSet.has(spec)) {
+    if (spec === "cert" && specSet.has("cert")) {
+      const named = certNamedIn(job, profile.certs);
+      if (named) {
+        criteriaHit += 1;
+        matched.push(named);
+      } else {
+        criteriaHit += 0.3;
+        checkItems.push("공고가 찾는 자격증이 내 자격증인지 확인");
+      }
+    } else if (specSet.has(spec)) {
       criteriaHit += 1;
       matched.push(CAREER_SPEC_LABEL[spec]);
     } else {
@@ -424,25 +472,28 @@ export function rankJobPostings(
 }
 
 /**
- * 진행 중인 공고 중 하나를 보강하면 가장 많은 공고에 유리해지는 스펙·자격증·기술 랭킹.
+ * 하나를 보강하면 가장 많은 공고에 유리해지는 스펙·자격증·기술 랭킹.
+ * 내 직무와 가까운 진행 중 공고에서 세고, 거기서 부족한 것이 없으면 전체에서 센다.
+ * 처음부터 전체를 세면 간호사 면허를 찾는 공고까지 더해 "자격증을 더하면 135곳"처럼 부풀려진다.
  */
 export function computeSkillImpact(
   evaluated: readonly EvaluatedJob[],
   limit = 6,
 ): SkillImpactItem[] {
   const open = evaluated.filter((item) => item.phase !== "closed");
+  const near = open.filter((item) => item.matched.includes(ROLE_WANTED) || item.matched.includes(ROLE_NEAR_MAJOR));
+  const nearImpact = countMissing(near);
+  return (nearImpact.length > 0 ? nearImpact : countMissing(open)).slice(0, limit);
+}
+
+function countMissing(jobs: readonly EvaluatedJob[]): SkillImpactItem[] {
   const map = new Map<string, SkillImpactItem>();
 
   const bump = (key: string, label: string, kind: SkillImpactItem["kind"]): void => {
-    const existing = map.get(key);
-    if (existing) {
-      map.set(key, { ...existing, count: existing.count + 1 });
-    } else {
-      map.set(key, { key, label, kind, count: 1 });
-    }
+    map.set(key, { key, label, kind, count: (map.get(key)?.count ?? 0) + 1 });
   };
 
-  for (const item of open) {
+  for (const item of jobs) {
     for (const spec of item.missingSpecs) {
       bump(`spec:${spec}`, CAREER_SPEC_LABEL[spec], "spec");
     }
@@ -454,7 +505,5 @@ export function computeSkillImpact(
     }
   }
 
-  return [...map.values()]
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "ko"))
-    .slice(0, limit);
+  return [...map.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "ko"));
 }

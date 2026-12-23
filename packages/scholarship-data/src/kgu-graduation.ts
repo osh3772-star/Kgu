@@ -67,6 +67,11 @@ export type MajorGraduationSpec = {
   /** 지정 전공선택(◆ 표시 풀에서 N과목) */
   readonly designatedElectives?: CoursePool;
   readonly assessment?: string;
+  /**
+   * 졸업논문·시험을 대신하거나 졸업 때 내는 자격증. assessment 글에 이름이 적힌 것만 옮긴다.
+   * "회계사 1차"처럼 1차 합격은 자격증이 아니라 넣지 않는다. use는 화면에 붙이는 짧은 말이다.
+   */
+  readonly assessmentCerts?: { readonly use: string; readonly names: readonly string[] };
   readonly accreditation?: string;
   readonly teacherCert?: string;
   readonly notes?: readonly string[];
@@ -759,6 +764,7 @@ export const KGU_MAJOR_GRADUATION: readonly MajorGraduationSpec[] = [
     majorRequired: [],
     facultyRequired: AI_CS_FACULTY_REQ,
     assessment: COMP_ENG_THESIS,
+    assessmentCerts: { use: "졸업논문 대체", names: ["정보처리기사"] },
     accreditation: "ABEEK 컴퓨터공학전문(2027.8 졸업생까지 표기, 요강 대상 아님)",
     sourceUrl: "https://www.kyonggi.ac.kr/u_computer/contents.do?key=9116",
   },
@@ -851,6 +857,7 @@ export const KGU_MAJOR_GRADUATION: readonly MajorGraduationSpec[] = [
     },
     assessment:
       "자격증(품질경영기사·정보처리기사·인간공학기사·산업안전기사·물류관리사·ADsP·유통관리사 2급·CPIM) 또는 졸업시험(평균 70점, 과목별 50점 과락).",
+    assessmentCerts: { use: "졸업시험 대체", names: ["품질경영기사", "정보처리기사", "인간공학기사", "산업안전기사", "물류관리사", "ADsP", "유통관리사 2급", "CPIM"] },
     accreditation: "요강 인증 대상 아님(ABEEK 산업경영정보공학전문 2028.2 졸업생까지 표기)",
     sourceUrl: "https://www.kyonggi.ac.kr/u-industrial/contents.do?key=2197",
   },
@@ -875,6 +882,7 @@ export const KGU_MAJOR_GRADUATION: readonly MajorGraduationSpec[] = [
     facultyRequired: BIZ_FACULTY_REQ,
     assessment:
       "졸업시험(마케팅·인사·재무·생산 객관식 50문항, 70점 이상; 복수전공 포함·부전공 제외). 대체 리포트 가능: TOEIC 850·OPIc IM3·TOEIC Speaking 140·TOPIK 5급·HSK 5급 등, 개인사업자·기취업(인턴·알바 제외), 회계사·세무사·노무사·CFA 1차, 재경관리사·전산회계1급·전산세무1급·ADsP·SQLD·물류관리사·CPIM 등(2026-09-01 공지).",
+    assessmentCerts: { use: "졸업시험 대체", names: ["재경관리사", "전산회계 1급", "전산세무 1급", "ADsP", "SQLD", "물류관리사", "CPIM"] },
     notes: ["2021~2023학번은 마케팅리서치→마케팅조사, 생산운영관리→생산운영으로 표기."],
     sourceUrl: "https://www.kyonggi.ac.kr/u_business/contents.do?key=3301",
   },
@@ -898,6 +906,7 @@ export const KGU_MAJOR_GRADUATION: readonly MajorGraduationSpec[] = [
     facultyRequired: BIZ_FACULTY_REQ,
     assessment:
       "졸업논문(30매 내외, 표절률 20% 미만, 미제출 시 졸업 불가). 회계사·세무사 1차, 전산세무1급, 재경관리사, CFA 1차 등으로 면제(2026 면제 목록은 학과 확인 권장).",
+    assessmentCerts: { use: "졸업논문 면제", names: ["전산세무 1급", "재경관리사"] },
     notes: ["학과 고유 토익 기준은 현행 재학생 적용 없음 확인(2017학번 이후 공통 졸업인증제)."],
     sourceUrl: "https://www.kyonggi.ac.kr/u_accounting/contents.do?key=2250",
   },
@@ -977,6 +986,7 @@ export const KGU_MAJOR_GRADUATION: readonly MajorGraduationSpec[] = [
       ]),
     },
     assessment: "졸업논문(20쪽 내외·발표회) + 답사 참여 확인서 + 한국사능력검정시험 자격증 제출(요구 등급 미확인).",
+    assessmentCerts: { use: "졸업 때 제출", names: ["한국사능력검정시험 1급", "한국사능력검정시험 2급"] },
     teacherCert: "중등 역사(승인 여부 학과 확인)",
     sourceUrl: "https://www.kyonggi.ac.kr/u_history/contents.do?key=9484",
   },
@@ -1381,6 +1391,7 @@ export const KGU_MAJOR_GRADUATION: readonly MajorGraduationSpec[] = [
     ],
     facultyRequired: ECON_FACULTY_REQ,
     assessment: "TESAT 3급 이상 성적증명서 제출(다른 대체 수단 미확인).",
+    assessmentCerts: { use: "졸업 때 제출", names: ["TESAT S급", "TESAT 1급"] },
     sourceUrl: "https://www.kyonggi.ac.kr/u_economics/contents.do?key=2032",
   },
   {
@@ -1398,6 +1409,7 @@ export const KGU_MAJOR_GRADUATION: readonly MajorGraduationSpec[] = [
     facultyRequired: ECON_FACULTY_REQ,
     assessment:
       "셋 중 하나: ① 졸업시험(통계적추론·회귀분석 각 70점+) ② 통계 자격증(사회조사분석사·SAS Base·ADsP·ADP·빅데이터분석기사·SQLD) ③ 승인 공모전 장려상 이상(2학년 이후).",
+    assessmentCerts: { use: "졸업시험 대체", names: ["사회조사분석사 2급", "SAS Base", "ADsP", "빅데이터분석기사", "SQLD"] },
     sourceUrl: "https://www.kyonggi.ac.kr/u_tattistics/contents.do?key=2062",
   },
   {
@@ -1423,6 +1435,7 @@ export const KGU_MAJOR_GRADUATION: readonly MajorGraduationSpec[] = [
       ]),
     },
     assessment: "졸업논문(9월 계획서·12월 제출) 또는 IPAT(지식재산능력시험) 4급 이상 대체.",
+    assessmentCerts: { use: "졸업논문 대체", names: ["지식재산능력시험 1급", "지식재산능력시험 2급", "지식재산능력시험 3급", "지식재산능력시험 4급"] },
     sourceUrl: "https://www.kyonggi.ac.kr/u_property/contents.do?key=2077",
   },
 
