@@ -174,6 +174,21 @@ export function LandingView() {
       {answered ? MY_CTA : START_CTA}
     </NavLink>
   );
+  // 첫 칸과 마지막 칸이 같은 단추를 쓴다. 어느 쪽을 눌러도 둘 다 "불러오는 중…"이 된다
+  const demoCta =
+    canTryDemo || demoWanted ? (
+      <button
+        type="button"
+        className="z-btn z-line"
+        data-demo-open=""
+        disabled={demoWanted}
+        aria-busy={demoWanted}
+        onClick={() => setDemoWanted(true)}
+      >
+        <span>데모 학생으로 바로 보기</span>
+        <span className="z-wait">불러오는 중…</span>
+      </button>
+    ) : null;
 
   const clock = now ?? DEMO_CLOCK;
   const today = todayKst(clock);
@@ -230,19 +245,7 @@ export function LandingView() {
             </div>
             <div className="z-cta" data-cta>
               {cta}
-              {canTryDemo || demoWanted ? (
-                <button
-                  type="button"
-                  className="z-btn z-line"
-                  data-demo-open=""
-                  disabled={demoWanted}
-                  aria-busy={demoWanted}
-                  onClick={() => setDemoWanted(true)}
-                >
-                  <span>데모 학생으로 바로 보기</span>
-                  <span className="z-wait">불러오는 중…</span>
-                </button>
-              ) : null}
+              {demoCta}
               <a className="z-next z-peek-next" href="#example" data-next>
                 뭘 해 주는지 보기
                 <i aria-hidden="true" />
@@ -523,7 +526,9 @@ export function LandingView() {
           </p>
           <div className="z-cta" data-cta>
             {cta}
+            {demoCta}
           </div>
+          {demoCta ? <p>먼저 둘러보고 싶으면 다 채워진 데모 학생 화면을 열어 봐요.</p> : null}
         </section>
       </main>
 
