@@ -62,7 +62,7 @@ export function createDemoStudentProfile(): ManagerProfile {
       load: 18,
       specs: ["cert", "lang", "folio"],
       required: ["운영체제", "캡스톤디자인"],
-      takenCourses: ["AI컴퓨터공학부전공및진로탐색", "사고와 표현", "대학영어", "진성애인성", "지역문제의창의적해결", "소셜미디어와디지털시민성", "데이터와통계"],
+      takenCourses: ["AI컴퓨터공학부전공및진로탐색", "사고와 표현", "대학영어", "외국어영역", "진성애인성", "지역문제의창의적해결", "소셜미디어와디지털시민성", "데이터와통계"],
       gradChecksDone: ["cert:kguPlus"],
       done: [],
       career: {
