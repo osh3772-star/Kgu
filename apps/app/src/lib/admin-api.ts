@@ -1,6 +1,5 @@
 import {
   jobPostingSchema,
-  type AdminRole,
   type CreateReportRequestInput,
   type DraftPatchInput,
   type JobPatchInput,
@@ -8,22 +7,19 @@ import {
   type JobStatus,
   type ManualJobCreateInput,
   type ManualScheduleCreateInput,
-  type OwnerSourceCreateInput,
-  type OwnerSourcePatchInput,
   type ReportKind,
   type ReportReason,
   type ReportStatus,
   type ScheduleKind,
   type ScheduleStatus,
-  type SourceKind,
 } from "@kgu/shared";
 
 import type { CalendarScheduleItem } from "./calendar-engine.ts";
 import { adminRequest, parseScheduleRow, type AdminResult } from "./live-data.ts";
 
 /**
- * 2단계 관리자 콘솔(총괄 owner / 장학팀 staff) 및 학생 익명 제보함 API 클라이언트.
- * 모든 인증 토큰(Supabase JWT 또는 비상용 ADMIN_API_TOKEN)은 헤더로만 전송한다.
+ * 공고 관리(/admin)와 학생 익명 제보함 API 클라이언트. 개발자(owner)와 장학팀(staff)이 같이 쓴다.
+ * 개발자만 쓰는 API는 dev-api.ts에 있다. 인증 토큰(Supabase JWT)은 헤더로만 보낸다.
  */
 
 export type AdminScheduleCounts = {
@@ -50,49 +46,6 @@ export type AnonymousReportItem = {
   readonly updatedAt: string;
 };
 
-export type OwnerAdminItem = {
-  readonly userId: string;
-  readonly role: AdminRole;
-  readonly label: string | null;
-  readonly createdAt: string | null;
-};
-
-export type OwnerSourceItem = {
-  readonly id: string;
-  readonly school: string;
-  readonly name: string;
-  readonly listUrl: string | null;
-  readonly kind: SourceKind;
-  readonly crawlEnabled: boolean;
-  readonly lastCheckedAt: string | null;
-};
-
-export type OwnerAuditItem = {
-  readonly id: string;
-  readonly title: string;
-  readonly status: string;
-  readonly updatedAt: string | null;
-  readonly verifiedAt: string | null;
-  readonly verifiedBy: string | null;
-  readonly updatedBy: string | null;
-};
-
-export type OwnerOverviewData = {
-  readonly counts: {
-    readonly draft: number;
-    readonly verified: number;
-    readonly hidden: number;
-    readonly expiredVerified: number;
-    readonly pendingReports: number;
-  };
-  readonly kosafConfigured: boolean;
-  readonly firecrawlConfigured: boolean;
-  readonly aiConfigured: boolean;
-  readonly admins: OwnerAdminItem[];
-  readonly sources: OwnerSourceItem[];
-  readonly recentAudit: OwnerAuditItem[];
-};
-
 export const REPORT_REASON_LABELS: Readonly<Record<ReportReason, string>> = {
   deadline_changed: "마감일 변경·연장",
   eligibility_wrong: "지원 대상·조건 다름",
@@ -107,13 +60,6 @@ export const REPORT_STATUS_LABELS: Readonly<Record<ReportStatus, string>> = {
   converted: "초안으로 전환",
   resolved: "반영 완료",
   dismissed: "무시·종결",
-};
-
-export const SOURCE_KIND_LABELS: Readonly<Record<SourceKind, string>> = {
-  notice_board: "공지 게시판",
-  public_data: "공공데이터",
-  tax_authority: "국세청",
-  instagram: "인스타그램",
 };
 
 export const SCHEDULE_KIND_OPTIONS: readonly { readonly value: ScheduleKind; readonly label: string }[] = [
@@ -206,39 +152,6 @@ function parseReport(raw: unknown): AnonymousReportItem | null {
     convertedScheduleId: asStringOrNull(raw["convertedScheduleId"]),
     createdAt,
     updatedAt,
-  };
-}
-
-function parseAdminSummary(raw: unknown): OwnerAdminItem | null {
-  if (!isRecord(raw)) return null;
-  const userId = asStringOrNull(raw["userId"]);
-  const role = raw["role"];
-  if (!userId || (role !== "owner" && role !== "staff")) return null;
-  return {
-    userId,
-    role,
-    label: asStringOrNull(raw["label"]),
-    createdAt: asStringOrNull(raw["createdAt"]),
-  };
-}
-
-function parseSourceSummary(raw: unknown): OwnerSourceItem | null {
-  if (!isRecord(raw)) return null;
-  const id = asStringOrNull(raw["id"]);
-  const school = asStringOrNull(raw["school"]);
-  const name = asStringOrNull(raw["name"]);
-  const kind = raw["kind"];
-  if (!id || !school || !name || typeof kind !== "string" || !(kind in SOURCE_KIND_LABELS)) {
-    return null;
-  }
-  return {
-    id,
-    school,
-    name,
-    listUrl: asStringOrNull(raw["listUrl"]),
-    kind: kind as SourceKind,
-    crawlEnabled: raw["crawlEnabled"] === true,
-    lastCheckedAt: asStringOrNull(raw["lastCheckedAt"]),
   };
 }
 
@@ -407,140 +320,6 @@ export async function resolveAdminReport(
   if (!result.ok) return result;
   const report = isRecord(result.value) ? parseReport(result.value["report"]) : null;
   return report ? { ok: true, value: report } : { ok: false, reason: "unavailable" };
-}
-
-export async function fetchOwnerOverview(
-  baseUrl: string | undefined,
-  token: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<AdminResult<OwnerOverviewData>> {
-  const result = await adminRequest(baseUrl, token, "/api/owner/overview", "GET", fetchImpl);
-  if (!result.ok) return result;
-  const data = result.value;
-  if (!isRecord(data)) return { ok: false, reason: "unavailable" };
-  const counts = isRecord(data["counts"]) ? data["counts"] : {};
-  const adminsRaw = Array.isArray(data["admins"]) ? (data["admins"] as unknown[]) : [];
-  const sourcesRaw = Array.isArray(data["sources"]) ? (data["sources"] as unknown[]) : [];
-  const auditRaw = Array.isArray(data["recentAudit"]) ? (data["recentAudit"] as unknown[]) : [];
-  const recentAudit: OwnerAuditItem[] = [];
-  for (const row of auditRaw) {
-    if (!isRecord(row)) continue;
-    const id = asStringOrNull(row["id"]);
-    const title = asStringOrNull(row["title"]);
-    const status = asStringOrNull(row["status"]);
-    if (!id || !title || !status) continue;
-    recentAudit.push({
-      id,
-      title,
-      status,
-      updatedAt: asStringOrNull(row["updatedAt"]),
-      verifiedAt: asStringOrNull(row["verifiedAt"]),
-      verifiedBy: asStringOrNull(row["verifiedBy"]),
-      updatedBy: asStringOrNull(row["updatedBy"]),
-    });
-  }
-  return {
-    ok: true,
-    value: {
-      counts: {
-        draft: asNumber(counts["draft"]),
-        verified: asNumber(counts["verified"]),
-        hidden: asNumber(counts["hidden"]),
-        expiredVerified: asNumber(counts["expiredVerified"]),
-        pendingReports: asNumber(counts["pendingReports"]),
-      },
-      kosafConfigured: data["kosafConfigured"] === true,
-      firecrawlConfigured: data["firecrawlConfigured"] === true,
-      aiConfigured: data["aiConfigured"] === true,
-      admins: adminsRaw.map(parseAdminSummary).filter((item): item is OwnerAdminItem => item !== null),
-      sources: sourcesRaw.map(parseSourceSummary).filter((item): item is OwnerSourceItem => item !== null),
-      recentAudit,
-    },
-  };
-}
-
-export async function addOwnerStaffAdmin(
-  baseUrl: string | undefined,
-  token: string,
-  email: string,
-  label?: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<AdminResult<OwnerAdminItem>> {
-  const result = await adminRequest(
-    baseUrl,
-    token,
-    "/api/owner/admins",
-    "POST",
-    fetchImpl,
-    { email: email.trim(), ...(label && label.trim() ? { label: label.trim() } : {}) },
-  );
-  if (!result.ok) return result;
-  const admin = isRecord(result.value) ? parseAdminSummary(result.value["admin"]) : null;
-  return admin ? { ok: true, value: admin } : { ok: false, reason: "unavailable" };
-}
-
-export async function removeOwnerStaffAdmin(
-  baseUrl: string | undefined,
-  token: string,
-  userId: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<AdminResult<true>> {
-  const result = await adminRequest(
-    baseUrl,
-    token,
-    `/api/owner/admins/${encodeURIComponent(userId)}`,
-    "DELETE",
-    fetchImpl,
-  );
-  return result.ok ? { ok: true, value: true } : result;
-}
-
-export async function createOwnerSource(
-  baseUrl: string | undefined,
-  token: string,
-  input: OwnerSourceCreateInput,
-  fetchImpl: typeof fetch = fetch,
-): Promise<AdminResult<OwnerSourceItem>> {
-  const result = await adminRequest(baseUrl, token, "/api/owner/sources", "POST", fetchImpl, input);
-  if (!result.ok) return result;
-  const source = isRecord(result.value) ? parseSourceSummary(result.value["source"]) : null;
-  return source ? { ok: true, value: source } : { ok: false, reason: "unavailable" };
-}
-
-export async function updateOwnerSource(
-  baseUrl: string | undefined,
-  token: string,
-  id: string,
-  patch: OwnerSourcePatchInput,
-  fetchImpl: typeof fetch = fetch,
-): Promise<AdminResult<OwnerSourceItem>> {
-  const result = await adminRequest(
-    baseUrl,
-    token,
-    `/api/owner/sources/${encodeURIComponent(id)}`,
-    "PATCH",
-    fetchImpl,
-    patch,
-  );
-  if (!result.ok) return result;
-  const source = isRecord(result.value) ? parseSourceSummary(result.value["source"]) : null;
-  return source ? { ok: true, value: source } : { ok: false, reason: "unavailable" };
-}
-
-export async function deleteOwnerSource(
-  baseUrl: string | undefined,
-  token: string,
-  id: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<AdminResult<true>> {
-  const result = await adminRequest(
-    baseUrl,
-    token,
-    `/api/owner/sources/${encodeURIComponent(id)}`,
-    "DELETE",
-    fetchImpl,
-  );
-  return result.ok ? { ok: true, value: true } : result;
 }
 
 // ── 인턴·취업 공고 관리자 API ─────────────────────────────────────────────────

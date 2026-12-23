@@ -29,15 +29,14 @@ const outDir = join(process.cwd(), process.argv[2] ?? "dist-web");
 const screenFiles = SCREEN_ORDER.map((key) => `${key}.html`);
 const LEGAL_DOCS = [PRIVACY, TERMS] as const;
 const legalFiles = LEGAL_DOCS.map((doc) => `${doc.key}.html`);
-/** 내비게이션에 없는 관리자 검수 화면(관리자 목록에 있는 사람에게만 내용을 그린다) */
-const ADMIN_META = {
-  file: "admin.html",
-  title: `관리자 검수 · ${SITE_NAME}`,
-  description: "대학생zip 관리자 전용 화면이에요.",
-} as const;
+/** 관리자 화면(관리자 목록에 있는 사람에게만 메뉴와 내용을 그린다) */
+const ADMIN_PAGES = [
+  { route: "/admin", file: "admin.html", title: `공고 관리 · ${SITE_NAME}`, description: "대학생zip 관리자 전용 화면이에요." },
+  { route: "/dev", file: "dev.html", title: `개발자 대시보드 · ${SITE_NAME}`, description: "대학생zip 개발자 전용 화면이에요." },
+] as const;
 /** 대학생zip 전용 레이아웃 화면: SiteNav 대신 대학생zip 전용 헤더를 쓴다 */
 const ZIP_FILES = ["index.html", "start.html", "my.html", "jobs.html", "timetable.html"] as const;
-const requiredFiles = [...ZIP_FILES, ...screenFiles, ...legalFiles, "contact.html", ADMIN_META.file, "+not-found.html"];
+const requiredFiles = [...ZIP_FILES, ...screenFiles, ...legalFiles, "contact.html", ...ADMIN_PAGES.map((page) => page.file), "+not-found.html"];
 const FONT_FILE = "fonts/baskinrobbins-r.otf";
 const LOGO_FILE = "zip/logo.webp";
 
@@ -65,7 +64,7 @@ const routeMeta: readonly RouteMeta[] = [
     title: `${doc.title} · ${SITE_NAME}`,
     description: doc.lead,
   })),
-  ADMIN_META,
+  ...ADMIN_PAGES,
   { file: "contact.html", title: `문의하기 · ${SITE_NAME}`, description: "궁금한 점, 틀린 정보, 바라는 기능을 알려 주세요. 로그인하지 않아도 보낼 수 있어요." },
   { file: "+not-found.html", title: NOT_FOUND_META.title, description: NOT_FOUND_META.description },
 ];
@@ -308,15 +307,15 @@ function assertStaticMarkers() {
   requireFile("zip/logo.webp", "대학생zip 로고");
   for (const purse of ["open", "half", "closed"]) requireFile(`zip/purse-${purse}.webp`, "장학금 지갑 그림");
 
-  // 관리자 검수 화면은 정적 HTML에 검수 도구를 담지 않는다(권한 확인 뒤 브라우저에서만 그린다).
-  const admin = readFileSync(join(outDir, ADMIN_META.file), "utf8");
-  for (const marker of ["관리자 키", "AI로 초안 추출하기", "서버에 저장된 초안"]) {
-    if (admin.includes(marker)) {
-      throw new Error(`${ADMIN_META.file} 정적 HTML에 관리자 도구("${marker}")가 들어 있습니다.`);
+  // 관리자 화면의 정적 HTML에는 도구를 담지 않는다(권한 확인 뒤 브라우저에서만 그린다). 도구에는 늘 입력 칸이나 탭이 있다.
+  for (const { route, file } of ADMIN_PAGES) {
+    const html = readFileSync(join(outDir, file), "utf8");
+    if (/<(input|textarea|form)\b|role="tab"/.test(html)) {
+      throw new Error(`${file} 정적 HTML에 관리자 도구가 들어 있습니다.`);
     }
-  }
-  if (!headers.includes("/admin") || !headers.includes("X-Robots-Tag: noindex")) {
-    throw new Error("_headers에 관리자 화면 noindex(X-Robots-Tag) 설정이 없습니다.");
+    if (!new RegExp(`^${route}\\r?\\n\\s+X-Robots-Tag: noindex`, "m").test(headers)) {
+      throw new Error(`_headers에 ${route} 화면 noindex(X-Robots-Tag) 설정이 없습니다.`);
+    }
   }
 
   const calendar = readFileSync(join(outDir, "calendar.html"), "utf8");

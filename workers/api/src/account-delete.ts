@@ -185,7 +185,7 @@ export async function deleteUserAccount(
       ok: false,
       status: 409,
       error: "owner_cannot_self_delete",
-      message: "총괄 관리자 계정은 바로 탈퇴할 수 없어요. 먼저 다른 총괄에게 권한을 넘긴 뒤 진행해 주세요.",
+      message: "개발자(owner) 계정은 바로 탈퇴할 수 없어요. 먼저 다른 계정에 개발자 권한을 넘긴 뒤 진행해 주세요.",
     };
   }
 

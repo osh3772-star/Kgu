@@ -17,3 +17,5 @@ export * from "./job-alio.ts";
 export * from "./job-saramin.ts";
 export * from "./youth-policies.ts";
 export * from "./timetable.ts";
+export * from "./owner.ts";
+export * from "./visits.ts";

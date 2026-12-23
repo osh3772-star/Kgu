@@ -30,8 +30,8 @@ const head = `<!DOCTYPE html><html lang="ko"><head>
 <script>globalThis.__EXPO_ROUTER_HYDRATE__=true;</script>
 </head><body>`;
 
-/** 화면 순서에 없는 문서(개인정보처리방침·이용약관·관리자 검수). 내비게이션에 현재 화면 표시가 없다. */
-const LEGAL = ["privacy", "terms", "admin"] as const;
+/** 화면 순서에 없는 문서(개인정보처리방침·이용약관·관리자 화면). 내비게이션에 현재 화면 표시가 없다. */
+const LEGAL = ["privacy", "terms", "admin", "dev"] as const;
 
 const screenHtml = (current: Screen | (typeof LEGAL)[number], extraBody = "") => `${head}
 <div class="site"><a class="skip" href="#main-content">본문으로 건너뛰기</a>
@@ -90,7 +90,7 @@ function makeDist(files: Record<string, string>): string {
   mkdirSync(join(dist, "zip"), { recursive: true });
   writeFileSync(
     join(dist, "_headers"),
-    `/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Strict-Transport-Security: max-age=31536000\n  Permissions-Policy: camera=(), geolocation=(), microphone=()\n  Content-Security-Policy: ${CSP}\n\n/_expo/static/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/admin\n  X-Robots-Tag: noindex, nofollow\n`,
+    `/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Strict-Transport-Security: max-age=31536000\n  Permissions-Policy: camera=(), geolocation=(), microphone=()\n  Content-Security-Policy: ${CSP}\n\n/_expo/static/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/admin\n  X-Robots-Tag: noindex, nofollow\n\n/dev\n  X-Robots-Tag: noindex, nofollow\n`,
   );
   writeFileSync(
     join(dist, "manifest.webmanifest"),
@@ -330,24 +330,26 @@ test("_redirects가 틀리면 실패한다", (t) => {
   assert.match(second.stderr, /처음 화면\(\/\)을 다른 곳으로 보내고 있습니다/);
 });
 
-test("관리자 화면 정적 HTML에 검수 도구가 있거나 noindex가 빠지면 실패한다", (t) => {
-  const leaked = makeDist(pages({ "admin.html": screenHtml("admin", "<label>관리자 키</label>") }));
-  const indexed = makeDist(pages());
-  t.after(() => {
-    rmSync(leaked, { recursive: true, force: true });
-    rmSync(indexed, { recursive: true, force: true });
+for (const page of ["admin", "dev"] as const) {
+  test(`관리자 화면(${page}) 정적 HTML에 도구가 있거나 noindex가 빠지면 실패한다`, (t) => {
+    const leaked = makeDist(pages({ [`${page}.html`]: screenHtml(page, '<button role="tab">문의함</button>') }));
+    const indexed = makeDist(pages());
+    t.after(() => {
+      rmSync(leaked, { recursive: true, force: true });
+      rmSync(indexed, { recursive: true, force: true });
+    });
+    const headersFile = join(indexed, "dist-web", "_headers");
+    writeFileSync(headersFile, readFileSync(headersFile, "utf8").replace(`/${page}\n  X-Robots-Tag: noindex, nofollow\n`, ""));
+
+    const first = runScript(leaked);
+    assert.equal(first.status, 1);
+    assert.match(first.stderr, new RegExp(`${page}\\.html 정적 HTML에 관리자 도구`));
+
+    const second = runScript(indexed);
+    assert.equal(second.status, 1);
+    assert.match(second.stderr, new RegExp(`/${page} 화면 noindex`));
   });
-  const headersFile = join(indexed, "dist-web", "_headers");
-  writeFileSync(headersFile, readFileSync(headersFile, "utf8").replace(/\/admin\n  X-Robots-Tag: noindex, nofollow\n/, ""));
-
-  const first = runScript(leaked);
-  assert.equal(first.status, 1);
-  assert.match(first.stderr, /admin\.html 정적 HTML에 관리자 도구/);
-
-  const second = runScript(indexed);
-  assert.equal(second.status, 1);
-  assert.match(second.stderr, /관리자 화면 noindex/);
-});
+}
 
 test("공식 링크가 8개보다 적으면 실패한다", (t) => {
   const fewer = screenHtml(

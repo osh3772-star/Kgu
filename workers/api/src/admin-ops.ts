@@ -4,8 +4,11 @@ import {
   ownerAdminRowsSchema,
   ownerSourceRowsSchema,
   reportPublicRowsSchema,
-  type AdminRole,
+  type AdminSummary,
+  type AuditEntry,
+  type CrawlSourceSummary,
   type CreateReportRequestInput,
+  type OwnerOverview,
   type OwnerSourceCreateInput,
   type OwnerSourcePatchInput,
   type ReportKind,
@@ -19,7 +22,7 @@ import { isRobotsBlockedHost, isSafePublicHttpUrl } from "./guard.ts";
 import type { ScheduleStore, StoreEnv } from "./store.ts";
 
 /**
- * 익명 학생 제보함(schedule_reports)과 웹 총괄 관리자 전용(owner) API 저장소 계층.
+ * 익명 학생 제보함(schedule_reports)과 개발자 전용(owner) API 저장소 계층.
  *
  * 보안 원칙:
  * - REPORT_PUBLIC_COLUMNS에는 reporter_user_id를 절대 포함하지 않는다(장학팀 익명 보장).
@@ -28,7 +31,7 @@ import type { ScheduleStore, StoreEnv } from "./store.ts";
  */
 
 const REQUEST_TIMEOUT_MS = 8_000;
-const UUID_PATTERN =
+export const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAILY_REPORT_LIMIT = 5;
 
@@ -51,49 +54,6 @@ export type AnonymousReport = {
   readonly updatedAt: string;
 };
 
-export type AdminSummary = {
-  readonly userId: string;
-  readonly role: AdminRole;
-  readonly label: string | null;
-  readonly createdAt: string | null;
-};
-
-export type CrawlSourceSummary = {
-  readonly id: string;
-  readonly school: string;
-  readonly name: string;
-  readonly listUrl: string | null;
-  readonly kind: SourceKind;
-  readonly crawlEnabled: boolean;
-  readonly lastCheckedAt: string | null;
-};
-
-export type AuditEntry = {
-  readonly id: string;
-  readonly title: string;
-  readonly status: string;
-  readonly updatedAt: string | null;
-  readonly verifiedAt: string | null;
-  readonly verifiedBy: string | null;
-  readonly updatedBy: string | null;
-};
-
-export type OwnerOverview = {
-  readonly counts: {
-    readonly draft: number;
-    readonly verified: number;
-    readonly hidden: number;
-    readonly expiredVerified: number;
-    readonly pendingReports: number;
-  };
-  readonly kosafConfigured: boolean;
-  readonly firecrawlConfigured: boolean;
-  readonly aiConfigured: boolean;
-  readonly admins: AdminSummary[];
-  readonly sources: CrawlSourceSummary[];
-  readonly recentAudit: AuditEntry[];
-};
-
 export type OpsResult<T> =
   | { readonly ok: true; readonly value: T }
   | {
@@ -102,12 +62,6 @@ export type OpsResult<T> =
       readonly error: string;
       readonly message: string;
     };
-
-export type AdminOpsEnv = StoreEnv & {
-  DATA_GO_KR_KEY?: string;
-  FIRECRAWL_API_KEY?: string;
-  AI_API_KEY?: string;
-};
 
 function toAnonymousReport(raw: ReportPublicRow): AnonymousReport {
   return {
@@ -171,7 +125,7 @@ function restConfig(
   return null;
 }
 
-function notConfigured<T>(): OpsResult<T> {
+export function notConfigured<T>(): OpsResult<T> {
   return {
     ok: false,
     status: 503,
@@ -180,7 +134,7 @@ function notConfigured<T>(): OpsResult<T> {
   };
 }
 
-function unavailable<T>(message = "데이터베이스에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."): OpsResult<T> {
+export function unavailable<T>(message = "데이터베이스에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."): OpsResult<T> {
   return { ok: false, status: 502, error: "store_unavailable", message };
 }
 
@@ -540,14 +494,14 @@ export async function resolveReport(
   }
 }
 
-// ── 웹 총괄 관리자 전용 (owner) ─────────────────────────────────────────────
+// ── 개발자 전용 (owner) ─────────────────────────────────────────────
 
 export async function getOwnerOverview(
-  env: AdminOpsEnv,
+  env: StoreEnv,
   store: ScheduleStore,
   fetchFn: typeof fetch = fetch,
   nowMs: number = Date.now(),
-): Promise<OpsResult<OwnerOverview>> {
+): Promise<OpsResult<Pick<OwnerOverview, "counts" | "admins" | "sources" | "recentAudit">>> {
   const cfg = restConfig(env);
   if (!cfg) return notConfigured();
 
@@ -639,9 +593,6 @@ export async function getOwnerOverview(
     ok: true,
     value: {
       counts: { draft, verified, hidden, expiredVerified, pendingReports },
-      kosafConfigured: Boolean(env.DATA_GO_KR_KEY?.trim()),
-      firecrawlConfigured: Boolean(env.FIRECRAWL_API_KEY?.trim()),
-      aiConfigured: Boolean(env.AI_API_KEY?.trim()),
       admins,
       sources,
       recentAudit,
@@ -676,7 +627,7 @@ export async function addStaffAdminByEmail(
         ok: false,
         status: 409,
         error: "already_owner",
-        message: "이미 웹 총괄(owner) 권한이 있는 계정이에요.",
+        message: "이미 개발자(owner) 권한이 있는 계정이에요.",
       };
     }
     const next: AdminSummary = {
@@ -736,7 +687,7 @@ export async function addStaffAdminByEmail(
         ok: false,
         status: 409,
         error: "already_owner",
-        message: "이미 웹 총괄(owner) 권한이 있는 계정이에요.",
+        message: "이미 개발자(owner) 권한이 있는 계정이에요.",
       };
     }
 
@@ -792,7 +743,7 @@ export async function removeStaffAdmin(
       ok: false,
       status: 400,
       error: "cannot_remove_self",
-      message: "본인 총괄 계정은 웹에서 삭제할 수 없어요.",
+      message: "본인 개발자 계정은 웹에서 회수할 수 없어요.",
     };
   }
   if (cfg.mode === "demo") {
@@ -805,7 +756,7 @@ export async function removeStaffAdmin(
         ok: false,
         status: 403,
         error: "cannot_remove_owner",
-        message: "웹 총괄(owner) 계정은 여기서 회수할 수 없어요.",
+        message: "개발자(owner) 계정은 여기서 회수할 수 없어요.",
       };
     }
     const idx = demoAdmins.findIndex((item) => item.userId === targetUserId);
@@ -833,7 +784,7 @@ export async function removeStaffAdmin(
         ok: false,
         status: 404,
         error: "not_found",
-        message: "회수할 장학팀(staff) 계정을 찾지 못했어요. 총괄(owner) 계정은 여기서 삭제할 수 없어요.",
+        message: "회수할 장학팀(staff) 계정을 찾지 못했어요. 개발자(owner) 계정은 여기서 회수할 수 없어요.",
       };
     }
     return { ok: true, value: true };
