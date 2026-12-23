@@ -18,9 +18,11 @@ import { CALENDAR_FILES, guessCalendarApp, phoneEvents, type CalendarApp } from 
 import { entriesToSync, entryToExport, marksToExport } from "@/lib/calendar-mine";
 import { googleSyncMessage, syncGoogleCalendarEntries, type SyncEntryInput } from "@/lib/google-calendar";
 import { isAppleDevice, isEmbeddedBrowser } from "@/lib/google-calendar-connect";
-import { connectGoogleCalendar } from "@/lib/kakao-auth";
+import { connectGoogleCalendar, keepWantedEvent, takeWantedEvent } from "@/lib/kakao-auth";
 import { activeEntries, type CalendarEntry } from "@/lib/manager-engine";
 import type { CalendarEvent } from "@/lib/month-grid";
+import { objectParticle } from "@/lib/particle";
+import { screenText } from "@/lib/sentences";
 import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
 
@@ -115,15 +117,15 @@ export function CalendarSync({
   const [result, setResult] = useState<{ readonly ok: boolean; readonly text: string } | null>(null);
   // 넣기를 누르면 다음 할 일(열기)을 강조한다. 글을 새로 끼워 넣으면 화면이 밀려 누르던 자리를 놓친다
   const [filed, setFiled] = useState(false);
+  // 연결하지 않은 채 "구글 캘린더"를 누른 일정. 내 일정이면 이름만, 내 목록에 없는 공식 일정이면 일정까지 들고 있다
+  const [wanted, setWanted] = useState<{ readonly name: string; readonly event: ExportEvent | null } | null>(null);
   const box = useRef<HTMLElement>(null);
   const feed = feedUrl();
   const active = activeEntries(entries);
   const waiting = entriesToSync(entries);
   const official = marksToExport(events, today);
-  const all: readonly ExportEvent[] = phoneEvents(
-    active.map((entry) => ({ ref: entry.ref, event: entryToExport(entry) })),
-    official,
-  );
+  const mine = active.map((entry) => ({ ref: entry.ref, event: entryToExport(entry) }));
+  const all: readonly ExportEvent[] = phoneEvents(mine, official);
   const checking = googleCalendarConnect?.status === "checking";
 
   usePageRestored(() => setConnecting(false));
@@ -137,12 +139,29 @@ export function CalendarSync({
     if (window.location.hash === "#phone") box.current?.scrollIntoView({ block: "start" });
   }, []);
 
-  const returned = googleCalendarConnect !== null;
+  const returned = googleCalendarConnect !== null && googleCalendarConnect.status !== "asked";
   useEffect(() => {
     if (!returned) return;
     setApp("google");
     box.current?.scrollIntoView({ block: "center" });
   }, [returned]);
+
+  // 목록이나 일정 창에서 "구글 캘린더"를 누르고 왔으면 연결 단추 앞으로 데려온다.
+  // 구글 권한은 학생이 그 단추를 직접 눌렀을 때만 요청한다(개인정보처리방침 5번).
+  useEffect(() => {
+    if (googleCalendarConnect?.status !== "asked") return;
+    acknowledgeGoogleCalendarConnect();
+    setResult(null);
+    setApp("google");
+    setWanted({ name: googleCalendarConnect.name, event: googleCalendarConnect.event });
+  }, [googleCalendarConnect]);
+
+  useEffect(() => {
+    if (!wanted) return;
+    const button = box.current?.querySelector<HTMLElement>(".cs-go");
+    button?.scrollIntoView({ block: "center" });
+    button?.focus({ preventScroll: true });
+  }, [wanted]);
 
   const choose = (next: CalendarApp) => {
     setResult(null);
@@ -153,6 +172,7 @@ export function CalendarSync({
   const handleConnect = async () => {
     setResult(null);
     setConnecting(true);
+    keepWantedEvent(wanted?.event ?? null);
     const started = await connectGoogleCalendar();
     if (started.status === "redirecting") return;
     setConnecting(false);
@@ -186,12 +206,18 @@ export function CalendarSync({
     if (googleCalendarConnect?.status === "failed") {
       acknowledgeGoogleCalendarConnect();
       setResult({ ok: false, text: googleCalendarConnect.message });
+      const event = takeWantedEvent();
+      if (event) setWanted({ name: event.title, event });
       return;
     }
     if (googleCalendarConnect?.status !== "connected" || !ready || !googleCalendarToken) return;
     acknowledgeGoogleCalendarConnect();
-    if (waiting.length > 0) {
-      void send(waiting.map(toSyncInput), true);
+    const picked = takeWantedEvent();
+    // 같은 날짜로 이미 담은 일정이면 내 일정으로 들어가므로, 두 번 들어가지 않게 뺀다
+    const extra = picked ? phoneEvents(mine, [picked]).slice(mine.length) : [];
+    const items = [...waiting.map(toSyncInput), ...extra.map((event) => ({ id: event.uid, event }))];
+    if (items.length > 0) {
+      void send(items, true);
     } else {
       setResult({ ok: true, text: "연결했어요. 이제 일정을 담으면 구글 캘린더에도 같이 들어가요." });
     }
@@ -355,14 +381,12 @@ export function CalendarSync({
       <ol className="cs-steps">
         <Step n={1} title="단추를 눌러요">
           <p>대학생zip에 로그인한 계정은 바뀌지 않아요.</p>
-          {/* 이 이름은 개인정보처리방침과 구글 심사 자료에 그대로 적혀 있다. 심사 중에는 바꾸지 않는다 */}
+          {/* 이 이름은 개인정보처리방침과 구글 심사 자료에 그대로 적혀 있다. 바꾸려면 방침도 같이 고친다 */}
           <button type="button" className="btn primary cs-go" disabled={connecting || checking} onClick={() => void handleConnect()}>
             {checking ? "연결을 확인하는 중…" : connecting ? "구글로 이동하는 중…" : "구글 캘린더 권한 연결"}
           </button>
         </Step>
-        <Step n={2} title={'계정을 고르고 "허용"을 눌러요'} picture={<GoogleAllowFrame />}>
-          <p>구글이 이 서비스를 심사하는 중이라 확인 화면이 한 번 더 나올 수 있어요.</p>
-        </Step>
+        <Step n={2} title={'계정을 고르고 "허용"을 눌러요'} picture={<GoogleAllowFrame />} />
         <Step n={3} title="끝이에요" picture={<MonthFrame />}>
           <p>담거나 고친 일정이 저절로 맞춰져요.</p>
         </Step>
@@ -384,7 +408,10 @@ export function CalendarSync({
         ))}
       </div>
       <p className={`cs-msg${result ? (result.ok ? " ok" : " err") : ""}`} role="status">
-        {result?.text}
+        {result?.text ??
+          (wanted && app === "google" && !googleCalendarToken
+            ? `구글 캘린더를 연결하면 "${screenText(wanted.name)}"${objectParticle(wanted.name)} 바로 넣어 드려요.`
+            : null)}
       </p>
       <p className="sr-only" role="status">
         {filed ? `파일을 받았어요. 화면 ${place.samsungBrowser ? "아래" : "위"}에 뜬 열기를 눌러 주세요.` : ""}

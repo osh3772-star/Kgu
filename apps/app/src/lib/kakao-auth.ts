@@ -1,6 +1,8 @@
+import type { ExportEvent } from "@kgu/shared/ics";
+
 import { buildAuthRedirectUrl } from "@/lib/auth-user";
 import { GOOGLE_CALENDAR_EVENTS_SCOPE } from "@/lib/google-calendar";
-import { buildCalendarConnectUrl, isEmbeddedBrowser } from "@/lib/google-calendar-connect";
+import { buildCalendarConnectUrl, isEmbeddedBrowser, parseWantedEvent } from "@/lib/google-calendar-connect";
 import { getCalendarConnectClient, getSupabase } from "@/lib/supabase";
 
 export type OAuthSignInResult =
@@ -75,6 +77,32 @@ export function clearSessionGoogleToken(): void {
     window.sessionStorage.removeItem(GOOGLE_CALENDAR_TOKEN_STORAGE_KEY);
   } catch {
     // 무시
+  }
+}
+
+const WANTED_EVENT_KEY = "kgu-gcal-wanted";
+
+/**
+ * 연결되면 바로 넣을 공식 일정을 적어 둔다(null이면 지운다). 구글 화면으로 떠나면 화면 상태가 사라져서 이 탭에만 잠깐 둔다.
+ * 공개된 일정만 적는다. 학생이 쓴 일정·메모는 내 목록에 이미 있어 적지 않는다.
+ */
+export function keepWantedEvent(event: ExportEvent | null): void {
+  try {
+    if (event) window.sessionStorage.setItem(WANTED_EVENT_KEY, JSON.stringify(event));
+    else window.sessionStorage.removeItem(WANTED_EVENT_KEY);
+  } catch {
+    // 저장소가 막혀 있으면 연결한 뒤 그 일정을 한 번 더 누르면 된다.
+  }
+}
+
+/** 적어 둔 일정을 꺼내면서 지운다. */
+export function takeWantedEvent(): ExportEvent | null {
+  try {
+    const raw = window.sessionStorage.getItem(WANTED_EVENT_KEY);
+    window.sessionStorage.removeItem(WANTED_EVENT_KEY);
+    return parseWantedEvent(raw);
+  } catch {
+    return null;
   }
 }
 

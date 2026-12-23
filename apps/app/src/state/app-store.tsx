@@ -1,3 +1,4 @@
+import type { ExportEvent } from "@kgu/shared/ics";
 import {
   createContext,
   useCallback,
@@ -40,8 +41,11 @@ export type DemoUser = {
  */
 export type ScheduleSource = "loading" | "live" | "error" | "demo";
 
-/** 구글 캘린더 연결 화면에서 막 돌아왔을 때의 상태. 달력 화면이 읽어 안내하고 밀린 일정을 보낸 뒤 비운다. */
+/** 구글 캘린더 연결에 대해 달력 화면에 알릴 일. 달력 화면이 읽어 안내하고 밀린 일정을 보낸 뒤 비운다. */
 export type GoogleCalendarConnectState =
+  /** 연결하지 않은 채 "구글 캘린더"를 눌렀다. event는 내 목록에 없는 공식 일정일 때만 있다. */
+  | { readonly status: "asked"; readonly name: string; readonly event: ExportEvent | null }
+  /** 구글 화면에서 막 돌아왔다. */
   | { readonly status: "checking" | "connected" }
   | { readonly status: "failed"; readonly message: string };
 
@@ -59,6 +63,8 @@ type AppStoreValue = {
   readonly signIn: (provider: DemoUser["provider"]) => void;
   readonly signOut: () => void;
   readonly clearGoogleCalendarToken: () => void;
+  /** 연결 단추 앞으로 데려가 달라고 달력 화면에 알린다. 연결되면 그 일정이 바로 들어간다. */
+  readonly askGoogleCalendar: (name: string, event: ExportEvent | null) => void;
   readonly acknowledgeGoogleCalendarConnect: () => void;
   readonly reloadSchedules: () => void;
   readonly useDemoSchedules: () => void;
@@ -236,6 +242,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         clearSessionGoogleToken();
         setGoogleCalendarToken(null);
       },
+      askGoogleCalendar: (name, event) => setGoogleCalendarConnect({ status: "asked", name, event }),
       acknowledgeGoogleCalendarConnect: () => setGoogleCalendarConnect(null),
       reloadSchedules,
       useDemoSchedules,

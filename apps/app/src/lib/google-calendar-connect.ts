@@ -1,3 +1,5 @@
+import type { ExportEvent } from "@kgu/shared/ics";
+
 import type { GoogleCalendarAccess } from "./google-calendar.ts";
 
 /**
@@ -58,6 +60,31 @@ export function readCalendarReturn(href: string): CalendarReturn {
     };
   }
   return code ? { kind: "code", code, cleanUrl } : { kind: "none" };
+}
+
+/** 구글에 다녀오는 동안 이 탭에 적어 둔 일정(연결되면 바로 넣을 것)을 읽는다. 모양이 다르면 null */
+export function parseWantedEvent(raw: string | null): ExportEvent | null {
+  if (!raw) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof value !== "object" || value === null) return null;
+  const { uid, title, start, end, description, url, reminderDays, endTimeKst } = value as Record<string, unknown>;
+  if (typeof uid !== "string" || typeof title !== "string" || typeof start !== "string") return null;
+  if (typeof description !== "string") return null;
+  return {
+    uid,
+    title,
+    start,
+    end: typeof end === "string" ? end : null,
+    description,
+    url: typeof url === "string" ? url : null,
+    ...(Array.isArray(reminderDays) ? { reminderDays: reminderDays.filter((day) => typeof day === "number") } : {}),
+    ...(typeof endTimeKst === "string" ? { endTimeKst } : {}),
+  };
 }
 
 /** 받은 코드를 토큰으로 바꾸고, 캘린더 권한이 정말 있는지 확인한다. */

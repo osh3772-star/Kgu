@@ -2,7 +2,7 @@
 
 이 문서는 **대학생zip(웹 전용, `apps/app`, 예전 이름 장학닷컴)**에 Google Calendar API 직접 연동을 붙이고 Google OAuth 민감 범위(Sensitive scope) 심사를 통과하기 위해 현재 완료된 코드 작업과, 다음 AI·개발자가 이어서 처리할 항목을 정리한 기준 문서다.
 
-> 이름 주의(2026-12-22): 서비스 이름은 `대학생zip`(README·개인정보처리방침 영문 문구 기준)이다. 아래 §2의 Google Cloud Console 브랜딩 앱 이름 `장학닷컴`과 §3-1 영문 사유의 `Jangak.com (장학닷컴)`은 2026-12-19에 콘솔에 등록·제출한 값을 그대로 적은 기록이라 바꾸지 않았다. 콘솔 앱 이름을 `대학생zip`으로 바꿀지는 콘솔에서 따로 정해야 한다(바꾸면 브랜딩 재검증이 필요할 수 있다, `TODO(확인 필요)`).
+> 이름 주의(2026-12-22): 서비스 이름은 `대학생zip`(README·개인정보처리방침 영문 문구 기준)이다. 아래 §2의 Google Cloud Console 브랜딩 앱 이름 `장학닷컴`과 §3-1 영문 사유의 `Jangak.com (장학닷컴)`은 2026-12-19에 콘솔에 등록·제출한 값을 그대로 적은 기록이라 바꾸지 않았다. 콘솔 앱 이름은 2026-12-23에 확인하니 이미 `대학생zip`으로 바뀌어 있었고, 2026-12-23 확인 때는 인증·게시까지 끝났다(§2 참고).
 
 ## 1. 구현 완료 상태 (코드 · 테스트)
 
@@ -28,8 +28,9 @@
   - 단건(`insertGoogleCalendarEvent`) 및 일괄(`insertGoogleCalendarEvents`) 전송을 지원하며, 권한 문제는 `auth_required`로 분리한다. 같은 일정을 동시에 저장하면 앞선 저장이 끝난 뒤 이어서 해 중복을 막는다(`upsertGoogleCalendarEvent`).
 - **UI 연동 위치**
   - `apps/app/src/components/site/month-calendar.tsx` (`CalendarSync`, "다른 캘린더로 보기"): **"구글 캘린더 권한 연결"** → 연결되면 자동 동기화, 이후 **"지금 동기화"**·**"공식 일정 넣기"**·**"연결 해제"**. 애플은 `webcal://` 구독 버튼, 삼성은 구글 계정 동기화 안내, 구글 구독은 컴퓨터 전용(구글 캘린더 앱은 새 구독을 지원하지 않는다: https://support.google.com/calendar/answer/37100), 내 일정은 `.ics` 파일로도 받는다.
-  - `apps/app/src/components/site/month-calendar.tsx` (`GoogleSaveButton`, 2026-12-22): 날짜를 눌러 나온 목록(내 일정·공식 일정)의 **"구글 캘린더"** 버튼은 권한이 연결돼 있으면 새 탭 없이 `upsertGoogleCalendarEvent()`로 바로 저장한다(`jangakUid`로 찾아 있으면 고쳐서 중복 없음). 연결이 없으면 예전 새 탭 링크를 쓰고, 저장에 실패하면 버튼을 그대로 둔 채 "새 탭에서 넣기" 링크를 옆에 함께 보여 준다. 권한 문제일 때만 연결을 푼다.
-  - `apps/app/src/components/site/entry-dialog.tsx` (`EntryDialog`): 권한이 연결되어 있으면 **"구글 캘린더에 바로 추가"** 버튼 표시, 미연결 시 기존 새 탭 링크("구글 캘린더에도 넣기") 유지.
+  - `apps/app/src/components/site/month-calendar.tsx` (`GoogleSaveButton`, 2026-12-23 고침): 날짜를 눌러 나온 목록(내 일정·공식 일정)의 **"구글 캘린더"** 버튼. 연결돼 있으면 `upsertGoogleCalendarEvent()`로 바로 저장한다(`jangakUid`로 찾아 있으면 고쳐서 중복 없음). 연결이 없거나 풀렸으면 새 탭을 열지 않고 `askGoogleCalendar()`로 아래 **"구글 캘린더 권한 연결"** 단추 앞에 데려간다. 연결되면 누른 일정이 저절로 들어간다(공식 일정은 구글에 다녀오는 동안 `sessionStorage` `kgu-gcal-wanted`에 적어 두고, 내 일정은 `pending_upsert`로 표시해 둔다). "새 탭에서 넣기" 링크는 바로 저장이 실패했을 때만 나온다.
+  - `apps/app/src/components/site/entry-dialog.tsx` (`EntryDialog`, 2026-12-23 고침): 연결 여부와 상관없이 **"구글 캘린더에도 함께 등록"** 체크 칸 하나만 둔다. 연결 전에 체크하면 저장 단추가 **"저장하고 구글 연결하기"**로 바뀌고, 내 캘린더에 저장한 뒤 `/calendar`의 연결 단추로 데려간다.
+  - 구글 권한은 학생이 **"구글 캘린더 권한 연결"**을 직접 눌렀을 때만 요청한다. 개인정보처리방침 5번과 심사 때 낸 설명에 그렇게 적혀 있으므로, 다른 버튼에서 바로 구글로 보내지 않는다.
 - **CSP 보안 헤더 허용 (`apps/app/public/_headers`)**
   - 배포 환경에서 브라우저가 Google Calendar API를 직접 호출할 수 있도록 `Content-Security-Policy`의 `connect-src`에 `https://www.googleapis.com`을 추가했다.
 - **개인정보처리방침 고지 (`/privacy`)**
@@ -46,7 +47,7 @@
 - **Google Calendar API (`calendar-json.googleapis.com`)**: **활성화 완료**
 - **데이터 액세스(Data Access)**: `https://www.googleapis.com/auth/calendar.events` 추가 + 영문 스코프 사유 입력 후 **저장 완료** (YouTube 데모 링크는 미입력)
 - **브랜딩(Branding) 현재 등록 값** *(자동 검증 1차 실행 완료)*:
-  - 앱 이름: `장학닷컴` (`team03-app`에서 홈페이지 제목과 일치하도록 수정 완료)
+  - 앱 이름: `대학생zip` (인증·게시됨, 2026-12-23 확인)
   - 사용자 지원 / 개발자 연락처 이메일: `team03click@gmail.com`
   - 홈페이지 URL: `https://team03-app.team03click.workers.dev/`
   - 개인정보처리방침 URL: `https://team03-app.team03click.workers.dev/privacy`
@@ -59,6 +60,8 @@
 - **대상(Audience)**: **프로덕션 단계** (외부 사용자, 미인증 상태 OAuth 사용자 한도 `1 / 100` 사용 중). 이미 프로덕션 단계이므로 테스트 사용자 별도 등록 없이 100명까지는 "확인되지 않은 앱" 경고를 거쳐 바로 연동 테스트 가능.
 - **2026-12-19 진행 결과**: Search Console 소유권 확인 → 브랜딩 재인증·게시 완료 → 데이터 액세스에 시연 영상(https://youtu.be/vTLj747Ik60, 일부 공개) 입력 후 **심사 제출 완료**("앱의 데이터 액세스를 검토하는 중"). 결과는 team03click 메일로 온다. 동의 화면이 한국어로 찍혀 영어 화면을 다시 요구받을 수 있다.
 - **2026-12-22 확인**: 12-21에 구글이 "개인정보처리방침에 데이터 보호 조치가 없다"고 지적 → 방침을 고쳐 배포하고 같은 날 메일로 답장함 → 구글 답을 기다리는 중(인증 센터 "검토하는 중"). 홈페이지·앱 기능·브랜드·최소 범위 항목에는 지적이 없었다. 사용자 한도 1/100.
+- **2026-12-23 확인**: 구글 로그인 화면에는 아직 `장학닷컴`이 뜬다. 콘솔에는 `대학생zip`이 저장돼 있고 인증 센터는 "현재 브랜딩 및 데이터 액세스를 검토하는 중"이다. 검토가 끝나 새 브랜딩이 게시될 때까지 예전 이름이 보인다. 코드로는 못 바꾼다. 검토 중에 브랜딩을 고치려면 진행 중인 인증을 취소해야 하니 건드리지 않는다. 통과한 결과는 7일 안에 게시해야 한다(https://support.google.com/cloud/answer/15549049). 브랜딩 화면의 "차이점 보기"에서 게시 여부를 본다.
+- **2026-12-23 심사 통과 확인**: 인증 센터에 "브랜딩이 인증되었으며 사용자에게 표시되고 있습니다", "앱의 데이터 액세스가 인증되었습니다"라고 나온다. 승인된 범위(`calendar.events`)만 요청하므로 사용자 100명 한도는 적용되지 않는다. 위의 심사 중 기록은 지난 일이다.
 - **배포 주소 주의**: `team03-app` 워커는 이제 302 넘겨주기가 아니라 `apps/app/dist-web`을 정적 자산으로 직접 서빙한다(홈페이지 소유권 확인 때문). 배포는 저장소 밖 assets 전용 wrangler 설정으로 `wrangler deploy`.
 - **인증 센터(Verification Center) 절차 (아래 1~3 모두 완료)**:
   1. **Search Console 소유권 확인 + 배포**: `https://team03-app.team03click.workers.dev/` 소유권 확인 파일/태그와 새 `/privacy` 고지를 함께 배포.

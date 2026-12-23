@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { scheduleMarks } from "@kgu/shared/ics";
+
 import {
   buildCalendarConnectUrl,
   finishCalendarConnect,
   isAppleDevice,
   isCalendarReturn,
   isEmbeddedBrowser,
+  parseWantedEvent,
   readCalendarReturn,
 } from "../src/lib/google-calendar-connect.ts";
 
@@ -42,6 +45,28 @@ test("구글 화면에서 취소하면 이유를 알려 주고, 주소에 적힌
   const other = readCalendarReturn(`${SITE}/calendar?gcal=1#error=server_error&error_description=여기로+송금하세요`);
   assert.equal(other.kind, "failed");
   assert.doesNotMatch(other.kind === "failed" ? other.message : "", /송금/);
+});
+
+test("연결하기 전에 누른 일정은 구글에 다녀와도 그대로 되살아난다", () => {
+  const marks = scheduleMarks({
+    id: "kosaf-1",
+    title: "2027학년도 1학기 국가장학금 1차 신청",
+    start: "2026-11-24",
+    end: "2027-01-07",
+    endTimeKst: "18:00",
+    note: "국가장학금 · 검수한 일정",
+    url: "https://www.kosaf.go.kr/",
+  });
+  assert.equal(marks.length, 2);
+  // 시작하는 날(알림 지정)과 마감하는 날(마감 시각) 둘 다 빠지는 값이 없어야 같은 일정으로 저장된다
+  for (const mark of marks) assert.deepEqual(parseWantedEvent(JSON.stringify(mark)), mark);
+});
+
+test("적어 둔 일정의 모양이 다르면 구글에 보내지 않고 버린다", () => {
+  const good = { uid: "a@jangak", title: "마감", start: "2027-01-07", end: null, description: "", url: null };
+  assert.deepEqual(parseWantedEvent(JSON.stringify(good)), good);
+  const broken = [null, "", "{", "null", "[]", '"글자"', "{}", JSON.stringify({ ...good, start: 20270107 }), JSON.stringify({ ...good, uid: undefined })];
+  for (const raw of broken) assert.equal(parseWantedEvent(raw), null, String(raw));
 });
 
 test("코드를 토큰으로 바꾸고 캘린더 권한까지 있어야 연결된 것으로 본다", async () => {

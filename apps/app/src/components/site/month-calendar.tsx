@@ -359,7 +359,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                     event={exported}
                     name={entryTitle(entry)}
                     existingEventId={entry.googleEventId ?? null}
-                    onSaved={(googleEventId) => markEntrySynced(entry.id, googleEventId, "synced")}
+                    onSync={(googleEventId, sync) => markEntrySynced(entry.id, googleEventId, sync)}
                   />
                   {entry.url ? (
                     <ExternalLink href={entry.url} className="btn sm" label={`${entryTitle(entry)} ${sourceLinkText(entry.url, "원문 보기")} (새 탭)`}>
@@ -468,43 +468,51 @@ function GoogleLink({ event }: { readonly event: CalendarEvent }) {
 /**
  * 목록 줄의 "구글 캘린더" 버튼.
  * 구글 캘린더 권한이 연결돼 있으면 새 탭 없이 바로 저장한다(jangakUid로 찾아 있으면 고치므로 여러 번 눌러도 중복이 생기지 않는다).
- * 연결이 없으면 예전처럼 구글 캘린더 "일정 만들기" 새 탭 링크를 쓰고, 저장에 실패하면 다시 넣기와 새 탭 링크를 함께 보여 준다.
+ * 연결이 없으면 아래 연결 단추로 데려가고, 연결되면 그 일정이 바로 들어간다. 새 탭에서 직접 넣은 일정은 나중에 연결해도
+ * 같은 일정인지 알 수 없어 두 번 들어가므로, 새 탭 링크는 바로 저장이 실패했을 때만 보여 준다.
  */
 function GoogleSaveButton({
   event,
   name,
   existingEventId,
-  onSaved,
+  onSync,
 }: {
   readonly event: ExportEvent;
   readonly name: string;
   readonly existingEventId: string | null;
-  readonly onSaved?: (googleEventId: string) => void;
+  /** 내 일정의 구글 상태를 적는다. 공식 일정은 내 목록에 없으므로 주지 않는다 */
+  readonly onSync?: (googleEventId: string | null, sync: "synced" | "pending_upsert") => void;
 }) {
-  const { googleCalendarToken, clearGoogleCalendarToken } = useAppStore();
+  const { googleCalendarToken, clearGoogleCalendarToken, askGoogleCalendar } = useAppStore();
   const { notify } = useManager();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const href = googleCalendarLink(event);
 
   if (!href) return null;
-  if (!googleCalendarToken) {
-    return (
-      <ExternalLink href={href} className="btn sm" label={`${name} 구글 캘린더에 넣기 (새 탭)`}>
-        구글 캘린더
-      </ExternalLink>
-    );
-  }
+
+  // 내 일정은 "보내기 전"으로 적어 두면 연결하자마자 같이 들어간다. 공식 일정은 일정째로 넘긴다
+  const askConnect = () => {
+    onSync?.(existingEventId, "pending_upsert");
+    askGoogleCalendar(event.title, onSync ? null : event);
+  };
 
   const save = async () => {
+    if (!googleCalendarToken) {
+      askConnect();
+      return;
+    }
     setSaving(true);
     const result = await upsertGoogleCalendarEvent(googleCalendarToken, event, existingEventId);
     const outcome = googleSaveOutcome(result, name);
     setSaving(false);
-    if (outcome.saved && outcome.googleEventId) onSaved?.(outcome.googleEventId);
-    if (outcome.clearToken) clearGoogleCalendarToken();
-    setFailed(outcome.fallbackToLink && !outcome.clearToken);
+    if (outcome.saved && outcome.googleEventId) onSync?.(outcome.googleEventId, "synced");
+    setFailed(outcome.fallbackToLink);
     notify(outcome.message);
+    if (outcome.clearToken) {
+      clearGoogleCalendarToken();
+      askConnect();
+    }
   };
 
   return (
@@ -513,12 +521,12 @@ function GoogleSaveButton({
         type="button"
         className="btn sm"
         disabled={saving}
-        aria-label={`${name} 구글 캘린더에 바로 저장${failed ? " 다시 하기" : ""}`}
+        aria-label={`${name} 구글 캘린더에 ${googleCalendarToken ? `바로 저장${failed ? " 다시 하기" : ""}` : "넣기 (먼저 연결해요)"}`}
         onClick={() => void save()}
       >
         {saving ? "넣는 중…" : "구글 캘린더"}
       </button>
-      {failed ? (
+      {failed && googleCalendarToken ? (
         <ExternalLink href={href} className="btn sm" label={`${name} 새 탭에서 넣기`}>
           새 탭에서 넣기
         </ExternalLink>
