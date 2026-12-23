@@ -19,6 +19,7 @@ import {
   type VaultFileMeta,
 } from "@/lib/manager-engine";
 import { screenText } from "@/lib/sentences";
+import { sourceLinkText } from "@/lib/source-link";
 import { useManager } from "@/state/manager-store";
 
 function DocRow({
@@ -259,8 +260,8 @@ function PreparedCard({
           {existingEntry ? "캘린더 일정 수정" : "캘린더에 넣기"}
         </button>
         {scholarship.sourceUrl ? (
-          <ExternalLink href={scholarship.sourceUrl} className="btn sm" label={`${scholarship.sourceLabel} 공고 보기 (새 탭)`}>
-            공고 보기
+          <ExternalLink href={scholarship.sourceUrl} className="btn sm" label={`${scholarship.sourceLabel} ${sourceLinkText(scholarship.sourceUrl, "공고 보기")} (새 탭)`}>
+            {sourceLinkText(scholarship.sourceUrl, "공고 보기")}
           </ExternalLink>
         ) : null}
         <span className="grow" />

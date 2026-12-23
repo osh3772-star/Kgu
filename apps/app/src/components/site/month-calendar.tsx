@@ -42,6 +42,7 @@ import { shortRoom } from "@/lib/timetable-plan";
 import { useManager } from "@/state/manager-store";
 import { DEMO_CLOCK } from "@/content/zip";
 import { screenText } from "@/lib/sentences";
+import { sourceLinkText } from "@/lib/source-link";
 
 const MARK_LABEL: Readonly<Record<DayMark, string>> = { end: "마감", start: "시작", during: "신청 기간" };
 const MARK_TAG: Readonly<Record<DayMark, string>> = { end: "tag no", start: "tag ok", during: "tag gray" };
@@ -576,8 +577,8 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                     onSaved={(googleEventId) => markEntrySynced(entry.id, googleEventId, "synced")}
                   />
                   {entry.url ? (
-                    <ExternalLink href={entry.url} className="btn sm" label={`${entryTitle(entry)} 원문 보기 (새 탭)`}>
-                      원문 보기
+                    <ExternalLink href={entry.url} className="btn sm" label={`${entryTitle(entry)} ${sourceLinkText(entry.url, "원문 보기")} (새 탭)`}>
+                      {sourceLinkText(entry.url, "원문 보기")}
                     </ExternalLink>
                   ) : null}
                 </li>
@@ -631,8 +632,8 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                 </button>
                 <GoogleLink event={event} />
                 {event.href ? (
-                  <ExternalLink href={event.href} className="btn sm" label={`${event.title} 원문 보기 (새 탭)`}>
-                    원문 보기
+                  <ExternalLink href={event.href} className="btn sm" label={`${event.title} ${sourceLinkText(event.href, "원문 보기")} (새 탭)`}>
+                    {sourceLinkText(event.href, "원문 보기")}
                   </ExternalLink>
                 ) : null}
               </li>

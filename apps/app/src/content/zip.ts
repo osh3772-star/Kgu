@@ -128,7 +128,6 @@ export const MULTICHILD_BANDS: readonly { readonly from: number; readonly to: nu
   { from: 7, to: 8, first: 465, third: null },
   { from: 9, to: 9, first: 135, third: 200 },
 ];
-export const KOSAF_NOTICE_URL = "https://www.kosaf.go.kr/ko/notice.do";
 export const KOSAF_APPLY_URL = "https://www.kosaf.go.kr";
 export const HOMETAX_URL = "https://www.hometax.go.kr";
 

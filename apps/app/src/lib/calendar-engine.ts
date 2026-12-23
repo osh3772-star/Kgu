@@ -1,6 +1,8 @@
 import type { AiCheck } from "@kgu/shared/ai-check";
 import type { TargetGpaScale, TargetNeedKey } from "@kgu/shared";
 
+import { KOSAF_FIRST_NOTICE_URL } from "./source-link.ts";
+
 export type ScheduleKind =
   | "scholarship"
   | "extracurricular"
@@ -104,7 +106,7 @@ export const SEED_SCHEDULES: readonly CalendarScheduleItem[] = [
       "재학생은 원칙적으로 1차 신청이 필수예요. 1차를 놓치면 재학 중 구제신청을 최대 2회까지만 쓸 수 있어 미리 신청하는 편이 안전해요.",
     evidenceQuote:
       "2027년 1학기 국가장학금 1차 신청기간: 2026. 11. 24.(화) 09:00 ~ 2027. 1. 7.(목) 18:00",
-    sourceUrl: "https://www.kosaf.go.kr/ko/notice.do",
+    sourceUrl: KOSAF_FIRST_NOTICE_URL,
     sourceLabel: "한국장학재단 공지",
     status: "verified",
     target: { maxIncomeBand: 9, note: "기초·차상위(0구간)~9구간 재학생" },

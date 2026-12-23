@@ -90,6 +90,7 @@ import {
 } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
 import { courseText, screenText } from "@/lib/sentences";
+import { jobSourceUrl, sourceLinkText } from "@/lib/source-link";
 import {
   DEFAULT_PLAN,
   EARNED_MAX,
@@ -406,8 +407,8 @@ export function MyView() {
                   다 했어요
                 </button>
                 {first.sourceUrl ? (
-                  <ExternalLink className="z-src" href={first.sourceUrl} label={`${first.title} 공지 원문 보기 (새 탭)`}>
-                    공지 원문 보기
+                  <ExternalLink className="z-src" href={first.sourceUrl} label={`${first.title} ${sourceLinkText(first.sourceUrl, "공지 원문 보기")} (새 탭)`}>
+                    {sourceLinkText(first.sourceUrl, "공지 원문 보기")}
                   </ExternalLink>
                 ) : null}
               </div>
@@ -586,8 +587,8 @@ function TodoRows({
             </div>
             {todo.right ? <b>{todo.right}</b> : <span />}
             {todo.sourceUrl ? (
-              <ExternalLink className="z-src" href={todo.sourceUrl} label={`${todo.title} 원문 보기 (새 탭)`}>
-                원문 보기
+              <ExternalLink className="z-src" href={todo.sourceUrl} label={`${todo.title} ${sourceLinkText(todo.sourceUrl, "원문 보기")} (새 탭)`}>
+                {sourceLinkText(todo.sourceUrl, "원문 보기")}
               </ExternalLink>
             ) : todo.action ? (
               <ActionLink action={todo.action} className="z-src" />
@@ -1451,8 +1452,12 @@ function JobsPane({
               </span>
             </div>
             <b>{entry.score}점</b>
-            <ExternalLink className="z-src" href={entry.job.sourceUrl}>
-              원문 보기
+            <ExternalLink
+              className="z-src"
+              href={jobSourceUrl(entry.job)}
+              label={`${entry.job.title} ${sourceLinkText(jobSourceUrl(entry.job), "원문 보기")} (새 탭)`}
+            >
+              {sourceLinkText(jobSourceUrl(entry.job), "원문 보기")}
             </ExternalLink>
           </li>
         ))}

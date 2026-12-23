@@ -5,6 +5,7 @@ import { topicOf, TOPICS, ZIP_FABRIC, type TopicKey } from "@/content/zip";
 import { monthDay, withDate, type CampusDate, type Result, type Term } from "@/lib/campus";
 import { buildMonth, shiftMonth, WEEKDAYS } from "@/lib/month-grid";
 import { screenText } from "@/lib/sentences";
+import { sourceLinkText } from "@/lib/source-link";
 import { BAG_MOVE, BAG_WAIT, openAfter, SMALL_WIDTH, zipInside, zipRails } from "@/lib/zipper";
 import { colors } from "@/theme/tokens";
 import { ZIP_CSS } from "@/theme/zip-css";
@@ -413,8 +414,8 @@ export function DeskCalendar({
               , {gapText(date)}
             </em>
           </span>
-          <ExternalLink className="z-src" href={date.sourceUrl} label={`${date.title} 원문 보기 (새 탭)`}>
-            원문 보기
+          <ExternalLink className="z-src" href={date.sourceUrl} label={`${date.title} ${sourceLinkText(date.sourceUrl, "원문 보기")} (새 탭)`}>
+            {sourceLinkText(date.sourceUrl, "원문 보기")}
           </ExternalLink>
         </li>
       ))}

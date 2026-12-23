@@ -64,6 +64,7 @@ import {
 import { getSupabase } from "@/lib/supabase";
 import { findEntryByRef } from "@/lib/manager-engine";
 import { screenText } from "@/lib/sentences";
+import { jobSourceUrl, sourceLinkText } from "@/lib/source-link";
 import { useManager } from "@/state/manager-store";
 import { layout } from "@/theme/tokens";
 
@@ -391,7 +392,7 @@ export function JobsView() {
       id: job.id,
       company: job.company,
       title: job.title,
-      sourceUrl: job.sourceUrl,
+      sourceUrl: jobSourceUrl(job),
       deadline: deadlineDateOnly(job.endsAt),
       stage,
       savedAt: existing?.savedAt ?? new Date().toISOString(),
@@ -414,7 +415,7 @@ export function JobsView() {
       end: null,
       title: `[취업] ${entry.job.company} · ${entry.job.title}`,
       memo: `지원 마감일 (대학생zip 인턴·취업 AI에서 추가)`,
-      url: entry.job.sourceUrl,
+      url: jobSourceUrl(entry.job),
       ref: `job:${entry.job.id}`,
       reminderDays: [7, 3, 1],
     });
@@ -1025,8 +1026,8 @@ export function JobsView() {
                         >
                           상세 보기
                         </button>
-                        <ExternalLink className="z-src" href={matchedEntry.job.sourceUrl}>
-                          원문 공고 보기
+                        <ExternalLink className="z-src" href={jobSourceUrl(matchedEntry.job)}>
+                          {sourceLinkText(jobSourceUrl(matchedEntry.job), "원문 공고 보기")}
                         </ExternalLink>
                       </div>
                     </li>
@@ -1442,8 +1443,8 @@ export function JobsView() {
                   "마감일 캘린더에 담기"
                 )}
               </button>
-              <ExternalLink className="z-btn z-o" href={selectedJob.job.sourceUrl}>
-                원문 공고 보기
+              <ExternalLink className="z-btn z-o" href={jobSourceUrl(selectedJob.job)}>
+                {sourceLinkText(jobSourceUrl(selectedJob.job), "원문 공고 보기")}
               </ExternalLink>
             </div>
           </div>
