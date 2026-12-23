@@ -24,6 +24,6 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@types/node": "^26.6.12",
-    "supabase": "^3.6.0"
+    "supabase": "^3.7.0"
   }
 }
