@@ -195,7 +195,7 @@ export function YouthPoliciesSection({
                   setShowAll(false);
                 }}
               >
-                마감 임박 (D-14)
+                마감 임박 (14일 안)
               </button>
               <input
                 type="search"

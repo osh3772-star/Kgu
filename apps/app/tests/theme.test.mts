@@ -105,3 +105,17 @@ test("화면 코드의 모든 글자 크기는 13px 이상이다", () => {
   }
   assert.deepEqual(tooSmall, [], `13px 미만 글자 크기: ${tooSmall.join(", ")}`);
 });
+
+test("화면에 쓰는 날짜는 \"D-7\"이 아니라 \"7일 남음\"처럼 적는다", () => {
+  const srcDir = join(import.meta.dirname, "../src");
+  const found: string[] = [];
+  for (const file of sourceFiles(srcDir)) {
+    readFileSync(file, "utf8")
+      .split("\n")
+      .forEach((line, index) => {
+        if (/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)) return;
+        if (/\bD-(?:\d|\$\{)/.test(line)) found.push(`${file.slice(srcDir.length + 1)}:${index + 1}`);
+      });
+  }
+  assert.deepEqual(found, [], `D-숫자로 적은 곳: ${found.join(", ")}`);
+});
