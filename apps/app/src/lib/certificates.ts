@@ -137,22 +137,32 @@ export function findCertificate(name: string): CertificateMatch | null {
   return key ? (BY_KEY.get(key) ?? null) : null;
 }
 
+/** 급수를 뗀 글자. "네트워크관리사1급" → "네트워크관리사" */
+const stemOf = (key: string): string => key.replace(/\d*\+?급?$/, "");
+
+/**
+ * 자격증 이름 칸의 추천 목록. 같은 이름 → 그 글자로 시작 → 그 글자가 든 순서이고, 줄임말로도 찾는다.
+ * 하나도 없으면 급수를 잘못 적었을 수 있으니 급수를 뗀 이름으로 찾는다. 빈 칸이면 목록표 순서 그대로다.
+ */
+export function searchCertificates(query: string): readonly CertificateMatch[] {
+  const key = normalize(query);
+  const rankOf = (keys: readonly string[]): number =>
+    key === "" || keys.includes(key) ? 0 : keys.some((item) => item.startsWith(key)) ? 1 : keys.some((item) => item.includes(key)) ? 2 : 3;
+  const ranked = CHOICES.map((choice) => ({ choice, rank: rankOf(choice.keys) }));
+  const direct = ranked.filter((item) => item.rank < 3).sort((a, b) => a.rank - b.rank);
+  const stem = stemOf(key);
+  const near = direct.length > 0 || stem.length < 2 ? [] : ranked.filter(({ choice }) => choice.keys.some((item) => item.startsWith(stem)));
+  const found = new Map<string, CertificateMatch>();
+  for (const { choice } of [...direct, ...near]) {
+    const cert = findCertificate(choice.label);
+    if (cert && !found.has(cert.label)) found.set(cert.label, cert);
+  }
+  return [...found.values()];
+}
+
 /** 목록표에서 바로 못 찾은 이름과 비슷한 것. "전산세무" → 전산세무 1급, 전산세무 2급 */
 export function suggestCertificates(text: string, limit = 5): string[] {
   const key = normalize(text);
   if (key.length < 2 || BY_KEY.has(key)) return [];
-  // 급수를 잘못 적었을 수도 있으니 급수를 뗀 이름으로도 찾는다
-  const stem = key.replace(/\d*\+?급?$/, "");
-  const rank = (keys: readonly string[]): number =>
-    keys.some((item) => item.startsWith(key))
-      ? 0
-      : keys.some((item) => item.includes(key))
-        ? 1
-        : stem.length >= 2 && keys.some((item) => item.startsWith(stem))
-          ? 2
-          : 3;
-  const found = CHOICES.map((choice) => ({ label: choice.label, rank: rank(choice.keys) }))
-    .filter((choice) => choice.rank < 3)
-    .sort((a, b) => a.rank - b.rank);
-  return [...new Set(found.map((choice) => choice.label))].slice(0, limit);
+  return searchCertificates(text).slice(0, limit).map((cert) => cert.label);
 }

@@ -54,6 +54,7 @@ import {
   type VaultFileMeta,
   withoutReceived,
 } from "@/lib/manager-engine";
+import { withObject } from "@/lib/particle";
 import { screenText } from "@/lib/sentences";
 import { sourceLinkText } from "@/lib/source-link";
 import { makeId, useManager } from "@/state/manager-store";
@@ -362,7 +363,7 @@ function ScholarshipCard({
             className="btn sm"
             onClick={() => {
               if (addPrepared(item)) {
-                notify(`${item.name}을(를) 준비함에 담았어요`);
+                notify(`${withObject(item.name)} 준비함에 담았어요`);
               }
             }}
           >
@@ -515,7 +516,7 @@ function ScholarshipDetailDialog({
             type="button"
             className="btn sm"
             onClick={() => {
-              if (addPrepared(item)) notify(`${item.name}을(를) 준비함에 담았어요`);
+              if (addPrepared(item)) notify(`${withObject(item.name)} 준비함에 담았어요`);
             }}
           >
             준비함에 담기
@@ -535,7 +536,7 @@ function ScholarshipDetailDialog({
           className="btn sm"
           onClick={() => {
             setReceived(item.id, true, item);
-            notify(`${item.name}을(를) 받은 장학금으로 옮겼어요. 목록 위 "이미 받은 장학금"에서 되돌릴 수 있어요.`);
+            notify(`${withObject(item.name)} 받은 장학금으로 옮겼어요. 목록 위 "이미 받은 장학금"에서 되돌릴 수 있어요.`);
             onClose();
           }}
         >
@@ -632,7 +633,7 @@ function CustomScholarshipDialog({ open, onClose }: { readonly open: boolean; re
         .map((part) => doc(part)),
     };
     addCustom(scholarship);
-    notify(`${name}을(를) 추가했어요`);
+    notify(`${withObject(name)} 추가했어요`);
     onClose();
   };
 
@@ -731,7 +732,7 @@ function ReceivedSummary({ catalog, nowMs }: { readonly catalog: readonly Schola
               className="btn sm"
               onClick={() => {
                 setReceived(item.id, false, item);
-                notify(`${item.name}을(를) 다시 추천에 넣었어요`);
+                notify(`${withObject(item.name)} 다시 추천에 넣었어요`);
               }}
             >
               되돌리기

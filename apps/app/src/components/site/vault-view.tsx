@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { CertNameInput } from "@/components/site/cert-name-input";
 import { Dialog } from "@/components/site/dialog";
 import { Dropdown } from "@/components/site/dropdown";
-import { CERTIFICATE_NAMES, CERTIFICATE_SOURCE_URL, findCertificate } from "@/lib/certificates";
+import { CERTIFICATE_SOURCE_URL, findCertificate } from "@/lib/certificates";
 import { DOC_SUGGESTIONS, formatSize, type VaultFileMeta } from "@/lib/manager-engine";
 import { MAX_FILE_BYTES } from "@/lib/vault-db";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
@@ -231,7 +232,7 @@ function EditDialog({ file, onClose }: { readonly file: VaultFileMeta | null; re
           {cat === "cert" ? (
             <label className="field">
               <span>자격증 이름</span>
-              <input type="text" list="cert-names" value={certName} onChange={(event) => setCertName(event.target.value)} />
+              <CertNameInput value={certName} onChange={setCertName} first={state.profile.certs} />
             </label>
           ) : null}
         </div>
@@ -249,6 +250,45 @@ function EditDialog({ file, onClose }: { readonly file: VaultFileMeta | null; re
           </button>
         </div>
       </form>
+    </Dialog>
+  );
+}
+
+/** 지우기 전에 한 번 묻는 창. 브라우저 기본 확인창 대신 쓴다 */
+function RemoveDialog({
+  file,
+  onClose,
+  onRemove,
+}: {
+  readonly file: VaultFileMeta | null;
+  readonly onClose: () => void;
+  readonly onRemove: (file: VaultFileMeta) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog open={file !== null} title="이 서류를 지울까요?" onClose={onClose}>
+      <p style={{ overflowWrap: "anywhere" }}>{file?.name}</p>
+      <p className="meta" style={{ marginTop: 6 }}>
+        지우면 되돌릴 수 없어요.
+      </p>
+      <div className="modal-actions">
+        <button type="button" className="btn" disabled={busy} onClick={onClose}>
+          취소
+        </button>
+        <button
+          type="button"
+          className="btn danger"
+          disabled={busy}
+          onClick={async () => {
+            if (!file) return;
+            setBusy(true);
+            await onRemove(file).finally(() => setBusy(false));
+            onClose();
+          }}
+        >
+          {busy ? "지우는 중…" : "지우기"}
+        </button>
+      </div>
     </Dialog>
   );
 }
@@ -277,6 +317,7 @@ export function VaultView() {
   const [newCat, setNewCat] = useState("");
   const [preview, setPreview] = useState<VaultFileMeta | null>(null);
   const [editing, setEditing] = useState<VaultFileMeta | null>(null);
+  const [removing, setRemoving] = useState<VaultFileMeta | null>(null);
   const [maskConfirmed, setMaskConfirmed] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const backupInput = useRef<HTMLInputElement>(null);
@@ -392,13 +433,7 @@ export function VaultView() {
               {uploadCat === "cert" ? (
                 <label className="field">
                   <span>자격증 이름</span>
-                  <input
-                    type="text"
-                    list="cert-names"
-                    placeholder="예: 정보처리기사"
-                    value={certName}
-                    onChange={(event) => setCertName(event.target.value)}
-                  />
+                  <CertNameInput value={certName} onChange={setCertName} first={state.profile.certs} />
                 </label>
               ) : null}
             </div>
@@ -411,11 +446,6 @@ export function VaultView() {
                 </ExternalLink>
               </p>
             ) : null}
-            <datalist id="cert-names">
-              {CERTIFICATE_NAMES.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
 
             {sensitiveUpload ? (
               <div className="warnbar" role="note" style={{ marginTop: 12 }}>
@@ -577,13 +607,7 @@ export function VaultView() {
                           type="button"
                           className="btn sm danger"
                           aria-label={`${file.name} 지우기`}
-                          onClick={async () => {
-                            if (window.confirm(`${file.name}을(를) 지울까요? 되돌릴 수 없어요.`)) {
-                              if (await removeFile(file.id)) {
-                                notify("파일을 지웠어요");
-                              }
-                            }
-                          }}
+                          onClick={() => setRemoving(file)}
                         >
                           지우기
                         </button>
@@ -611,6 +635,13 @@ export function VaultView() {
 
       <PreviewDialog file={preview} onClose={() => setPreview(null)} />
       <EditDialog file={editing} onClose={() => setEditing(null)} />
+      <RemoveDialog
+        file={removing}
+        onClose={() => setRemoving(null)}
+        onRemove={async (file) => {
+          if (await removeFile(file.id)) notify("파일을 지웠어요");
+        }}
+      />
     </>
   );
 }

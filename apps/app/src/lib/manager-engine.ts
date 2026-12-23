@@ -1823,11 +1823,16 @@ function sameCertificate(a: string, b: string): boolean {
   return a.trim() === b.trim() || (findCertificate(a)?.label ?? a) === (findCertificate(b)?.label ?? b);
 }
 
+/** 이미 넣은 자격증인지. 줄임말로 적었어도 같은 것으로 본다 */
+export function hasCertificate(profile: ManagerProfile, name: string): boolean {
+  return profile.certs.some((mine) => sameCertificate(mine, name));
+}
+
 /** 내 자격증에 더한다. 내 정보, 서류함, 전공 자격증 안내가 모두 이것으로 넣어 한 곳에 모인다. 이미 있으면 그대로 */
 export function withCertificate(profile: ManagerProfile, name: string): Partial<ManagerProfile> {
   const typed = name.trim().slice(0, 80);
   if (!typed) return {};
-  if (profile.certs.some((mine) => sameCertificate(mine, typed))) return profile.hasCert ? {} : { hasCert: true };
+  if (hasCertificate(profile, typed)) return profile.hasCert ? {} : { hasCert: true };
   if (profile.certs.length >= CERTS_MAX) return {};
   return { certs: [...profile.certs, findCertificate(typed)?.label ?? typed], hasCert: true };
 }

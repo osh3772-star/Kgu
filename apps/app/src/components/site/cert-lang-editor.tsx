@@ -3,11 +3,12 @@ import { useState } from "react";
 import { findKguDepartment, inferLangGroupForDepartment } from "@kgu/scholarship-data/departments";
 import { LANGUAGE_TESTS, languageTestInfo } from "@kgu/scholarship-data/language-match";
 
+import { CertNameInput } from "@/components/site/cert-name-input";
 import { Dropdown } from "@/components/site/dropdown";
 import { ExternalLink } from "@/components/site/nav-link";
 import { graduationCertsOf, pickCertificates } from "@/lib/cert-guide";
-import { CERTIFICATE_NAMES, CERTIFICATE_SOURCE_URL, findCertificate, suggestCertificates } from "@/lib/certificates";
-import { LANG_SCORES_MAX, withCertificate, withoutCertificate, type ManagerProfile } from "@/lib/manager-engine";
+import { CERTIFICATE_SOURCE_URL, findCertificate, suggestCertificates } from "@/lib/certificates";
+import { hasCertificate, LANG_SCORES_MAX, withCertificate, withoutCertificate, type ManagerProfile } from "@/lib/manager-engine";
 import { estimateLanguage, estimateType1, langGroupOptions, languageResultText, man, TYPE1_GUIDE } from "@/lib/mirae-jobkki";
 
 /**
@@ -47,8 +48,10 @@ export function CertLangEditor({
 
   const typed = certName.trim();
   const certPreview = typed ? findCertificate(typed) : null;
+  const alreadyAdded = typed !== "" && hasCertificate(profile, typed);
   const similar = suggestCertificates(typed);
-  const near = typed ? [] : pickCertificates(profile, 6).filter((cert) => !cert.owned);
+  const picks = pickCertificates(profile, 6);
+  const near = typed ? [] : picks.filter((cert) => !cert.owned);
   const uses = new Map(graduationCertsOf(profile).map((item) => [item.label, item.use]));
   const points = new Map(estimateType1(profile).certs.map((cert) => [cert.name, cert.points]));
 
@@ -58,30 +61,21 @@ export function CertLangEditor({
       <div className="mj-add">
         <label className="field grow">
           <span>자격증 이름</span>
-          <input
-            type="text"
-            list="mj-cert-names"
-            placeholder="예: 정보처리기사"
+          <CertNameInput
             value={certName}
-            onChange={(event) => setCertName(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                addCert();
-              }
-            }}
+            onChange={setCertName}
+            onEnter={() => addCert()}
+            owned={profile.certs}
+            first={picks.map((cert) => cert.label)}
           />
         </label>
-        <button type="button" className="btn sm" onClick={() => addCert()} disabled={!typed}>
+        <button type="button" className="btn sm" onClick={() => addCert()} disabled={!typed || alreadyAdded}>
           추가
         </button>
       </div>
-      <datalist id="mj-cert-names">
-        {CERTIFICATE_NAMES.map((name) => (
-          <option key={name} value={name} />
-        ))}
-      </datalist>
-      {certPreview ? (
+      {alreadyAdded ? (
+        <p className="meta small">이미 넣은 자격증이에요</p>
+      ) : certPreview ? (
         <p className="meta small">
           미래잡끼 목록표 {certPreview.grade}등급 · {man(certPreview.amount)}
           {certPreview.condition ? ` (${certPreview.condition})` : ""}

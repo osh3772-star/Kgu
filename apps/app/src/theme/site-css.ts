@@ -441,10 +441,13 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .dd-opt.hi { background: var(--brand-soft); }
 .dd-opt.sel { background: var(--brand); color: var(--on-brand); }
 .dd-opt-row { display: flex; flex-direction: column; gap: 2px; word-break: keep-all; }
+/* 이름과 설명을 한 줄에. 이름이 길면 설명만 다음 줄로 내려간다 */
+.dd-opt-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 14px; word-break: keep-all; overflow-wrap: anywhere; }
+.dd-opt-line .dd-sub { white-space: nowrap; }
 .dd-sub { font-size: 13px; color: var(--muted); }
 .dd-opt.sel .dd-sub { color: rgba(255, 255, 255, .86); }
 .site input[readonly].auto-field { background: var(--card2); color: var(--brand); }
-@media (max-width: 640px) { .dd-opt { min-height: 44px; display: flex; align-items: center; } .dd-opt-row { align-items: flex-start; justify-content: center; }
+@media (max-width: 640px) { .dd-opt { min-height: 44px; display: flex; align-items: center; } .dd-opt-row { align-items: flex-start; justify-content: center; } .dd-opt-line { align-content: center; }
   /* 휴대폰은 칸이 좁아 파일 이름이 "…tx…"로 잘린다. 긴 이름만 두 줄로 보여 준다 */
   .dd-lab { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; } }
 
@@ -464,7 +467,7 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .modal .preview img { max-width: 100%; border-radius: 10px; display: block; }
 .modal .preview iframe { width: 100%; height: 70vh; border: 0; border-radius: 10px; }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
-.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; max-width: calc(100vw - 24px); padding: 11px 18px; border-radius: 14px; background: var(--brand); color: var(--on-brand); font-size: 15px; }
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60; width: max-content; max-width: min(560px, calc(100vw - 24px)); line-height: 1.45; text-wrap: balance; padding: 11px 18px; border-radius: 14px; background: var(--brand); color: var(--on-brand); font-size: 15px; }
 .toast:empty { display: none; }
 
 .site-footer { padding-top: 8px; padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; color: var(--muted); font-size: 14px; }
@@ -712,6 +715,8 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .mj-list li:first-child { border-top: 0; }
 .mj-list li > span:first-child { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 .mj-list .tag { white-space: normal; }
+/* 휴대폰: 이름이 한 줄을 다 쓰고, 등급과 "빼기"는 그 아래 양 끝에 나란히 둔다 */
+@media (max-width: 640px) { .mj-edit .mj-list li > span:first-child { flex-basis: 100%; } .mj-edit .mj-list li > .btn { margin-left: auto; } }
 .mj-worth { display: flex; flex-wrap: wrap; gap: 6px; }
 .mj-similar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .mj-similar > .meta { flex-basis: 100%; }

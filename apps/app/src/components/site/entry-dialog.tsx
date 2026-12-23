@@ -17,6 +17,7 @@ import {
   type Scholarship,
 } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
+import { withObject } from "@/lib/particle";
 import { plainNumerals, screenText } from "@/lib/sentences";
 import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
@@ -195,7 +196,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
       notify(
         editing
           ? "캘린더 일정을 고쳤어요"
-          : `${savedEntry.title || "메모"}을(를) 캘린더에 넣었어요. 일정 캘린더 달력에서 볼 수 있어요`,
+          : `${withObject(savedEntry.title || "메모")} 캘린더에 넣었어요. 일정 캘린더 달력에서 볼 수 있어요`,
       );
     }
 

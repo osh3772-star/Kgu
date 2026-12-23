@@ -43,6 +43,7 @@ import {
 } from "@/lib/manager-engine";
 import { kstDay, kstTime, type CalendarEvent } from "@/lib/month-grid";
 import { openExternalUrl } from "@/lib/open-external-url";
+import { withObject } from "@/lib/particle";
 import { screenText } from "@/lib/sentences";
 import { getSupabase } from "@/lib/supabase";
 import { AI_CHECK_LOW, percent, type AiCheck } from "@kgu/shared/ai-check";
@@ -163,9 +164,11 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
     Record<string, { title: string; startsAt: string; endsAt: string; amount: string; summary: string }>
   >({});
 
-  // 서버 일정은 실제 오늘 날짜로, 내장 예시 일정은 예시 기준 시각(DEMO_NOW_ISO)으로 계산한다.
-  const nowIso =
-    scheduleSource === "live" ? new Date().toISOString() : DEMO_NOW_ISO;
+  // 남은 날은 늘 실제 오늘로 센다. 내장 일정도 실제 날짜라서, 기준을 고정하면 다른 화면과 남은 날이 어긋난다.
+  // 정적 HTML과 첫 그림만 같게 두려고 화면이 뜨기 전에는 고정 시각(DEMO_NOW_ISO)을 쓴다.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const nowIso = mounted ? new Date().toISOString() : DEMO_NOW_ISO;
   const nowMs = Date.parse(nowIso);
   // 장학금 목록·할 일과 같은 판정을 쓴다. 따로 판정하면 목록에서 제외된 공고에 "내 조건 일치"가 붙는다
   const evaluations = analyze(withoutReceived(manager.catalog, manager.state.received, nowMs), manager.state.profile, nowMs);
@@ -587,7 +590,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                         ]}
                       >
                         {evaluation.phaseLabel}
-                        {evaluation.dDayLabel
+                        {evaluation.dDayLabel && evaluation.phase !== "closed"
                           ? ` · ${evaluation.dDayLabel}`
                           : ""}
                       </Text>
@@ -665,7 +668,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
                             return;
                           }
                           if (manager.addPrepared(card)) {
-                            manager.notify(`${card.name}을(를) 준비함에 담았어요`);
+                            manager.notify(`${withObject(card.name)} 준비함에 담았어요`);
                           }
                         }}
                         style={[styles.secondaryAction, compact && styles.actionCompact]}

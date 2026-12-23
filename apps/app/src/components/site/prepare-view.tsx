@@ -19,6 +19,7 @@ import {
   type VaultFileMeta,
 } from "@/lib/manager-engine";
 import { MIRAE_TYPE1_HREF } from "@/lib/mirae-jobkki";
+import { withObject } from "@/lib/particle";
 import { screenText } from "@/lib/sentences";
 import { sourceLinkText } from "@/lib/source-link";
 import { useManager } from "@/state/manager-store";
@@ -85,7 +86,7 @@ function DocRow({
           const first = added[0];
           if (first) {
             setPreparedFile(prepared.id, row.id, first.id);
-            notify(`${row.name}: ${first.name}을(를) 서류함에 넣고 연결했어요`);
+            notify(`${row.name}: ${withObject(first.name)} 서류함에 넣고 연결했어요`);
           }
         }}
       />
@@ -277,7 +278,7 @@ function PreparedCard({
           className="btn sm danger"
           onClick={() => {
             removePrepared(prepared.id);
-            notify(`${scholarship.name}을(를) 준비함에서 뺐어요`);
+            notify(`${withObject(scholarship.name)} 준비함에서 뺐어요`);
           }}
         >
           준비함에서 빼기

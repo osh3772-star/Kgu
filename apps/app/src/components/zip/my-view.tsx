@@ -20,6 +20,7 @@ import {
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { Dropdown } from "@/components/site/dropdown";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
 import { CertPath } from "@/components/zip/cert-path";
@@ -760,19 +761,17 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
         </div>
         <div>
           <h3>입학년도</h3>
-          <select
-            className="z-year-select"
-            aria-label="입학년도 선택"
-            value={profile.admissionYear}
-            onChange={(event) => setProfile(withAdmissionYear(profile, event.target.value))}
-          >
-            <option value="">모름 (최신 기준)</option>
-            {ADMISSION_YEAR_OPTIONS.map((year) => (
-              <option key={year} value={year}>
-                {year}학번
-              </option>
-            ))}
-          </select>
+          <div className="z-ddbox z-year-select">
+            <Dropdown
+              aria-label="입학년도 선택"
+              value={profile.admissionYear}
+              onChange={(admissionYear) => setProfile(withAdmissionYear(profile, admissionYear))}
+              options={[
+                { value: "", label: "모름 (최신 기준)" },
+                ...ADMISSION_YEAR_OPTIONS.map((year) => ({ value: year, label: `${year}학번` })),
+              ]}
+            />
+          </div>
         </div>
       </div>
 
@@ -1293,27 +1292,24 @@ function MoneyPane({
               onChange={(event) => setProfile({ credits: event.target.value.replace(/\D/g, "") })}
             />
           </label>
-          <label>
+          <label className="z-ddbox">
             학자금 지원구간
-            <select
+            <Dropdown
+              aria-label="학자금 지원구간"
               value={bracket === null ? "" : String(bracket)}
-              onChange={(event) => {
-                const nextVal = event.target.value;
+              onChange={(nextVal) => {
                 if (nextVal === "0") {
                   setProfile({ bracket: "0" });
                 } else {
                   setProfile({ bracket: nextVal, basic: false, nearPoor: false });
                 }
               }}
-            >
-              <option value="">잘 모르겠어요</option>
-              <option value="0">기초·차상위</option>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => (
-                <option key={value} value={value}>
-                  {value}구간
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: "잘 모르겠어요" },
+                { value: "0", label: "기초·차상위" },
+                ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => ({ value: String(value), label: `${value}구간` })),
+              ]}
+            />
           </label>
         </div>
       </div>

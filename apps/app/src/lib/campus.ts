@@ -55,6 +55,7 @@ import {
 } from "./manager-engine.ts";
 import { activeLangs, estimateType1, estimateType2, man, MIRAE_TYPE1_HREF, type1Items } from "./mirae-jobkki.ts";
 import { kstDay, todayKst } from "./month-grid.ts";
+import { objectParticle } from "./particle.ts";
 import { jobSourceUrl } from "./source-link.ts";
 
 /** 이 날수 안에 끝나면 급한 일로 보고 주황으로 표시한다 */
@@ -64,11 +65,7 @@ const SOON_DAYS = 120;
 
 // ── 글 ──────────────────────────────────────────────────────────────────────
 
-/** 받침에 맞춰 을/를을 고른다. 한글로 끝나지 않으면 "를" */
-export function objectParticle(word: string): "을" | "를" {
-  const code = word.charCodeAt(word.length - 1) - 0xac00;
-  return code >= 0 && code < 11_172 && code % 28 !== 0 ? "을" : "를";
-}
+export { objectParticle };
 
 export function monthDay(date: string): string {
   return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;

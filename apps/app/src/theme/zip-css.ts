@@ -383,7 +383,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-course-meta{display:block;font-size:14px;color:var(--soft);margin-top:2px;font-weight:600}
 .zip .z-check-box{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;border:2.5px solid var(--navy);background:#fff;color:#fff;font-size:16px;font-weight:800;flex:none}
 .zip button[aria-pressed=true]>.z-check-box{background:var(--navy);color:#fff}
-.zip .z-year-select{margin-top:12px;min-height:66px;padding:0 18px;border:0;border-radius:16px;background:var(--mist);color:var(--ink);font-size:18px;font-weight:750;cursor:pointer}
+.zip .z-year-select{margin-top:12px;width:240px;max-width:100%} .zip .z-year-select .dd-btn{min-height:66px;padding:0 18px;border-radius:16px;background:var(--mist);font-size:18px}
 .zip .z-grad-card{margin-top:26px;background:var(--cream);border-radius:22px;padding:20px 22px;display:grid;gap:12px}
 .zip.z-mypage .z-grad-card h3{margin:0;font-size:20px}
 .zip .z-grad-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 14px}
@@ -413,7 +413,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 @media (max-width:820px){
   .zip .z-grad-card{padding:16px 16px;border-radius:18px}
   .zip .z-grad-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .zip .z-year-select{width:100%;min-height:58px}
+  .zip .z-year-select{width:100%} .zip .z-year-select .dd-btn{min-height:58px}
 }
 /* 장학금 */
 /* 인턴·취업 */
@@ -524,6 +524,12 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .dd-opt.sel{background:var(--navy);color:#fff}
 .zip .dd-sub{color:var(--soft);font-size:15px}
 .zip .dd-opt.sel .dd-sub{color:#DCE6EF}
+/* 고르는 칸(Dropdown). 목록은 전공 검색 칸과 같은 모양으로 뜬다 */
+.zip .z-ddbox .dd{margin-top:0}
+.zip .z-ddbox .dd-btn{border:2px solid transparent;color:var(--ink);font-weight:750}
+.zip .z-ddbox .dd.open .dd-btn{border-color:var(--navy)} .zip .z-ddbox .dd-btn:focus-visible{outline:3px solid var(--deep);outline-offset:2px}
+.zip .z-ddbox .dd-tri{color:var(--navy)}
+.zip .z-ddbox .dd-panel{font-size:17px;font-weight:650;line-height:1.4} .zip .z-ddbox .dd-opt{display:flex;align-items:center;min-height:46px}
 .zip .z-load .z-seg button{background:var(--mist)} .zip .z-load .z-seg button[aria-pressed=true]{background:var(--navy)}
 /* 1~10구간처럼 짧은 답 */
 .zip .z-five{grid-template-columns:repeat(5,minmax(0,1fr))}
@@ -560,7 +566,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-facts{margin-top:26px} .zip .z-facts button[aria-pressed=true]{background:var(--navy);color:#fff}
 .zip .z-quick{background:var(--sage-soft);border-radius:22px;padding:22px 24px 24px;margin-top:24px} .zip.z-mypage .z-quick h3{margin:0;font-size:20px}
 .zip .z-quick>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px} .zip .z-quick label{display:grid;gap:6px;font-size:16px;font-weight:650}
-.zip .z-quick input,.zip .z-quick select{width:100%;min-height:54px;border:0;border-radius:14px;background-color:#fff;color:var(--ink);padding:0 16px;font-size:19px;font-weight:750}
+.zip .z-quick input,.zip .z-quick .dd-btn{width:100%;min-height:54px;border:0;border-radius:14px;background-color:#fff;color:var(--ink);padding:0 16px;font-size:19px;font-weight:750}
 @media (max-width:820px){.zip .z-quick>div{grid-template-columns:minmax(0,1fr)}}
 .zip .z-fits{display:grid;grid-template-columns:1fr 1fr;gap:22px;min-height:420px}
 .zip .z-kinds{grid-column:1/-1;max-width:430px;margin-bottom:6px} .zip .z-kinds button{flex:1;min-height:52px}
@@ -891,7 +897,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-termdates{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,220px));gap:14px} .zip .z-termdates span{display:grid;gap:6px;min-width:0}
 .zip .z-field-note b{font-weight:750;color:var(--ink)} .zip .z-field-note .z-quiet{min-height:0;padding:10px 4px;margin:-10px -4px;font-size:inherit}
 .zip .z-termfields label,.zip .z-field :is(label,legend){font-size:16px;font-weight:800}
-.zip .z-termfields :is(select,input),.zip .z-field input{width:100%;min-width:0;min-height:52px;padding:0 14px;border:2px solid transparent;border-radius:14px;background-color:var(--mist);color:var(--ink);font:inherit;font-size:18px;font-weight:650}
+.zip .z-termfields :is(.dd-btn,input),.zip .z-field input{width:100%;min-width:0;min-height:52px;padding:0 14px;border:2px solid transparent;border-radius:14px;background-color:var(--mist);color:var(--ink);font:inherit;font-size:18px;font-weight:650}
 .zip :is(.z-termfields,.z-field) [aria-invalid=true]{border-color:#B42318}
 .zip .z-field-note{font-size:16px;font-weight:550;line-height:1.45;color:var(--soft)} .zip .z-field-err{font-size:16px;font-weight:700;line-height:1.45;color:#8F1D14}
 .zip .z-review>.z-field-note{margin-top:10px}
@@ -1109,7 +1115,7 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-on-top{position:relative}
 .zip .z-on-top img{width:clamp(128px,11vw,158px);height:auto}
 .zip .z-on-later{min-height:44px;display:flex;align-items:center;font-weight:700;text-underline-offset:5px}
-.zip .z-on{max-width:760px;margin:auto;padding:30px var(--pad) 40px}
+.z-onboard .z-on{max-width:760px;margin:auto;padding:30px var(--pad) 40px}
 .zip .z-on-prog{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .zip .z-on-prog li{text-align:center;padding:8px 2px 6px;border-radius:14px;border-bottom:4px solid transparent}
 .zip .z-on-prog img{width:100%;max-width:64px;height:46px;object-fit:contain;margin:0 auto;filter:grayscale(1) contrast(.8);opacity:.42;transition:filter .3s,opacity .3s}
