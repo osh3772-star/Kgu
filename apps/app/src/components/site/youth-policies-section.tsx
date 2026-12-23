@@ -246,7 +246,7 @@ export function YouthPoliciesSection({
                         <span className="tag gray">{regionLabel(policy)}</span>
                         {daysLeft !== null ? (
                           <span className={`tag ${daysLeft <= 7 ? "warn" : "gray"}`}>
-                            {daysLeft === 0 ? "오늘 마감" : `마감 D-${daysLeft}`}
+                            {daysLeft === 0 ? "오늘 마감" : `${daysLeft}일 남음`}
                           </span>
                         ) : null}
                         {matchTags

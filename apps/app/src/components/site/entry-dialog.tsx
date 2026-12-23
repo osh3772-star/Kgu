@@ -22,9 +22,9 @@ import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
 
 const REMINDER_OPTIONS: readonly { readonly day: number; readonly label: string }[] = [
-  { day: 7, label: "D-7" },
-  { day: 3, label: "D-3" },
-  { day: 1, label: "D-1" },
+  { day: 7, label: "7일 전" },
+  { day: 3, label: "3일 전" },
+  { day: 1, label: "하루 전" },
   { day: 0, label: "당일" },
 ];
 

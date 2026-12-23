@@ -152,14 +152,14 @@ export function SiteFrame({
         </div>
         {isDemoPreset ? (
           <div className="demo-banner" role="status">
-            <span>데모 학생(경기대 3학년 예시)으로 체험 중이에요.</span>
+            <span>예시 학생으로 보는 중이에요.</span>
             <button
               type="button"
               className="btn sm"
               disabled={clearingDemo}
               onClick={() => void handleClearDemo()}
             >
-              {clearingDemo ? "초기화 중…" : "데모 초기화"}
+              {clearingDemo ? "끝내는 중…" : "끝내기"}
             </button>
           </div>
         ) : null}

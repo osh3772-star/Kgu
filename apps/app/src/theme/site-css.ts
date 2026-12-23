@@ -267,7 +267,8 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .info-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 16px; padding: 14px 16px; border-radius: 14px; background: var(--card2); border: 2px solid var(--line); }
 .info-more .lines { flex: 1 1 320px; gap: 4px; font-size: 15px; }
 .info-more b { font-size: 17px; color: var(--brand); }
-.demo-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--warn-bg); border: 2px solid var(--warn-line); color: var(--warn); font-size: 14px; margin-bottom: 16px; }
+.demo-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--warn-bg); border: 2px solid var(--warn-line); color: var(--warn); font-size: 14px; margin-bottom: 16px; }
+.demo-banner .btn { flex: none; }
 .next-cycle-note { margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: var(--brand-soft); color: var(--brand); font-size: 13px; line-height: 1.5; }
 .next-cycle-box { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--brand-soft); border: 1px solid var(--line-strong); display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink); }
 .next-cycle-box strong { color: var(--brand); font-size: 15px; }
@@ -320,6 +321,8 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .sch-head { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .sch h3 { font-size: 20px; margin-top: 8px; }
 .sch-amount { margin-top: 6px; font-size: 17px; color: var(--ink); }
+.sch-amount.mine .unit { font-size: 20px; font-weight: 800; }
+.sch-amount .note { font-size: 15px; color: var(--muted); }
 .sch-amount .label { color: var(--muted); font-size: 15px; margin-right: 6px; }
 .desc { margin-top: 10px; }
 .sch h4 { font-size: 15px; color: var(--muted); margin: 14px 0 6px; }

@@ -81,7 +81,7 @@ function ddayText(entry: EvaluatedJob): string {
   }
   if (entry.daysLeft === 0) return "오늘 마감";
   if (entry.daysLeft < 0) return "마감";
-  return `D-${entry.daysLeft}`;
+  return `${entry.daysLeft}일 남음`;
 }
 
 function toggleList<T extends string>(
@@ -168,6 +168,11 @@ function markGuestTrialUsedToday(): void {
   } catch {
     // 저장 불가 환경은 서버 일일 한도로 방어한다.
   }
+}
+
+/** 모델 이름을 학생이 알아볼 만큼만 줄인다: "solar-mini-4-5" → "Solar" */
+function aiName(model: string): string {
+  return /^solar/i.test(model) ? "Solar" : model;
 }
 
 export function JobsView() {
@@ -296,9 +301,9 @@ export function JobsView() {
   const shownRec = aiRec ?? storedAi?.recommendation ?? null;
   /** 결과 맨 아래에 두는 출처: 언제·무엇으로 받았는지, 오늘 몇 번 썼는지 */
   const aiSource = storedAi
-    ? `데모 학생과 예시 공고로 ${storedAi.generatedAt.replaceAll("-", ".")}에 받은 결과 · 모델 ${storedAi.model} · 검사 Jev`
+    ? `데모 학생과 예시 공고로 ${storedAi.generatedAt.replaceAll("-", ".")}에 받은 결과예요. ${aiName(storedAi.model)} AI가 쓰고 Jev AI가 한 번 더 확인했어요.`
     : [
-        `모델 ${aiModel ?? "solar-mini-4-5"}`,
+        `${aiName(aiModel ?? "solar")} AI가 썼어요`,
         aiCached ? "저장된 결과" : null,
         aiDailyUsage === null
           ? null

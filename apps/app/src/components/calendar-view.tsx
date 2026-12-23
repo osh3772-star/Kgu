@@ -486,7 +486,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
           ) : (
             <Text style={styles.metaSmall}>
               {scheduleSource === "live"
-                ? "서버에 저장된 검수 완료 일정이에요. 모든 일정에 공식 원문 링크가 있어요."
+                ? "사람이 확인한 일정이에요. 모든 일정에 공식 원문 링크가 있어요."
                 : scheduleSource === "loading"
                   ? "일정을 불러오는 중이에요..."
                   : "예시 일정을 보여 드리고 있어요. 실제 공고는 원문 링크에서 꼭 확인해 주세요."}
@@ -496,7 +496,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
           {urgentSchedules.length > 0 ? (
             <View style={styles.urgentStrip}>
               <Text style={styles.urgentStripTitle}>
-                마감 임박 (D-7 이내) · {urgentSchedules.length}건
+                마감 임박 (7일 안) · {urgentSchedules.length}건
               </Text>
               <Text style={styles.urgentStripText}>
                 {urgentSchedules

@@ -20,6 +20,7 @@ import {
   publicToEntryDraft,
   youthPolicyToEntryDraft,
 } from "@/lib/calendar-mine";
+import { bandAmount } from "@/lib/campus";
 import {
   buildExplainRequestFromEvaluation,
   buildExplainRequestFromPublic,
@@ -31,6 +32,7 @@ import {
   buildReport,
   daysUntil,
   ddayLabel,
+  effectiveBracket,
   doc,
   entryDraftFor,
   evidenceOf,
@@ -242,11 +244,12 @@ function PublicMatches({
   );
 }
 
-function Amount({ text }: { readonly text: string }) {
+function Amount({ text, note }: { readonly text: string; readonly note?: string | undefined }) {
   return (
-    <p className="sch-amount">
+    <p className={note ? "sch-amount mine" : "sch-amount"}>
       <span className="label">금액</span>
       <Units text={text} />
+      {note ? <span className="note"> {note}</span> : null}
     </p>
   );
 }
@@ -288,6 +291,9 @@ function ScholarshipCard({
 }) {
   const { state, addPrepared, notify } = useManager();
   const item = evaluation.scholarship;
+  const bracket = effectiveBracket(state.profile);
+  // 구간마다 다른 금액은 내 것만 보여 준다. 전체 금액표는 상세 보기에 있다
+  const mine = bandAmount(item.id, bracket);
   const dday = ddayLabel(item.deadline, nowMs, item.deadlineTime);
   const nextCycle = nextCycleGuidance(item, nowMs);
   const preparedItem = state.prepared.find((prepared) => prepared.sid === item.id);
@@ -319,7 +325,11 @@ function ScholarshipCard({
       <p className="meta">
         <Units text={`${item.org} · ${item.period || "기간 공고 확인"}`} />
       </p>
-      {item.amount ? <Amount text={item.amount} /> : null}
+      {mine ? (
+        <Amount text={mine} note={bracket === 0 ? "내 구간 금액이에요" : `내 ${bracket}구간 금액이에요`} />
+      ) : item.amount ? (
+        <Amount text={item.amount} />
+      ) : null}
       <Evidence evaluation={evaluation} place={placeOf(evaluation, nowMs)} />
       {nextCycle ? <p className="next-cycle-note">{nextCycle.summary}</p> : null}
 
@@ -804,7 +814,7 @@ export function RecommendView() {
 
       {urgent.length > 0 ? (
         <section className="card urgent-hub" aria-labelledby="urgent-title">
-          <h2 id="urgent-title">마감 임박 (D-7 이내) · {urgent.length}건</h2>
+          <h2 id="urgent-title">마감 임박 (7일 안) · {urgent.length}건</h2>
           <ul className="urgent-list">
             {urgent.map((item) => {
               const existingEntry = item.scholarship
@@ -947,7 +957,7 @@ export function RecommendView() {
           [
             { key: "eligible", label: "신청 가능" },
             { key: "preparable", label: `준비하면 가능 (${summary.준비})` },
-            { key: "urgent", label: "마감 임박 (D-7)" },
+            { key: "urgent", label: "마감 임박 (7일 안)" },
             { key: "all", label: "조건 미달 포함" },
           ] as const
         ).map((option) => (

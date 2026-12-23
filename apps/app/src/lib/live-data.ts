@@ -611,13 +611,13 @@ export function publicScholarshipPhase(
   }
   if (item.start !== null && item.start > today) {
     return {
-      label: `예정 · 시작 D-${daysBetween(today, item.start)}`,
+      label: `예정 · ${daysBetween(today, item.start)}일 뒤 시작`,
       open: false,
     };
   }
   const left = daysBetween(today, item.end);
   return {
-    label: left === 0 ? "신청 중 · 오늘 마감" : `신청 중 · 마감 D-${left}`,
+    label: left === 0 ? "신청 중 · 오늘 마감" : `신청 중 · ${left}일 남음`,
     open: true,
   };
 }

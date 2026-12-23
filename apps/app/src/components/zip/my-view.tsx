@@ -305,7 +305,11 @@ export function MyView() {
         <>
           <h2>
             {next
-              ? `${next.kind === "deadline" ? "다음 마감은" : "다음 일정은"} ${results.calendar.value}${results.calendar.value === "오늘" ? "이에요" : "예요"}`
+              ? results.calendar.value === "오늘"
+                ? `${next.kind === "deadline" ? "다음 마감은" : "다음 일정은"} 오늘이에요`
+                : next.kind === "deadline"
+                  ? `다음 마감까지 ${results.calendar.value.replace("남음", "남았어요")}`
+                  : `다음 일정은 ${results.calendar.value}예요`
               : "다가오는 날이 없어요"}
           </h2>
           <p className="z-sub">{results.calendar.detail}</p>
@@ -602,19 +606,21 @@ function TodoPane({
   readonly todos: Readonly<Record<TodoGroup, readonly Todo[]>>;
   readonly onDone: (todo: Todo, done: boolean) => void;
 }) {
-  const groups = [
-    ["now", "지금 할 수 있어요"],
-    ["soon", "곧 시작해요"],
-    ["prep", "틈날 때 준비해요"],
-  ] as const;
+  // 확실한 일부터 놓는 순서라 마감이 더 급한 일이 아래에 올 수 있다. 제목으로 나눠 왜 아래에 있는지 보이게 한다
+  const groups: readonly { readonly key: string; readonly title: string; readonly items: readonly Todo[] }[] = [
+    { key: "now", title: "지금 할 수 있어요", items: todos.now.filter((todo) => todo.sureness === 0) },
+    { key: "check", title: "조건을 먼저 확인해요", items: todos.now.filter((todo) => todo.sureness > 0) },
+    { key: "soon", title: "곧 시작해요", items: todos.soon },
+    { key: "prep", title: "틈날 때 준비해요", items: todos.prep },
+  ];
   return (
     <>
       <h2>할 일</h2>
-      {groups.map(([key, title]) =>
-        todos[key].length > 0 ? (
+      {groups.map(({ key, title, items }) =>
+        items.length > 0 ? (
           <div key={key}>
             <h3>{title}</h3>
-            <TodoRows items={todos[key]} onDone={onDone} />
+            <TodoRows items={items} onDone={onDone} />
           </div>
         ) : null,
       )}
@@ -1337,7 +1343,7 @@ function MoneyPane({
                   <strong>{policy.title}</strong>
                   <em>
                     {policy.lclsfNm || "청년정책"} · {formatYouthPolicyRegionLabel(policy)}
-                    {daysLeft !== null ? (daysLeft === 0 ? " · 오늘 마감" : ` · 마감 D-${daysLeft}`) : ""}
+                    {daysLeft !== null ? (daysLeft === 0 ? " · 오늘 마감" : ` · ${daysLeft}일 남음`) : ""}
                   </em>
                 </div>
                 <ExternalLink

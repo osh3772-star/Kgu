@@ -120,6 +120,14 @@ export const INCOME_BANDS: readonly IncomeBand[] = [
   { label: "9구간", from: 9, to: 9, amount: 100, text: "100만원" },
   { label: "10구간", from: 10, to: 10, amount: null, text: "대상이 아니에요" },
 ];
+
+/** 국가장학금 다자녀, 연간 만원. 2027년 정부 예산안 기준(scholarship-catalog.ts의 nat3과 같은 출처). 셋째부터는 8구간까지 등록금 전액(null) */
+export const MULTICHILD_BANDS: readonly { readonly from: number; readonly to: number; readonly first: number; readonly third: number | null }[] = [
+  { from: 1, to: 3, first: 610, third: null },
+  { from: 4, to: 6, first: 505, third: null },
+  { from: 7, to: 8, first: 465, third: null },
+  { from: 9, to: 9, first: 135, third: 200 },
+];
 export const KOSAF_NOTICE_URL = "https://www.kosaf.go.kr/ko/notice.do";
 export const KOSAF_APPLY_URL = "https://www.kosaf.go.kr";
 export const HOMETAX_URL = "https://www.hometax.go.kr";

@@ -21,6 +21,7 @@ import {
   FIXED_DATES,
   HOMETAX_URL,
   INCOME_BANDS,
+  MULTICHILD_BANDS,
   KOSAF_APPLY_URL,
   SHORT_AMOUNTS,
   SPECS,
@@ -291,6 +292,21 @@ function needWord(text: string): string {
 /** 교내·교외 꼬리표를 따로 붙이니 이름에서는 뺀다. "교내 성적우수장학금 (진·성·애)" → "성적우수장학금" */
 function scholarshipName(name: string): string {
   return shortTitle(name).replace(/^교내\s+/, "");
+}
+
+/** 카드에 보여 줄 내 구간 금액. 구간을 모르거나 구간으로 정해지지 않는 장학금이면 null이고, 그때는 공고 금액을 그대로 쓴다 */
+export function bandAmount(id: string, bracket: number | null): string | null {
+  if (bracket === null) return null;
+  if (id === "nat1") {
+    const band = incomeBand(bracket);
+    return band && (band.amount !== null || band.from === 0) ? grantResult(band).value : null;
+  }
+  if (id === "nat3") {
+    const band = MULTICHILD_BANDS.find((item) => bracket >= item.from && bracket <= item.to);
+    if (!band) return null;
+    return `첫째·둘째 연 ${band.first}만원, 셋째부터 ${band.third === null ? "등록금 전액" : `연 ${band.third}만원`}`;
+  }
+  return null;
 }
 
 function scholarshipAmount(id: string, amount: string, bracket: number | null): string {
@@ -594,7 +610,7 @@ export function nextDateResult(dates: readonly CampusDate[], today: string | nul
   const target = next.kind === "deadline" ? next.to : next.from;
   const gap = dayGap(today, target);
   return {
-    value: gap > 0 ? `${gap}일 뒤` : "오늘",
+    value: gap > 0 ? (next.kind === "deadline" ? `${gap}일 남음` : `${gap}일 뒤`) : "오늘",
     detail: `${monthDay(target)} ${next.title}${next.kind === "deadline" ? " 마감" : ""}`,
   };
 }

@@ -618,9 +618,9 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jnotice{background:#fff;border-left:6px solid var(--navy);border-radius:16px;padding:14px 20px;font-size:16px;font-weight:650}
 .zip .z-jnotice.z-sample{border-left-color:var(--orange);background:var(--cream);color:var(--deep)}
 /* 데모 학생으로 보고 있다는 띠(/my, /jobs) */
-.zip .z-demobar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;max-width:1300px;margin:10px max(var(--pad),calc((100% - 1300px)/2)) 0;padding:8px 8px 8px 16px;border:1px solid #D9A400;border-radius:14px;background:#FFF4CC;color:#5C3A00;font-size:15px;font-weight:600}
+.zip .z-demobar{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;max-width:1300px;margin:10px max(var(--pad),calc((100% - 1300px)/2)) 0;padding:8px 8px 8px 16px;border:1px solid #D9A400;border-radius:14px;background:#FFF4CC;color:#5C3A00;font-size:15px;font-weight:600}
 .zip .z-jmain>.z-demobar{margin:0}
-.zip .z-demobar .z-did{min-height:44px;padding:0 16px;border-radius:11px;font-size:16px}
+.zip .z-demobar .z-did{flex:none;min-height:44px;padding:0 16px;border-radius:11px;font-size:16px}
 .zip .z-jcard{background:#fff;border-radius:28px;padding:clamp(22px,2.8vw,38px)}
 .zip .z-jcard.z-jai{background:var(--cream);color:var(--deep)}
 .zip .z-jnear{display:block;margin:4px 0 6px;font-size:14px;font-weight:700;color:var(--soft)}

@@ -978,7 +978,7 @@ export function ddayLabel(
   if (days < 0) {
     return "마감 지남";
   }
-  return days === 0 ? "오늘 마감" : `D-${days}`;
+  return days === 0 ? "오늘 마감" : `${days}일 남음`;
 }
 
 export type NextCycleGuidance = {
@@ -1676,7 +1676,7 @@ export type UrgentDeadline = {
   readonly entry?: CalendarEntry;
 };
 
-/** D-7 이내 미제출·미수령 마감 임박 항목을 가까운 순으로 추출한다. */
+/** 7일 안에 끝나는 미제출·미수령 마감 임박 항목을 가까운 순으로 추출한다. */
 export function urgentDeadlines(options: {
   readonly evaluations: readonly Evaluation[];
   readonly prepared: readonly Prepared[];
@@ -1705,7 +1705,7 @@ export function urgentDeadlines(options: {
       deadline: item.deadline,
       deadlineTime: item.deadlineTime ?? null,
       daysLeft: days,
-      label: days === 0 ? "오늘 마감" : `D-${days}`,
+      label: days === 0 ? "오늘 마감" : `${days}일 남음`,
       source: "scholarship",
       scholarship: item,
     });
@@ -1723,7 +1723,7 @@ export function urgentDeadlines(options: {
       deadline: targetDate,
       deadlineTime: null,
       daysLeft: days,
-      label: days === 0 ? "오늘 마감" : `D-${days}`,
+      label: days === 0 ? "오늘 마감" : `${days}일 남음`,
       source: "entry",
       entry,
     });
