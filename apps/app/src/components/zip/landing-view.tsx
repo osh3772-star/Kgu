@@ -37,15 +37,19 @@ import {
   demoRemaining,
   demoResults,
   fitGroups,
+  grantResult,
+  incomeBand,
+  monthDay,
   nextDate,
   objectParticle,
   rankJobs,
   specLabel,
   splitTerms,
 } from "@/lib/campus";
+import { SEED_SCHEDULES } from "@/lib/calendar-engine";
 import { certPath } from "@/lib/cert-path";
 import { demoTapStep, takeDemoTap } from "@/lib/demo-tap";
-import { analyze } from "@/lib/manager-engine";
+import { analyze, effectiveBracket } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
 import { screenText } from "@/lib/sentences";
 import { LOADS } from "@/lib/student-plan";
@@ -53,8 +57,6 @@ import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
 
 const LOGO = <img src="/zip/logo.webp" width={372} height={107} alt={ZIP_NAME} />;
-/** 첫 화면 숫자 세 개: 남은 학점·장학금·다음 마감 */
-const PEEK: readonly TopicKey[] = ["credits", "coins", "calendar"];
 /** 무엇을 해 주는지 한 줄씩. 첫 화면 목록과 아래 섹션 제목이 같은 말을 쓴다 */
 const DOES: Readonly<Record<TopicKey, string>> = {
   credits: "졸업까지 남은 학점을 학기별로 나눠 줘요",
@@ -76,7 +78,7 @@ export function LandingView() {
   const router = useRouter();
   const [demoWanted, setDemoWanted] = useState(false);
   const demoOpening = useRef(false);
-  const { schedules } = useAppStore();
+  const { schedules, scheduleSource } = useAppStore();
   const now = useNow();
   useScreenTitle(ZIP_META.title, { full: true });
   useFocusTitleOnNavigate("screen-title-zip");
@@ -192,16 +194,28 @@ export function LandingView() {
 
   const clock = now ?? DEMO_CLOCK;
   const today = todayKst(clock);
-  const dates = buildDates(schedules, null);
+  // 서버 일정이 오기 전에는 앱에 든 공식 일정을 쓴다. 비워 두면 국가장학금 1차가 빠져 더 늦은 날이 "다음 마감"으로 보인다
+  const dates = buildDates(scheduleSource === "loading" ? SEED_SCHEDULES : schedules, null);
+  const next = nextDate(dates, today, clock);
   const example = demoProfile(student);
   const groups = fitGroups(analyze(SCHOLARSHIP_CATALOG, example, clock), example, clock);
-  const results = demoResults(student, groups, dates, today, clock);
+  const computed = demoResults(student, groups, dates, today, clock);
+  // 미리 그린 HTML은 오늘이 며칠인지 몰라 "15일 남음"을 맞힐 수 없다. 지금 시각을 알기 전에는 날짜("1월 7일")로 적는다
+  const results =
+    now === null && next
+      ? { ...computed, calendar: { ...computed.calendar, value: monthDay(next.kind === "deadline" ? next.to : next.from) } }
+      : computed;
+  // 첫 화면 숫자 세 개. 장학금은 개수보다 금액이 무엇을 얻는지 바로 보여 준다(개수에는 확인할 조건이 남은 것도 들어 있다)
+  const peek: readonly (readonly [name: string, value: string])[] = [
+    ["국가장학금", grantResult(incomeBand(effectiveBracket(example))).value],
+    ["남은 학점", results.credits.value],
+    ["다음 마감", results.calendar.value],
+  ];
   const left = demoCredits(student) - student.earned;
   const terms = splitTerms(left, student.load, demoRemaining(student));
   const jobs = rankJobs(DEMO_JOBS, student.specs, student.major);
   const gain = bestNextSpec(jobs);
   const major = demoMajor(student.major);
-  const next = nextDate(dates, today, clock);
 
 
   return (
@@ -225,22 +239,19 @@ export function LandingView() {
               {"정보 한 번 넣으면\n대학생활이 세팅돼요"}
             </h1>
             <p className="z-lead">
-              경기대생은 학기마다 장학금, 졸업 학점, 마감일을 따로따로 찾다가 때를 놓쳐요.
+              경기대생의 장학금, 남은 학점, 마감일을 대신 찾아 줘요.
             </p>
             <div className="z-peek">
               <p className="z-tag">
                 예시 학생 · {major.name} {student.year}학년
               </p>
               <dl>
-                {PEEK.map((key) => {
-                  const topic = TOPICS.find((item) => item.key === key);
-                  return (
-                    <div key={key}>
-                      <dt>{key === "calendar" ? "다음 마감" : topic?.name}</dt>
-                      <dd>{results[key].value}</dd>
-                    </div>
-                  );
-                })}
+                {peek.map(([name, value]) => (
+                  <div key={name}>
+                    <dt>{name}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
               </dl>
             </div>
             <div className="z-cta" data-cta>
@@ -260,7 +271,7 @@ export function LandingView() {
           <div className="z-versus">
             <div className="z-vs-old">
               <strong>기존엔 {USUAL_PLACES.length}곳</strong>
-              <p>하나씩 열어 조건을 직접 맞춰 봤어요.</p>
+              <p>경기대생은 학기마다 장학금, 졸업 학점, 마감일을 따로따로 찾다가 때를 놓쳐요.</p>
               <ul>
                 {USUAL_PLACES.map((place) => (
                   <li key={place}>{place}</li>
@@ -507,23 +518,47 @@ export function LandingView() {
         </section>
 
         <section className="z-end" id="go" aria-labelledby="zip-end">
+          {/* 장식 그림. 넓은 화면은 양옆에, 좁은 화면은 제목 위 한 줄로 놓는다 */}
+          <div className="z-end-art" aria-hidden="true">
+            {TOPICS.map((topic) => (
+              <Sticker key={topic.key} topic={topic.key} className={`z-out-${topic.key}`} />
+            ))}
+          </div>
           <h2 id="zip-end">
             <span>예시는 끝,</span> <span>이제 내 차례예요</span>
           </h2>
-          <ol className="z-steps">
-            <li>
-              <b>1</b> 학과 고르기
-            </li>
-            <li>
-              <b>2</b> 학년 고르기
-            </li>
-            <li>
-              <b>3</b> 들은 학점 (몰라도 돼요)
-            </li>
-          </ol>
-          <p>
-            {screenText("질문 세 개면 위 예시가 내 결과로 바뀌어요. 다 넣을수록 장학금 상·중·하와 추천이 더 정확해져요.")}
-          </p>
+          {answered ? (
+            <p>저번에 넣은 정보로 보여 줘요.</p>
+          ) : (
+            <>
+              <p>
+                <span>학과, 학년, 들은 학점만 고르면 빈칸이 채워져요.</span> <span>모르는 건 건너뛰어도 돼요.</span>
+              </p>
+              <div className="z-peek z-blank" aria-hidden="true">
+                <p className="z-tag">내 결과</p>
+                <dl>
+                  <div>
+                    <dt>장학금 후보</dt>
+                    <dd>
+                      <i>?</i>개
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>남은 학점</dt>
+                    <dd>
+                      <i>?</i>학점
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>다음 마감</dt>
+                    <dd>
+                      <i>?</i>일 남음
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </>
+          )}
           <div className="z-cta" data-cta>
             {cta}
             {demoCta}

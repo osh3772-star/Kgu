@@ -13,7 +13,7 @@ import {
   TOPICS,
 } from "../src/content/zip.ts";
 import { mergeManagerStates } from "../src/lib/calendar-mine.ts";
-import type { CalendarScheduleItem } from "../src/lib/calendar-engine.ts";
+import { SEED_SCHEDULES, type CalendarScheduleItem } from "../src/lib/calendar-engine.ts";
 import {
   bandAmount,
   bestNextSpec,
@@ -605,4 +605,9 @@ test("내 금액은 자격증·어학·포인트로 정해지면 표 대신 내 
   assert.deepEqual(myAmount("mj2", { ...mine, kguPoints: "430", type2Received: "C" }), { amount: "20만원", note: "KGU+ 430점, B등급이에요" });
   assert.equal(myAmount("mj1", student()), null);
   assert.equal(myAmount("cmerit", mine), null);
+});
+
+test("서버 일정이 오기 전에도 앱에 든 공식 일정으로 다음 마감이 국가장학금 1차가 된다", () => {
+  const next = nextDate(buildDates(SEED_SCHEDULES, null), "2026-12-21", Date.parse("2026-12-21T09:00:00+09:00"));
+  assert.equal(next?.to, "2027-01-07");
 });

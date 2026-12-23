@@ -998,7 +998,7 @@ html:has(.zip),body:has(.zip){background:#F3E8D2 !important}
 .zip .z-lead{font-size:clamp(18px,1.5vw,22px);font-weight:600;margin-top:16px;color:var(--soft);text-wrap:balance}
 .zip .z-peek{margin-top:clamp(22px,3svh,34px);background:#fff;border-radius:22px;padding:14px 18px 16px;box-shadow:0 0 0 2px var(--line)}
 .zip .z-tag{display:inline-block;font-size:14px;font-weight:750;background:var(--mist);border-radius:999px;padding:3px 11px}
-.zip .z-peek dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.zip .z-peek dl{display:grid;grid-template-columns:minmax(max-content,1.2fr) repeat(2,minmax(max-content,1fr));gap:10px;margin-top:10px}
 .zip .z-peek dl div{min-width:0}
 .zip .z-peek dt{font-size:15px;font-weight:650;color:var(--soft)}
 .zip .z-peek dd{margin:0;font-size:clamp(26px,2.6vw,38px);line-height:1.15;white-space:nowrap}
@@ -1024,7 +1024,7 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-vs-old{background:var(--tape)}
 .zip .z-vs-old p{color:var(--soft)}
 .zip .z-vs-old ul{list-style:none;padding:0;margin-top:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.zip .z-vs-old li{display:flex;align-items:center;min-height:46px;padding:6px 10px;border-radius:10px;background:#fff;font-size:14px;font-weight:650;line-height:1.3}
+.zip .z-vs-old li{display:flex;align-items:center;min-height:46px;padding:6px 10px;border-radius:10px;background:#fff;font-size:15px;font-weight:650;line-height:1.3}
 .zip .z-vs-new{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:center;background:#fff;box-shadow:0 0 0 2px var(--line)}
 .zip .z-vs-new img{width:auto;height:148px;filter:drop-shadow(0 3px 0 rgba(16,42,70,.16))}
 .zip .z-versus .z-vs-note{grid-column:1/-1;margin:0;font-size:15px;font-weight:550;color:var(--soft)}
@@ -1099,15 +1099,29 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-safe{list-style:none;padding:0;margin-top:30px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .zip .z-safe li{border-top:3px solid var(--deep);padding:16px 4px 0;font-size:19px;font-weight:600;line-height:1.5}
 .zip .z-credits .z-pile span{height:calc(var(--c)*8px)}
-.zip .z-steps{list-style:none;padding:0;margin:28px auto 0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 14px}
-.zip .z-steps li{display:flex;align-items:center;gap:10px;background:#fff;border-radius:999px;padding:8px 20px 8px 8px;font-size:18px;font-weight:700}
-.zip .z-steps b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--navy);color:#fff;font-size:17px}
 .zip .z-demo .z-note{margin-top:16px;font-size:16px;font-weight:600}
-/* 마지막 단추 */
-.zip .z-end{text-align:center;padding:clamp(56px,8vw,120px) var(--pad)}
+/* 마지막 칸: 첫 화면에서 연 가방 속(주황). 위아래에 지퍼 이빨이 있고, 빈칸 카드는 첫 화면 숫자 카드와 같은 모양이라 "이제 내 차례"가 눈에 보인다 */
+.zip .z-end{position:relative;overflow:hidden;text-align:center;background:var(--lining);padding:clamp(56px,7vw,104px) var(--pad)}
+.zip .z-end:before,.zip .z-end:after{content:"";position:absolute;left:0;right:0;top:0;height:14px;background:repeating-linear-gradient(90deg,var(--teeth) 0 7px,transparent 7px 14px) 0 0/100% 7px no-repeat,repeating-linear-gradient(90deg,transparent 0 7px,var(--teeth) 7px 14px) 0 100%/100% 7px no-repeat}
+.zip .z-end:after{top:auto;bottom:0}
 .zip .z-end h2{font-size:clamp(34px,4.6vw,66px)} .zip .z-end h2 span{display:inline-block}
-.zip .z-end p{max-width:30em;margin:16px auto 0;font-weight:600;color:var(--soft);text-wrap:balance}
+.zip .z-end>p{max-width:30em;margin:16px auto 0;font-weight:600;text-wrap:balance}
+.zip .z-end>p span{display:block}
+.zip .z-end .z-blank{max-width:600px;margin:24px auto 0;text-align:left;box-shadow:none}
+.zip .z-blank dd i{display:inline-grid;place-items:center;min-width:1.35em;height:1.2em;margin-right:5px;border:2px dashed var(--navy);border-radius:10px;background:var(--mist);font-style:normal}
 .zip .z-end .z-cta{justify-content:center}
+.zip .z-end-art img{height:auto;filter:drop-shadow(0 3px 0 rgba(16,42,70,.2))}
+@media (min-width:1081px){
+.zip .z-end-art{position:absolute;inset:0;max-width:1500px;margin:auto;pointer-events:none}
+.zip .z-end-art img{position:absolute}
+.zip .z-out-credits{width:11%;left:7.5%;top:14%;transform:rotate(-9deg)} .zip .z-out-books{width:13.5%;left:4.5%;top:55%;transform:rotate(5deg)}
+.zip .z-out-career{width:11%;right:8%;top:11%;transform:rotate(6deg)} .zip .z-out-coins{width:11.5%;right:3.5%;top:40%;transform:rotate(-5deg)} .zip .z-out-calendar{width:10.5%;right:8.5%;top:66%;transform:rotate(7deg)}
+}
+@media (max-width:1080px){
+.zip .z-end-art{display:flex;justify-content:center;align-items:flex-end;gap:4px;margin-bottom:18px}
+.zip .z-end-art img{width:clamp(48px,16.4vw,100px)}
+.zip .z-end-art img:nth-child(odd){transform:rotate(-7deg)} .zip .z-end-art img:nth-child(even){transform:translateY(-8px) rotate(6deg)}
+}
 /* ─ 시작 질문(z-onboard): 한 화면에 질문 하나 ─ */
 .zip.z-onboard{background:var(--lining);min-height:100vh;min-height:100svh;color:var(--deep)}
 .zip .z-on-top{display:flex;align-items:center;justify-content:space-between;background:var(--fabric);padding:18px max(var(--pad),calc((100% - 1300px)/2)) 12px}
@@ -1174,7 +1188,7 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-hero h1{font-size:min(10.6vw,52px)}
 .zip .z-lead{font-size:17px;margin-top:10px}
 .zip .z-peek{margin-top:18px;padding:12px 14px 14px}
-.zip .z-peek dl{grid-template-columns:minmax(0,1fr) minmax(0,.8fr) auto} .zip .z-peek dt{font-size:13px} .zip .z-peek dd{font-size:min(7.4vw,30px)}
+.zip .z-peek dl{grid-template-columns:auto auto auto;justify-content:space-between;gap:8px} .zip .z-peek dt{font-size:13px} .zip .z-peek dd{font-size:min(6.1vw,30px)}
 .zip .z-cta{margin-top:16px}
 .zip .z-cta .z-btn{width:100%;min-height:58px}
 .zip .z-cta p{width:100%;text-align:center;font-size:15px}
@@ -1187,12 +1201,11 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-demo h2{font-size:min(8vw,40px)}
 .zip .z-receipt{border-radius:22px}
 .zip .z-receipt a{grid-template-columns:46px minmax(0,1fr);gap:12px;min-height:88px;padding:12px 14px}
-.zip .z-receipt a em{font-size:17px} .zip .z-receipt a strong{font-size:24px} .zip .z-receipt a>span i{font-size:14.5px}
+.zip .z-receipt a em{font-size:17px} .zip .z-receipt a strong{font-size:24px} .zip .z-receipt a>span i{font-size:15px}
 .zip .z-demo-head .z-pick{font-size:20px}
 .zip .z-safe{grid-template-columns:minmax(0,1fr);gap:18px} .zip .z-safe li{font-size:17px;padding:12px 2px 0}
-.zip .z-steps{flex-direction:column;align-items:stretch;max-width:340px} .zip .z-steps li{font-size:17px}
 .zip .z-sub{font-size:17px}
-.zip .z-end{padding-bottom:110px}
+.zip .z-end{padding-bottom:84px}
 .zip .z-dock{display:block;position:fixed;z-index:15;left:var(--pad);right:var(--pad);bottom:max(14px,env(safe-area-inset-bottom));transform:translateY(120px);visibility:hidden;transition:transform .28s cubic-bezier(.2,.8,.2,1),visibility .28s}
 .zip.z-docked .z-dock{transform:none;visibility:visible}
 .zip .z-dock .z-btn{width:100%;min-height:54px;font-size:20px;box-shadow:0 0 0 3px var(--tape),0 8px 20px rgba(16,42,70,.24)}
@@ -1224,6 +1237,10 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip.z-land .z-no h2{font-size:clamp(32px,4.4vw,64px)}
 .zip.z-land .z-end{padding-top:clamp(48px,6vw,96px)}
 .zip.z-land .z-stick{width:clamp(84px,7.4vw,112px);margin-bottom:12px}
+/* 누르는 자리는 가로세로 44px 이상 */
+.zip.z-land .z-lbar a{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.zip.z-land .z-lbar>a{justify-content:flex-start}
+.zip.z-land footer a{min-width:44px}
 .zip.z-land .z-credits h2{font-size:clamp(36px,4.8vw,68px)}
 .zip.z-land .z-plan{margin-top:22px}
 .zip.z-land .z-terms{margin-top:22px}
@@ -1286,16 +1303,36 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-fits .z-tier li em{order:3;grid-column:auto;font-size:15px}
 .zip .z-fits .z-tier .z-none{margin-top:16px;font-size:17px}
 }
-/* 휴대폰 첫 화면: 지퍼 가방과 단추가 들어오자마자 보이게 제목 바로 아래에 두고, 예시 숫자와 비교 상자는 그다음에 둔다 */
+/* "2개"처럼 붙여 읽는 말은 숫자와 글자 크기를 같게 하고, 강조는 굵기로 준다 */
+.zip.z-land .z-fits .z-tier>header .z-cnt,.zip.z-land .z-fits .z-tier>header .z-cnt b{font-size:24px;line-height:1.1}
+.zip.z-land .z-fits .z-tier>header .z-cnt{font-weight:600}
+/* 휴대폰 첫 화면: 가방, 예시 숫자, 단추 두 개가 들어오자마자 다 보이게 한다. 카드를 가방 위로 끌어올려 겹치지 않고, 가방을 납작하게 해 그림을 한 줄로 담는다 */
 @media (max-width:820px){
 .zip .z-hero{padding-bottom:36px;row-gap:0}
 .zip .z-hero-text{display:contents}
-.zip .z-hero .z-bag{order:1;margin:14px 0 0;border-radius:28px;box-shadow:0 0 0 2px var(--line),0 12px 28px rgba(16,42,70,.12)}
-.zip .z-hero .z-cta{order:2;margin-top:14px}
-.zip .z-hero .z-peek{order:3;margin-top:22px}
+.zip .z-hero .z-bag{order:1;margin:12px 0 0;border-radius:28px;box-shadow:0 0 0 2px var(--line),0 12px 28px rgba(16,42,70,.12)}
+.zip .z-hero .z-peek{order:2;margin-top:14px}
+.zip .z-hero .z-cta{order:3;margin-top:14px}
 .zip .z-hero .z-versus{order:4;margin-top:14px}
-.zip .z-cta .z-peek-next{min-height:36px}
+.zip .z-cta .z-peek-next{min-height:44px}
 .zip .z-cta p{margin-top:0}
+}
+@media (max-width:560px){
+.zip .z-hero .z-bag{aspect-ratio:12/5}
+.zip .z-bag>img{top:auto}
+.zip .z-in-credits{width:19%;left:4%;bottom:5%;transform:rotate(-8deg)} .zip .z-in-books{width:23%;left:20%;bottom:6%;transform:rotate(-3deg)}
+.zip .z-in-career{width:21%;left:40%;bottom:16%;transform:rotate(3deg)} .zip .z-in-coins{width:21%;left:57.5%;bottom:6%;transform:rotate(4deg)}
+.zip .z-in-calendar{width:17%;left:74.5%;bottom:5%;transform:rotate(8deg)}
+}
+/* 키가 작은 휴대폰: 가방을 더 낮춰 단추를 첫 화면에 남긴다 */
+@media (max-width:560px) and (max-height:655px){.zip .z-hero .z-bag{aspect-ratio:12/3.4}}
+/* 작은 태블릿이나 반쪽 창: 가방을 제목 옆으로 옮긴다. 아래에 두면 너무 커져 숫자와 단추를 밀어낸다 */
+@media (min-width:561px) and (max-width:820px){
+.zip .z-hero{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);column-gap:24px}
+.zip .z-hero h1{align-self:end;font-size:min(6.4vw,52px)} .zip .z-lead{align-self:start}
+.zip .z-hero .z-bag{order:0;grid-column:2;grid-row:1/3;align-self:center;margin:0}
+.zip .z-hero :is(.z-peek,.z-cta,.z-versus){grid-column:1/-1}
+.zip .z-hero .z-peek{margin-top:20px}
 }
 /* 남은 학점 학기 칸(휴대폰·PC 같게): 학기 이름이 위, 과목 칸은 모두 같은 높이로 한 줄을 채운다 */
 .zip .z-terms{align-items:start}
