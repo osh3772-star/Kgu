@@ -65,9 +65,9 @@ export type StudentPlan = {
   readonly specs: readonly string[];
   /** 학생이 직접 적은 남은 필수과목 */
   readonly required: readonly string[];
-  /** 공식 교육과정(학부필수·전공필수·지정 전공선택·필수교양)에서 이미 이수한 과목 이름 */
+  /** 공식 교육과정(학부필수·전공필수·지정 전공선택·필수교양·핵심교양)에서 이미 이수한 과목 이름 */
   readonly takenCourses: readonly string[];
-  /** 공통 졸업요건·졸업인증제 체크 항목 id */
+  /** 공통 졸업요건·졸업인증제 체크 항목 id, 직접 체크한 핵심교양 영역(core:…) */
   readonly gradChecksDone: readonly string[];
   /** 다 했다고 표시한 할 일 id */
   readonly done: readonly string[];

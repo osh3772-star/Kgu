@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { KGU_CORE_AREAS } from "@kgu/scholarship-data/graduation";
 import { overlappingClasses, type Timetable, type TimetableClass } from "@kgu/shared";
 
 import { createDemoStudentProfile } from "../src/content/demo-student.ts";
 import { SAMPLE_CLASSES, SAMPLE_TIMETABLE } from "../src/content/timetable-sample.ts";
 import { sanitizeReturnTo } from "../src/lib/return-to.ts";
-import { DEFAULT_PLAN, mergePlans, parsePlan, type StudentPlan } from "../src/lib/student-plan.ts";
+import { DEFAULT_PLAN, mergePlans, parsePlan, TAKEN_COURSES_MAX, type StudentPlan } from "../src/lib/student-plan.ts";
 import { everytimeLink, parseReading, requestTimetableRead, toReadRequest, type PreparedImage } from "../src/lib/timetable-client.ts";
 import {
   classTone,
@@ -102,6 +103,37 @@ test("필수교양도 찾는다: 띄어쓰기와 단계 번호가 달라도 같�
   assert.deepEqual(found("2024", "영어회화", "기초일본어", "사고와토론"), []);
   // 교양 기준표가 없는 학번에는 다른 해의 표를 대지 않는다
   assert.deepEqual(found("2021", "사고와표현", "재무관리"), ["재무관리"]);
+});
+
+test("핵심교양도 찾아서 어떤 과목인지 구분을 붙인다", () => {
+  const classes = ["재무관리", "사고와표현", "삶과 철학", "Introduction to Globalization", "유라시아공동체의이해", "공학윤리", "실용요가 Ⅰ"];
+  const found = coursesToMark([spring(...classes)], asStudent("경영학전공", "2024"), "2026-12-22");
+  assert.deepEqual(
+    found.map((course) => [course.kind, course.name, course.credits]),
+    [
+      ["전공필수", "재무관리", 3],
+      ["필수교양", "사고와 표현", 3],
+      ["핵심교양", "삶과철학", 3],
+      ["핵심교양", "Introduction to Globalization", 3],
+      ["핵심교양", "유라시아공동체의이해", 2],
+      ["핵심교양", "공학윤리", 3],
+      ["핵심교양", "실용요가1", 3],
+    ],
+  );
+  // 영역이 다른 2022학번과 필수 영역이 없는 2023학번에는 이 과목표를 대지 않는다
+  for (const year of ["2022", "2023"]) assert.deepEqual(names([spring("삶과철학")], asStudent("경영학전공", year), "2026-12-22"), [], year);
+  // 비슷해도 목록에 없는 이름은 넘겨짚지 않는다
+  assert.deepEqual(names([spring("생명윤리", "영화의이해", "삶과철학2")], asStudent("경영학전공", "2024"), "2026-12-22"), []);
+});
+
+test("과목 이름은 저장했다 읽어도 잘리지 않는다", () => {
+  const all = KGU_CORE_AREAS.flatMap((area) => area.courses).map((course) => course.name);
+  for (let at = 0; at < all.length; at += TAKEN_COURSES_MAX) {
+    const takenCourses = all.slice(at, at + TAKEN_COURSES_MAX);
+    assert.deepEqual(parsePlan({ ...DEFAULT_PLAN, takenCourses }).takenCourses, takenCourses);
+  }
+  const heardSkipped = all.map((name) => `2026-winter:${name}`).slice(0, 100);
+  assert.deepEqual(parsePlan({ ...DEFAULT_PLAN, heardSkipped }).heardSkipped, heardSkipped);
 });
 
 test("들은 학점은 학생이 아직 안 넣었다고 답했을 때만 더한다", () => {
