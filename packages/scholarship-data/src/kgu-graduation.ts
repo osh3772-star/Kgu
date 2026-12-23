@@ -12,7 +12,10 @@
  * - 모든 학과 항목은 공식 원문 URL을 가진다.
  */
 
+import { KGU_CORE_AREAS, type CoreArea } from "./kgu-core-education.ts";
 import { findKguDepartment } from "./kgu-departments.ts";
+
+export { KGU_CORE_AREAS, KGU_CORE_BASIS, type CoreArea } from "./kgu-core-education.ts";
 
 export const KGU_GRADUATION_CHECKED_AT = "2026-12-20";
 export const KGU_GRADUATION_RULE_URL = "https://www.kyonggi.ac.kr/www/contents.do?key=8418";
@@ -146,8 +149,10 @@ export type GeneralRequirement = {
   readonly name: string;
   readonly credits: number;
   readonly note?: string;
-  /** 이 요건에 드는 과목 중 이름을 확인한 것. 핵심교양·외국어영역처럼 과목이 여러 가지면 비운다(추측하지 않는다). */
+  /** 이 요건에 드는 과목 중 이름을 확인한 것. 외국어영역처럼 과목 목록이 없으면 비운다(추측하지 않는다). */
   readonly courses?: readonly GeneralCourse[];
+  /** 핵심교양: KGU_CORE_AREAS 6개 영역 중 서로 다른 몇 개 영역에서 1과목씩 들어야 하는지. 영역이 다른 2022학번에는 적지 않는다 */
+  readonly coreAreas?: number;
 };
 
 export type GeneralEducationSpec = {
@@ -264,7 +269,7 @@ export const KGU_GENERAL_EDUCATION: Readonly<
         { name: "지역문제의창의적해결", credits: 3, courses: [GE_LOCAL] },
         ...GE_COMMON_LANG,
         { name: "컴퓨팅사고", credits: 3, courses: [GE_COMPUTING] },
-        { name: "핵심교양(6영역 각 1과목+)", credits: 18 },
+        { name: "핵심교양(6영역 각 1과목+)", credits: 18, coreAreas: 6 },
       ],
       sourceUrl: KGU_GE_2024_URL,
     },
@@ -276,7 +281,7 @@ export const KGU_GENERAL_EDUCATION: Readonly<
         { name: "지역문제의창의적해결", credits: 3, courses: [GE_LOCAL] },
         ...GE_COMMON_LANG,
         { name: "소프트웨어기초", credits: 3, courses: [GE_SOFTWARE] },
-        { name: "핵심교양(6영역 각 1과목+)", credits: 18 },
+        { name: "핵심교양(6영역 각 1과목+)", credits: 18, coreAreas: 6 },
       ],
       sourceUrl: KGU_GE_2024_URL,
     },
@@ -287,7 +292,7 @@ export const KGU_GENERAL_EDUCATION: Readonly<
         { name: "진성애인성", credits: 3, courses: [GE_CHARACTER] },
         { name: "지역문제의창의적해결", credits: 3, courses: [GE_LOCAL] },
         ...GE_COMMON_LANG,
-        { name: "핵심교양(2영역+)", credits: 6, note: "공학인증 대상자는 공학윤리·특허와기술개발 6학점" },
+        { name: "핵심교양(2영역+)", credits: 6, coreAreas: 2, note: "공학인증 대상자는 공학윤리·특허와기술개발 6학점" },
       ],
       sourceUrl: KGU_GE_2024_URL,
     },
@@ -298,7 +303,7 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       minCredits: 36,
       required: [
         { name: "인성교양(진성애인성·지역문제 등)", credits: 6, courses: [GE_CHARACTER, GE_LOCAL] },
-        { name: "핵심교양(6영역 각 1과목+)", credits: 18 },
+        { name: "핵심교양(6영역 각 1과목+)", credits: 18, coreAreas: 6 },
         { name: "기초교양(언어·컴퓨팅사고)", credits: 12, courses: [GE_THINKING, GE_ENGLISH, GE_COMPUTING] },
       ],
       sourceUrl: KGU_CURRICULUM_URL,
@@ -309,7 +314,7 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       minCredits: 36,
       required: [
         { name: "인성교양(진성애인성·지역문제 등)", credits: 6, courses: [GE_CHARACTER, GE_LOCAL] },
-        { name: "핵심교양(6영역 각 1과목+)", credits: 18 },
+        { name: "핵심교양(6영역 각 1과목+)", credits: 18, coreAreas: 6 },
         { name: "기초교양(언어·SW기초)", credits: 12, courses: [GE_THINKING, GE_ENGLISH, GE_SOFTWARE] },
       ],
       sourceUrl: KGU_CURRICULUM_URL,
@@ -320,7 +325,7 @@ export const KGU_GENERAL_EDUCATION: Readonly<
       minCredits: 21,
       required: [
         { name: "인성교양(진성애인성·지역문제 등)", credits: 6, courses: [GE_CHARACTER, GE_LOCAL] },
-        { name: "핵심교양(2영역+)", credits: 6 },
+        { name: "핵심교양(2영역+)", credits: 6, coreAreas: 2 },
         { name: "기초교양(사고·영어·외국어)", credits: 9, courses: [GE_THINKING, GE_ENGLISH] },
       ],
       sourceUrl: KGU_CURRICULUM_URL,
@@ -2030,11 +2035,32 @@ export function generalRequiredCoursesFor(
   return (generalEducationFor(major, admissionYear)?.required ?? []).flatMap((item) => item.courses ?? []);
 }
 
-/** 과목 이름으로 셀 수 없는 필수교양(핵심교양·외국어영역 등)과 그 학점. 학생이 직접 확인하도록 알려 준다. */
+export type CoreRequirement = {
+  /** 1과목씩 들어야 하는 영역 수 */
+  readonly needed: number;
+  /** 핵심교양에서 모두 들어야 하는 학점 */
+  readonly credits: number;
+  readonly areas: readonly CoreArea[];
+  /** 공학인증 대상자처럼 따로 정해진 과목이 있는 경우 */
+  readonly note?: string;
+};
+
+/** 학과·입학년도의 핵심교양 영역 기준. 영역이 다른 2022학번, 필수 영역이 없는 2023학번, 교양 기준을 모르는 학과는 null */
+export function coreRequirementFor(
+  major: string,
+  admissionYear?: string | number | null,
+): CoreRequirement | null {
+  const item = generalEducationFor(major, admissionYear)?.required.find((entry) => entry.coreAreas !== undefined);
+  if (!item?.coreAreas) return null;
+  return { needed: item.coreAreas, credits: item.credits, areas: KGU_CORE_AREAS, ...(item.note ? { note: item.note } : {}) };
+}
+
+/** 여기서 셀 수 없는 필수교양(외국어영역, 2022학번 핵심교양 등)과 그 학점. 학생이 직접 확인하도록 알려 준다. */
 export function uncountedGeneralEducation(
   spec: GeneralEducationSpec,
 ): readonly { readonly name: string; readonly credits: number }[] {
   return spec.required.flatMap((item) => {
+    if (item.coreAreas) return [];
     const named = (item.courses ?? []).reduce((sum, course) => sum + (course.credits ?? item.credits), 0);
     return named < item.credits ? [{ name: item.name, credits: item.credits - named }] : [];
   });

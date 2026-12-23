@@ -13,6 +13,7 @@ import {
   demoResults,
   fitCount,
   fitGroups,
+  coreEducation,
   coreProgress,
   myResults,
   myResultStates,
@@ -28,6 +29,7 @@ import {
   shortTitle,
   specsOf,
   splitTerms,
+  toggleCoreArea,
   toggleSpec,
 } from "../src/lib/campus.ts";
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
@@ -192,6 +194,53 @@ test("필수교양도 남은 필수과목에 들어가고, 표시하면 빠진�
   );
   // 직접 적어 둔 같은 과목은 두 번 세지 않는다
   assert.equal(remainingRequiredCourses(student({ admissionYear: "2024" }, { required: ["사고와표현"] })).length, 14);
+});
+
+test("핵심교양은 영역별로 세고, 남은 필수과목 수에는 넣지 않는다", () => {
+  const count = (profile: ManagerProfile) => {
+    const core = coreEducation(profile);
+    return core && [core.done, core.needed, core.left];
+  };
+  const year = { admissionYear: "2024" };
+  assert.deepEqual(count(student(year)), [0, 6, 6]);
+  // 같은 영역에서 두 과목을 들어도 한 영역이다
+  const heard = student(year, { takenCourses: ["삶과철학", "마음과뇌", "데이터와통계"] });
+  assert.deepEqual(count(heard), [2, 6, 4]);
+  assert.equal(remainingRequiredCourses(heard).length, remainingRequiredCourses(student(year)).length);
+  // 2개 영역이면 되는 학과는 더 들어도 남은 수가 0 아래로 내려가지 않는다
+  assert.deepEqual(count(student({ ...year, major: "컴퓨터공학전공" }, { takenCourses: ["삶과철학", "데이터와통계", "역사속의재판"] })), [3, 2, 0]);
+  assert.equal(count(student({ admissionYear: "2022" })), null);
+});
+
+test("핵심교양 영역은 직접 체크할 수 있고, 끄면 그 영역 과목 표시도 빠진다", () => {
+  const areaOf = (profile: ManagerProfile, id: string) => {
+    const found = coreEducation(profile)?.areas.find((item) => item.area.id === id);
+    assert.ok(found);
+    return found;
+  };
+  const before = student({ admissionYear: "2024" }, { takenCourses: ["재무관리", "삶과철학"], gradChecksDone: ["thesis"] });
+  // 과목 목록이 아직 없는 영역도 체크할 수 있다
+  const on = { ...before, plan: { ...before.plan, ...toggleCoreArea(before.plan, areaOf(before, "science")) } };
+  assert.deepEqual([on.plan.gradChecksDone, on.plan.takenCourses], [["thesis", "core:science"], ["재무관리", "삶과철학"]]);
+  assert.equal(areaOf(on, "science").done, true);
+  assert.deepEqual(parsePlan(on.plan).gradChecksDone, ["thesis", "core:science"]);
+  const off = { ...on, plan: { ...on.plan, ...toggleCoreArea(on.plan, areaOf(on, "science")) } };
+  assert.deepEqual(off.plan, before.plan);
+  const none = toggleCoreArea(before.plan, areaOf(before, "human"));
+  assert.deepEqual([none.gradChecksDone, none.takenCourses], [["thesis"], ["재무관리"]]);
+});
+
+test("필수과목을 다 들었어도 핵심교양이 남았으면 완료라고 하지 않는다", () => {
+  const year = { admissionYear: "2024" };
+  const all = remainingRequiredCourses(student(year)).map((item) => item.name);
+  const books = (takenCourses: readonly string[], gradChecksDone: readonly string[] = []) => {
+    const { value, detail, state } = myResultStates(student(year, { takenCourses, gradChecksDone }), null, [], null).books;
+    return [value, detail, state];
+  };
+  assert.deepEqual(books(all), ["핵심 6영역", "들은 핵심교양 영역을 체크해 주세요", "ok"]);
+  assert.deepEqual(books([...all, "삶과철학"], ["core:science"]), ["핵심 4영역", "필수과목은 다 챙겼고 핵심교양이 남았어요", "ok"]);
+  const everyArea = ["human", "society", "history", "science", "aesthetic", "fusion"].map((id) => `core:${id}`);
+  assert.deepEqual(books(all, everyArea), ["완료", "공식 필수과목을 다 챙겼어요", "ok"]);
 });
 
 test("수강신청 할 일에 다음 학기 필수과목을 같이 보여 준다", () => {

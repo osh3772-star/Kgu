@@ -11,6 +11,7 @@ import {
   type Weekday,
 } from "@kgu/shared";
 import {
+  coreRequirementFor,
   courseKey,
   findMajorGraduation,
   generalRequiredCoursesFor,
@@ -92,8 +93,8 @@ export function classTone(classes: readonly TimetableClass[], name: string): num
 
 type TermId = { readonly year: number; readonly term: TermKey };
 
-/** 시간표에서 찾은 필수과목. credits는 공식 표의 학점(모르면 null), terms는 그 과목이 있던 학기 */
-export type HeardCourse = { readonly name: string; readonly credits: number | null; readonly terms: readonly TermId[] };
+/** 시간표에서 찾은 필수과목. kind는 전공필수·핵심교양 같은 구분, credits는 공식 표의 학점(모르면 null), terms는 그 과목이 있던 학기 */
+export type HeardCourse = { readonly name: string; readonly kind: string; readonly credits: number | null; readonly terms: readonly TermId[] };
 
 /** 찾은 과목에 대한 학생의 답 */
 export type HeardAnswer = {
@@ -105,10 +106,12 @@ export type HeardAnswer = {
   readonly addCredits: boolean;
 };
 
+const ofKind = (kind: string, courses: readonly GeneralCourse[] | null | undefined) => (courses ?? []).map((course) => ({ ...course, kind }));
+
 const skipId = (term: TermId, name: string): string => `${term.year}-${term.term}:${name}`;
 
 /**
- * 끝난 학기 시간표에 있는데 아직 "들었어요" 표시를 안 한 공식 필수·지정 과목과 필수교양(교육과정에 적힌 이름 그대로).
+ * 끝난 학기 시간표에 있는데 아직 "들었어요" 표시를 안 한 공식 필수·지정 과목과 필수·핵심교양(교육과정에 적힌 이름 그대로).
  * 재수강이나 F일 수 있어서 자동으로 표시하지 않고 학생에게 묻는 데만 쓴다.
  */
 export function coursesToMark(
@@ -121,12 +124,13 @@ export function coursesToMark(
   const ended = timetables
     .filter((item) => item.to < today)
     .map(({ year, term, classes }) => ({ year, term, keys: new Set(classes.map((entry) => courseKey(entry.name))) }));
-  const official: readonly GeneralCourse[] = [
-    ...(spec.facultyRequired ?? []),
-    ...(spec.majorRequired ?? []),
-    ...(spec.facultyElective?.courses ?? []),
-    ...(spec.designatedElectives?.courses ?? []),
-    ...generalRequiredCoursesFor(student.major, student.admissionYear),
+  const official = [
+    ...ofKind("학부필수", spec.facultyRequired),
+    ...ofKind("전공필수", spec.majorRequired),
+    ...ofKind("학부기초선택", spec.facultyElective?.courses),
+    ...ofKind("지정 전공선택", spec.designatedElectives?.courses),
+    ...ofKind("필수교양", generalRequiredCoursesFor(student.major, student.admissionYear)),
+    ...ofKind("핵심교양", coreRequirementFor(student.major, student.admissionYear)?.areas.flatMap((area) => area.courses ?? [])),
   ];
   const seen = new Set(student.plan.takenCourses.map(courseKey));
   const skipped = new Set(student.plan.heardSkipped);
@@ -139,7 +143,7 @@ export function coursesToMark(
       .map(({ year, term }) => ({ year, term }));
     if (terms.length === 0) return [];
     seen.add(key);
-    return [{ name: course.name, credits: course.credits, terms }];
+    return [{ name: course.name, kind: course.kind, credits: course.credits, terms }];
   });
 }
 
