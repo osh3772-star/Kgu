@@ -6,7 +6,7 @@ import { DEMO_JOB_AI } from "../src/content/demo-job-ai.ts";
 import { createDemoStudentProfile } from "../src/content/demo-student.ts";
 import { getDemoJobPostings } from "../src/content/job-catalog.ts";
 import { buildTodos, myResults } from "../src/lib/campus.ts";
-import { demoJobAiFor, isDemoCareer } from "../src/lib/demo-job-ai.ts";
+import { isDemoCareer, showsDemoJobs } from "../src/lib/demo-job-ai.ts";
 import {
   buildCareerProfilePayload,
   fetchLiveJobs,
@@ -201,6 +201,22 @@ test("findMiraeJobkkiBenefitForItem은 자격증·어학을 미래잡끼 유형�
   // 공모전 수상은 돈이 아니라 KGU+ 포인트로 이어진다
   assert.deepEqual(findMiraeJobkkiBenefitForItem("공모전 수상")?.href, "/recommend?open=mj2");
   assert.equal(findMiraeJobkkiBenefitForItem("Figma"), null);
+
+  // 이미 SQLD가 있으면 "SQLD 따면 30만원"이라고 하지 않는다
+  const withSqld = { ...DEFAULT_PROFILE, hasCert: true, certs: ["SQLD"] };
+  assert.equal(findMiraeJobkkiBenefitForItem("SQL", withSqld), null);
+  assert.ok(findMiraeJobkkiBenefitForItem("정보처리기사", withSqld));
+});
+
+test("데모 중에는 자격증을 더해 봐도 예시 공고 그대로이고, 학과를 바꾸거나 데모가 끝나면 실제 공고다", () => {
+  const demo = createDemoStudentProfile();
+  const shows = (profile: ManagerProfile, inDemo: boolean) => showsDemoJobs(profile, buildCareerProfilePayload(profile), inDemo);
+  const withSqld = { ...demo, certs: [...demo.certs, "SQLD"] };
+  assert.equal(shows(demo, true), true);
+  assert.equal(shows(withSqld, true), true);
+  assert.equal(shows(withSqld, false), false);
+  assert.equal(shows({ ...demo, major: "경영학전공" }, true), false);
+  assert.equal(shows(DEFAULT_PROFILE, false), false);
 });
 
 test("aiConsent 병합은 최신 타임스탬프의 철회를 보존하고, 예시 공고는 미래 상대 날짜를 쓴다", () => {
@@ -258,10 +274,8 @@ test("데모 학생 판단은 저장했다 다시 읽거나 공고를 저장해�
     },
   };
   assert.equal(isDemoCareer(career(savedJob)), true);
-  assert.equal(demoJobAiFor(career(savedJob)), DEMO_JOB_AI);
-
-  assert.equal(demoJobAiFor(career({ ...demo, major: "경영학전공" })), null);
-  assert.equal(demoJobAiFor(career({ ...demo, certs: [] })), null);
+  assert.equal(isDemoCareer(career({ ...demo, major: "경영학전공" })), false);
+  assert.equal(isDemoCareer(career({ ...demo, certs: [] })), false);
 });
 
 test("저장해 둔 데모 AI 결과는 지금 데모 학생·예시 공고로 만든 것이고, 날짜가 지나도 틀린 말이 되지 않는다", () => {

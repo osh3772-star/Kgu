@@ -484,11 +484,13 @@ const SKILL_CERTIFICATES: readonly (readonly [RegExp, string])[] = [
  * AI가 추천하거나 부족 스펙으로 뜬 자격증·어학·기술을 경기대 미래잡끼 유형Ⅰ 장학금과 잇는다.
  * SQL처럼 기술 이름이면 그 기술의 자격증(SQLD)으로, 공모전 수상은 KGU+ 포인트(유형Ⅱ)로 이어 준다.
  */
-export function findMiraeJobkkiBenefitForItem(label: string): MiraeBenefitLink | null {
+export function findMiraeJobkkiBenefitForItem(label: string, profile?: ManagerProfile): MiraeBenefitLink | null {
   const text = label.trim();
   const direct = findCertificate(text);
   const cert = direct ?? findCertificate(SKILL_CERTIFICATES.find(([pattern]) => pattern.test(text))?.[1] ?? "");
   if (cert) {
+    // 이미 딴 자격증을 "따면 30만원"이라고 하지 않는다
+    if (profile && activeCerts(profile).some((mine) => findCertificate(mine)?.label === cert.label)) return null;
     return {
       label: `${direct ? "" : `${cert.label} 따면 `}미래잡끼 유형Ⅰ ${cert.grade}등급 · ${man(cert.amount)}`,
       detail: `${cert.label} 취득 시 신청 가능(입학 후 취득·예산 내 선착순)`,

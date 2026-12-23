@@ -78,7 +78,7 @@ import {
   type TodoGroup,
 } from "@/lib/campus";
 import { graduationCertsOf } from "@/lib/cert-guide";
-import { isDemoCareer } from "@/lib/demo-job-ai";
+import { showsDemoJobs } from "@/lib/demo-job-ai";
 import {
   buildCareerProfilePayload,
   fetchLiveJobs,
@@ -131,6 +131,7 @@ export function MyView() {
     retrySave,
     pendingMerge,
     resolveMerge,
+    isDemoPreset,
   } = useManager();
   const { schedules } = useAppStore();
   const { profile, prepared } = state;
@@ -226,7 +227,7 @@ export function MyView() {
 
   const careerProfile = useMemo(() => buildCareerProfilePayload(profile), [profile]);
   // 데모 학생은 /jobs와 같은 예시 공고로 본다
-  const demoStudent = !signedIn && isDemoCareer(careerProfile);
+  const demoStudent = !signedIn && showsDemoJobs(profile, careerProfile, isDemoPreset);
   const jobFeedMode = demoStudent ? "demo" : liveMode;
   const jobList = demoStudent ? DEMO_JOB_POSTINGS : liveJobs;
   const rankedJobs = useMemo(
@@ -1369,7 +1370,7 @@ function JobsPane({
 }) {
   const specs = specsOf(profile);
   const topImpact = computeSkillImpact(rankedJobs, 1)[0] ?? null;
-  const topBenefit = topImpact ? findMiraeJobkkiBenefitForItem(topImpact.label) : null;
+  const topBenefit = topImpact ? findMiraeJobkkiBenefitForItem(topImpact.label, profile) : null;
   const savedCount = profile.plan.savedJobs.length;
   return (
     <>
