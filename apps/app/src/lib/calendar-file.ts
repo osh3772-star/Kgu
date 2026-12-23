@@ -1,0 +1,34 @@
+import type { ExportEvent } from "@kgu/shared/ics";
+
+/** 학생이 쓰는 캘린더 */
+export type CalendarApp = "galaxy" | "iphone" | "google";
+
+/** 휴대폰이면 그 휴대폰의 캘린더를 미리 고른다. 컴퓨터는 알 수 없으니 null(학생이 고른다) */
+export function guessCalendarApp(userAgent: string): CalendarApp | null {
+  if (/iPhone|iPad|iPod/.test(userAgent)) return "iphone";
+  if (/Android/.test(userAgent)) return "galaxy";
+  return null;
+}
+
+/**
+ * 캘린더 앱에 넘기는 파일. 내용은 둘 다 iCalendar이고 형식 이름만 다르다.
+ * 갤럭시 S23(One UI 8)에서 확인했다(2026-12-23).
+ * - text/calendar로 주면 앱을 고르는 창에 "캘린더"가 두 개(삼성·구글) 나오고, 구글을 고르면 "일정을 실행할 수 없습니다"로 끝난다.
+ * - text/x-vcalendar는 구글 캘린더가 받지 않아 삼성 캘린더만 남는다.
+ */
+export const CALENDAR_FILES = {
+  galaxy: { type: "text/x-vcalendar", name: "대학생zip-일정.vcs" },
+  other: { type: "text/calendar;charset=utf-8", name: "대학생zip-일정.ics" },
+} as const;
+
+/**
+ * 휴대폰에 한 번에 넣을 일정: 내가 담은 것 + 확인된 공식 일정.
+ * 달력에서 공식 일정을 이미 내 일정으로 담았으면(ref가 sched:번호) 공식 쪽을 빼서 두 번 들어가지 않게 한다.
+ */
+export function phoneEvents(
+  mine: readonly { readonly ref: string | null; readonly event: ExportEvent }[],
+  official: readonly ExportEvent[],
+): ExportEvent[] {
+  const saved = new Set(mine.flatMap(({ ref }) => (ref?.startsWith("sched:") ? [`${ref.slice(6)}@jangak`] : [])));
+  return [...mine.map(({ event }) => event), ...official.filter((event) => !saved.has(event.uid))];
+}

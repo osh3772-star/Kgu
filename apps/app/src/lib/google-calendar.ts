@@ -558,7 +558,7 @@ export function googleSyncMessage(result: GoogleCalendarSyncResult, justConnecte
   const parts = [
     sent > 0 ? `일정 ${sent}개를 구글 캘린더에 넣었어요.` : "",
     result.deleted > 0 ? `지운 일정 ${result.deleted}개는 구글에서도 지웠어요.` : "",
-    result.failed > 0 ? `${result.failed}개는 맞추지 못했어요. 잠시 뒤 '지금 동기화'를 눌러 주세요.` : "",
+    result.failed > 0 ? `${result.failed}개는 맞추지 못했어요. 잠시 뒤 다시 보내 주세요.` : "",
   ].filter(Boolean);
   if (parts.length === 0) parts.push("이미 모두 맞춰져 있어요.");
   return [justConnected ? "연결했어요." : "", ...parts].filter(Boolean).join(" ");

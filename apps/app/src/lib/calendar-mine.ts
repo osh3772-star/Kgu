@@ -12,6 +12,7 @@ import type { CalendarEntry, ManagerState } from "./manager-engine.ts";
 import { activeEntries, CERTS_MAX, DEFAULT_CATEGORIES, LANG_SCORES_MAX, parseEntries, parseReceived } from "./manager-engine.ts";
 import type { CalendarEvent } from "./month-grid.ts";
 import { mergePlans } from "./student-plan.ts";
+import { plainNumerals } from "./sentences.ts";
 
 /** 그날(YYYY-MM-DD)에 걸친 내 일정·메모. 날짜순, 같으면 제목순 */
 export function entriesOn(entries: readonly CalendarEntry[], date: string): CalendarEntry[] {
@@ -119,6 +120,28 @@ export function upcomingToExport(events: readonly CalendarEvent[], today: string
   return events
     .filter((event) => (event.end ?? event.start ?? "") >= today)
     .flatMap((event) => scheduleToExport(event) ?? []);
+}
+
+/**
+ * 휴대폰·구글 캘린더에 넣을 공식 일정: 아직 끝나지 않은 것을 마감일 하루짜리로 만든다.
+ * 신청 기간 그대로 넣으면 몇 주짜리 막대가 생기고, 삼성 캘린더의 가져오기 화면에는 이미 지난 시작일이 나온다.
+ */
+export function deadlinesToExport(events: readonly CalendarEvent[], today: string): ExportEvent[] {
+  return events
+    .filter((event) => (event.end ?? event.start ?? "") >= today)
+    .flatMap((event) => {
+      const base = scheduleToExport(event);
+      const day = event.end ?? event.start;
+      if (!base || !day) return [];
+      const period = event.start && event.end ? `신청 기간: ${event.start} ~ ${event.end}` : "";
+      return {
+        ...base,
+        title: `${plainNumerals(cellTitle(event.title))} ${event.end ? "마감" : "시작"}`,
+        start: day,
+        end: null,
+        description: [event.title, period, base.description].filter(Boolean).join("\n"),
+      };
+    });
 }
 
 // ── 공공데이터(한국장학재단 학자금지원정보) 맞추기 ─────────────────────────────
@@ -258,4 +281,18 @@ export function youthPolicyToEntryDraft(
     url: policy.sourceUrl,
     ref: `yp:${policy.plcyNo}`,
   };
+}
+
+/**
+ * 달력 칸에 넣는 짧은 이름. 앞에 붙은 연도·학기와 맨 뒤 괄호·"신청/모집/선발/마감"을 뺀다.
+ * 칸에는 "마감"이나 "시작"을 따로 적으므로 이름은 어느 장학금인지만 알려 주면 된다.
+ */
+export function cellTitle(title: string): string {
+  const short = title
+    .replace(/\s+마감$/, "")
+    .replace(/\s*\([^()]*\)\s*$/, "")
+    .replace(/^20\d\d(?:년도|학년도|년)?\s+(?:[12]학기\s+)?/, "")
+    .replace(/\s+(?:신청|모집|선발|접수)$/, "")
+    .trim();
+  return short || title.trim();
 }

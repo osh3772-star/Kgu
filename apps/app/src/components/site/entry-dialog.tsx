@@ -110,7 +110,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
           notify("내 캘린더에서 숨겼어요. 구글 권한이 만료돼 다시 연결하면 구글에서도 지워져요.");
         } else {
           queueEntryDelete(editingId, false);
-          notify("내 캘린더에서 숨겼어요. 구글 삭제는 동기화 대기로 남겼어요.");
+          notify("지웠어요. 구글 캘린더에서는 다시 연결할 때 지워져요.");
         }
       } else {
         queueEntryDelete(editingId, false);
@@ -186,10 +186,10 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
       } else if (result.status === "auth_required") {
         clearGoogleCalendarToken();
         markEntrySynced(savedEntry.id, savedEntry.googleEventId ?? null, "pending_upsert");
-        notify("내 캘린더에 저장했어요. 구글 권한이 만료돼 동기화 대기로 남겼어요.");
+        notify("저장했어요. 구글 연결이 끊겨 있어서, 다시 연결하면 구글에도 들어가요.");
       } else {
         markEntrySynced(savedEntry.id, savedEntry.googleEventId ?? null, "pending_upsert");
-        notify("내 캘린더에 저장했어요. 구글 동기화는 잠시 뒤 다시 시도할 수 있어요.");
+        notify("저장했어요. 구글에는 아직 못 넣었어요. 캘린더 화면 아래에서 다시 보낼 수 있어요.");
       }
     } else {
       notify(
@@ -287,8 +287,8 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
           ) : null}
           <span className="grow" />
           {!googleCalendarToken && google ? (
-            <ExternalLink href={google} className="btn" label="구글 캘린더 링크로 열기 (새 탭)">
-              구글 캘린더 링크로 열기
+            <ExternalLink href={google} className="btn" label="구글 캘린더에 바로 넣기 (새 탭)">
+              구글 캘린더에 바로 넣기
             </ExternalLink>
           ) : null}
           <button type="button" className="btn" disabled={saving} onClick={onClose}>
