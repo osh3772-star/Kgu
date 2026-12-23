@@ -191,6 +191,8 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .btn.icon { width: 44px; padding: 0; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 .site button { font: inherit; }
+/* 위 규칙이 단추의 굵기를 지우므로 다시 준다. 링크 단추와 같은 굵기여야 한 줄에서 어긋나 보이지 않는다 */
+.site .btn { font-weight: 700; }
 .site a:focus-visible, .site button:focus-visible, .site summary:focus-visible, .site [tabindex]:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
 @media (forced-colors: active) { .site a:focus-visible, .site button:focus-visible { outline: 3px solid Highlight; } }
 .actbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 24px; padding-top: 18px; border-top: 2px solid var(--line); }
