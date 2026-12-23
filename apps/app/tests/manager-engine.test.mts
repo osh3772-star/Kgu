@@ -859,6 +859,9 @@ test("글로 적힌 자격이 정리된 규칙보다 많은 공고는 상이 되
     evaluateScholarship(scheduleToScholarship({ ...schedule, eligibility }), student()).fit;
   assert.equal(fitOf(["평점 3.0 이상"]), "상");
   assert.equal(fitOf(["평점 3.0 이상", "학과장 추천"]), "중");
+  // 자격 줄을 비워 두어도, 규칙 칸에 못 넣은 조건을 메모에 적었으면 다 안다고 하지 않는다
+  const noted = scheduleToScholarship({ ...schedule, target: { minGpa: 3, note: "부산·울산·경남 지역 고등학교 출신" } });
+  assert.equal(evaluateScholarship(noted, student()).fit, "중");
 });
 
 test("장학팀이 카드에 연결해 승인한 공고는 날짜뿐 아니라 금액·조건·서류도 바꾼다", () => {

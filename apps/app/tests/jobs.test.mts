@@ -168,7 +168,7 @@ test("저장한 공고 마감일이 buildTodos와 myResults에 연동된다", ()
       ],
     },
   };
-  const todos = buildTodos({ profile, schedules: [], prepared: [], nameOf: () => null, nowMs: NOW });
+  const todos = buildTodos({ profile, schedules: [], evaluations: [], prepared: [], nameOf: () => null, nowMs: NOW });
   const jobTodo = todos.now.find((item) => item.id === "job:job-save-1");
   assert.ok(jobTodo);
   assert.equal(jobTodo.topic, "career");

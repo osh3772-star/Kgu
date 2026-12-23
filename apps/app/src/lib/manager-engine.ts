@@ -1550,8 +1550,8 @@ export function scheduleToScholarship(item: CalendarScheduleItem): Scholarship {
     target.regions?.length,
     target.needAny?.length,
   ].filter(Boolean).length;
-  // 글로 적힌 자격이 규칙보다 많으면 앱이 아직 판정하지 못하는 조건이 남아 있다
-  const criteriaKnown = structuredCount > 0 && (item.eligibility?.length ?? 0) <= structuredCount;
+  // 글로 적힌 자격이 규칙보다 많거나, 규칙 칸에 못 넣은 조건(note)이 있으면 앱이 아직 판정하지 못하는 조건이 남아 있다
+  const criteriaKnown = structuredCount > 0 && (item.eligibility?.length ?? 0) <= structuredCount && !target.note?.trim();
   return {
     id: `sched_${item.id}`,
     // 재단 장학금도 저장할 때는 scholarship이라, 판정 AI가 공고문을 보고 학교 밖 장학금이라고 한 것은 교외로 보여 준다
@@ -1602,6 +1602,13 @@ function catalogKeyOf(item: CalendarScheduleItem): string | null {
   if (item.catalogKey) return item.catalogKey;
   if (item.kind !== "national_scholarship") return null;
   return NATIONAL_NOTICE_TITLES.find(([, title]) => title.test(item.title))?.[0] ?? null;
+}
+
+/** 공고가 장학금 목록의 어느 카드인지 후보를 돌려준다(앞의 것이 먼저). 세금·장려금은 목록에 없어 비어 있다. */
+export function scheduleCardIds(item: CalendarScheduleItem): readonly string[] {
+  if (item.kind === "tax") return [];
+  const key = catalogKeyOf(item) ?? Object.keys(CATALOG_TO_SCHEDULE_ID).find((id) => CATALOG_TO_SCHEDULE_ID[id] === item.id);
+  return [...(key ? [key] : []), `sched_${item.id}`];
 }
 
 function scheduleSortStamp(item: CalendarScheduleItem): number {

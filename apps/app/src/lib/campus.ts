@@ -40,6 +40,8 @@ import {
   DEFAULT_PROFILE,
   effectiveBracket,
   placeOf,
+  scheduleCardIds,
+  scheduleToScholarship,
   toCalendarProfile,
   type Evaluation,
   type Fit,
@@ -458,7 +460,47 @@ export type CampusDate = {
   readonly until: string;
   readonly kind: FixedDate["kind"];
   readonly sourceUrl: string;
+  /** 없으면 0(학사일정처럼 누구에게나 확실한 날) */
+  readonly sureness?: Sureness;
 };
+
+/**
+ * 이 학생에게 얼마나 확실한 일인지. 숫자가 작을수록 먼저 보여 준다.
+ * 0: 조건이 다 맞는다 · 1: 내 정보를 더 넣으면 정해진다 · 2: 앱이 모르는 조건이 있어 공고를 봐야 한다
+ */
+export type Sureness = 0 | 1 | 2;
+
+/**
+ * 공고가 이 학생에게 맞는지 본다. 맞지 않으면 null이고, 할 일과 다음 날짜에서 뺀다.
+ * 장학금은 장학금 목록이 쓴 판정(evaluations)을 그대로 쓴다. 따로 판정하면 목록에서는 제외인데 할 일에는 나온다.
+ */
+function surenessOf(
+  item: CalendarScheduleItem,
+  profile: ManagerProfile | null,
+  evaluations: readonly Evaluation[] | null,
+  nowIso: string,
+): Sureness | null {
+  const ids = scheduleCardIds(item);
+  if (evaluations && ids.length > 0) {
+    const found = ids.map((id) => evaluations.find((entry) => entry.scholarship.id === id)).find((entry) => entry !== undefined);
+    // 목록에 없으면 이미 받았다고 표시한 장학금이다
+    if (!found?.eligible) return null;
+    if (found.fit === "상") return 0;
+    return found.scholarship.rules.unverifiedCriteria || found.scholarship.generic ? 2 : 1;
+  }
+  const unknown = ids.length > 0 && ids.length < 2 && scheduleToScholarship(item).rules.unverifiedCriteria === true;
+  if (!profile) return unknown ? 2 : 0;
+  const { eligibility } = evaluateSchedule(item, toCalendarProfile(profile), nowIso);
+  if (eligibility === "mismatch") return null;
+  return unknown ? 2 : eligibility === "check" ? 1 : 0;
+}
+
+/** 국가장학금 서류처럼 국가장학금에 딸린 일. 국가장학금이 안 되면 null, 되면 국가장학금만큼 확실하다. */
+function grantSureness(evaluations: readonly Evaluation[] | null): Sureness | null {
+  const national = evaluations?.find((entry) => entry.scholarship.id === "nat1");
+  if (!national) return 0;
+  return national.eligible ? (national.fit === "상" ? 0 : 1) : null;
+}
 
 function isPastDate(
   item: { readonly to: string; readonly endsAt?: string },
@@ -510,27 +552,32 @@ function fromSchedule(item: CalendarScheduleItem): CampusDate | null {
   };
 }
 
-/** 검수된 일정과 학사일정을 한 줄로 세운다. 내 정보와 맞지 않는 일정은 뺀다. */
+/** 검수된 일정과 학사일정을 한 줄로 세운다. 내 정보와 맞지 않는 일정은 뺀다. evaluations는 장학금 목록이 쓴 판정이다. */
 export function buildDates(
   schedules: readonly CalendarScheduleItem[],
   profile: ManagerProfile | null,
+  evaluations: readonly Evaluation[] | null = null,
 ): CampusDate[] {
   const bracket = profile ? effectiveBracket(profile) : null;
-  const student = profile ? toCalendarProfile(profile) : null;
   const picked = schedules.flatMap((item): CampusDate[] => {
     if (item.status !== "verified") return [];
-    if (student && evaluateSchedule(item, student, new Date().toISOString()).eligibility === "mismatch") return [];
+    const sureness = surenessOf(item, profile, evaluations, new Date().toISOString());
+    if (sureness === null) return [];
     const date = fromSchedule(item);
-    return date ? [date] : [];
+    return date ? [{ ...date, sureness }] : [];
   });
-  const fixed = FIXED_DATES.filter((item) => !(item.grant && bracket !== null && bracket > 9));
+  const grant = grantSureness(evaluations);
+  const fixed = FIXED_DATES.filter((item) => !(item.grant && (grant === null || (bracket !== null && bracket > 9)))).map((item): CampusDate =>
+    item.grant && grant !== null ? { ...item, sureness: grant } : item,
+  );
   return [...picked, ...fixed].sort((a, b) => a.to.localeCompare(b.to)); // 같은 날이면 받은 순서 그대로
 }
 
-/** 가장 먼저 챙길 날. 마감일이 먼저고, 없으면 학사일정을 본다. 마감 시각이 지났으면 뺀다. */
+/** 가장 먼저 챙길 날. 조건이 확실한 마감일이 먼저고(같으면 가까운 날), 없으면 학사일정을 본다. 마감 시각이 지났으면 뺀다. */
 export function nextDate(dates: readonly CampusDate[], today: string, nowMs?: number): CampusDate | null {
+  const open = dates.filter((date) => date.kind === "deadline" && !isPastDate(date, today, nowMs));
   return (
-    dates.find((date) => date.kind === "deadline" && !isPastDate(date, today, nowMs)) ??
+    ([0, 1, 2] as const).map((level) => open.find((date) => (date.sureness ?? 0) === level)).find((date) => date !== undefined) ??
     dates.find((date) => date.kind === "academic" && date.from >= today) ??
     null
   );
@@ -565,6 +612,7 @@ export type Todo = {
   /** 주요 버튼(공식 사이트나 사이트 안 화면) */
   readonly action: { readonly label: string; readonly href: string; readonly external: boolean } | null;
   readonly sourceUrl: string | null;
+  readonly sureness: Sureness;
   readonly sort: number;
 };
 
@@ -577,14 +625,16 @@ function toDo(title: string): string {
 export type TodoInput = {
   readonly profile: ManagerProfile;
   readonly schedules: readonly CalendarScheduleItem[];
+  /** 장학금 목록이 쓴 판정(analyze 결과). 목록과 할 일이 다른 말을 하지 않게 같은 것을 넘긴다 */
+  readonly evaluations: readonly Evaluation[];
   readonly prepared: readonly Prepared[];
   /** 준비함 장학금 이름(sid → 이름) */
   readonly nameOf: (sid: string) => string | null;
   readonly nowMs: number;
 };
 
-/** 내 정보에 맞는 할 일. 지금(마감 빠른 순) → 곧(시작 빠른 순) → 틈날 때 → 다 한 일 */
-export function buildTodos({ profile, schedules, prepared, nameOf, nowMs }: TodoInput): Record<TodoGroup, Todo[]> {
+/** 내 정보에 맞는 할 일. 지금(조건이 확실한 것부터, 같으면 마감 빠른 순) → 곧(시작 빠른 순) → 틈날 때 → 다 한 일 */
+export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, nowMs }: TodoInput): Record<TodoGroup, Todo[]> {
   const today = todayKst(nowMs);
   const nowIso = new Date(nowMs).toISOString();
   const { plan } = profile;
@@ -606,6 +656,7 @@ export function buildTodos({ profile, schedules, prepared, nameOf, nowMs }: Todo
       readonly before?: string;
       readonly more?: string;
       readonly name: string;
+      readonly sureness?: Sureness;
     },
   ): void => {
     if (isPastDate(base, today, nowMs)) return;
@@ -618,7 +669,7 @@ export function buildTodos({ profile, schedules, prepared, nameOf, nowMs }: Todo
       topic: base.topic,
       group: open ? "now" : "soon",
       title: base.title,
-      headline: DOING.test(base.name) ? `지금은 ${base.name} 기간이에요` : `지금은 ${base.name}${objectParticle(base.name)} 챙길 때예요`,
+      headline: base.sureness === 2 ? `${base.name}, 나도 되는지 확인해 보세요` : DOING.test(base.name) ? `지금은 ${base.name} 기간이에요` : `지금은 ${base.name}${objectParticle(base.name)} 챙길 때예요`,
       sub: open
         ? withDate(base.to, base.until)
         : (base.before ?? (base.from === base.to ? monthDay(base.from) : `${monthDay(base.from)}부터 ${monthDay(base.to)}까지`)),
@@ -627,14 +678,15 @@ export function buildTodos({ profile, schedules, prepared, nameOf, nowMs }: Todo
       hot: open && toEnd <= HOT_DAYS,
       action: base.action,
       sourceUrl: base.sourceUrl,
+      sureness: base.sureness ?? 0,
       sort: open ? toEnd : toStart,
     });
   };
 
   for (const item of schedules) {
     if (item.status !== "verified") continue;
-    const evaluation = evaluateSchedule(item, toCalendarProfile(profile), nowIso);
-    if (evaluation.eligibility === "mismatch" || evaluation.phase === "closed") continue;
+    const sureness = surenessOf(item, profile, evaluations, nowIso);
+    if (sureness === null) continue;
     const date = fromSchedule(item);
     if (!date) continue;
     const apply =
@@ -643,15 +695,29 @@ export function buildTodos({ profile, schedules, prepared, nameOf, nowMs }: Todo
         : item.kind === "tax"
           ? { label: "홈택스 열기", href: HOMETAX_URL, external: true }
           : { label: "공고 보러 가기", href: item.sourceUrl, external: true };
-    dated({ ...date, name: date.title, title: toDo(date.title), topic: "coins", action: apply });
+    dated({
+      ...date,
+      // 마감일만 있는 공고("~ 1. 15.")는 지금 받고 있는 것이다. 마감일을 시작일로 보면 "곧 시작해요"로 간다
+      ...(item.startsAt ? {} : { from: today }),
+      name: date.title,
+      title: toDo(date.title),
+      topic: "coins",
+      action: apply,
+      sureness,
+      // 앱이 판정하지 못한 조건을 할 일 옆에 적어, 안 되는 학생이 헛걸음하지 않게 한다
+      ...(sureness === 2 ? { more: item.target.note ? `먼저 확인해요: ${item.target.note}` : "공고에서 조건을 먼저 확인해요" } : {}),
+    });
   }
 
+  const grant = grantSureness(evaluations);
   for (const item of FIXED_DATES) {
+    if (item.grant && grant === null) continue;
     if (!item.todo || (item.grant && bracket !== null && bracket > 9) || (item.course && left <= 0)) continue;
     const last = nextCourses[nextCourses.length - 1] ?? "";
     const many = nextCourses.length > 2;
     dated({
       ...item,
+      ...(item.grant && grant !== null ? { sureness: grant } : {}),
       name: item.title,
       title: toDo(item.title),
       topic: item.course ? "books" : item.grant ? "coins" : "calendar",
@@ -711,6 +777,7 @@ export function buildTodos({ profile, schedules, prepared, nameOf, nowMs }: Todo
       hot: false,
       action: { label, href, external: false },
       sourceUrl: null,
+      sureness: 0,
       sort: all.length,
     });
   };
@@ -727,7 +794,9 @@ export function buildTodos({ profile, schedules, prepared, nameOf, nowMs }: Todo
   const done = new Set(plan.done);
   const marked = all.map((item): Todo => (done.has(item.id) ? { ...item, group: "done", hot: false } : item));
   const pick = (group: TodoGroup): Todo[] =>
-    marked.filter((item) => item.group === group).sort((a, b) => a.sort - b.sort);
+    marked
+      .filter((item) => item.group === group)
+      .sort((a, b) => (group === "now" ? a.sureness - b.sureness : 0) || a.sort - b.sort);
   return { now: pick("now"), soon: pick("soon"), prep: pick("prep"), done: pick("done") };
 }
 

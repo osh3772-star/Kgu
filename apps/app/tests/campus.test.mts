@@ -8,6 +8,7 @@ import { mergeManagerStates } from "../src/lib/calendar-mine.ts";
 import type { CalendarScheduleItem } from "../src/lib/calendar-engine.ts";
 import {
   bestNextSpec,
+  buildDates,
   buildTodos,
   demoProfile,
   demoResults,
@@ -33,7 +34,15 @@ import {
   toggleSpec,
 } from "../src/lib/campus.ts";
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
-import { analyze, DEFAULT_PROFILE, DEFAULT_STATE, parseProfile, type ManagerProfile } from "../src/lib/manager-engine.ts";
+import {
+  analyze,
+  DEFAULT_PROFILE,
+  DEFAULT_STATE,
+  mergeCatalogWithSchedules,
+  parseProfile,
+  withoutReceived,
+  type ManagerProfile,
+} from "../src/lib/manager-engine.ts";
 import { DEFAULT_PLAN, mergePlans, parsePlan } from "../src/lib/student-plan.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00+09:00");
@@ -63,8 +72,12 @@ const national: CalendarScheduleItem = {
   verifiedAt: null,
 };
 
+/** 장학금 목록과 같은 판정(화면이 넘기는 것과 같다) */
+const judged = (profile: ManagerProfile, schedules: readonly CalendarScheduleItem[], received: readonly string[] = []) =>
+  analyze(withoutReceived(mergeCatalogWithSchedules(SCHOLARSHIP_CATALOG, schedules), received, NOW), profile, NOW);
+
 const todos = (profile: ManagerProfile, schedules: readonly CalendarScheduleItem[] = [national]) =>
-  buildTodos({ profile, schedules, prepared: [], nameOf: () => null, nowMs: NOW });
+  buildTodos({ profile, schedules, evaluations: judged(profile, schedules), prepared: [], nameOf: () => null, nowMs: NOW });
 
 test("남은 학점을 학기로 나누면 합이 맞고, 필수과목은 빠짐없이 담긴다", () => {
   for (const [left, load, count] of [[58, 18, 4], [130, 15, 8], [1, 21, 0], [0, 18, 0]] as const) {
@@ -152,7 +165,7 @@ test("할 일은 마감이 빠른 것부터, 지금과 나중으로 나뉜다", 
 
 test("7일 안에 끝나면 급한 일로 표시하고, 지난 일은 뺀다", () => {
   const at = (iso: string) =>
-    buildTodos({ profile: student(), schedules: [national], prepared: [], nameOf: () => null, nowMs: Date.parse(iso) });
+    buildTodos({ profile: student(), schedules: [national], evaluations: judged(student(), [national]), prepared: [], nameOf: () => null, nowMs: Date.parse(iso) });
   assert.equal(at("2027-01-02T09:00:00+09:00").now.find((item) => item.id === "nat")?.hot, true);
   assert.equal(at("2027-01-07T19:00:00+09:00").now.some((item) => item.id === "nat"), false);
 });
@@ -346,10 +359,10 @@ test("마감 시각이 지난 고정 일정은 당일 저녁에 할 일과 다�
   const afterClose = Date.parse("2027-01-14T19:00:00+09:00");
   const profile = student({ bracket: "5" });
 
-  const todosBefore = buildTodos({ profile, schedules: [], prepared: [], nameOf: () => null, nowMs: beforeClose });
+  const todosBefore = buildTodos({ profile, schedules: [], evaluations: [], prepared: [], nameOf: () => null, nowMs: beforeClose });
   assert.ok(todosBefore.now.some((t) => t.id === "consent-2027-1"));
 
-  const todosAfter = buildTodos({ profile, schedules: [], prepared: [], nameOf: () => null, nowMs: afterClose });
+  const todosAfter = buildTodos({ profile, schedules: [], evaluations: [], prepared: [], nameOf: () => null, nowMs: afterClose });
   assert.equal(todosAfter.now.some((t) => t.id === "consent-2027-1"), false);
 
   const dates = [
@@ -402,4 +415,66 @@ test("모르는 결과는 숫자 대신 무엇을 넣으면 나오는지 말한�
   // 학부기초필수 과목명이 미확인인 학과(산업디자인전공)는 "완료" 대신 "확인 필요"를 보여 준다
   const designStudent = student({ major: "산업디자인전공" }, { earned: 72 });
   assert.equal(myResults(designStudent, null, [], null).books.value, "확인 필요");
+});
+
+// 2026-12-23 경기대 통합 공지에서 등록한 실제 공고. 마감이 가장 빠른 협성이 모든 학생의 첫 제목이 됐었다
+const foundation = (id: string, title: string, endsAt: string, target: CalendarScheduleItem["target"], eligibility: string[]): CalendarScheduleItem => ({
+  id, kind: "scholarship", title, startsAt: "2026-12-01T09:00:00+09:00", endsAt, amount: null, summary: "", evidenceQuote: "", sourceUrl: `https://example.test/${id}`,
+  sourceLabel: "관리자 검수", status: "verified", target, eligibility, verifiedAt: null,
+});
+const REAL = [
+  national,
+  foundation("hscf", "2027년 협성장학생 선발 (부산·울산·경남 고교 출신)", "2027-01-04T23:59:00+09:00", { minGpa: 3.2, gpaScale: "4.5", minCredits: 12, note: "부산·울산·경남 지역 고등학교 출신" }, ["부산·울산·경남 지역 고등학교 출신", "2~3학년 재학생", "12학점 이상", "평점 3.2 이상"]),
+  foundation("emons", "2027 에몬스 장학생 19기 모집", "2027-01-08T23:59:00+09:00", { minGpa: 3.5, gpaScale: "4.5" }, ["한 학기 이상 수료", "평점 3.5 이상", "교수 추천"]),
+  foundation("hyean", "2027년도 혜안재단 장학생 선발", "2027-01-20T23:59:00+09:00", { fields: ["이공·자연"], minCredits: 12 }, ["이공계 2~3학년", "교수 추천", "12학점 이상"]),
+];
+const nowIds = (profile: ManagerProfile, received: readonly string[] = []) =>
+  buildTodos({ profile, schedules: REAL, evaluations: judged(profile, REAL, received), prepared: [], nameOf: () => null, nowMs: NOW }).now.map((item) => item.id);
+
+test("할 일 제목은 마감이 더 빠른 공고보다 조건이 확실한 장학금이 먼저다", () => {
+  const good = student({ gpa: "3.85", credits: "18", field: "이공·자연" });
+  assert.deepEqual(nowIds(good), ["nat", "consent-2027-1", "hscf", "emons", "hyean"]);
+  const list = buildTodos({ profile: good, schedules: REAL, evaluations: judged(good, REAL), prepared: [], nameOf: () => null, nowMs: NOW }).now;
+  assert.equal(list[0]?.headline, "지금은 국가장학금 1차 신청 기간이에요");
+  // 앱이 판정하지 못한 조건은 할 일 옆에 적고, 제목으로 올라가도 단정하지 않는다
+  const region = list.find((item) => item.id === "hscf");
+  assert.equal(region?.more, "먼저 확인해요: 부산·울산·경남 지역 고등학교 출신");
+  assert.equal(region?.headline, "2027년 협성장학생 선발, 나도 되는지 확인해 보세요");
+  // 정보를 안 넣은 학생도 국가장학금이 먼저다(내 정보만 넣으면 정해지므로)
+  assert.equal(nowIds(student({ gpa: "", credits: "", bracket: "" }))[0], "nat");
+});
+
+test("할 일은 장학금 목록에서 제외된 것을 보여 주지 않는다", () => {
+  // 전에는 평점을 보지 않아 1.9인 학생에게도 평점 3.5가 필요한 에몬스가 나왔다
+  const low = student({ gpa: "1.9", credits: "18", field: "이공·자연" });
+  assert.equal(nowIds(low).some((id) => id === "emons" || id === "hscf"), false);
+  assert.equal(nowIds(student({ gpa: "3.85", credits: "9", field: "이공·자연" })).includes("hyean"), false);
+  assert.equal(nowIds(student({ gpa: "3.85", credits: "18", field: "인문·사회" })).includes("hyean"), false);
+  for (const profile of [low, student({ gpa: "3.85", credits: "18" }), student({ gpa: "", bracket: "9" })]) {
+    const evaluations = judged(profile, REAL);
+    for (const id of nowIds(profile).filter((id) => ["hscf", "emons", "hyean"].includes(id))) {
+      assert.equal(evaluations.find((entry) => entry.scholarship.id === `sched_${id}`)?.eligible, true, id);
+    }
+  }
+  // 이미 받았다고 표시한 장학금도 뺀다
+  assert.equal(nowIds(student({ gpa: "3.85", credits: "18" }), ["sched_emons"]).includes("emons"), false);
+});
+
+test("마감일만 있는 공고는 지금 할 수 있는 일이다", () => {
+  const wooyang = { ...foundation("wooyang", "2027 우양재단 신규 장학생 모집", "2027-01-15T23:59:00+09:00", { minGpa: 2.5, gpaScale: "4.5" }, []), startsAt: null };
+  const profile = student({ gpa: "3.85" });
+  const list = buildTodos({ profile, schedules: [wooyang], evaluations: judged(profile, [wooyang]), prepared: [], nameOf: () => null, nowMs: NOW });
+  const found = list.now.find((item) => item.id === "wooyang");
+  assert.deepEqual([found?.sub, found?.right], ["1월 15일까지", "26일 남음"]);
+  assert.equal(list.soon.some((item) => item.id === "wooyang"), false);
+});
+
+test("다음 날짜도 같은 판정을 쓴다", () => {
+  const good = student({ gpa: "3.85", credits: "18", field: "이공·자연" });
+  assert.equal(nextDate(buildDates(REAL, good, judged(good, REAL)), "2026-12-20", NOW)?.id, "nat");
+  assert.equal(nextDate(buildDates(REAL, null), "2026-12-20", NOW)?.id, "nat");
+  const low = student({ gpa: "1.9", credits: "18" });
+  assert.equal(buildDates(REAL, low, judged(low, REAL)).some((date) => date.id === "emons"), false);
+  // 확실한 것이 지나면 남은 공고를 보여 준다
+  assert.equal(nextDate(buildDates(REAL, null), "2027-01-16", Date.parse("2027-01-16T09:00:00+09:00"))?.id, "hyean");
 });

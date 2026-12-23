@@ -155,10 +155,10 @@ export function StartView() {
   };
 
   // 끝 화면: 지금 아는 것과 잠긴 것
-  const groups =
-    done && now !== null ? fitGroups(analyze(withoutReceived(catalog, state.received, now), profile, now), profile, now) : null;
+  const evaluations = done && now !== null ? analyze(withoutReceived(catalog, state.received, now), profile, now) : null;
+  const groups = evaluations && now !== null ? fitGroups(evaluations, profile, now) : null;
   const results = done
-    ? myResultStates(profile, groups, buildDates(schedules, profile), now === null ? null : todayKst(now), undefined, now ?? undefined)
+    ? myResultStates(profile, groups, buildDates(schedules, profile, evaluations), now === null ? null : todayKst(now), undefined, now ?? undefined)
     : null;
   const known = results
     ? TOPICS.filter((topic) => results[topic.key].state !== "need" && results[topic.key].value.trim() !== "")

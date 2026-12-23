@@ -191,25 +191,30 @@ export function MyView() {
   }, [undo]);
 
   const today = now === null ? null : todayKst(now);
-  const dates = useMemo(() => buildDates(schedules, profile), [schedules, profile]);
+  // 장학금 목록, 할 일, 다음 날짜가 모두 이 판정 하나를 쓴다
+  const evaluations = useMemo(
+    () => (now === null ? null : analyze(withoutReceived(catalog, state.received, now), profile, now)),
+    [catalog, state.received, profile, now],
+  );
+  const dates = useMemo(() => buildDates(schedules, profile, evaluations), [schedules, profile, evaluations]);
   const todos = useMemo(
     () =>
-      now === null
+      now === null || evaluations === null
         ? EMPTY_TODOS
         : buildTodos({
             profile,
             schedules,
+            evaluations,
             prepared,
             nameOf: (sid) => catalog.find((item) => item.id === sid)?.name ?? null,
             nowMs: now,
           }),
-    [profile, schedules, prepared, catalog, now],
+    [profile, schedules, evaluations, prepared, catalog, now],
   );
 
   const groups = useMemo(
-    () =>
-      now === null ? null : fitGroups(analyze(withoutReceived(catalog, state.received, now), profile, now), profile, now),
-    [catalog, state.received, profile, now],
+    () => (now === null || evaluations === null ? null : fitGroups(evaluations, profile, now)),
+    [evaluations, profile, now],
   );
 
   const careerProfile = useMemo(() => buildCareerProfilePayload(profile), [profile]);
