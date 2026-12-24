@@ -26,6 +26,7 @@ import {
   demoResults,
   fitCount,
   fitGroups,
+  fixedEvents,
   gradCertCheck,
   graduationCredits,
   grantResult,
@@ -605,6 +606,28 @@ test("내 금액은 자격증·어학·포인트로 정해지면 표 대신 내 
   assert.deepEqual(myAmount("mj2", { ...mine, kguPoints: "430", type2Received: "C" }), { amount: "20만원", note: "KGU+ 430점, B등급이에요" });
   assert.equal(myAmount("mj1", student()), null);
   assert.equal(myAmount("cmerit", mine), null);
+});
+
+test("일정 캘린더의 학사일정은 내 대학생활의 달력과 같은 날이다", () => {
+  const events = fixedEvents(null, null);
+  assert.deepEqual(
+    events.map((event) => [event.id, event.start, event.end]),
+    buildDates([], null).map((date) => [date.id, date.from, date.to]),
+  );
+  assert.deepEqual(new Set(events.map((event) => event.id)), new Set(FIXED_DATES.map((date) => date.id)));
+  assert.ok(events.every((event) => event.fixed && event.href?.startsWith("https://")));
+
+  const grade = events.find((event) => event.id === "grade-2026-2");
+  assert.deepEqual([grade?.label, grade?.endTime], ["학사 일정", "13:00"]);
+  // 마감 시각을 모르는 날은 시각을 지어내지 않는다
+  assert.equal(events.find((event) => event.id === "transfer-2027-1")?.endTime, null);
+
+  // 국가장학금 서류는 국가장학금으로 묶고, 대상이 아닌 10구간에게는 보이지 않는다
+  const grantId = "consent-2027-1";
+  assert.equal(events.find((event) => event.id === grantId)?.label, "국가장학금");
+  const ten = fixedEvents(student({ bracket: "10" }), null).map((event) => event.id);
+  assert.equal(ten.includes(grantId), false);
+  assert.equal(ten.length, events.length - 1);
 });
 
 test("서버 일정이 오기 전에도 앱에 든 공식 일정으로 다음 마감이 국가장학금 1차가 된다", () => {

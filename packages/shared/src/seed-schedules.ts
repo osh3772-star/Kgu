@@ -67,26 +67,6 @@ export const SEED_VERIFIED_SCHEDULES: readonly CalendarScheduleItem[] = [
     verifiedAt: "2026-12-18T09:00:00+09:00",
   },
   {
-    id: "nts-income-tax-2027",
-    kind: "tax",
-    title: "종합소득세 정기신고 (알바 3.3% 환급 확인)",
-    startsAt: "2027-05-01T09:00:00+09:00",
-    endsAt: "2027-05-31T23:59:00+09:00",
-    amount: "원천징수 3.3% 기납부세액 환급 가능",
-    summary:
-      "아르바이트나 과외·프리랜서로 3.3% 세금을 떼고 급여를 받았다면, 5월 종합소득세 신고로 돌려받을 세금이 있는지 홈택스에서 꼭 확인하세요.",
-    evidenceQuote: "종합소득세 확정신고·납부 법정 기한: 매년 5월 1일 ~ 5월 31일",
-    sourceUrl: "https://www.hometax.go.kr",
-    sourceLabel: "국세청 홈택스",
-    status: "verified",
-    target: {
-      requiresParttimeJob: true,
-      note: "3.3% 사업·기타소득 원천징수 이력이 있는 학생",
-    },
-    verifiedAt: "2026-12-18T09:00:00+09:00",
-    recurringLabel: "매년 5월",
-  },
-  {
     id: "kgu-miraejobkki-2-2026-2",
     kind: "extracurricular",
     title: "경기대 미래잡끼 장학금 유형Ⅱ (2026년 2학기)",

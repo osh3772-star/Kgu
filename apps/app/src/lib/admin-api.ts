@@ -68,7 +68,7 @@ export const SCHEDULE_KIND_OPTIONS: readonly { readonly value: ScheduleKind; rea
   { value: "scholarship", label: "학교·재단 장학" },
   { value: "national_scholarship", label: "국가장학금" },
   { value: "extracurricular", label: "비교과·KGU+" },
-  { value: "tax", label: "세금·장려금" },
+  { value: "tax", label: "근로장려금" },
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -11,6 +11,7 @@ import {
   publicMatchesFor,
   publicToEntryDraft,
   regionTokens,
+  eventName,
   marksToExport,
 } from "../src/lib/calendar-mine.ts";
 import type { PublicScholarship } from "../src/lib/live-data.ts";
@@ -205,6 +206,20 @@ test("marksToExport는 끝난 공식 일정과 날짜 없는 일정을 뺀다", 
     { ...base, id: "none", start: null, end: null },
   ];
   assert.deepEqual(marksToExport(events, "2026-12-22").map((event) => event.uid), ["today@jangak", "open@jangak"]);
+});
+
+test("학사일정은 신청 기간이라고 적지 않고, 검수한 공고라고도 하지 않는다", () => {
+  const base = { id: "grade", title: "기말 성적 확인", label: "학사 일정", start: "2026-12-29", end: "2027-01-05", href: "https://example.test" };
+  const [start, end] = marksToExport([{ ...base, fixed: "academic" }], "");
+  assert.deepEqual([start?.title, start?.start, end?.title, end?.start], ["기말 성적 확인 시작", "2026-12-29", "기말 성적 확인 마감", "2027-01-05"]);
+  assert.match(end?.description ?? "", /^기말 성적 확인\n기간: 2026-12-29 ~ 2027-01-05\n학사 일정 · 날짜가 바뀔 수 있어요/);
+  assert.match(marksToExport([base], "")[1]?.description ?? "", /신청 기간: .*\n.*검수한 일정이에요/);
+
+  // 이름을 줄이면 "전과 신청"이 "전과"가 되어 다른 뜻으로 읽힌다. 공고는 지금처럼 줄인다
+  const transfer = { ...base, id: "transfer", title: "전과 신청" };
+  assert.equal(eventName({ ...transfer, fixed: "academic" }), "전과 신청");
+  assert.equal(marksToExport([{ ...transfer, fixed: "academic" }], "")[0]?.title, "전과 신청 시작");
+  assert.equal(eventName({ ...base, title: "2027 에몬스 장학생 19기 모집" }), "에몬스 장학생 19기");
 });
 
 test("entriesToSync는 구글에 아직 맞추지 않은 일정만 고른다", () => {

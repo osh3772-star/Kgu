@@ -81,8 +81,8 @@ pnpm dev:api      # Workers → http://127.0.0.1:8787/health
 ```text
 apps/app/
   src/app/            _layout, index, info, recommend, prepare, vault, calendar, login, admin, dev, privacy, terms, +not-found, +html
-  src/components/     site/* (화면별 뷰·모달·AI 패널·미래잡끼 패널·관리자 콘솔), public-scholarships-card, official-sources-card
-  src/content/        scholarship-catalog, easy-explanations, official-sources, legal, screens
+  src/components/     site/* (화면별 뷰·모달·AI 패널·미래잡끼 패널·관리자 콘솔), public-scholarships-card, calendar-view
+  src/content/        scholarship-catalog, easy-explanations, zip, legal, screens
   src/lib/            manager-engine, calendar-engine, live-data, admin-api, dev-api, dev-status, visit-labels, analytics, explain-client, vault-db, vault-remote, google-calendar, pdf-merge
   src/state/          app-store, manager-store
   src/theme/          tokens, site-css

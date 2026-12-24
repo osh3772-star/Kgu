@@ -3,10 +3,6 @@ import { copyFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync
 import { join } from "node:path";
 
 import {
-  OFFICIAL_SOURCES,
-  OFFICIAL_SOURCES_CHECKED_AT,
-} from "../src/content/official-sources.ts";
-import {
   NOT_FOUND_META,
   pageTitle,
   SCREEN_ORDER,
@@ -319,27 +315,12 @@ function assertStaticMarkers() {
   }
 
   const calendar = readFileSync(join(outDir, "calendar.html"), "utf8");
-  const expectedLinks = OFFICIAL_SOURCES.length;
-  // 달력의 "구글 캘린더에서 구독" 링크는 공식 출처가 아니라서 세지 않는다
-  const officialAnchors = (calendar.match(/<a [^>]*target="_blank"[^>]*>/g) ?? []).filter(
-    (anchor) => !anchor.includes("calendar.google.com"),
-  );
-  const externalBlank = officialAnchors.length;
-  const externalRel = officialAnchors.filter((anchor) => anchor.includes('rel="noopener noreferrer"')).length;
-  // 공식 출처 묶음은 꼭 있어야 하고, 일정 칸의 원문 링크가 더 붙을 수 있다. 새 창 링크는 모두 noopener여야 한다.
-  if (externalBlank < expectedLinks || externalRel !== externalBlank) {
-    throw new Error(
-      `calendar.html 공식 링크가 ${expectedLinks}개보다 적거나 안전하지 않습니다 (target=${externalBlank}, rel=${externalRel}).`,
-    );
-  }
-  const labeledLinks = (calendar.match(/aria-label="[^"]*사이트 열기/g) ?? []).length;
-  if (labeledLinks !== expectedLinks) {
-    throw new Error(
-      `calendar.html에 화면 글자를 포함한 공식 링크 접근성 이름이 ${expectedLinks}개가 아닙니다 (${labeledLinks}).`,
-    );
-  }
-  if (!calendar.includes(OFFICIAL_SOURCES_CHECKED_AT)) {
-    throw new Error("calendar.html에 공식 사이트 확인일이 없습니다.");
+  // 일정의 원문 링크처럼 새 창으로 여는 링크는 모두 noopener여야 한다.
+  const unsafe = (calendar.match(/<a [^>]*target="_blank"[^>]*>/g) ?? []).filter(
+    (anchor) => !anchor.includes('rel="noopener noreferrer"'),
+  ).length;
+  if (unsafe > 0) {
+    throw new Error(`calendar.html에 rel="noopener noreferrer"가 없는 새 창 링크가 ${unsafe}개 있습니다.`);
   }
 }
 

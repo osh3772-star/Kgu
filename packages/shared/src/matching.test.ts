@@ -18,8 +18,8 @@ import {
 
 const NOW = "2026-12-18T14:50:00+09:00";
 
-test("시드 일정 6건은 모두 verified 상태와 공식 https 원문 링크를 가진다", () => {
-  assert.equal(SEED_VERIFIED_SCHEDULES.length, 6);
+test("시드 일정 5건은 모두 verified 상태와 공식 https 원문 링크를 가진다", () => {
+  assert.equal(SEED_VERIFIED_SCHEDULES.length, 5);
   for (const item of SEED_VERIFIED_SCHEDULES) {
     assert.equal(item.status, "verified");
     assert.match(item.sourceUrl, /^https:\/\//);

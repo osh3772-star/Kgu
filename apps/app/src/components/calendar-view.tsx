@@ -8,7 +8,6 @@ import {
   View,
 } from "react-native";
 
-import { OfficialSourcesCard } from "@/components/official-sources-card";
 import { PublicScholarshipsCard } from "@/components/public-scholarships-card";
 import { EntryDialog, entryToDraft, type EntryDraft } from "@/components/site/entry-dialog";
 import { MonthCalendar } from "@/components/site/month-calendar";
@@ -23,11 +22,12 @@ import {
   type ScheduleKind,
 } from "@/lib/calendar-engine";
 import { publicToEntryDraft } from "@/lib/calendar-mine";
-import { scheduleVerdict, type ScheduleVerdict } from "@/lib/campus";
+import { fixedEvents, monthDay, scheduleVerdict, type ScheduleVerdict } from "@/lib/campus";
 import {
   adminFailureMessage,
   approveServerDraft,
   fetchServerDrafts,
+  lastCheckedDay,
   parseScheduleRow,
   rejectServerDraft,
   updateServerDraft,
@@ -55,7 +55,6 @@ export type ViewMode = "student" | "admin";
 
 type CalendarViewProps = {
   compact: boolean;
-  width: number;
   /** 학생 캘린더(/calendar) 또는 관리자 검수(/admin, 관리자 목록에 있는 사람만) */
   mode: ViewMode;
 };
@@ -67,7 +66,7 @@ const FILTERS: readonly { key: FilterKey; label: string }[] = [
   { key: "national_scholarship", label: "국가장학금" },
   { key: "scholarship", label: "학교·재단 장학" },
   { key: "extracurricular", label: "비교과·KGU+" },
-  { key: "tax", label: "세금·장려금" },
+  { key: "tax", label: "근로장려금" },
 ];
 
 /** 달력에 올릴 일정. 날짜가 없는 일정(매년 반복 안내 등)은 목록에만 나온다. */
@@ -114,7 +113,7 @@ function AiCheckBox({ check }: { readonly check: AiCheck }) {
   );
 }
 
-export function CalendarView({ compact, width, mode }: CalendarViewProps) {
+export function CalendarView({ compact, mode }: CalendarViewProps) {
   const router = useRouter();
   const {
     profile,
@@ -190,6 +189,14 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
     }
     return item.kind === filter;
   });
+  // 공고가 없는데 이것만 올리면 "다음 마감"이 틀린다. 공고를 받는 중이거나 못 받았을 때는 같이 비워 둔다
+  const datesOnGrid =
+    scheduleSource === "live" || scheduleSource === "demo"
+      ? fixedEvents(manager.state.profile, evaluations).filter(
+          (event) => filter === "all" || filter === "matched" || event.label === KIND_LABELS[filter],
+        )
+      : [];
+  const checkedDay = lastCheckedDay(schedules);
   const existingRefs = new Set(
     activeEntries(manager.state.entries)
       .map((entry) => entry.ref)
@@ -502,7 +509,7 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
           ) : (
             <Text style={styles.metaSmall}>
               {scheduleSource === "live"
-                ? "사람이 확인한 일정이에요. 모든 일정에 공식 원문 링크가 있어요."
+                ? `사람이 ${checkedDay ? `${monthDay(checkedDay)}까지 ` : ""}확인한 일정이에요. 모든 일정에 공식 원문 링크가 있어요.`
                 : scheduleSource === "loading"
                   ? "일정을 불러오는 중이에요..."
                   : "예시 일정을 보여 드리고 있어요. 실제 공고는 원문 링크에서 꼭 확인해 주세요."}
@@ -523,8 +530,8 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
             </View>
           ) : null}
 
-          {/* 달력: 날짜를 누르면 그날 시작·마감·신청 중인 일정 (위 필터를 따른다) */}
-          <MonthCalendar events={visibleItems.map(({ item }) => toCalendarEvent(item))} />
+          {/* 달력: 날짜를 누르면 그날 시작하거나 마감하는 일정 (위 필터를 따른다) */}
+          <MonthCalendar events={[...visibleItems.map(({ item }) => toCalendarEvent(item)), ...datesOnGrid]} />
 
           {/* 검수 완료 일정 목록 */}
           <View style={styles.scheduleList}>
@@ -1036,9 +1043,6 @@ export function CalendarView({ compact, width, mode }: CalendarViewProps) {
           )}
         </View>
       )}
-
-      {/* 기존 공식 사이트 바로가기 8개 유지 */}
-      <OfficialSourcesCard compact={compact} stackLinks={width < 640} />
     </View>
   );
 }

@@ -101,12 +101,14 @@ export function scheduleMarks(schedule: {
   readonly start: string | null;
   readonly end: string | null;
   readonly endTimeKst?: string | null;
+  /** 공고가 아니라 학사일정처럼 정해진 날. 이름을 줄이지 않고("전과 신청"이 "전과"가 된다) "신청 기간" 대신 "기간"으로 적는다 */
+  readonly fixed?: boolean;
   readonly note: string;
   readonly url: string | null;
 }): ExportEvent[] {
-  const { id, title, start, end, endTimeKst, note, url } = schedule;
-  const name = cellTitle(title);
-  const period = start && end && start !== end ? `신청 기간: ${start} ~ ${end}` : "";
+  const { id, title, start, end, endTimeKst, fixed, note, url } = schedule;
+  const name = fixed ? title : cellTitle(title);
+  const period = start && end && start !== end ? `${fixed ? "기간" : "신청 기간"}: ${start} ~ ${end}` : "";
   const day = { end: null, url, description: [title, period, note].filter(Boolean).join("\n") };
   const marks: ExportEvent[] = [];
   if (start && start !== end) marks.push({ ...day, uid: `${id}-start@jangak`, title: `${name} 시작`, start, reminderDays: [0] });

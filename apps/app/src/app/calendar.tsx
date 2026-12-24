@@ -26,7 +26,7 @@ export default function CalendarScreen() {
 
   return (
     <SiteFrame screen="calendar">
-      <CalendarView mode="student" compact={width < layout.compactBreakpoint} width={Math.min(width, layout.maxWidth)} />
+      <CalendarView mode="student" compact={width < layout.compactBreakpoint} />
     </SiteFrame>
   );
 }

@@ -33,8 +33,7 @@ const TEXT_PAIRS: ReadonlyArray<readonly [string, string, string]> = [
   ["ink", "primarySoft", "보조 버튼 hover"],
   ["inkSoft", "paper", "화면 설명"],
   ["inkSoft", "surface", "카드 본문"],
-  ["inkSoft", "surfaceMuted", "링크 설명"],
-  ["inkSoft", "primarySoft", "공식 링크 hover 설명"],
+  ["inkSoft", "surfaceMuted", "카드 안 설명"],
   ["muted", "paper", "보조 문구"],
   ["muted", "surface", "카드 보조 문구"],
   ["inverse", "primary", "건너뛰기 링크·브랜드 K"],
@@ -42,9 +41,8 @@ const TEXT_PAIRS: ReadonlyArray<readonly [string, string, string]> = [
   ["inverse", "ink", "활성 내비"],
   ["accent", "ink", "활성 내비 단계 번호"],
   ["accentInk", "accentSoft", "빈 화면 배지"],
-  ["primary", "primarySoft", "단계·공식 사이트 배지"],
-  ["primary", "surface", "분류 배지"],
-  ["primary", "surfaceMuted", "사이트 열기"],
+  ["primary", "primarySoft", "단계·종류 배지"],
+  ["primary", "surface", "카드 안 버튼"],
 ];
 
 function pickColor(name: string): string {

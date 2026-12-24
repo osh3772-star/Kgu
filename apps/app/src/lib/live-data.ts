@@ -597,6 +597,12 @@ export function kstDate(now: Date): string {
     .slice(0, 10);
 }
 
+/** 사람이 가장 최근에 확인한 날(YYYY-MM-DD, KST). 손으로 적지 않고 일정마다 저장된 검수 시각에서 고른다. 모르면 null */
+export function lastCheckedDay(items: readonly CalendarScheduleItem[]): string | null {
+  const times = items.flatMap((item) => (item.verifiedAt ? [Date.parse(item.verifiedAt)] : []));
+  return times.length > 0 ? kstDate(new Date(Math.max(...times))) : null;
+}
+
 /** 두 날짜(YYYY-MM-DD) 사이의 일 수. to가 뒤면 양수. */
 export function daysBetween(from: string, to: string): number {
   return Math.round(

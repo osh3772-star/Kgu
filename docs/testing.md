@@ -25,7 +25,7 @@ pnpm export:web  # 정적 웹 내보내기 + HTML·헤더·CSP·매니페스트 
 | 정적 웹 보안 헤더·CSP | `apps/app/public/_headers`, `after-export-web.mts` | `after-export-web.test.mts`, `serve-web.test.mts`, `pnpm export:web` |
 | 접근성·반응형 | `docs/design.md`, `apps/app/src/components/*` | `theme.test.mts`, `content.test.mts`, `pnpm export:web`의 정적 표식 검사, axe·Lighthouse(수동 확인 기록은 README) |
 | iOS 없음 | `app.json`의 `platforms: ["web"]` | `repo-hygiene.test.mts`의 플랫폼·`ios` 부재 검사 |
-| 자동 신청·포털 로그인 없음 | 공식 사이트 링크 카드만 제공 | `official-sources.ts`·`content.test.mts`, `docs/sources.md` 링크 기록 |
+| 자동 신청·포털 로그인 없음 | 일정마다 공식 원문 링크만 제공 | `live-data.test.mts`(원문 주소 없는 일정은 버림), `docs/sources.md` 확인 기록 |
 
 ## 의도적으로 자동화하지 않은 것
 
