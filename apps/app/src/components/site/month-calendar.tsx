@@ -10,6 +10,7 @@ import {
   entriesOn,
   entryTitle,
   entryToExport,
+  eventName,
   marksToExport,
 } from "@/lib/calendar-mine";
 import {
@@ -47,7 +48,7 @@ const CLASS_LIMIT = 3;
 
 function dayLabel(date: string, events: readonly DayEvent[], mine: number, lessons: number): string {
   const counts = (["end", "start"] as const)
-    .map((mark) => ({ mark, names: events.filter((item) => item.mark === mark).map((item) => cellTitle(item.event.title)) }))
+    .map((mark) => ({ mark, names: events.filter((item) => item.mark === mark).map((item) => eventName(item.event)) }))
     .filter((item) => item.names.length > 0)
     .map((item) => `${MARK_LABEL[item.mark]} ${item.names.length}개(${item.names.join(", ")})`);
   if (mine > 0) counts.push(`내 일정·메모 ${mine}개`);
@@ -62,7 +63,7 @@ function chipsOf(marks: readonly DayEvent[], mine: readonly CalendarEntry[], dat
   const official = (mark: DayMark, cls: Chip["cls"]): Chip[] =>
     marks
       .filter((item) => item.mark === mark)
-      .map((item) => ({ key: item.event.id, kind: MARK_LABEL[mark], title: cellTitle(item.event.title), cls }));
+      .map((item) => ({ key: item.event.id, kind: MARK_LABEL[mark], title: eventName(item.event), cls }));
   return [
     ...official("end", "is-end"),
     ...mine.map((entry): Chip => ({
@@ -387,7 +388,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                     setSelected(upcoming.end);
                   }}
                 >
-                  {screenText(`${formatDayTitle(upcoming.end)} ${cellTitle(upcoming.title)}`)}
+                  {screenText(`${formatDayTitle(upcoming.end)} ${eventName(upcoming)}`)}
                 </button>
               </>
             ) : null}
@@ -430,7 +431,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                 >
                   {findEntryByRef(entries, `sched:${event.id}`.slice(0, 86)) ? "일정 수정" : "메모"}
                 </button>
-                <GoogleLink event={event} />
+                <GoogleLink event={event} mark={mark} />
                 {event.href ? (
                   <ExternalLink href={event.href} className="btn sm" label={`${event.title} ${sourceLinkText(event.href, "원문 보기")} (새 탭)`}>
                     {sourceLinkText(event.href, "원문 보기")}
@@ -442,7 +443,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
         )}
       </div>
 
-      <CalendarSync entries={entries} events={events} today={today} />
+      <CalendarSync entries={entries} events={events.filter((event) => !event.fixed)} today={today} />
 
       <EntryDialog draft={draft} onClose={() => setDraft(null)} />
       <ScholarshipPicker
@@ -458,9 +459,11 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
   );
 }
 
-function GoogleLink({ event }: { readonly event: CalendarEvent }) {
-  // 신청 기간 전체가 아니라 마감일 하루를 넣는다(마감일이 없으면 시작일)
-  const exported = marksToExport([event], "").at(-1);
+function GoogleLink({ event, mark }: { readonly event: CalendarEvent; readonly mark: DayMark }) {
+  // 신청 기간 전체가 아니라 마감일 하루를 넣는다(마감일이 없으면 시작일).
+  // 수강신청처럼 시작하는 날이 더 중요한 학사일정은 지금 보고 있는 날을 넣는다
+  const marks = marksToExport([event], "");
+  const exported = event.fixed === "academic" && mark === "start" ? marks[0] : marks.at(-1);
   if (!exported) return null;
   return <GoogleSaveButton event={exported} name={event.title} existingEventId={null} />;
 }

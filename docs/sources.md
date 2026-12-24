@@ -1,6 +1,6 @@
 # 공식 사이트 · 확인 기록
 
-2026-12-18(KST)에 `ego-browser`(Chromium)로 직접 열어 확인한 공식 사이트와 공지 내용입니다(robots.txt는 같은 날 HTTP로 확인). 앱 캘린더 화면의 `공식 사이트` 카드(`apps/app/src/content/official-sources.ts`)와 관리자 수동 등록의 근거로 씁니다.
+2026-12-18(KST)에 `ego-browser`(Chromium)로 직접 열어 확인한 공식 사이트와 공지 내용입니다(robots.txt는 같은 날 HTTP로 확인). 앱에 적어 둔 날짜(`apps/app/src/content/zip.ts`의 `FIXED_DATES`)와 관리자 수동 등록의 근거로 씁니다.
 
 ## 읽는 규칙
 
@@ -10,9 +10,11 @@
 - 인스타그램은 Graph API만 씁니다. 스크래핑하지 않습니다.
 - 날짜와 시각은 모두 한국 시간(KST) 기준입니다.
 
-## 앱에 넣은 공식 링크 8개
+## 확인한 공식 링크 8개
 
-| 구분 | 이름 | 주소 | 앱에 쓴 설명 |
+2026-12-24에 캘린더 맨 아래의 `공식 사이트` 카드를 뺐습니다. 일정마다 원문 링크가 있고, 학사일정은 달력에 직접 올렸기 때문입니다. 아래는 확인 기록으로 남깁니다.
+
+| 구분 | 이름 | 주소 | 볼 수 있는 것 |
 | --- | --- | --- | --- |
 | 학교 | 경기대 장학지원팀 | <https://www.kyonggi.ac.kr/scholarship/index.do> | 교내·교외 장학금 공지와 문의처 |
 | 학교 | 경기대 학사일정 | <https://www.kyonggi.ac.kr/www/selectTnSchafsSchdulListUS.do?key=5695&sc1=10> | 개강·수강신청·성적 기간 |
@@ -142,6 +144,7 @@
 
 - 경기대학교 "학사일정(학부)": <https://www.kyonggi.ac.kr/www/selectTnSchafsSchdulListUS.do?key=5695&sc1=10>
 - 페이지 안내: "※ 본 학사일정은 학교일정에 따라 변경될 수 있습니다."
+- 2026-12-24(KST)에 다시 열어, 앱에 적어 둔 날짜(성적 공시·정정, 전과 신청, 소망가방, 수강신청)가 그대로인 것을 확인했습니다. 일정 캘린더와 내 대학생활의 달력이 이 날짜를 같이 씁니다.
 
 확인한 주요 일정:
 
@@ -283,7 +286,8 @@ Graph API Business Discovery는 대상이 비즈니스·크리에이터 계정�
 - `sources`: 위 공식 사이트를 `school`, `name`, `list_url`, `kind`로 등록합니다. 경기대·한국장학재단 공지 목록은 `notice_board`, 국세청 세금 안내는 `tax_authority`, 인스타그램은 `instagram`입니다.
 - `notices`: 공지 본문을 사람이 옮겨 적거나 승인된 경로로 가져온 뒤 정확한 공지 URL을 `url`에 넣습니다. 본문이 바뀌면 `content_hash`가 달라지고, 트리거가 연결된 일정을 다시 `draft`로 돌립니다.
 - `schedules`: 추출·입력 결과는 항상 `draft`로 시작합니다. 사람이 원문과 대조해 `verified`로 바꾼 행만 학생에게 보입니다.
-- 앱의 `공식 사이트` 카드 날짜(`OFFICIAL_SOURCES_CHECKED_AT`)와 이 문서의 확인일을 함께 갱신합니다.
+- 캘린더에 보이는 "12월 23일까지 확인한"의 날짜는 `schedules.verified_at`에서 저절로 나옵니다. 손으로 고치지 않습니다.
+- 학사일정은 앱에 적어 둔 날짜입니다. 학기가 바뀌거나 학교가 날짜를 고치면 5절과 `FIXED_DATES`를 같이 고칩니다.
 
 ## 확인하지 못한 것 · TODO(확인 필요)
 

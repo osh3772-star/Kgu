@@ -88,7 +88,7 @@ export const KIND_LABELS: Readonly<Record<ScheduleKind, string>> = {
   scholarship: "학교·재단 장학",
   extracurricular: "비교과·KGU+",
   national_scholarship: "국가장학금",
-  tax: "세금·장려금",
+  tax: "근로장려금",
 };
 
 export const DEMO_NOW_ISO = "2026-12-18T14:50:00+09:00";
@@ -144,26 +144,6 @@ export const SEED_SCHEDULES: readonly CalendarScheduleItem[] = [
     status: "verified",
     target: { requiresParttimeJob: true, note: "근로소득이 있는 학생 대상" },
     verifiedAt: "2026-12-18T09:00:00+09:00",
-  },
-  {
-    id: "nts-income-tax-2027",
-    kind: "tax",
-    title: "종합소득세 정기신고 (알바 3.3% 환급 확인)",
-    startsAt: "2027-05-01T09:00:00+09:00",
-    endsAt: "2027-05-31T23:59:00+09:00",
-    amount: "원천징수 3.3% 기납부세액 환급 가능",
-    summary:
-      "아르바이트·과외·프리랜서 급여에서 3.3%를 떼었다면, 5월 정기신고 기간에 돌려받을 세금이 있는지 홈택스에서 확인하세요.",
-    evidenceQuote: "종합소득세 확정신고·납부 법정 기한: 매년 5월 1일 ~ 5월 31일",
-    sourceUrl: "https://www.hometax.go.kr",
-    sourceLabel: "국세청 홈택스",
-    status: "verified",
-    target: {
-      requiresParttimeJob: true,
-      note: "3.3% 사업·기타소득 원천징수 이력이 있는 학생",
-    },
-    verifiedAt: "2026-12-18T09:00:00+09:00",
-    recurringLabel: "매년 5월",
   },
   {
     id: "kgu-miraejobkki-2-2026-2",

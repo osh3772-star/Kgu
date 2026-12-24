@@ -235,8 +235,8 @@ export function CalendarSync({
 
   const included =
     active.length > 0
-      ? `담은 일정 ${active.length}개와 대학생zip이 확인한 마감일이에요.`
-      : "대학생zip이 확인한 마감일이에요. 일정을 담으면 같이 들어가요.";
+      ? `담은 일정 ${active.length}개와 대학생zip이 확인한 장학금·지원금 마감일이에요.`
+      : "대학생zip이 확인한 장학금·지원금 마감일이에요. 일정을 담으면 같이 들어가요.";
 
   const scan = (
     <Step n={1} title="휴대폰 카메라로 찍어요" picture={<PhoneQr />}>

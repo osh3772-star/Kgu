@@ -48,11 +48,7 @@ const jobsHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><m
 const timetableHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-timetable" tabindex="-1">시간표</h1></main></body></html>`;
 const notFoundHtml = `${head}<a href="#main-content">본문으로 건너뛰기</a><main id="main-content" tabindex="-1"><h1 id="screen-title-not-found" tabindex="-1">없음</h1></main></body></html>`;
 
-const officialLinks = Array.from(
-  { length: 8 },
-  (_, index) =>
-    `<a href="https://example.test/${index}" target="_blank" rel="noopener noreferrer" role="link" aria-label="학교 사이트 열기, 사이트 ${index}, 설명">사이트 ${index}</a>`,
-).join("");
+const sourceLink = `<a href="https://example.test/notice" target="_blank" rel="noopener noreferrer">원문 보기</a>`;
 
 function pages(overrides: Partial<Record<string, string | null>> = {}): Record<string, string> {
   const base: Record<string, string> = {
@@ -66,8 +62,7 @@ function pages(overrides: Partial<Record<string, string | null>> = {}): Record<s
     "_sitemap.html": homeHtml,
   };
   for (const key of SCREENS) {
-    base[`${key}.html`] =
-      key === "calendar" ? screenHtml(key, `${officialLinks}<span>2026-12-18 확인</span>`) : screenHtml(key);
+    base[`${key}.html`] = key === "calendar" ? screenHtml(key, sourceLink) : screenHtml(key);
   }
   for (const key of LEGAL) {
     base[`${key}.html`] = screenHtml(key);
@@ -351,15 +346,12 @@ for (const page of ["admin", "dev"] as const) {
   });
 }
 
-test("공식 링크가 8개보다 적으면 실패한다", (t) => {
-  const fewer = screenHtml(
-    "calendar",
-    `${officialLinks.replace(/<a [^>]*>사이트 5<\/a>/, "")}<span>2026-12-18 확인</span>`,
-  );
-  const root = makeDist(pages({ "calendar.html": fewer }));
+test("캘린더의 새 창 링크에 noopener가 없으면 실패한다", (t) => {
+  const unsafe = screenHtml("calendar", `${sourceLink}${sourceLink.replace(' rel="noopener noreferrer"', "")}`);
+  const root = makeDist(pages({ "calendar.html": unsafe }));
   t.after(() => rmSync(root, { recursive: true, force: true }));
 
   const result = runScript(root);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /8개보다 적거나/);
+  assert.match(result.stderr, /새 창 링크가 1개/);
 });

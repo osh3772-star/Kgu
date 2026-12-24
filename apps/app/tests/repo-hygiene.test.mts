@@ -4,10 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import {
-  OFFICIAL_SOURCES,
-  OFFICIAL_SOURCES_CHECKED_AT,
-} from "../src/content/official-sources.ts";
+import { FIXED_DATES } from "../src/content/zip.ts";
 import { colors } from "../src/theme/tokens.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -16,26 +13,12 @@ function readRootFile(relativePath: string): string {
   return readFileSync(join(root, relativePath), "utf8");
 }
 
-test("공식 사이트 문서가 앱의 링크·확인일과 맞는다", () => {
+test("달력에 적어 둔 날은 확인 기록 문서에 주소와 날짜가 있다", () => {
   const sourcesDoc = readRootFile("docs/sources.md");
-  for (const source of OFFICIAL_SOURCES) {
-    assert.ok(
-      sourcesDoc.includes(source.url),
-      `docs/sources.md에 ${source.id} 주소가 없습니다: ${source.url}`,
-    );
-    assert.ok(
-      sourcesDoc.includes(source.title),
-      `docs/sources.md에 ${source.id} 이름이 없습니다: ${source.title}`,
-    );
-    assert.ok(
-      sourcesDoc.includes(source.detail),
-      `docs/sources.md에 ${source.id} 설명이 없습니다: ${source.detail}`,
-    );
+  for (const date of FIXED_DATES) {
+    assert.ok(sourcesDoc.includes(date.sourceUrl), `docs/sources.md에 ${date.id} 주소가 없습니다: ${date.sourceUrl}`);
+    assert.ok(sourcesDoc.includes(date.from), `docs/sources.md에 ${date.id} 시작일이 없습니다: ${date.from}`);
   }
-  assert.ok(
-    sourcesDoc.includes(OFFICIAL_SOURCES_CHECKED_AT),
-    "docs/sources.md에 확인일이 없습니다.",
-  );
 });
 
 test("문서 안 상대 링크가 실제 파일을 가리킨다", () => {

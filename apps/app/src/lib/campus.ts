@@ -34,7 +34,7 @@ import {
   type SpecKey,
   type TopicKey,
 } from "../content/zip.ts";
-import { evaluateSchedule, type CalendarScheduleItem, type MatchEligibility } from "./calendar-engine.ts";
+import { evaluateSchedule, KIND_LABELS, type CalendarScheduleItem, type MatchEligibility } from "./calendar-engine.ts";
 import { pickCertificates } from "./cert-guide.ts";
 import {
   daysUntil,
@@ -54,7 +54,7 @@ import {
   type ScholarshipKind,
 } from "./manager-engine.ts";
 import { activeLangs, estimateType1, estimateType2, man, MIRAE_TYPE1_HREF, type1Items } from "./mirae-jobkki.ts";
-import { kstDay, todayKst } from "./month-grid.ts";
+import { kstDay, todayKst, type CalendarEvent } from "./month-grid.ts";
 import { objectParticle } from "./particle.ts";
 import { jobSourceUrl } from "./source-link.ts";
 
@@ -706,6 +706,23 @@ export function buildDates(
     item.grant && grant !== null ? { ...item, sureness: grant } : item,
   );
   return [...picked, ...fixed].sort((a, b) => a.to.localeCompare(b.to)); // 같은 날이면 받은 순서 그대로
+}
+
+/**
+ * 일정 캘린더의 달력에 공고와 같이 올릴 날(학사일정, 국가장학금 서류).
+ * 내 대학생활의 달력과 같은 목록(buildDates)을 쓴다. 따로 고르면 한쪽 달력에만 있는 날이 생긴다.
+ */
+export function fixedEvents(profile: ManagerProfile | null, evaluations: readonly Evaluation[] | null): CalendarEvent[] {
+  return buildDates([], profile, evaluations).map((date) => ({
+    id: date.id,
+    title: date.title,
+    label: date.kind === "academic" ? "학사 일정" : KIND_LABELS.national_scholarship,
+    start: date.from,
+    end: date.to,
+    endTime: kstTime(date.endsAt ?? null) || null,
+    href: date.sourceUrl,
+    fixed: date.kind,
+  }));
 }
 
 /** 가장 먼저 챙길 날. 조건이 확실한 마감일이 먼저고(같으면 가까운 날), 없으면 학사일정을 본다. 마감 시각이 지났으면 뺀다. */

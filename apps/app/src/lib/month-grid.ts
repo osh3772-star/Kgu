@@ -25,6 +25,8 @@ export type CalendarEvent = {
   /** 마감 시각 HH:MM(한국 시간). 공지에 시각이 없으면 null */
   readonly endTime?: string | null;
   readonly href: string | null;
+  /** 검수한 공고가 아니라 앱에 적어 둔 날(학사일정, 국가장학금 서류). 휴대폰으로 보내는 장학금 일정 묶음에는 넣지 않는다 */
+  readonly fixed?: "academic" | "deadline";
 };
 
 /** 그날이 일정의 어떤 날인지. 사이의 날은 표시하지 않는다(몇 주짜리 공고가 매일 떠서 마감이 묻힌다) */

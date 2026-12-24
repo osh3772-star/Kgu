@@ -10,6 +10,7 @@ import {
   fetchPublicScholarships,
   fetchServerDrafts,
   kstDate,
+  lastCheckedDay,
   parseLiveSchedules,
   parsePublicScholarships,
   parseScheduleRow,
@@ -54,6 +55,17 @@ test("서버 일정: 응답 모양을 화면용 일정으로 바꾼다", () => {
   });
   assert.equal(item?.confidenceNote, "공식 공지 확인 완료");
   assert.equal(item?.status, "verified");
+});
+
+test("가장 최근에 확인한 날은 일정마다 저장된 검수 시각에서 고르고 한국 날짜로 센다", () => {
+  const checked = (...times: (string | null)[]) =>
+    lastCheckedDay(parseLiveSchedules({ schedules: times.map((verifiedAt, id) => ({ ...API_ROW, id: `s${id}`, verifiedAt })) }) ?? []);
+  assert.equal(checked("2026-12-18T20:50:08+09:00", "2026-12-23T14:43:00+09:00", "2026-12-23T14:25:00+09:00"), "2026-12-23");
+  // UTC로는 23일이지만 한국은 이미 24일이다
+  assert.equal(checked("2026-12-18T20:50:08+09:00", "2026-12-23T15:30:00Z"), "2026-12-24");
+  assert.equal(checked(null, "2026-12-18T20:50:08+09:00"), "2026-12-18");
+  assert.equal(checked(null), null);
+  assert.equal(lastCheckedDay([]), null);
 });
 
 test("서버 일정: 원문 주소·종류·상태가 올바르지 않은 행은 버린다", () => {
