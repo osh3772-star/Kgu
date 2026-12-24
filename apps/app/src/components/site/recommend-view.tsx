@@ -178,7 +178,7 @@ function PublicMatches({
   readonly onCalendar: (draft: EntryDraft) => void;
   readonly onExplain: (item: PublicScholarship) => void;
 }) {
-  const { state } = useManager();
+  const { state, isDemoPreset } = useManager();
   const data = usePublicScholarships();
   if (!hasPublicMatching(scholarshipId) || data.status === "off") return null;
   if (data.status !== "ready") {
@@ -226,13 +226,11 @@ function PublicMatches({
                   >
                     {findEntryByRef(state.entries, publicToEntryDraft(item).ref) ? "일정 수정" : "캘린더에 넣기"}
                   </button>
-                  <button
-                    type="button"
-                    className="btn sm"
-                    onClick={() => onExplain(item)}
-                  >
-                    AI 쉽게 보기
-                  </button>
+                  {isDemoPreset ? null : (
+                    <button type="button" className="btn sm" onClick={() => onExplain(item)}>
+                      AI 쉽게 보기
+                    </button>
+                  )}
                   {item.link ? (
                     <ExternalLink href={item.link} className="btn sm" label={`${item.name} 홈페이지 (새 탭)`}>
                       홈페이지
@@ -291,11 +289,14 @@ function ScholarshipCard({
   evaluation,
   nowMs,
   onDetail,
+  onExplain,
   onCalendar,
 }: {
   readonly evaluation: Evaluation;
   readonly nowMs: number;
   readonly onDetail: (ev: Evaluation) => void;
+  /** 상세 보기를 AI 설명 자리에서 연다 */
+  readonly onExplain: (ev: Evaluation) => void;
   readonly onCalendar: (draft: EntryDraft) => void;
 }) {
   const { state, addPrepared, notify } = useManager();
@@ -345,6 +346,12 @@ function ScholarshipCard({
         <button type="button" className="btn sm primary" onClick={() => onDetail(evaluation)}>
           상세 보기
         </button>
+        {/* 미리 써 둔 설명이 있는 대표 장학금은 상세 보기 안의 "쉽게 보기"를 쓴다 */}
+        {easyExplanationFor(item.id) === null ? (
+          <button type="button" className="btn sm" onClick={() => onExplain(evaluation)}>
+            AI 쉽게 보기
+          </button>
+        ) : null}
         <button
           type="button"
           className="btn sm"
@@ -377,6 +384,7 @@ function ScholarshipCard({
 
 function ScholarshipDetailDialog({
   evaluation,
+  aiFirst,
   files,
   nowMs,
   onClose,
@@ -385,6 +393,8 @@ function ScholarshipDetailDialog({
   onExplainPublic,
 }: {
   readonly evaluation: Evaluation | null;
+  /** 열자마자 AI 설명 자리로 내려간다 */
+  readonly aiFirst: boolean;
   readonly files: readonly VaultFileMeta[];
   readonly nowMs: number;
   readonly onClose: () => void;
@@ -393,6 +403,10 @@ function ScholarshipDetailDialog({
   readonly onExplainPublic: (item: PublicScholarship) => void;
 }) {
   const { state, addPrepared, removeCustom, setReceived, notify } = useManager();
+  const openId = evaluation?.scholarship.id ?? null;
+  useEffect(() => {
+    if (aiFirst && openId !== null) document.querySelector("dialog[open] .ai-box")?.scrollIntoView({ block: "start" });
+  }, [aiFirst, openId]);
   if (!evaluation) {
     return (
       <Dialog open={false} title="장학금 상세" onClose={onClose} wide>
@@ -748,7 +762,7 @@ function ReceivedSummary({ catalog, nowMs }: { readonly catalog: readonly Schola
 }
 
 export function RecommendView() {
-  const { ready, state, catalog, files, notify } = useManager();
+  const { ready, state, catalog, files, notify, isDemoPreset } = useManager();
   const width = useViewportWidth();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>("전체");
@@ -758,6 +772,7 @@ export function RecommendView() {
   const [entryDraft, setEntryDraft] = useState<EntryDraft | null>(null);
   const [reportTarget, setReportTarget] = useState<ReportDialogTarget | null>(null);
   const [explainPublic, setExplainPublic] = useState<PublicScholarship | null>(null);
+  const [aiFirst, setAiFirst] = useState(false);
 
   // 저장된 정보를 불러오기 전에도 처음 온 사람의 화면을 그대로 그린다(정적 HTML과 첫 그림이 같아 화면이 밀리지 않는다).
   // 불러오기 전에는 누르지 못하게만 막는다.
@@ -1036,7 +1051,14 @@ export function RecommendView() {
                   key={evaluation.scholarship.id}
                   evaluation={evaluation}
                   nowMs={nowMs}
-                  onDetail={(evaluation) => setDetailId(evaluation.scholarship.id)}
+                  onDetail={(evaluation) => {
+                    setAiFirst(false);
+                    setDetailId(evaluation.scholarship.id);
+                  }}
+                  onExplain={(evaluation) => {
+                    setAiFirst(true);
+                    setDetailId(evaluation.scholarship.id);
+                  }}
                   onCalendar={setEntryDraft}
                 />
               ))}
@@ -1066,12 +1088,14 @@ export function RecommendView() {
             const existing = findEntryByRef(state.entries, draft.ref);
             setEntryDraft(existing ? entryToDraft(existing) : draft);
           }}
-          onExplain={setExplainPublic}
+          // 데모에는 받아 둔 결과가 없어 눌러도 로그인 안내만 나온다. 검수 공고의 상세 보기에서 AI 설명을 볼 수 있다
+          {...(isDemoPreset ? {} : { onExplain: setExplainPublic })}
         />
       </section>
 
       <ScholarshipDetailDialog
         evaluation={detailEval}
+        aiFirst={aiFirst}
         files={files}
         nowMs={nowMs}
         onClose={() => setDetailId(null)}

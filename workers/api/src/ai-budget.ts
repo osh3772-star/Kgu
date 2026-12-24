@@ -55,7 +55,11 @@ export type AiBudgetResult =
 
 export const DEFAULT_USER_LIMIT_EXPLAIN = 20;
 export const DEFAULT_USER_LIMIT_JOBS = 20;
-export const DEFAULT_GUEST_TRIAL_LIMIT_JOBS = 1;
+/**
+ * 비로그인은 주소(IP)로 센다. 화면은 브라우저마다 1회만 열어 주지만, 학교나 사무실처럼 여럿이 한 주소를 같이 쓰면
+ * 첫 사람만 써 보고 나머지는 막혔다. 그래서 주소마다 다섯 번까지 받는다.
+ */
+export const DEFAULT_GUEST_TRIAL_LIMIT_JOBS = 5;
 /** 여덟 학기를 한 번에 올리고 몇 장은 다시 올릴 수 있는 만큼 */
 export const DEFAULT_USER_LIMIT_TIMETABLE = 30;
 /** 비로그인은 주소(IP)로 센다. 학교 와이파이처럼 여럿이 한 주소를 같이 쓰는 곳을 생각해 넉넉히 둔다 */
@@ -129,7 +133,7 @@ function userLimitFailure(
       ok: false,
       status: 429,
       error: "guest_trial_limit",
-      message: `비로그인 AI 맞춤 분석 체험(${userLimit}회)을 모두 썼어요. 로그인하면 하루 ${memberDailyLimit}회까지 계속 이용할 수 있어요.`,
+      message: `지금 쓰는 인터넷에서 오늘 비로그인 체험 ${userLimit}번을 모두 썼어요. 로그인하면 하루 ${memberDailyLimit}회까지 계속 이용할 수 있어요.`,
       retryAfterSec: secondsUntilKstMidnight(nowMs),
     };
   }

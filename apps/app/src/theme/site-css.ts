@@ -486,6 +486,50 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .legal h2 { font-size: 19px; margin-bottom: 8px; }
 .legal .lines { gap: 10px; }
 
+/* 만든 과정(/making): 표는 좁은 화면에서 줄마다 쌓고, 칸 이름을 앞에 적는다 */
+.mk > p { margin-top: 8px; font-size: 17px; }
+.mk > p.small { font-size: 15px; }
+.mk .mk-lead { margin-top: 10px; font-size: 26px; font-weight: 750; line-height: 1.45; color: var(--brand); word-break: keep-all; text-wrap: balance; }
+.mk h2 { font-size: 26px; }
+.mk h3 { margin-top: 32px; font-size: 21px; }
+.mk-core { list-style: none; margin-top: 8px; counter-reset: core; }
+.mk-core li { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; gap: 4px 20px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line-strong); counter-increment: core; word-break: keep-all; }
+.mk-core strong { font-size: 18px; font-weight: 750; color: var(--brand); }
+.mk-core strong::before { content: counter(core) ". "; }
+.mk-core a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }
+.mk-table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+.mk-table th, .mk-table td { padding: 13px 18px 13px 0; border-top: 1px solid var(--line-strong); text-align: left; vertical-align: top; font-weight: 500; word-break: keep-all; }
+.mk-table thead th { padding-top: 0; border-top: 0; color: var(--muted); font-size: 15px; white-space: nowrap; }
+.mk-table tbody th { min-width: 118px; color: var(--brand); font-weight: 750; }
+.mk-table tr > :last-child { padding-right: 0; }
+.mk-num td:not(:last-child) { white-space: nowrap; font-size: 18px; font-weight: 700; }
+.mk-table .mk-sum :is(th, td) { border-top: 2px solid var(--brand); font-weight: 750; }
+.mk-log tbody th { white-space: nowrap; }
+.mk-log td { width: 23%; }
+.mk-measured { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 40px; margin-top: 14px; }
+.mk-measured strong { font-size: 24px; font-weight: 750; line-height: 1.35; color: var(--brand); }
+.mk-measured p { margin: 4px 0 2px; }
+.mk-list { margin-top: 10px; padding-left: 22px; }
+.mk-list li { margin-top: 6px; }
+.mk-ethics { margin: 14px 0 0; }
+.mk-ethics div { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 4px 18px; padding: 13px 0; border-top: 1px solid var(--line-strong); }
+.mk-ethics dt { color: var(--brand); font-weight: 750; }
+.mk-ethics dd { margin: 0; }
+@media (max-width: 820px) {
+  .mk .mk-lead { font-size: 21px; }
+  .mk h2 { font-size: 23px; }
+  .mk-measured, .mk-core li { grid-template-columns: minmax(0, 1fr); }
+  .mk-table, .mk-table tbody, .mk-table tr, .mk-table th, .mk-table td { display: block; width: auto; }
+  .mk-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mk-table tr { padding: 14px 0; border-top: 1px solid var(--line-strong); }
+  .mk-table tbody th, .mk-table td, .mk-table .mk-sum :is(th, td) { padding: 0; border-top: 0; }
+  .mk-table tbody th { font-size: 18px; }
+  .mk-table td { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; margin-top: 7px; }
+  .mk-table td::before { content: attr(data-label); color: var(--muted); font-size: 15px; font-weight: 500; line-height: 1.7; }
+  .mk-num td:not(:last-child) { font-size: 17px; }
+  .mk-ethics div { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* 내 정보 탭: 탭마다 따로 채우고 저장한다 */
 .seg { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 18px; }
 .seg [role=tab] { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: 14px; border: 2px solid var(--brand); background: var(--card); color: var(--brand); font-size: 16px; cursor: pointer; white-space: nowrap; }

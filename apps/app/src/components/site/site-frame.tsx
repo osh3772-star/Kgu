@@ -4,6 +4,7 @@ import { Dialog } from "@/components/site/dialog";
 import { NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
 import { SCREENS, SITE_NAME, type ScreenKey } from "@/content/screens";
+import { DEMO_NOTE } from "@/content/zip";
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
 import { animateScreenText, finishMorphIntoPage } from "@/lib/page-motion";
@@ -152,7 +153,7 @@ export function SiteFrame({
         </div>
         {isDemoPreset ? (
           <div className="demo-banner" role="status">
-            <span>예시 학생으로 보는 중이에요.</span>
+            <span>{DEMO_NOTE}</span>
             <button
               type="button"
               className="btn sm"
@@ -236,8 +237,10 @@ export function SiteFooter() {
         <NavLink href="/contact">문의하기</NavLink>
         <span aria-hidden="true"> · </span>
         <NavLink href="/admin">장학팀 화면</NavLink>
+        <span aria-hidden="true"> · </span>
+        <NavLink href="/making">만든 과정</NavLink>
       </span>
-      <small className="copy">© 2026 대학생zip</small>
+      <small className="copy">© 2026 대학생zip · 그림은 AI로 생성됨(Gemini)</small>
     </footer>
   );
 }

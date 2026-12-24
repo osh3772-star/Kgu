@@ -31,6 +31,7 @@ import {
   graduationCredits,
   grantResult,
   incomeBand,
+  leftCredits,
   leftText,
   myAmount,
   myResults,
@@ -47,6 +48,7 @@ import {
   toggleCoreArea,
   toggleSpec,
 } from "../src/lib/campus.ts";
+import { createDemoStudentProfile } from "../src/content/demo-student.ts";
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
 import {
   analyze,
@@ -320,12 +322,20 @@ test("예시 공고는 부족한 스펙이 적은 순서로 나온다", () => {
   assert.equal(ranked[0]?.id, "plan");
   assert.ok(ranked.every((job) => job.major === undefined || job.major === "biz"));
   assert.deepEqual(bestNextSpec(ranked), { key: "lang", count: 2 });
-  const results = demoResults(DEMO_STUDENT, null, [], "2026-12-20");
-  assert.equal(results.credits.value, `${GRADUATION_CREDITS - DEMO_STUDENT.earned}학점`);
+  const biz = { ...DEMO_STUDENT, major: "biz" };
+  assert.equal(demoResults(biz, null, [], "2026-12-20").credits.value, `${GRADUATION_CREDITS - biz.earned}학점`);
   // 학과마다 졸업 학점이 다르다(컴퓨터공학 136). 내 대학생활과 같은 숫자가 나와야 한다
   const cs = { ...DEMO_STUDENT, major: "cs" };
   assert.equal(demoCredits(cs), graduationCredits("컴퓨터공학전공"));
   assert.equal(demoResults(cs, null, [], null).credits.value, `${136 - cs.earned}학점`);
+});
+
+test("첫 화면의 예시 학생은 데모 학생과 전공·학년·들은 학점이 같다", () => {
+  const demo = createDemoStudentProfile();
+  const example = demoProfile(DEMO_STUDENT);
+  assert.deepEqual([example.major, example.year, example.bracket], [demo.major, demo.year, demo.bracket]);
+  assert.equal(DEMO_STUDENT.earned, demo.plan.earned);
+  assert.equal(demoCredits(DEMO_STUDENT) - DEMO_STUDENT.earned, leftCredits(demo));
 });
 
 test("저장된 계획은 읽을 때 다시 검사한다", () => {

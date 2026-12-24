@@ -527,14 +527,15 @@ export function JobsView() {
   };
 
   const vaultChecks = useMemo(() => {
-    const hasCat = (cat: string) => files.some((file) => !file.sample && file.cat === cat);
+    // 예시 서류는 데모 학생의 것이다. 본인 정보로 볼 때는 세지 않는다
+    const hasCat = (cat: string) => files.some((file) => (isDemoPreset || !file.sample) && file.cat === cat);
     return [
       { key: "essay", label: "자기소개서", ok: hasCat("essay") },
       { key: "cert", label: "자격증 사본", ok: hasCat("cert") },
       { key: "lang", label: "어학 성적표", ok: hasCat("lang") },
       { key: "activity", label: "활동·포폴 증빙", ok: hasCat("activity") },
     ];
-  }, [files]);
+  }, [files, isDemoPreset]);
 
   const jobById = useMemo(() => {
     const map = new Map(evaluatedAll.map((entry) => [entry.job.id, entry]));

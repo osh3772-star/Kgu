@@ -154,6 +154,18 @@ test("Gemini 답 형식이 계속 틀리면 Hydrogen으로 두 번 시도하고 
   assert.deepEqual(models, ["gemini-4-hydrogen:generateContent", "gemini-4-hydrogen:generateContent"]);
 });
 
+test("앱이 판정하지 않은 공고는 신청 가능이라고 말하지 않게 하고, 그렇게 쓰면 다시 쓰게 한다", async () => {
+  const unjudged = { ...body, fit: null, checks: [], gaps: [] };
+  assert.match(buildExplainPrompt({ ...unjudged, scholarship: { ...body.scholarship, kind: "교외" } }, null), /판정하지 못했다/);
+  const wrong = { ...goodAnswer, summary: "화물차 운전자 가정을 돕는 장학금이에요. 지금 신청 가능으로 나왔어요." };
+  const right = { ...goodAnswer, summary: "화물차 운전자 가정을 돕는 장학금이에요. 대상인지 먼저 확인해요.", steps: ["신청 가능 여부를 홈페이지에서 확인해요."], caution: null };
+  const seen = fakeNetwork({ gemini: [() => geminiReply(wrong), () => geminiReply(right)] });
+  const response = await worker.fetch(explainRequest(unjudged), env, ctx);
+  assert.equal(response.status, 200);
+  assert.deepEqual(((await response.json()) as { explanation: unknown }).explanation, right);
+  assert.equal(seen.filter((call) => call.url.includes("generativelanguage")).length, 2);
+});
+
 test("프롬프트: 자료 안의 꺾쇠는 지워 자료 칸을 벗어나지 못하고, 원문 확인 안내를 시킨다", () => {
   const prompt = buildExplainPrompt(
     {

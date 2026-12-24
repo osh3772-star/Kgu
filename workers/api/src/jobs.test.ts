@@ -257,7 +257,7 @@ test("recommendJobsWithGemini는 후보에 없는 환각 jobId를 제거한다",
   assert.equal(outcome.recommendation.recommendations[0]?.jobId, "demo-cand-1");
 });
 
-test("POST /api/jobs/recommend는 잘못된 토큰을 401로 막고, 비로그인은 1회 체험 후 429(guest_trial_limit)로 안내한다", async () => {
+test("POST /api/jobs/recommend는 잘못된 토큰을 401로 막고, 비로그인은 주소마다 다섯 번 뒤 429(guest_trial_limit)로 안내한다", async () => {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.endsWith("/auth/v1/user")) {
@@ -371,9 +371,26 @@ test("POST /api/jobs/recommend는 잘못된 토큰을 401로 막고, 비로그�
     dailyUsage?: { used: number; limit: number };
   };
   assert.equal(firstBody.guestTrial, true);
-  assert.deepEqual(firstBody.dailyUsage, { used: 1, limit: 1 });
+  assert.deepEqual(firstBody.dailyUsage, { used: 1, limit: 5 });
 
-  // 2회차 비로그인 요청(같은 IP): 429 guest_trial_limit + 로그인 시 하루 20회 안내
+  // 학교나 사무실처럼 한 주소를 같이 쓰는 사람도 써 볼 수 있게 다섯 번까지 받는다
+  for (let used = 2; used <= 5; used += 1) {
+    resetRateLimitsForTests();
+    const again = await worker.fetch(
+      new Request("https://api.test/api/jobs/recommend", {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.55" },
+        body: JSON.stringify({ profile: guestProfile }),
+      }),
+      envBase,
+      ctx,
+    );
+    assert.equal(again.status, 200);
+    assert.deepEqual(((await again.json()) as { dailyUsage?: unknown }).dailyUsage, { used, limit: 5 });
+  }
+
+  // 여섯 번째 비로그인 요청(같은 IP): 429 guest_trial_limit + 로그인 시 하루 20회 안내
+  resetRateLimitsForTests();
   const secondGuest = await worker.fetch(
     new Request("https://api.test/api/jobs/recommend", {
       method: "POST",
@@ -466,9 +483,14 @@ test("비로그인 체험은 AI가 실패하면 횟수를 돌려받아 다시 �
   const retried = await ask("203.0.113.77");
   assert.equal(retried.status, 200);
   const body = (await retried.json()) as { dailyUsage?: { used: number; limit: number } };
-  assert.deepEqual(body.dailyUsage, { used: 1, limit: 1 });
+  // 실패한 요청은 세지 않았다
+  assert.deepEqual(body.dailyUsage, { used: 1, limit: 5 });
 
-  // 분당 제한(비로그인 2회)과 섞이지 않게 비우고, 성공한 체험은 그대로 1회로 남는지 본다.
+  // 분당 제한과 섞이지 않게 비우면서 남은 네 번을 쓰면, 그다음은 막힌다.
+  for (let used = 2; used <= 5; used += 1) {
+    resetRateLimitsForTests();
+    assert.equal((await ask("203.0.113.77")).status, 200);
+  }
   resetRateLimitsForTests();
   const blocked = await ask("203.0.113.77");
   assert.equal(blocked.status, 429);

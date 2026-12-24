@@ -10,6 +10,7 @@ import {
   SITE_NAME,
 } from "../src/content/screens.ts";
 import { PRIVACY, TERMS } from "../src/content/legal.ts";
+import { MAKING_META } from "../src/content/making.ts";
 import { DEMO_TAP_SCRIPT } from "../src/lib/demo-tap.ts";
 import { JOBS_META, MY_META, SITE_ORIGIN, START_META, TIMETABLE_META, ZIP_FABRIC, ZIP_META } from "../src/content/zip.ts";
 
@@ -32,7 +33,7 @@ const ADMIN_PAGES = [
 ] as const;
 /** 대학생zip 전용 레이아웃 화면: SiteNav 대신 대학생zip 전용 헤더를 쓴다 */
 const ZIP_FILES = ["index.html", "start.html", "my.html", "jobs.html", "timetable.html"] as const;
-const requiredFiles = [...ZIP_FILES, ...screenFiles, ...legalFiles, "contact.html", ...ADMIN_PAGES.map((page) => page.file), "+not-found.html"];
+const requiredFiles = [...ZIP_FILES, ...screenFiles, ...legalFiles, "contact.html", "making.html", ...ADMIN_PAGES.map((page) => page.file), "+not-found.html"];
 const FONT_FILE = "fonts/baskinrobbins-r.otf";
 const LOGO_FILE = "zip/logo.webp";
 
@@ -62,6 +63,7 @@ const routeMeta: readonly RouteMeta[] = [
   })),
   ...ADMIN_PAGES,
   { file: "contact.html", title: `문의하기 · ${SITE_NAME}`, description: "궁금한 점, 틀린 정보, 바라는 기능을 알려 주세요. 로그인하지 않아도 보낼 수 있어요." },
+  { file: "making.html", title: `${MAKING_META.title} · ${SITE_NAME}`, description: MAKING_META.description },
   { file: "+not-found.html", title: NOT_FOUND_META.title, description: NOT_FOUND_META.description },
 ];
 

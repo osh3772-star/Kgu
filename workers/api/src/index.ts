@@ -560,7 +560,7 @@ async function identifyCaller(
   return { ok: true, actorId, isGuest: true };
 }
 
-/** 인턴·취업 AI 맞춤 추천(로그인 하루 20회, 비로그인 1회 체험). */
+/** 인턴·취업 AI 맞춤 추천(로그인 하루 20회, 비로그인 브라우저마다 1회 체험). */
 async function handleJobRecommend(
   request: Request,
   env: Env,
@@ -577,13 +577,13 @@ async function handleJobRecommend(
 
   const perMin = checkRateLimit(
     isGuest ? `jobrec:guest:min:${actorId}` : `jobrec:min:${actorId}`,
-    isGuest ? 2 : 5,
+    5,
     60_000,
   );
   if (!perMin.ok) return rateLimitedResponse(perMin.retryAfterSec, cors);
   const perHour = checkRateLimit(
     isGuest ? `jobrec:guest:hr:${actorId}` : `jobrec:hr:${actorId}`,
-    isGuest ? 5 : 25,
+    isGuest ? 10 : 25,
     3_600_000,
   );
   if (!perHour.ok) return rateLimitedResponse(perHour.retryAfterSec, cors);
@@ -669,7 +669,7 @@ async function handleJobRecommend(
   });
   const cacheKey = `https://cache.jangak.internal/jobs-recommend/${await sha256Hex(cacheFingerprint)}`;
 
-  // 비로그인 체험은 캐시 적중 여부와 무관하게 하루 1회만 허용한다.
+  // 비로그인 체험은 캐시 적중 여부와 무관하게 센다. 화면은 브라우저마다 1회로 안내하고, 서버는 주소(IP)로 센다.
   let guestBudget: Extract<Awaited<ReturnType<typeof consumeAiDailyBudget>>, { readonly ok: true }> | null = null;
   if (isGuest) {
     if (!config) {
@@ -1639,7 +1639,9 @@ export default {
       } catch (error) {
         return storeFailure(error, cors);
       }
-      const bodyText = JSON.stringify({ schedules: verified, count: verified.length });
+      // 누구나 보는 목록이다. 검수한 관리자의 계정 번호는 넣지 않는다
+      const schedules = verified.map((item) => ({ ...item, verifiedBy: undefined, updatedBy: undefined }));
+      const bodyText = JSON.stringify({ schedules, count: schedules.length });
       await writeEdgeCache(SCHEDULES_CACHE_KEY, bodyText, SCHEDULES_CACHE_TTL_SEC);
       return new Response(bodyText, {
         status: 200,
