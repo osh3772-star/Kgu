@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { parseJobAlioResponse } from "./job-alio.ts";
+import { jobLimit, studentLimit } from "./job-limits.ts";
 import { computeSkillImpact, evaluateJobForStudent, JOB_SCORE_PARTS, rankJobPostings } from "./job-matching.ts";
 import { parseSaraminResponse } from "./job-saramin.ts";
 import {
@@ -383,6 +384,93 @@ test("희망 직무를 안 고른 학생은 학과와 가까운 직무 공고가
   assert.equal(second?.matched.length, second?.matched.filter((item) => item !== "자격증").length);
   // 희망 직무를 고르면 그것이 먼저다
   assert.ok(evaluateJobForStudent(office, { ...student, targetRoles: ["business_finance"] }, NOW).score > (first?.score ?? 0));
+});
+
+test("정해진 사람만 뽑는 공고를 제목에서 가려내고, 회사 이름이나 일반 전형이 있는 공고는 그대로 둔다", () => {
+  const read = (title: string, evidenceQuote = "") => jobLimit({ title, requirements: [], evidenceQuote });
+  // 2026-12-24 운영 공고 제목 그대로
+  for (const title of [
+    "[에너지경제연구원] 공공기관 청년인턴(장애인제한경쟁) 채용 공고(운영지원팀)",
+    "[한국수자원공사] 아산권지사 사회형평적 인재 단기계약근로자(사무관리_서무보조) 채용 공고(장애인 제한채용)",
+    "2026년 제18차 청년인턴(장애인 제한경쟁-업무지원/감염관리실, 총무인사팀) 채용 공고",
+    "[안산병원] 2026년도 하반기 청년(체험형)인턴 장애전형 채용 공고",
+    "2026년 한국어촌어항공단 기간제계약직(사무지원(장애)) 제한경쟁 공개채용 공고",
+    "2027년 한국폴리텍대학 동부산캠퍼스 체험형 청년인턴(장애) 채용 공고",
+    "한국저작권보호원 2027년도 온라인 모니터링단(온라인 저작권 침해 재택근로자) 채용 공고 (장애인)",
+    "계약직 단시간근로자-장애인(진단검사의학과) 채용 재공고",
+    "2026-52(중증 장애인 청년인턴) 채용공고",
+    "[세종] 2026년 12월 계약직(장애인체육선수) 채용공고",
+  ]) {
+    assert.deepEqual(read(title), { groups: ["disabled"], reason: "장애인만 지원할 수 있는 공고예요" }, title);
+  }
+  assert.deepEqual(read("한국형사·법무정책연구원 2026년도 제14차 채용공고[청년인턴, 취업지원대상자 제한경쟁]")?.groups, ["veteran"]);
+  // 대상을 응시자격에 늘어놓는 사회형평 채용
+  const social = read("2026년도 국토안전관리원 사회형평적 인재 채용 공고", "① 취업지원대상자 ② 장애인 ③ 기초생활수급자 ④ 한부모가족 지원대상자");
+  assert.deepEqual(social?.groups, ["disabled", "veteran", "basic", "singleParent"]);
+  assert.match(social?.reason ?? "", /등 정해진 사람만/);
+
+  for (const title of [
+    "[한국장애인고용공단 광주지역본부·전북지사] 2027년 기간제 근로자(체험형 청년인턴) 채용",
+    "[대구보훈병원] 계약직(업무지원직-약무보조) 채용 공고",
+    "[부산보훈병원] 청년인턴(체험형-일반 간호조무사) 긴급채용공고",
+    "[제2026-128호] 2026년도 제2차 세종장애아동·발달장애인지원센터(권익옹호팀) 육아휴직 대체 기간제 계약직 채용 공고",
+    "제주대학교병원 사업인력 계약직(발달장애인거점병원·행동발달증진센터_행동치료사) 모집공고",
+    "[안산병원] 2026년도 하반기 청년(체험형)인턴 일반전형 채용 공고",
+    "2026년도 제3차 정규직(부연구위원) 제한경쟁 채용 공고",
+    "2027년 상반기 신입사원(일반, 장애인 제한경쟁) 채용 공고",
+  ]) {
+    assert.equal(read(title), null, title);
+  }
+  // 응시자격에 일반 전형과 섞여 나오면 누구나 볼 수 있어야 한다
+  assert.equal(read("2027년 한국남동발전(주) 신입사원 채용공고", "[일반]제한없음, [보훈] 취업지원대상자, [장애] 장애인 등록자"), null);
+});
+
+test("재학생을 받지 않는 공고를 읽되, 대학원생 이야기나 지원할 수 있다는 말은 세지 않는다", () => {
+  const read = (evidenceQuote: string) => studentLimit({ title: "청년인턴", requirements: [], evidenceQuote });
+  const both = { enrolled: true, onLeave: true, graduating: false };
+  assert.deepEqual(read("기업 등 취업이 결정된 자, 대학(원) 재·휴학생 응시불가"), both);
+  assert.deepEqual(read("- 기졸업자 (휴학생, 재학생은 제외)"), both);
+  assert.deepEqual(read("(전문)대학교 재학생 및 휴학생 또는 취업이 결정된 자는 응시 제외 대상자로 함"), both);
+  assert.deepEqual(read("○ 재학생(졸업예정자 포함), 휴학생 제외"), { ...both, graduating: true });
+  // 뒤에서 졸업예정자를 받아 준다고 적은 공고
+  assert.deepEqual(read("대학(원) 재·휴학생 응시불가 / 해당분야의 학사학위 소지자(졸업예정자 포함)"), both);
+  assert.deepEqual(read("재학생만 지원 가능(휴학생 제외)"), { enrolled: false, onLeave: true, graduating: false });
+  const none = { enrolled: false, onLeave: false, graduating: false };
+  for (const text of [
+    "재학생 및 휴학생 지원 가능 (단, 졸업예정자 제외)",
+    "박사학위 과정 재학·수료·휴학·취득자는 응시 불가",
+    "석사·박사 통합과정 재학생은 3학기 이상을 이수한 자",
+    "대학원 재학생 제외",
+    "간호(학)과에 재학 중이며 2027년 2월 졸업 예정인 자 ※ 기졸업자는 지원 불가",
+  ]) {
+    assert.deepEqual(read(text), none, text);
+  }
+});
+
+test("지원할 수 없는 공고는 점수가 높아도 뒤로 가고, 해당하는 학생에게는 그대로 보인다", () => {
+  const base = SAMPLE_JOBS[1]!;
+  const limited: JobPosting = { ...base, id: "limited", title: "공공기관 청년인턴(장애인제한경쟁) 채용 공고", requiredSpecs: [], requiredCerts: [], requiredLang: null, preferredSkills: [] };
+  const open: JobPosting = { ...base, id: "open", title: "공공기관 청년인턴 채용 공고", requiredSpecs: ["lang", "cert"] };
+  const student: CareerProfile = { ...DEV_PROFILE, targetRoles: ["public_admin"], certs: [], specs: [], langScores: [] };
+
+  const ranked = rankJobPostings([limited, open], student, NOW);
+  assert.deepEqual(ranked.map((entry) => [entry.job.id, entry.eligible]), [["open", true], ["limited", false]]);
+  assert.ok((ranked[1]?.score ?? 0) > (ranked[0]?.score ?? 0));
+  assert.deepEqual(ranked[1]?.ineligibleReasons, ["장애인만 지원할 수 있는 공고예요"]);
+  // 지원할 수 없는 공고는 "하나만 더하면 유리해지는 스펙"에도 세지 않는다
+  assert.deepEqual(computeSkillImpact(rankJobPostings([{ ...limited, requiredSpecs: ["award"] }, open], student, NOW)).map((item) => item.label).includes("공모전 수상"), false);
+
+  assert.equal(rankJobPostings([limited, open], student, NOW, ["disabled"])[0]?.job.id, "limited");
+  assert.equal(evaluateJobForStudent(limited, student, NOW, ["veteran"]).eligible, false);
+
+  const graduatesOnly: JobPosting = { ...open, id: "grad", evidenceQuote: "기졸업자 (휴학생, 재학생은 제외)" };
+  const as = (patch: Partial<CareerProfile>) => evaluateJobForStudent(graduatesOnly, { ...student, ...patch }, NOW);
+  assert.deepEqual(as({ status: "재학" }).ineligibleReasons, ["재학생은 지원할 수 없는 공고예요"]);
+  assert.deepEqual(as({ status: "휴학" }).ineligibleReasons, ["휴학생은 지원할 수 없는 공고예요"]);
+  assert.equal(as({ status: null, year: 3 }).eligible, false);
+  // 졸업 예정이거나 아무것도 모르면 막지 않고 확인하라고만 한다
+  assert.deepEqual([as({ status: "졸업예정" }).eligible, as({ status: null, year: null }).eligible], [true, true]);
+  assert.ok(as({ status: "졸업예정" }).checkItems.some((item) => item.includes("재학생을 받지 않는")));
 });
 
 test("공고가 찾는 자격증은 이름과 급수가 맞을 때만 맞는 조건으로 센다", () => {

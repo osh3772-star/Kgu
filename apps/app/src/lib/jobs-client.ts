@@ -11,6 +11,7 @@ import {
   type AiJobRecommendRequest,
   type CareerProfile,
   type CareerSpecKey,
+  type JobLimitGroup,
   type JobPosting,
   type JobRecommendStage,
   type JobSourcesMeta,
@@ -90,6 +91,16 @@ export function buildCareerProfilePayload(profile: ManagerProfile): CareerProfil
   };
 
   return careerProfileSchema.parse(candidate);
+}
+
+/**
+ * 장애인·보훈처럼 정해진 사람만 뽑는 공고에 이 학생이 드는지. 목록 순서를 정할 때 화면 안에서만 쓴다.
+ * 민감한 정보라 buildCareerProfilePayload에는 넣지 않고, 서버와 AI로도 보내지 않는다.
+ */
+export function jobLimitGroups(profile: ManagerProfile): JobLimitGroup[] {
+  return (["disabled", "veteran", "basic", "singleParent"] as const).filter(
+    (key) => profile[key] || (key === "basic" && profile.nearPoor),
+  );
 }
 
 export type JobsFeedResult = {

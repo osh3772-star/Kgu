@@ -475,6 +475,57 @@ test("비로그인 체험은 AI가 실패하면 횟수를 돌려받아 다시 �
   assert.equal(((await blocked.json()) as { error: string }).error, "guest_trial_limit");
 });
 
+test("지원할 수 없는 공고는 AI에게 넘기지 않고, 그런 공고뿐이면 AI를 부르지 않는다", async () => {
+  const seed = async (title: string, idx: number) => {
+    const res = await worker.fetch(
+      new Request("https://api.test/api/admin/jobs", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer test-admin-secret-token-1234" },
+        body: JSON.stringify({
+          company: `대상시험공단${idx}`,
+          title,
+          employmentType: "field_practice",
+          jobCategories: ["logistics"],
+          regions: ["seoul"],
+          summary: "공공기관 현장실습이에요.",
+          sourceUrl: `https://job.alio.go.kr/recruitview.do?idx=${idx}`,
+          publishImmediately: true,
+        }),
+      }),
+      envBase,
+      ctx,
+    );
+    assert.equal(res.status, 201);
+    return ((await res.json()) as { job: { id: string } }).job.id;
+  };
+  const prompts: string[] = [];
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    prompts.push(typeof init?.body === "string" ? init.body : "");
+    return new Response("busy", { status: 503 });
+  }) as typeof fetch;
+  const ask = (ip: string) =>
+    worker.fetch(
+      new Request("https://api.test/api/jobs/recommend", {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": ip },
+        body: JSON.stringify({
+          profile: { major: "물류경영학", year: 3 },
+          filters: { employmentTypes: ["field_practice"], categories: ["logistics"] },
+        }),
+      }),
+      envBase,
+      ctx,
+    );
+
+  const limited = await seed("물류 현장실습(장애인 제한경쟁) 채용 공고", 999101);
+  assert.equal((await ask("203.0.113.91")).status, 404);
+  assert.equal(prompts.length, 0);
+
+  const open = await seed("물류 현장실습 채용 공고", 999102);
+  assert.equal((await ask("203.0.113.92")).status, 502);
+  assert.ok(prompts.length > 0 && prompts.every((body) => body.includes(open) && !body.includes(limited)));
+});
+
 test("예시 후보 추천은 공용 캐시를 쓰지 않아 주입 문구로 오염되지 않는다", async () => {
   const userId = "11111111-2222-4333-8444-555555555555";
   let geminiCalls = 0;
