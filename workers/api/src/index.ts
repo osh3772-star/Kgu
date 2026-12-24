@@ -169,6 +169,8 @@ const JOBS_CACHE_TTL_SEC = 60;
 const JOB_RECOMMEND_CACHE_TTL_SEC = 6 * 60 * 60;
 const MAX_JOB_RECOMMEND_BODY_BYTES = 48 * 1024;
 const EXPLAIN_CACHE_TTL_SEC = 24 * 60 * 60;
+/** 설명 지시문을 바꾸면 올린다. 그대로 두면 예전 지시로 쓴 글이 하루 동안 저장된 채로 다시 나온다 */
+const EXPLAIN_PROMPT_VERSION = 2;
 const FIRECRAWL_TIMEOUT_MS = 10_000;
 const MAX_EXPLAIN_BODY_BYTES = 32 * 1024;
 /** 표 그림과 확대 칸 그림 두 장, 칸 위치까지 */
@@ -931,6 +933,7 @@ async function handleExplain(
 
   const config = readGeminiConfig(env);
   const explainFingerprint = JSON.stringify({
+    prompt: EXPLAIN_PROMPT_VERSION,
     model: config?.modelId ?? env.AI_MODEL_ID ?? "",
     reasoningEffort: config?.reasoningEffort ?? "",
     data: parsed.data,
