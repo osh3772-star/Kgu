@@ -1,6 +1,7 @@
 import {
   computeSkillImpact,
   JOB_SCORE_PARTS,
+  jobLimit,
   rankJobPostings,
   rolesFromMajor,
   type AiJobRecommendation,
@@ -49,6 +50,7 @@ import {
   buildCareerProfilePayload,
   fetchLiveJobs,
   findMiraeJobkkiBenefitForItem,
+  jobLimitGroups,
   requestAiJobRecommendations,
   type AiDailyUsage,
   type JobsFeedResult,
@@ -62,7 +64,7 @@ import {
   type SavedJobStage,
 } from "@/lib/student-plan";
 import { getSupabase } from "@/lib/supabase";
-import { findEntryByRef, withMajor } from "@/lib/manager-engine";
+import { findEntryByRef, withMajor, type ManagerProfile } from "@/lib/manager-engine";
 import { screenText } from "@/lib/sentences";
 import { jobSourceUrl, sourceLinkText } from "@/lib/source-link";
 import { useManager } from "@/state/manager-store";
@@ -264,8 +266,14 @@ export function JobsView() {
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedJob]);
 
+  /** 이 화면에서 내 정보를 고친다. 고르는 도중에 조건 칸이 저절로 접히지 않게, 처음 고칠 때의 모양을 그대로 둔다 */
+  const editProfile = (patch: Partial<ManagerProfile>) => {
+    setProfileOpenChoice((prev) => prev ?? profileOpen);
+    setProfile(patch);
+  };
+
   const setCareer = (patch: Partial<CareerPlan>) => {
-    setProfile({
+    editProfile({
       plan: {
         ...profile.plan,
         career: { ...career, ...patch },
@@ -318,10 +326,13 @@ export function JobsView() {
   const specs = specsOf(profile);
   const nowIso = now === null ? "2026-12-20T09:00:00+09:00" : new Date(now).toISOString();
 
+  const limitGroups = useMemo(() => jobLimitGroups(profile), [profile]);
   const evaluatedAll = useMemo(
-    () => rankJobPostings(jobs, careerProfile, nowIso),
-    [jobs, careerProfile, nowIso],
+    () => rankJobPostings(jobs, careerProfile, nowIso, limitGroups),
+    [jobs, careerProfile, nowIso, limitGroups],
   );
+  /** 장애인·보훈 학생이 지원할 수 있는 대상 제한 공고 수. AI는 이 정보를 몰라 추천에 넣지 못한다 */
+  const limitedForMe = limitGroups.length === 0 ? 0 : evaluatedAll.filter((entry) => entry.eligible && entry.phase !== "closed" && jobLimit(entry.job)).length;
 
   const skillImpacts = useMemo(() => computeSkillImpact(evaluatedAll, 5), [evaluatedAll]);
 
@@ -341,11 +352,9 @@ export function JobsView() {
       });
     }
     if (listTab === "deadline") {
-      return [...list].sort((a, b) => {
-        if (a.phase === "closed" && b.phase !== "closed") return 1;
-        if (a.phase !== "closed" && b.phase === "closed") return -1;
-        return (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999);
-      });
+      // 지원할 수 있는 공고 → 대상이 아닌 공고 → 마감된 공고
+      const order = (entry: EvaluatedJob) => (entry.phase === "closed" ? 2 : entry.eligible ? 0 : 1);
+      return [...list].sort((a, b) => order(a) - order(b) || (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999));
     }
     return list;
   }, [evaluatedAll, listTab, savedMap, searchText, typeFilter]);
@@ -374,7 +383,7 @@ export function JobsView() {
 
   const applyMajor = (value: string) => {
     setMajorDraft(value);
-    setProfile(withMajor(profile, value));
+    editProfile(withMajor(profile, value));
   };
 
   const updateJobStage = (job: JobPosting, stage: SavedJobStage | null) => {
@@ -530,13 +539,13 @@ export function JobsView() {
   const jobById = useMemo(() => {
     const map = new Map(evaluatedAll.map((entry) => [entry.job.id, entry]));
     if (aiJobs.length > 0) {
-      const evaluatedExtras = rankJobPostings(aiJobs, careerProfile, nowIso);
+      const evaluatedExtras = rankJobPostings(aiJobs, careerProfile, nowIso, limitGroups);
       for (const entry of evaluatedExtras) {
         if (!map.has(entry.job.id)) map.set(entry.job.id, entry);
       }
     }
     return map;
-  }, [evaluatedAll, aiJobs, careerProfile, nowIso]);
+  }, [evaluatedAll, aiJobs, careerProfile, nowIso, limitGroups]);
 
   const openCount = evaluatedAll.filter((entry) => entry.phase !== "closed").length;
   const knowsBasics = ready && profile.major.trim() !== "" && profile.year.trim() !== "";
@@ -664,7 +673,7 @@ export function JobsView() {
                         key={yr}
                         type="button"
                         aria-pressed={Number(profile.year) === yr}
-                        onClick={() => setProfile({ year: String(yr) })}
+                        onClick={() => editProfile({ year: String(yr) })}
                       >
                         {yr}학년
                       </button>
@@ -762,7 +771,7 @@ export function JobsView() {
                         key={spec.key}
                         type="button"
                         aria-pressed={specs.includes(spec.key)}
-                        onClick={() => setProfile(toggleSpec(profile, spec.key))}
+                        onClick={() => editProfile(toggleSpec(profile, spec.key))}
                       >
                         {specLabel(spec.key)}
                       </button>
@@ -969,6 +978,12 @@ export function JobsView() {
             </p>
           ) : null}
 
+          {limitedForMe > 0 && !storedAi ? (
+            <p className="z-jhint">
+              장애인·보훈 등 정해진 대상만 뽑는 공고 {limitedForMe}건은 아래 목록에 있어요. 이 정보는 AI에 보내지 않아서 AI 추천에는 안 나와요.
+            </p>
+          ) : null}
+
           {aiRun ? <AiProgress run={aiRun} /> : null}
 
           {aiError ? (
@@ -1114,6 +1129,7 @@ export function JobsView() {
                 </div>
               </dl>
               <p>AI가 아니라 정해 둔 규칙으로 매기고, 합격 가능성을 뜻하지 않아요.</p>
+              <p>장애인 전형처럼 내가 지원할 수 없는 공고는 “대상 아님”으로 적고 뒤에 둬요.</p>
               <p>AI는 점수가 높은 공고를 골라 맞는 이유와 준비할 것을 글로 풀어 줘요.</p>
             </details>
           </div>
@@ -1228,12 +1244,16 @@ export function JobsView() {
                       ) : null}
                     </div>
                     <div className="z-jitem-side">
-                      <strong
-                        className="z-jscore"
-                        aria-label={entry.phase === "closed" ? "종료" : `적합도 ${entry.score}점`}
-                      >
-                        {entry.phase === "closed" ? "종료" : `${entry.score}점`}
-                      </strong>
+                      {entry.phase !== "closed" && !entry.eligible ? (
+                        <strong className="z-jscore z-off">대상 아님</strong>
+                      ) : (
+                        <strong
+                          className="z-jscore"
+                          aria-label={entry.phase === "closed" ? "종료" : `적합도 ${entry.score}점`}
+                        >
+                          {entry.phase === "closed" ? "종료" : `${entry.score}점`}
+                        </strong>
+                      )}
                       <div className="z-jacts">
                         <button
                           type="button"
@@ -1321,6 +1341,7 @@ export function JobsView() {
             </div>
 
             <p className="z-jmodal-sum">{selectedJob.job.summary}</p>
+            {selectedJob.eligible ? null : <p className="z-jwarn">{selectedJob.ineligibleReasons.join(" · ")}</p>}
             {(() => {
               const selectedAiRec =
                 shownRec?.recommendations.find((item) => item.jobId === selectedJob.job.id) ?? null;
@@ -1348,7 +1369,7 @@ export function JobsView() {
                     </div>
                     <div>
                       <dt>적합도</dt>
-                      <dd>{selectedJob.score}점</dd>
+                      <dd>{selectedJob.eligible ? `${selectedJob.score}점` : "대상 아님"}</dd>
                     </div>
                     {selectedAiRec ? (
                       <div>

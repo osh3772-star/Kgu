@@ -743,6 +743,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jwarn{margin-top:6px;font-size:14px;font-weight:700;color:#8A2C24}
 .zip .z-jitem-side{display:grid;justify-items:end;gap:10px}
 .zip .z-jscore{font-size:24px;font-weight:850;color:var(--navy);white-space:nowrap}
+.zip .z-jscore.z-off{font-size:16px;color:#8A2C24}
 .zip .z-jacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .zip .z-jitem .z-jtoggle{background:#fff}
 .zip .z-jitem .z-jtoggle:hover{background:var(--tape)}

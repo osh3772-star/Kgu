@@ -1,4 +1,5 @@
 import type { CareerSpecKey, JobRegion } from "./enums.ts";
+import { jobLimit, studentLimit, type JobLimitGroup } from "./job-limits.ts";
 import type { CareerProfile, JobPosting } from "./jobs.ts";
 import { rolesFromMajor } from "./major-roles.ts";
 
@@ -222,11 +223,15 @@ export const JOB_SCORE_PARTS: readonly { readonly label: string; readonly max: n
 const ROLE_WANTED = "희망 직무 일치";
 const ROLE_NEAR_MAJOR = "전공과 가까운 직무";
 
-/** 공고 하나와 학생의 비식별 커리어 프로필을 비교해 적합도(JOB_SCORE_PARTS)와 갭을 계산한다. */
+/**
+ * 공고 하나와 학생의 비식별 커리어 프로필을 비교해 적합도(JOB_SCORE_PARTS)와 갭을 계산한다.
+ * groups는 장애인·보훈처럼 정해진 사람만 뽑는 공고에 이 학생이 드는지 볼 때만 쓴다. 민감한 정보라 프로필에 넣지 않고 앱 안에서만 넘긴다.
+ */
 export function evaluateJobForStudent(
   job: JobPosting,
   profile: CareerProfile,
   nowIso: string,
+  groups: readonly JobLimitGroup[] = [],
 ): EvaluatedJob {
   const { phase, daysLeft } = computePhase(job, nowIso);
   const matched: string[] = [];
@@ -243,6 +248,22 @@ export function evaluateJobForStudent(
     !job.allowedStatuses.includes(profile.status)
   ) {
     ineligibleReasons.push(`학적 조건(${job.allowedStatuses.join("·")})과 달라요`);
+  }
+
+  const limit = jobLimit(job);
+  if (limit && !limit.groups.some((group) => groups.includes(group))) ineligibleReasons.push(limit.reason);
+
+  // 학적을 안 넣었어도 학년이 있으면 다니는 학생으로 본다
+  const status = profile.status ?? (profile.year === null ? null : "재학");
+  const closedTo = studentLimit(job);
+  if (
+    (status === "재학" && closedTo.enrolled) ||
+    (status === "휴학" && closedTo.onLeave) ||
+    (status === "졸업예정" && closedTo.graduating)
+  ) {
+    ineligibleReasons.push(`${status === "졸업예정" ? "졸업예정자는" : `${status}생은`} 지원할 수 없는 공고예요`);
+  } else if (closedTo.enrolled) {
+    checkItems.push("재학생을 받지 않는 공고예요. 지원할 수 있는지 확인");
   }
 
   if (job.minGpa !== null) {
@@ -453,8 +474,9 @@ export function rankJobPostings(
   jobs: readonly JobPosting[],
   profile: CareerProfile,
   nowIso: string,
+  groups: readonly JobLimitGroup[] = [],
 ): EvaluatedJob[] {
-  const evaluated = jobs.map((job) => evaluateJobForStudent(job, profile, nowIso));
+  const evaluated = jobs.map((job) => evaluateJobForStudent(job, profile, nowIso, groups));
   return evaluated.sort((a, b) => {
     const bucket = (item: EvaluatedJob): number => {
       if (item.phase === "closed") return 2;
@@ -480,7 +502,7 @@ export function computeSkillImpact(
   evaluated: readonly EvaluatedJob[],
   limit = 6,
 ): SkillImpactItem[] {
-  const open = evaluated.filter((item) => item.phase !== "closed");
+  const open = evaluated.filter((item) => item.phase !== "closed" && item.eligible);
   const near = open.filter((item) => item.matched.includes(ROLE_WANTED) || item.matched.includes(ROLE_NEAR_MAJOR));
   const nearImpact = countMissing(near);
   return (nearImpact.length > 0 ? nearImpact : countMissing(open)).slice(0, limit);

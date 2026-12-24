@@ -83,6 +83,7 @@ import {
   buildCareerProfilePayload,
   fetchLiveJobs,
   findMiraeJobkkiBenefitForItem,
+  jobLimitGroups,
   type JobsFeedResult,
 } from "@/lib/jobs-client";
 import {
@@ -236,8 +237,9 @@ export function MyView() {
         jobList,
         careerProfile,
         now === null ? "2026-12-20T09:00:00+09:00" : new Date(now).toISOString(),
+        jobLimitGroups(profile),
       ),
-    [jobList, careerProfile, now],
+    [jobList, careerProfile, now, profile],
   );
   const openRankedJobs = useMemo(
     () => rankedJobs.filter((entry) => entry.phase !== "closed"),

@@ -641,8 +641,9 @@ async function handleJobRecommend(
     );
   }
 
+  // 지원할 수 없는 공고(장애인 제한경쟁 등)는 후보에 넣지 않는다. 넣으면 AI가 추천 이유까지 지어 보여 준다
   const ranked = rankJobPostings(candidatePool, parsed.data.profile, nowIso)
-    .filter((entry) => entry.phase !== "closed")
+    .filter((entry) => entry.phase !== "closed" && entry.eligible)
     .slice(0, 12);
 
   if (ranked.length === 0) {

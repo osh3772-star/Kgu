@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { rankJobPostings } from "@kgu/shared";
+
 import { badDemoText, demoAiInputHash } from "../scripts/demo-job-ai-check.mts";
 import { DEMO_JOB_AI } from "../src/content/demo-job-ai.ts";
 import { createDemoStudentProfile } from "../src/content/demo-student.ts";
@@ -11,6 +13,7 @@ import {
   buildCareerProfilePayload,
   fetchLiveJobs,
   findMiraeJobkkiBenefitForItem,
+  jobLimitGroups,
   requestAiJobRecommendations,
   sanitizeCareerBio,
 } from "../src/lib/jobs-client.ts";
@@ -88,6 +91,17 @@ test("buildCareerProfilePayload는 PII 및 소득·취약계층 정보를 절대
   assert.deepEqual(payload.targetRoles, ["it_dev"]);
   assert.deepEqual(payload.specs, ["cert", "folio", "intern"]);
   assert.match(sanitizeCareerBio("연락처 010-1234-5678 a@b.co"), /연락처 제외/);
+  // 같은 정보라도 대상이 정해진 공고를 가릴 때는 화면 안에서만 쓴다
+  assert.deepEqual(jobLimitGroups(richProfile), ["disabled", "veteran", "basic", "singleParent"]);
+  assert.deepEqual(jobLimitGroups({ ...DEFAULT_PROFILE, nearPoor: true }), ["basic"]);
+  assert.deepEqual(jobLimitGroups(DEFAULT_PROFILE), []);
+});
+
+test("데모 학생의 예시 공고에는 지원할 수 없는 공고가 없다", () => {
+  const profile = createDemoStudentProfile();
+  const ranked = rankJobPostings(getDemoJobPostings(NOW), buildCareerProfilePayload(profile), new Date(NOW).toISOString(), jobLimitGroups(profile));
+  assert.ok(ranked.length > 0);
+  assert.deepEqual(ranked.filter((entry) => !entry.eligible).map((entry) => entry.job.title), []);
 });
 
 test("parsePlan과 mergePlans는 기존 저장값과 하위 호환되고 커리어 필드를 병합한다", () => {

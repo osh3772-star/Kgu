@@ -14,6 +14,7 @@ export * from "./ai-check.ts";
 export * from "./jev.ts";
 export * from "./jobs.ts";
 export * from "./major-roles.ts";
+export * from "./job-limits.ts";
 export * from "./job-matching.ts";
 export * from "./job-quality.ts";
 export * from "./job-alio.ts";
