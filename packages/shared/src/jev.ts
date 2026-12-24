@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { AI_CHECK_LOW, percent, type AiCheck, type AiCheckFact } from "./ai-check.ts";
-import type { ExplainRequest } from "./ai-explain.ts";
+import { isUnjudged, type ExplainRequest } from "./ai-explain.ts";
 import type { JobCategory } from "./enums.ts";
 
 /**
@@ -249,7 +249,13 @@ export function buildStudentJevRequest(
     `기간: ${scholarship.period || "표기 없음"}`,
     `설명: ${scholarship.desc || "표기 없음"}`,
     `필요 서류: ${scholarship.docs.length > 0 ? scholarship.docs.join(", ") : "표기 없음"}`,
-    `규칙 판정: ${input.eligible ? `신청 가능(적합도 ${input.fit ?? "-"})` : "현재 조건으로 어려움"}`,
+    `규칙 판정: ${
+      isUnjudged(input)
+        ? "앱이 대상 여부를 판정하지 못함(지역·소속·대상 제한을 공고에서 확인해야 함)"
+        : input.eligible
+          ? `신청 가능(적합도 ${input.fit})`
+          : "현재 조건으로 어려움"
+    }`,
   ];
   if (input.checks.length > 0) {
     lines.push("확인 결과:");

@@ -169,6 +169,8 @@ const JOBS_CACHE_TTL_SEC = 60;
 const JOB_RECOMMEND_CACHE_TTL_SEC = 6 * 60 * 60;
 const MAX_JOB_RECOMMEND_BODY_BYTES = 48 * 1024;
 const EXPLAIN_CACHE_TTL_SEC = 24 * 60 * 60;
+/** 설명 지시문을 바꾸면 올린다. 그대로 두면 예전 지시로 쓴 글이 하루 동안 저장된 채로 다시 나온다 */
+const EXPLAIN_PROMPT_VERSION = 2;
 const FIRECRAWL_TIMEOUT_MS = 10_000;
 const MAX_EXPLAIN_BODY_BYTES = 32 * 1024;
 /** 표 그림과 확대 칸 그림 두 장, 칸 위치까지 */
@@ -560,7 +562,7 @@ async function identifyCaller(
   return { ok: true, actorId, isGuest: true };
 }
 
-/** 인턴·취업 AI 맞춤 추천(로그인 하루 20회, 비로그인 1회 체험). */
+/** 인턴·취업 AI 맞춤 추천(로그인 하루 20회, 비로그인 브라우저마다 1회 체험). */
 async function handleJobRecommend(
   request: Request,
   env: Env,
@@ -577,13 +579,13 @@ async function handleJobRecommend(
 
   const perMin = checkRateLimit(
     isGuest ? `jobrec:guest:min:${actorId}` : `jobrec:min:${actorId}`,
-    isGuest ? 2 : 5,
+    5,
     60_000,
   );
   if (!perMin.ok) return rateLimitedResponse(perMin.retryAfterSec, cors);
   const perHour = checkRateLimit(
     isGuest ? `jobrec:guest:hr:${actorId}` : `jobrec:hr:${actorId}`,
-    isGuest ? 5 : 25,
+    isGuest ? 10 : 25,
     3_600_000,
   );
   if (!perHour.ok) return rateLimitedResponse(perHour.retryAfterSec, cors);
@@ -669,7 +671,7 @@ async function handleJobRecommend(
   });
   const cacheKey = `https://cache.jangak.internal/jobs-recommend/${await sha256Hex(cacheFingerprint)}`;
 
-  // 비로그인 체험은 캐시 적중 여부와 무관하게 하루 1회만 허용한다.
+  // 비로그인 체험은 캐시 적중 여부와 무관하게 센다. 화면은 브라우저마다 1회로 안내하고, 서버는 주소(IP)로 센다.
   let guestBudget: Extract<Awaited<ReturnType<typeof consumeAiDailyBudget>>, { readonly ok: true }> | null = null;
   if (isGuest) {
     if (!config) {
@@ -931,6 +933,7 @@ async function handleExplain(
 
   const config = readGeminiConfig(env);
   const explainFingerprint = JSON.stringify({
+    prompt: EXPLAIN_PROMPT_VERSION,
     model: config?.modelId ?? env.AI_MODEL_ID ?? "",
     reasoningEffort: config?.reasoningEffort ?? "",
     data: parsed.data,
@@ -1639,7 +1642,9 @@ export default {
       } catch (error) {
         return storeFailure(error, cors);
       }
-      const bodyText = JSON.stringify({ schedules: verified, count: verified.length });
+      // 누구나 보는 목록이다. 검수한 관리자의 계정 번호는 넣지 않는다
+      const schedules = verified.map((item) => ({ ...item, verifiedBy: undefined, updatedBy: undefined }));
+      const bodyText = JSON.stringify({ schedules, count: schedules.length });
       await writeEdgeCache(SCHEDULES_CACHE_KEY, bodyText, SCHEDULES_CACHE_TTL_SEC);
       return new Response(bodyText, {
         status: 200,

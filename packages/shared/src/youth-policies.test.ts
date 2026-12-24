@@ -213,6 +213,18 @@ test("rankYouthPolicies는 만료 정책을 빼고 내 지역·마감 임박 순
   );
 });
 
+test("마감이 가까워도 신청할 수 없는 다른 지역 정책은 내 지역 정책보다 뒤에 둔다", () => {
+  const mk = (raw: Record<string, unknown>) => {
+    const p = normalizeYouthPolicyRaw(raw, "2026-12-21T00:00:00Z");
+    assert.ok(p);
+    return p;
+  };
+  const ulsanSoon = mk({ plcyNo: "U1", plcyNm: "대학생 학자금대출 이자 지원", lclsfNm: "교육", zipCd: "31110", aplyYmd: "20261201 ~ 20261224" });
+  const suwonLater = mk({ plcyNo: "S1", plcyNm: "수원 청년 공간", lclsfNm: "참여", zipCd: "41110", aplyYmd: "20261201 ~ 20270601" });
+  const order = rankYouthPolicies([ulsanSoon, suwonLater], { region: "경기 수원시", today: "2026-12-21" }).map((item) => item.policy.plcyNo);
+  assert.deepEqual(order, ["S1", "U1"]);
+});
+
 test("시군구 범위·제목 오매칭·사업기간 D-day·연령 경계·금액 상한을 정확히 처리한다", () => {
   const mk = (raw: Record<string, unknown>) => {
     const p = normalizeYouthPolicyRaw(raw, "2026-12-21T00:00:00Z");
@@ -235,6 +247,13 @@ test("시군구 범위·제목 오매칭·사업기간 D-day·연령 경계·금
     rankYouthPolicies([seongnam], { region: "경기", onlyMyRegion: true, today: "2026-12-21" }).length,
     0,
   );
+  // 다른 지역을 숨겨도 내 시·도의 시·군 정책은 확인 표시를 붙여 남긴다
+  const near = rankYouthPolicies([seongnam], { region: "경기", hideOtherRegions: true, today: "2026-12-21" });
+  assert.equal(near[0]?.regionTier, 1);
+  assert.ok(near[0]?.matchTags.includes("사는 시·군 확인"));
+  assert.equal(rankYouthPolicies([seongnam], { region: "부산", hideOtherRegions: true, today: "2026-12-21" }).length, 0);
+  // 사는 곳을 모르면 아무것도 숨기지 않는다
+  assert.equal(rankYouthPolicies([seongnam], { hideOtherRegions: true, today: "2026-12-21" }).length, 1);
   // 성남 학생에게는 '내 지역'이 붙는다
   assert.equal(
     rankYouthPolicies([seongnam], { region: "성남시", today: "2026-12-21" })[0]?.regionMatched,

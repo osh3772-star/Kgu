@@ -11,6 +11,7 @@ const PAGE_NAMES: Readonly<Record<string, string>> = {
   "/jobs": "인턴·취업",
   "/timetable": "시간표",
   "/contact": "문의하기",
+  "/making": "만든 과정",
   "/privacy": "개인정보처리방침",
   "/terms": "이용약관",
   ...Object.fromEntries(Object.values(SCREENS).map((screen) => [screen.path, screen.navLabel])),

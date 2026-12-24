@@ -1,9 +1,11 @@
-import type { ExplainRequest } from "@kgu/shared";
+import { isUnjudged, type ExplainRequest } from "@kgu/shared";
 import { useEffect, useState } from "react";
 
 import { NavLink, Shape } from "@/components/site/nav-link";
 import { Sentences, Units } from "@/components/site/readable-text";
+import { DEMO_EXPLAIN_AI } from "@/content/demo-explain-ai";
 import type { EasyExplanation } from "@/content/easy-explanations";
+import { storedExplanation } from "@/lib/demo-explain-ai";
 import { requestAiExplanation, type AiExplainResult } from "@/lib/explain-client";
 import { getSupabase } from "@/lib/supabase";
 import { useManager } from "@/state/manager-store";
@@ -55,7 +57,7 @@ export function AiExplainPanel({
   readonly onCloseDialog?: () => void;
 }) {
   const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
-  const { state, setProfile } = useManager();
+  const { state, setProfile, isDemoPreset } = useManager();
   const savedConsent = state.profile.aiExplainConsent;
 
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
@@ -104,6 +106,11 @@ export function AiExplainPanel({
   }, [cacheKey]);
 
   const needsConsentCheck = savedConsent === "" && !confirmed;
+  /** 데모 학생이 같은 공고를 볼 때 보여 줄, 실제 AI로 미리 받아 둔 결과. AI를 부르지 않는다 */
+  const stored = isDemoPreset ? storedExplanation(DEMO_EXPLAIN_AI, cacheKey, payload) : null;
+  const shown = result ?? stored;
+  /** 앱이 대상인지 판정하지 않은 공고에는 "도전 적합도"를 보여 주지 않는다 */
+  const unjudged = isUnjudged(payload);
 
   const handleRun = async () => {
     if (needsConsentCheck) {
@@ -150,41 +157,48 @@ export function AiExplainPanel({
         <Shape kind="c" /> <b>AI 쉽게 보기 · Jev 재확인</b>
       </div>
 
-      {result ? (
+      {shown ? (
         <div className="ai-body">
-          {result.jevCheck ? (
+          {shown.jevCheck ? (
             <div
-              className={`ai-jev${result.jevCheck.cautionNote ? " warn" : ""}`}
+              className={`ai-jev${shown.jevCheck.cautionNote ? " warn" : ""}`}
               aria-label="Jev 판정 요약"
             >
               <div className="ai-jev-head">
-                <span className={`tag ${result.jevCheck.worthApplying >= 0.7 ? "ok" : "warn"}`}>
-                  {result.jevCheck.verdictLabel}
+                <span className={`tag ${!unjudged && shown.jevCheck.worthApplying >= 0.7 ? "ok" : "warn"}`}>
+                  {unjudged ? "대상인지 먼저 확인해 주세요" : shown.jevCheck.verdictLabel}
                 </span>
-                {result.jevCheck.priority ? (
-                  <span className="tag gray">우선 행동: {result.jevCheck.priority.choice}</span>
+                {shown.jevCheck.priority ? (
+                  <span className="tag gray">우선 행동: {shown.jevCheck.priority.choice}</span>
                 ) : null}
               </div>
-              <p className="meta small ai-jev-meta">
-                <Units
-                  text={`도전 적합도 ${Math.round(result.jevCheck.worthApplying * 100)}% · 원문 추가 확인 필요도 ${Math.round(result.jevCheck.needsExtraCheck * 100)}%`}
-                />
-              </p>
-              {result.jevCheck.cautionNote ? (
-                <p className="ai-caution">{result.jevCheck.cautionNote}</p>
+              {unjudged ? null : (
+                <p className="meta small ai-jev-meta">
+                  <Units
+                    text={`도전 적합도 ${Math.round(shown.jevCheck.worthApplying * 100)}% · 원문 추가 확인 필요도 ${Math.round(shown.jevCheck.needsExtraCheck * 100)}%`}
+                  />
+                </p>
+              )}
+              {shown.jevCheck.cautionNote ? (
+                <p className="ai-caution">{shown.jevCheck.cautionNote}</p>
               ) : null}
             </div>
           ) : null}
 
           <p>
             <span className="tag">AI로 생성됨</span>
+            {result ? null : <span className="meta small"> 미리 받아 둔 예시 결과예요</span>}
           </p>
-          <ExplainBody explanation={result.explanation} />
+          <ExplainBody explanation={shown.explanation} />
           <p className="meta small">
-            {resultUsedProfile
-              ? "공고 내용과 비식별 조건만 바탕으로 정리했어요"
-              : "공고 내용만 바탕으로 정리했어요(내 조건 요약 미전송)"}
-            {result.cached ? " (저장된 결과)" : ""}. 최종 자격과 일정은 공고 원문에서 꼭 확인하세요.
+            {result
+              ? `${
+                  resultUsedProfile
+                    ? "공고 내용과 비식별 조건만 바탕으로 정리했어요"
+                    : "공고 내용만 바탕으로 정리했어요(내 조건 요약 미전송)"
+                }${result.cached ? " (저장된 결과)" : ""}`
+              : `이 공고와 예시 학생의 조건으로 ${stored?.generatedAt.replaceAll("-", ".")}에 받은 결과예요. Solar AI가 쓰고 Jev AI가 한 번 더 확인했어요. 내 조건으로는 로그인하고 받아 볼 수 있어요`}
+            . 최종 자격과 일정은 공고 원문에서 꼭 확인하세요.
           </p>
         </div>
       ) : (

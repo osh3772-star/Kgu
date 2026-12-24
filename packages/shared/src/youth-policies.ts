@@ -674,6 +674,8 @@ export type YouthPolicyFilter = {
   readonly query?: string;
   /** 내 지역 + 전국 정책만 보기 */
   readonly onlyMyRegion?: boolean;
+  /** 사는 곳을 알 때 다른 시·도 정책을 뺀다. 내 시·도의 시·군 정책은 "사는 시·군 확인"을 붙여 남긴다 */
+  readonly hideOtherRegions?: boolean;
   /** 14일 이내 신청 마감 임박만 보기(사업기간 종료일은 제외) */
   readonly onlyUrgent?: boolean;
   /** 한국 시간 오늘 날짜(YYYY-MM-DD) */
@@ -767,6 +769,8 @@ export type RankedYouthPolicy = {
   readonly score: number;
   readonly daysLeft: number | null;
   readonly regionMatched: boolean;
+  /** 0: 내 지역·전국 · 1: 내 시·도의 다른 시·군 정책(그 시·군에 살면 신청) · 2: 다른 지역. 사는 곳을 모르면 0 */
+  readonly regionTier: 0 | 1 | 2;
   readonly matchTags: readonly string[];
 };
 
@@ -813,7 +817,7 @@ export function extractStudentRegionKeys(region?: string, campus?: string): stri
 const COLLEGE_BOOST_PATTERN = /교육|주거|금융|복지|문화/;
 const COLLEGE_KEYWORDS = /대학생|장학|학자금|월세|기숙사|등록금|취업|인턴|청년수당|교통비|자격증|어학/;
 
-/** 온통청년 정책을 학생 지역·연령·관심 분야·마감 임박 순으로 걸러 정렬한다. */
+/** 온통청년 정책을 거르고, 신청할 수 있는 지역 → 지역·관심 분야·마감 임박 점수 순으로 정렬한다. */
 export function rankYouthPolicies(
   items: readonly YouthPolicy[],
   filter: YouthPolicyFilter,
@@ -893,8 +897,13 @@ export function rankYouthPolicies(
       }
     }
     const regionMatched = policy.isNationwide || regionDirectHit;
+    const regionTier =
+      regionMatched || studentKeys.length === 0 ? 0 : scopeInfo.sidoNames.some((sido) => studentKeys.includes(sido)) ? 1 : 2;
 
     if (filter.onlyMyRegion && studentKeys.length > 0 && !regionMatched) {
+      continue;
+    }
+    if (filter.hideOtherRegions && regionTier === 2) {
       continue;
     }
 
@@ -907,6 +916,9 @@ export function rankYouthPolicies(
     } else if (policy.isNationwide) {
       score += 30;
       matchTags.push("전국");
+    }
+    if (regionTier === 1) {
+      matchTags.push("사는 시·군 확인");
     }
     if (ageBoundaryCheck) {
       matchTags.push("연령 확인");
@@ -942,11 +954,14 @@ export function rankYouthPolicies(
       score,
       daysLeft,
       regionMatched,
+      regionTier,
       matchTags: matchTags.slice(0, 3),
     });
   }
 
   out.sort((a, b) => {
+    // 사는 곳을 알면 신청할 수 있는 정책을 늘 먼저 둔다. 점수만 보면 마감이 가까운 다른 지역 정책이 앞섰다
+    if (a.regionTier !== b.regionTier) return a.regionTier - b.regionTier;
     if (b.score !== a.score) return b.score - a.score;
     const aEnd = a.policy.endDate ?? "9999-12-31";
     const bEnd = b.policy.endDate ?? "9999-12-31";

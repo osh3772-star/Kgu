@@ -331,6 +331,8 @@ export type ScholarshipRules = {
    * 평점 환산은 학교가 하므로 평점만으로 확실할 때만 판정하고, 애매하면 확인으로 남긴다. 장애 학생은 성적·이수학점을 보지 않는다.
    */
   readonly minPercentile?: { readonly base: number; readonly lowIncome: number };
+  /** 여러 학기 평균 평점 기준(예: 직전 2개 학기 평균 4.0/4.5). 앱은 직전 학기만 알아서 확인으로 남긴다 */
+  readonly averageGpa?: { readonly semesters: number; readonly min: number; readonly scale: GpaScale };
   /** 이 학기에 재학(복학)하면 받을 수 있다. 휴학·졸업예정이어도 빼지 않고 확인으로 남긴다. 예: "2027년 1학기" */
   readonly enrolledIn?: string;
   /** 공고에 안 된다는 말이 없는 학적. 빼지 않고 확인으로 남긴다(공고에 없는 조건을 만들지 않는다) */
@@ -778,6 +780,21 @@ export function evaluateScholarship(
         const warned = bracket !== null && bracket <= 3 ? " · 1~3구간은 70점대여도 2회까지 받을 수 있어요" : "";
         add("need", `직전학기 백분위 ${target}점 이상인지 성적증명서에서 확인해 주세요 (평점 ${gpa}/${max})${warned}`);
       }
+    }
+  }
+
+  if (rules.averageGpa) {
+    const { semesters, min, scale } = rules.averageGpa;
+    const gpa = num(profile.gpa);
+    const max = num(profile.gpaMax) ?? 4.5;
+    const label = `최근 ${semesters}개 학기 평균 ${formatGpa(min)}/${scale} 이상`;
+    if (gpa === null) {
+      add("need", `${label}인지 확인해 주세요`);
+    } else if ((gpa / max + semesters - 1) / semesters < min / Number(scale) - 1e-9) {
+      // 나머지 학기가 만점이어도 평균이 모자란다
+      add("fail", `${label} 필요 (직전 학기 ${gpa}/${max})`);
+    } else {
+      add("need", `${label}인지 확인해 주세요 (직전 학기는 ${gpa}/${max})`);
     }
   }
 
@@ -1528,6 +1545,40 @@ function rulesFromTarget(target: CalendarScheduleItem["target"]): ScholarshipRul
   };
 }
 
+/** 공고에 적힌 학자금 지원구간 이름: 가(1~3) · 나(4~6) · 다(7~8) · 라(9) */
+const BRACKET_LETTERS: Readonly<Record<string, number>> = { 가: 3, 나: 6, 다: 8, 라: 9 };
+
+/**
+ * 검수한 공고의 자격 문장에서 소득·성적 기준을 읽는다. 조건 칸(target)에 옮긴 값이 있으면 그 값이 먼저다.
+ * 문장에는 있는데 칸에 없던 조건 때문에, 대상이 아닌 학생에게 '적합도 중'을 준 적이 있다(2026-12-24 운영에서 확인).
+ * 우대·우선·제외 문장과 "또는"으로 다른 길을 열어 둔 문장은 읽지 않는다. 받을 수 있는 학생을 빼는 쪽이 더 나쁘다.
+ */
+export function rulesFromEligibility(
+  lines: readonly string[],
+  target: CalendarScheduleItem["target"],
+): Pick<ScholarshipRules, "maxBracket" | "minPercentile" | "averageGpa"> {
+  const out: { -readonly [K in "maxBracket" | "minPercentile" | "averageGpa"]?: ScholarshipRules[K] } = {};
+  for (const line of lines) {
+    if (/우대|우선|가점|제외|또는/.test(line)) continue;
+    const bracket = line.match(/(?:지원\s*구간|소득)[^0-9가나다라]*(?:([가나다라])\s*구간|(\d{1,2})\s*(?:구간|분위))['"’”]?\s*이하/);
+    if (bracket && target.maxIncomeBand === undefined) {
+      const value = bracket[1] ? BRACKET_LETTERS[bracket[1]] : Number(bracket[2]);
+      if (value !== undefined && value <= 10) out.maxBracket = value;
+    }
+    const average = line.match(/(?:직전|최근)\s*(\d)\s*개?\s*학기\D*평[점균]\D*?(\d(?:\.\d+)?)\s*(?:\/\s*4\.[35]\s*)?이상/);
+    const scale = line.match(/\/\s*(4\.[35])|(4\.[35])\s*만점/);
+    if (average && scale && Number(average[1]) > 1) {
+      out.averageGpa = { semesters: Number(average[1]), min: Number(average[2]), scale: (scale[1] ?? scale[2]) as GpaScale };
+    }
+    const percentile = line.match(/직전\s*(?:정규\s*)?학기[^0-9]*백분위\s*(\d{2,3})\s*점/);
+    // 80점을 넘는 기준은 평점만으로 확실히 판정할 수 없어 읽지 않는다
+    if (percentile && target.minGpa === undefined && Number(percentile[1]) <= 80) {
+      out.minPercentile = { base: Number(percentile[1]), lowIncome: Number(percentile[1]) };
+    }
+  }
+  return out;
+}
+
 /**
  * 장학팀이 대표 카드에 직접 연결해 승인한 공고(catalogKey)의 내용을 카드에 덮어쓴다.
  * 공고에 적힌 것만 바꾸고 나머지는 카드의 공식 기준을 그대로 쓴다. 이름으로 짐작해 이은 공고에는 쓰지 않는다.
@@ -1615,6 +1666,7 @@ export function scheduleToScholarship(item: CalendarScheduleItem): Scholarship {
     ...(target.note?.trim() ? { confirm: target.note.trim() } : {}),
     rules: {
       ...statusRuleOf(item),
+      ...rulesFromEligibility(item.eligibility ?? [], target),
       ...rulesFromTarget(target),
       ...(criteriaKnown ? {} : { unverifiedCriteria: true }),
     },

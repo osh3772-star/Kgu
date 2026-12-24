@@ -66,7 +66,8 @@ export function YouthPoliciesSection({
   const state = useYouthPolicies();
   const [category, setCategory] = useState<string>("전체");
   const [query, setQuery] = useState("");
-  const [onlyMyRegion, setOnlyMyRegion] = useState(false);
+  /** 사는 곳을 알면 다른 지역 정책은 접어 둔다 */
+  const [showOther, setShowOther] = useState(false);
   const [onlyUrgent, setOnlyUrgent] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [detail, setDetail] = useState<YouthPolicy | null>(null);
@@ -87,11 +88,11 @@ export function YouthPoliciesSection({
         ageRange: studentAgeRange,
         category,
         query,
-        onlyMyRegion,
+        hideOtherRegions: !showOther,
         onlyUrgent,
         today,
       }),
-    [items, profile.region, profile.campus, studentAgeRange, category, query, onlyMyRegion, onlyUrgent, today],
+    [items, profile.region, profile.campus, studentAgeRange, category, query, showOther, onlyUrgent, today],
   );
 
   if (state.status === "off") return null;
@@ -125,18 +126,19 @@ export function YouthPoliciesSection({
         <p className="yp-hint">
           {studentRegionKeys.length > 0 ? (
             <>
-              내 지역 기준(<strong>{studentRegionKeys.join(" · ")}</strong>)과 전국 정책
+              <strong>{studentRegionKeys.join(" · ")}</strong> 정책과 전국 정책
+              {showOther ? "을 먼저 보여 줘요." : "만 보여 줘요."} 시·군 정책은 그곳에 살 때 신청할 수 있어요.
             </>
-          ) : (
-            "전국 정책"
-          )}
+          ) : null}
           {studentAgeRange !== null ? (
             <>
               {" "}
-              · <strong>{profile.birthYear}년생(만 {studentAgeRange[0]}~{studentAgeRange[1]}세)</strong> 기준
+              <strong>
+                {profile.birthYear}년생(만 {studentAgeRange[0]}~{studentAgeRange[1]}세)
+              </strong>
+              에 맞지 않는 정책은 뺐어요.
             </>
           ) : null}
-          으로 먼저 보여 주고 있어요.
         </p>
       ) : null}
 
@@ -177,13 +179,13 @@ export function YouthPoliciesSection({
                 <button
                   type="button"
                   className="pill"
-                  aria-pressed={onlyMyRegion}
+                  aria-pressed={showOther}
                   onClick={() => {
-                    setOnlyMyRegion((prev) => !prev);
+                    setShowOther((prev) => !prev);
                     setShowAll(false);
                   }}
                 >
-                  내 지역·전국만
+                  다른 지역도 보기
                 </button>
               ) : null}
               <button
@@ -225,7 +227,7 @@ export function YouthPoliciesSection({
                   onClick={() => {
                     setCategory("전체");
                     setQuery("");
-                    setOnlyMyRegion(false);
+                    setShowOther(true);
                     setOnlyUrgent(false);
                   }}
                 >

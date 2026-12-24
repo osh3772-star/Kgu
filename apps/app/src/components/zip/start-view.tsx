@@ -37,6 +37,16 @@ const STEP: Readonly<
   earned: { topic: "credits", name: "들은 학점", title: "지금까지 몇 학점 들었어요?", why: "졸업까지 남은 학점과 학기 계획을 계산해요." },
 };
 
+/** 이보다 오래 걸렸으면 자리를 비운 것으로 보고 걸린 시간을 말하지 않는다 */
+const TOOK_MAX_SECONDS = 600;
+
+/** 41 → "41초", 95 → "1분 35초" */
+function spentText(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return minutes === 0 ? `${rest}초` : rest === 0 ? `${minutes}분` : `${minutes}분 ${rest}초`;
+}
+
 /** 입학년도 고르기: 최근 7년 */
 const ADMISSION_YEARS: readonly string[] = Array.from({ length: 7 }, (_, index) => String(2026 - index));
 
@@ -83,6 +93,9 @@ export function StartView() {
   const [major, setMajor] = useState("");
   const [earned, setEarned] = useState("");
   const [moved, setMoved] = useState(0);
+  /** 질문 세 개를 끝내는 데 실제로 걸린 시간(초). 처음부터 끝까지 이번에 답했을 때만 잰다 */
+  const [took, setTook] = useState<number | null>(null);
+  const startedAt = useRef<number | null>(null);
   const loaded = useRef(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -92,7 +105,9 @@ export function StartView() {
   useEffect(() => {
     if (!ready || loaded.current) return;
     loaded.current = true;
-    setAt(firstOpen(profile));
+    const first = firstOpen(profile);
+    if (first === 0) startedAt.current = performance.now();
+    setAt(first);
     setMajor(profile.major);
     setEarned(profile.plan.earned !== null && !profile.plan.guessed ? String(profile.plan.earned) : "");
   }, [ready, profile]);
@@ -128,6 +143,12 @@ export function StartView() {
   const next = (patch: Partial<ManagerProfile> = {}): void => {
     const last = at === STEPS.length - 1;
     if (last) {
+      if (startedAt.current !== null) {
+        const seconds = Math.max(1, Math.round((performance.now() - startedAt.current) / 1000));
+        // 화면을 켜 두고 자리를 비운 시간은 걸린 시간이 아니다
+        setTook(seconds <= TOOK_MAX_SECONDS ? seconds : null);
+        startedAt.current = null;
+      }
       const plan = patch.plan ?? profile.plan;
       setProfile({ ...patch, plan: { ...plan, answered: true } });
     } else if (Object.keys(patch).length > 0) {
@@ -201,6 +222,11 @@ export function StartView() {
             <h1 id="screen-title-start" tabIndex={-1} ref={titleRef}>
               벌써 이만큼 나왔어요
             </h1>
+            {took !== null && evaluations ? (
+              <p className="z-took">
+                질문 3개에 <b>{spentText(took)}</b> 걸렸어요. 그사이 장학금 <b>{evaluations.length}개</b>의 조건을 대신 맞춰 봤어요.
+              </p>
+            ) : null}
             <p className="z-hint">
               {locked.length > 0 ? `${locked.length}가지만 더 넣으면 나머지도 열려요.` : "필요한 정보를 다 넣었어요."}
             </p>

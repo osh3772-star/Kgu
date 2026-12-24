@@ -866,6 +866,48 @@ test("글로 적힌 자격이 정리된 규칙보다 많은 공고는 상이 되
   assert.equal(evaluateScholarship(noted, student()).fit, "중");
 });
 
+test("공고의 자격 문장에 적힌 소득·성적 기준을 판정에 쓴다", () => {
+  const schedule = {
+    id: "lines-1",
+    kind: "scholarship" as const,
+    title: "재단 장학생 모집",
+    startsAt: null,
+    endsAt: "2027-01-15T23:59:00+09:00",
+    amount: null,
+    summary: "",
+    evidenceQuote: "",
+    sourceUrl: "https://example.test/lines",
+    sourceLabel: "관리자 검수",
+    status: "verified" as const,
+    target: {},
+    verifiedAt: "2026-12-20T09:00:00+09:00",
+  };
+  const judge = (eligibility: string[], patch: Partial<ManagerProfile> = {}, target: object = {}) =>
+    evaluateScholarship(scheduleToScholarship({ ...schedule, eligibility, target }), student(patch));
+  const texts = (evaluation: ReturnType<typeof judge>) => evaluation.gaps.map((gap) => gap.text);
+
+  // 2026-12-24 운영 공고: 5구간 학생에게 '가 구간 이하' 장학금이 '적합도 중'으로 나왔다
+  const letter = ["2027년 1학기 기준 3학년 1학기 진학 예정자", "학자금 지원구간 '가 구간' 이하"];
+  assert.equal(judge(letter, { bracket: "5" }).eligible, false);
+  assert.ok(texts(judge(letter, { bracket: "5" })).includes("소득 3구간 이하 대상 (지금 5구간)"));
+  assert.equal(judge(letter, { bracket: "3" }).eligible, true);
+  assert.equal(judge(["소득 8구간 이하"], { bracket: "9" }).eligible, false);
+
+  // 직전 학기만 아는데 두 학기 평균을 요구하면 확인으로 남기고, 나머지가 만점이어도 모자라면 뺀다
+  const average = ["직전 2개 학기 평점 평균 4.0 이상 (4.5 만점 기준)"];
+  assert.ok(texts(judge(average, { gpa: "3.85" })).some((text) => text.includes("최근 2개 학기 평균 4.0/4.5 이상인지 확인해 주세요")));
+  assert.equal(judge(average, { gpa: "3.4" }).eligible, false);
+  assert.equal(judge(average, { gpa: "4.3" }).eligible, true);
+
+  assert.ok(judge(["직전 학기 백분위 70점"]).checks.some((check) => check.tone === "pass" && check.text.includes("백분위 70점")));
+
+  // 우대·제외·다른 길이 있는 문장은 조건으로 읽지 않는다. 조건 칸에 적은 값이 있으면 그 값이 먼저다
+  for (const line of ["소득 3구간 이하 우대", "소득 3구간 이하 우선 선발", "소득 3구간 이하 또는 한부모가족", "학자금 지원구간 1구간 이하는 제외", "경제적 여건이 어려운 자"]) {
+    assert.equal(judge([line], { bracket: "7" }).eligible, true, line);
+  }
+  assert.equal(judge(["소득 3구간 이하"], { bracket: "7" }, { maxIncomeBand: 8 }).eligible, true);
+});
+
 test("장학팀이 카드에 연결해 승인한 공고는 날짜뿐 아니라 금액·조건·서류도 바꾼다", () => {
   const notice = {
     id: "linked-1",

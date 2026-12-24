@@ -1,12 +1,14 @@
+import { checkNotice } from "@kgu/shared/notice-assist";
 import { useRouter, type Href } from "expo-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Dropdown } from "@/components/site/dropdown";
-import { NavLink } from "@/components/site/nav-link";
+import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
 import { CertThread } from "@/components/zip/cert-path";
 import { FitBoard } from "@/components/zip/fit-board";
 import { DeskCalendar, HeroBag, Sticker, TermList, useNow, ZipStyle } from "@/components/zip/parts";
+import { DEMO_NOTICE_TITLE, demoNotice } from "@/content/demo-notice";
 import { SCHOLARSHIP_CATALOG } from "@/content/scholarship-catalog";
 import {
   CAREER_SPECS,
@@ -15,8 +17,11 @@ import {
   DEMO_JOBS,
   DEMO_MAJORS,
   DEMO_STUDENT,
+  HOW_EXAMPLE,
   MY_CTA,
   START_CTA,
+  TIME_AFTER,
+  TIME_BEFORE,
   TOPICS,
   TYPICAL_EARNED,
   USUAL_PLACES,
@@ -57,6 +62,9 @@ import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
 
 const LOGO = <img src="/zip/logo.webp" width={372} height={107} alt={ZIP_NAME} />;
+/** 장학팀 화면이 가상 공지를 점검한 결과. 체험 화면(/admin)과 같은 규칙으로 센다 */
+const NOTICE_ITEMS = checkNotice(demoNotice(new Set()));
+const NOTICE_GAPS = NOTICE_ITEMS.filter((item) => item.state !== "ok");
 /** 무엇을 해 주는지 한 줄씩. 첫 화면 목록과 아래 섹션 제목이 같은 말을 쓴다 */
 const DOES: Readonly<Record<TopicKey, string>> = {
   credits: "졸업까지 남은 학점을 학기별로 나눠 줘요",
@@ -285,6 +293,36 @@ export function LandingView() {
                 <p>조건을 대신 맞춰 보고 장학금과 남은 학점, 인턴·취업, 마감일을 한 화면에 보여 줘요.</p>
               </div>
             </div>
+            <div className="z-vs-time">
+              <div>
+                <strong>
+                  <span className="z-nw">직접 재 보니</span>{" "}
+                  <span className="z-nw">
+                    {TIME_BEFORE}분이 {TIME_AFTER}분으로 줄었어요
+                  </span>
+                </strong>
+                <p>
+                  내 정보를 정리하고 장학금 9개와 공고 8건에서 맞는 것을 고른 시간이에요.{" "}
+                  <NavLink href="/making">자세히 보기</NavLink>
+                </p>
+              </div>
+              <dl>
+                <div>
+                  <dt>직접</dt>
+                  <dd>
+                    <i style={{ flexGrow: TIME_BEFORE }} />
+                    <b>{TIME_BEFORE}분</b>
+                  </dd>
+                </div>
+                <div>
+                  <dt>{ZIP_NAME}</dt>
+                  <dd>
+                    <i style={{ flexGrow: TIME_AFTER }} />
+                    <b style={{ flexGrow: TIME_BEFORE - TIME_AFTER }}>{TIME_AFTER}분</b>
+                  </dd>
+                </div>
+              </dl>
+            </div>
             <p className="z-vs-note">
               일정은 <NavLink href="/calendar">캘린더</NavLink>에 모으고, 에브리타임{" "}
               <NavLink href="/timetable">시간표</NavLink>는 캡처로 옮겨요. 신청은 각 사이트에서 해요.
@@ -493,6 +531,78 @@ export function LandingView() {
               )}
             />
           </div>
+          {nextLink("#how", "AI가 하는 일")}
+        </section>
+
+        <section className="z-how" id="how" aria-labelledby="zip-how">
+          <div className="z-in">
+            <div>
+              <h2 id="zip-how">
+                <span>판정은 규칙이,</span> <span>글은 AI가,</span> <span>공개는 사람이 해요</span>
+              </h2>
+              <p>AI가 자격을 정하지 않아요. 그래서 왜 맞고 무엇을 더 확인할지 늘 보여 줄 수 있어요.</p>
+              <NavLink className="z-src" href="/making">
+                만든 과정과 빌드로그 보기
+              </NavLink>
+            </div>
+            <div className="z-slip">
+              <p>
+                <strong>{HOW_EXAMPLE.name}</strong>
+                <span>실제 공지를 예시 학생 조건으로 본 결과예요</span>
+              </p>
+              <dl>
+                <div>
+                  <dt>규칙</dt>
+                  <dd>
+                    {HOW_EXAMPLE.rule.split(" (")[0]} <b className="z-nw">({HOW_EXAMPLE.rule.split(" (")[1]}</b>
+                    <span>조건에 맞아요. 교수 추천은 더 확인해야 해서 적합도 {HOW_EXAMPLE.fit}이에요</span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>AI</dt>
+                  <dd>
+                    “{HOW_EXAMPLE.ai}”<span>AI로 생성됨</span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>사람</dt>
+                  <dd>
+                    공지 원문과 맞춰 보고 공개했어요.
+                    <span>
+                      <ExternalLink href={HOW_EXAMPLE.sourceUrl} label={`${HOW_EXAMPLE.name} 원문 보기 (새 탭)`}>
+                        원문 보기
+                      </ExternalLink>
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+          <div className="z-in">
+            <div>
+              <h3>장학팀은 공지를 붙여 넣기만 하면 돼요</h3>
+              <p>학생이 다시 물어볼 내용을 미리 찾아 주고, 학생 화면과 안내 글까지 만들어요.</p>
+              <NavLink className="z-btn z-o" href="/admin">
+                장학팀 화면 체험하기
+              </NavLink>
+            </div>
+            <div className="z-slip z-slip-gaps">
+              <p>
+                <strong>
+                  {NOTICE_ITEMS.length}가지 중 {NOTICE_GAPS.length}가지가 없거나 모자라요
+                </strong>
+                <span>{DEMO_NOTICE_TITLE}</span>
+              </p>
+              <dl>
+                {NOTICE_GAPS.map((item) => (
+                  <div key={item.key}>
+                    <dt>{screenText(item.label)}</dt>
+                    <dd>{item.state === "missing" ? "없음" : "모자람"}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </div>
           {nextLink("#go", "이제 내 차례")}
         </section>
 
@@ -504,11 +614,6 @@ export function LandingView() {
               <li>
                 <NavLink href="/vault">서류함</NavLink>에 직접 올리는 파일은 예외예요. 등본·통장 사본은 번호를 가리고 올려
                 주세요. 로그인하면 해외 업체(Supabase) 서버에 나만 볼 수 있게 저장돼요.
-              </li>
-              <li>모르는 질문은 건너뛰어도 돼요. 아는 만큼만 채워져요.</li>
-              <li>
-                AI가 읽은 학교 공지는 사람이 원문과 맞춰 본 뒤에만 공개해요.{" "}
-                <NavLink href="/admin">장학팀 화면</NavLink>을 가상 공지로 체험해 볼 수 있어요.
               </li>
               <li>
                 <NavLink href="/login">로그인</NavLink>하면 폰·PC 어디서든 이어 보고, 인턴·취업 AI 추천도 하루 20회까지 받아요.
@@ -579,8 +684,9 @@ export function LandingView() {
           <NavLink href="/terms">이용약관</NavLink>
           <NavLink href="/contact">문의하기</NavLink>
           <NavLink href="/admin">장학팀 화면</NavLink>
+          <NavLink href="/making">만든 과정</NavLink>
         </nav>
-        <small className="z-copy">© 2026 대학생zip</small>
+        <small className="z-copy">© 2026 대학생zip · 사이트의 그림은 AI로 생성됨(Gemini)</small>
       </footer>
       <div className="z-dock">{cta}</div>
     </div>

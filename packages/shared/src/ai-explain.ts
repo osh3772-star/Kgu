@@ -40,6 +40,20 @@ export const explainRequestSchema = z.object({
 
 export type ExplainRequest = z.infer<typeof explainRequestSchema>;
 
+/**
+ * 앱이 대상 여부를 판정하지 않은 요청인지(공공데이터 공고, 공고 내용만 보내기, 재단마다 조건이 다른 유형).
+ * 이런 공고에는 지역·소속 제한이 빠져 있어서 "신청 가능"이라고 말하면 안 된다. 화물차 운전자 자녀 장학금을
+ * 모든 학생에게 "신청 가능"이라고 쓴 적이 있다(2026-12-24 확인).
+ */
+export function isUnjudged(input: Pick<ExplainRequest, "eligible" | "fit">): boolean {
+  return input.eligible && input.fit === null;
+}
+
+/** 판정하지 않은 공고의 설명이 신청할 수 있다고 단정했는지 본다. "신청 가능 여부", "신청할 수 있는지"는 단정이 아니다 */
+export function claimsEligible(written: string): boolean {
+  return /신청\s*(?:이\s*)?가능(?!\s*(?:여부|한지|한\s*지|성|기간|대상))|신청할\s*수\s*있(?!는지|을지|는\s*(?:사람|학생|대상|조건|기간|곳))/.test(written);
+}
+
 const answerText = (max: number) =>
   z
     .string()

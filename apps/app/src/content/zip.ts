@@ -62,6 +62,31 @@ export const USUAL_PLACES = [
   "인턴 사이트",
 ] as const;
 
+/** 같은 일을 직접 할 때와 여기서 할 때 걸린 시간(분). 팀이 직접 잰 값이다(docs/making.md). 다시 재면 두 곳을 같이 바꾼다. */
+export const TIME_ROWS = [
+  { task: "내 정보 정리하기", before: 10, after: 5, did: "평점, 소득구간, 자격증을 찾아 적기" },
+  { task: "받을 수 있는 장학금 찾기", before: 30, after: 3, did: "장학금 9개의 조건을 내 정보와 맞춰 보기" },
+  { task: "내게 맞는 채용공고 고르기", before: 24, after: 5, did: "공고 8건을 읽고 맞는 순서로 고르기" },
+] as const;
+export const TIME_BEFORE = TIME_ROWS.reduce((sum, row) => sum + row.before, 0);
+export const TIME_AFTER = TIME_ROWS.reduce((sum, row) => sum + row.after, 0);
+
+/**
+ * 첫 화면 "판정은 규칙이, 글은 AI가, 공개는 사람이" 옆에 두는 실제 예. 공개된 에몬스 공지를 데모 학생 조건으로 본 결과다.
+ * 규칙 문장과 AI 문장이 실제 결과와 같은지는 tests/making.test.mts가 본다.
+ */
+export const HOW_EXAMPLE = {
+  key: "sch:sched_200365cc-f610-42e7-a4ef-f85f351c0eb0",
+  name: "2027 에몬스 장학생 19기 모집",
+  rule: "성적 3.85/4.5 (기준 3.5/4.5 이상)",
+  fit: "중",
+  ai: "학과장 또는 지도교수 추천이 필요한지 확인하고 추천서를 준비해요.",
+  sourceUrl: "https://www.kyonggi.ac.kr/scholarship/selectBbsNttView.do?key=8862&bbsNo=1073&nttNo=627387",
+} as const;
+
+/** 데모 학생으로 보는 동안 화면마다 띄우는 말. 가상 데이터라는 것을 먼저 밝힌다 */
+export const DEMO_NOTE = "가상 데이터로 만든 예시 학생이에요.";
+
 export type TopicKey = "credits" | "books" | "coins" | "career" | "calendar";
 
 export type Topic = {
@@ -323,8 +348,9 @@ export type DemoStudent = {
   readonly specs: readonly SpecKey[];
 };
 
+/** "데모 학생으로 바로 보기"(content/demo-student.ts)와 같은 전공·학년·학점. 첫 화면 숫자가 데모에서도 그대로 이어진다 */
 export const DEMO_STUDENT: DemoStudent = {
-  major: "biz",
+  major: "cs",
   year: 3,
   earned: 89,
   load: 18,

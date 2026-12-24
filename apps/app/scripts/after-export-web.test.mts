@@ -55,6 +55,7 @@ function pages(overrides: Partial<Record<string, string | null>> = {}): Record<s
     "index.html": homeHtml,
     "start.html": zipHtml,
     "contact.html": zipHtml,
+    "making.html": zipHtml,
     "my.html": zipHtml,
     "jobs.html": jobsHtml,
     "timetable.html": timetableHtml,
@@ -126,6 +127,7 @@ test("정적 HTML을 확인하고 화면별 메타와 404.html을 만든다", (t
   const home = readFileSync(join(dist, "index.html"), "utf8");
   assert.match(home, /<title>대학생zip · [^<]+<\/title>/);
   assert.match(readFileSync(join(dist, "start.html"), "utf8"), /<title>내 정보 넣기 · 대학생zip<\/title>/);
+  assert.match(readFileSync(join(dist, "making.html"), "utf8"), /<title>만든 과정 · 대학생zip<\/title>/);
   assert.match(readFileSync(join(dist, "my.html"), "utf8"), /<title>내 대학생활 · 대학생zip<\/title>/);
   assert.match(readFileSync(join(dist, "jobs.html"), "utf8"), /<title>인턴·취업 AI 추천 · 대학생zip<\/title>/);
   assert.match(readFileSync(join(dist, "timetable.html"), "utf8"), /<title>시간표 · 대학생zip<\/title>/);

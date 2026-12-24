@@ -213,6 +213,8 @@ test("PATCH /api/admin/drafts/:id로 초안을 수정하고 GET /api/schedules �
   assert.equal(refreshed.headers.get("x-cache"), "MISS");
   const list = (await refreshed.json()) as { schedules: { title: string }[] };
   assert.ok(list.schedules.some((item) => item.title === "검수 전 수정 제목"));
+  // 누구나 보는 목록에는 검수한 관리자의 계정 번호가 없어야 한다
+  assert.ok(list.schedules.every((item) => !("verifiedBy" in item) && !("updatedBy" in item)));
 });
 
 test("POST /api/explain은 같은 요청을 24시간 캐시해 Gemini를 한 번만 부른다", async () => {

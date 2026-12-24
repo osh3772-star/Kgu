@@ -3,7 +3,9 @@ import {
   AI_NOTICE_DRAFT_JSON_SCHEMA,
   aiExplanationSchema,
   aiNoticeDraftSchema,
+  claimsEligible,
   geminiGenerateContentResponseSchema,
+  isUnjudged,
   quoteAppearsInSource,
   readGeminiAnswerText,
   readUpstageAnswerText,
@@ -571,9 +573,11 @@ export function asData(value: string): string {
 
 export function buildExplainPrompt(input: ExplainRequest, feedback: string | null): string {
   const { scholarship } = input;
-  const verdict = input.eligible
-    ? `규칙 확인 결과: 신청 가능(추천 정도 ${input.fit ?? "-"})`
-    : "규칙 확인 결과: 지금 조건으로는 신청하기 어려움";
+  const verdict = isUnjudged(input)
+    ? "규칙 확인 결과: 앱이 대상 여부를 판정하지 못했다. '신청 가능'이나 '신청할 수 있어요'라고 쓰지 않는다. 이름과 기관을 보고 누구를 위한 장학금인지, 신청 전에 어떤 제한(지역·소속·대상)을 확인해야 하는지만 알려 준다."
+    : input.eligible
+      ? `규칙 확인 결과: 신청 가능(추천 정도 ${input.fit})`
+      : "규칙 확인 결과: 지금 조건으로는 신청하기 어려움";
   const lines = [
     "너는 대학생에게 장학금을 쉬운 한국어로 설명해 주는 도우미다.",
     "아래 <scholarship> 자료와 <checks>(앱의 규칙 코드가 이미 판정한 결과)만 근거로 설명하라.",
@@ -639,6 +643,10 @@ export async function explainScholarshipWithGemini(
       const parsed = aiExplanationSchema.safeParse(json);
       if (!parsed.success) {
         throw new AttemptError("schema", summarizeIssues(parsed.error));
+      }
+      const { summary, steps, caution } = parsed.data;
+      if (isUnjudged(input) && claimsEligible([summary, ...steps, caution ?? ""].join("\n"))) {
+        throw new AttemptError("schema", "앱이 판정하지 않은 장학금이다. 신청할 수 있다고 단정하는 말을 빼고, 확인할 조건을 적는다.");
       }
       attempts.push({ model, ok: true });
       return { status: "ok", model, explanation: parsed.data, attempts };

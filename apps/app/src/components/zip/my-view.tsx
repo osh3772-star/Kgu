@@ -388,7 +388,13 @@ export function MyView() {
             ) : null}
           </div>
         ) : null}
-        <DemoBanner />
+        <DemoBanner
+          note={
+            <>
+              AI가 쓴 글은 <NavLink href="/jobs">인턴·취업</NavLink>과 <NavLink href="/recommend">장학·지원금</NavLink>에서 볼 수 있어요.
+            </>
+          }
+        />
         <section className="z-now" aria-live="polite" aria-labelledby="screen-title-my">
           <div>
             <h1 id="screen-title-my" tabIndex={-1} ref={headRef}>
@@ -1248,6 +1254,7 @@ function MoneyPane({
       region: profile.region,
       campus: profile.campus,
       ageRange: ageRangeFromBirthYear(profile.birthYear),
+      hideOtherRegions: true,
       today,
     }).slice(0, 4);
   }, [youthState, profile.region, profile.campus, profile.birthYear, today]);

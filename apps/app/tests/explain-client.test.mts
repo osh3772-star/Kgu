@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { explainRequestSchema } from "@kgu/shared";
+import { aiExplanationSchema, claimsEligible, explainRequestSchema, inventedParts, isUnjudged } from "@kgu/shared";
 
+import { DEMO_EXPLAIN_AI } from "../src/content/demo-explain-ai.ts";
+import { storedExplanation } from "../src/lib/demo-explain-ai.ts";
 import {
   buildExplainRequestFromEvaluation,
   buildExplainRequestFromPublic,
@@ -152,4 +154,32 @@ test("requestAiExplanation은 Gemini 설명과 Jev 판정을 파싱하고 오류
   );
   assert.equal(limited.ok, false);
   if (!limited.ok) assert.equal(limited.reason, "rate_limited");
+});
+
+test("데모에 받아 둔 AI 설명은 형식이 맞고, 공고에 없는 숫자나 근거 없는 '신청 가능'이 없다", () => {
+  assert.ok(DEMO_EXPLAIN_AI.length > 0);
+  for (const item of DEMO_EXPLAIN_AI) {
+    assert.ok(explainRequestSchema.safeParse(item.request).success, item.key);
+    assert.ok(aiExplanationSchema.safeParse(item.explanation).success, item.key);
+    const { summary, steps, caution } = item.explanation;
+    const written = [summary, ...steps, caution ?? ""].join("\n");
+    assert.deepEqual(inventedParts(written, JSON.stringify(item.request)), [], item.key);
+    // 앱이 판정한 공고만 둔다. 대상이 아니라고 본 공고를 신청할 수 있다고 쓰지 않는다
+    assert.equal(isUnjudged(item.request), false, item.key);
+    if (!item.request.eligible) assert.equal(claimsEligible(written), false, item.key);
+  }
+});
+
+test("받아 둔 AI 설명은 공고나 조건이 그대로일 때만 보여 준다", () => {
+  const first = DEMO_EXPLAIN_AI[0];
+  assert.ok(first);
+  assert.equal(storedExplanation(DEMO_EXPLAIN_AI, first.key, first.request), first);
+  const changed = { ...first.request, scholarship: { ...first.request.scholarship, period: "2027-02-01까지" } };
+  assert.equal(storedExplanation(DEMO_EXPLAIN_AI, first.key, changed), null);
+  assert.equal(storedExplanation(DEMO_EXPLAIN_AI, "sch:other", first.request), null);
+});
+
+test("판정하지 않은 공고의 설명에서 신청할 수 있다고 단정한 말만 골라낸다", () => {
+  for (const text of ["지금 신청 가능으로 나왔어요.", "신청 가능해요.", "이 학생은 신청할 수 있어요."]) assert.equal(claimsEligible(text), true, text);
+  for (const text of ["신청 가능 여부를 확인해요.", "신청할 수 있는지 먼저 확인해요.", "신청 기간 안에 서류를 내요."]) assert.equal(claimsEligible(text), false, text);
 });
