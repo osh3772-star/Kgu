@@ -37,7 +37,9 @@ import {
   analyze,
   daysUntil,
   entryDraftFor,
-  findEntryByRef,
+  findLinkedEntry,
+  isSubmitted,
+  scheduleRef,
   scheduleToScholarship,
   withoutReceived,
 } from "@/lib/manager-engine";
@@ -202,14 +204,12 @@ export function CalendarView({ compact, mode }: CalendarViewProps) {
       .map((entry) => entry.ref)
       .filter((ref): ref is string => ref !== null),
   );
-  const submittedSids = new Set(
-    manager.state.prepared.filter((item) => item.status === "제출 완료").map((item) => item.sid),
-  );
   const urgentSchedules = evaluated.filter(({ item, evaluation }) => {
     if (evaluation.eligibility === "mismatch") return false;
-    if (submittedSids.has(verdicts.get(item.id)?.card?.id ?? "")) return false;
-    const endDay = kstDay(item.endsAt);
-    const days = daysUntil(endDay, nowMs);
+    const card = verdicts.get(item.id)?.card;
+    if (card && isSubmitted(manager.state.prepared.find((box) => box.sid === card.id), card)) return false;
+    // 마감 시각이 지났으면 그날 밤까지 "마감 임박"에 남기지 않는다
+    const days = daysUntil(kstDay(item.endsAt), nowMs, kstTime(item.endsAt));
     return days !== null && days >= 0 && days <= 7;
   });
 
@@ -566,9 +566,8 @@ export function CalendarView({ compact, mode }: CalendarViewProps) {
                     : "대상 조건 다름";
               // 장학금 목록의 그 카드로 담고 넣는다. 캘린더만의 id를 쓰면 준비함에서 찾지 못하고, 캘린더에는 두 번 들어간다
               const card = verdicts.get(item.id)?.card ?? null;
-              const oldRef = `sched:${item.id}`.slice(0, 86);
-              const existingEntry =
-                findEntryByRef(manager.state.entries, card ? `sch:${card.id}` : oldRef) ?? findEntryByRef(manager.state.entries, oldRef);
+              const oldRef = scheduleRef(item.id);
+              const existingEntry = findLinkedEntry(manager.state.entries, card ? `sch:${card.id}` : oldRef, manager.catalog);
               const inPrepared = card !== null && manager.state.prepared.some((p) => p.sid === card.id);
 
               return (
@@ -719,7 +718,7 @@ export function CalendarView({ compact, mode }: CalendarViewProps) {
             existingRefs={existingRefs}
             onAddToCalendar={(pubItem) => {
               const draft = publicToEntryDraft(pubItem);
-              const existing = findEntryByRef(manager.state.entries, draft.ref);
+              const existing = findLinkedEntry(manager.state.entries, draft.ref, manager.catalog);
               setEntryDraft(existing ? entryToDraft(existing) : draft);
             }}
           />

@@ -10,7 +10,6 @@ import {
   type YouthPolicyRow,
 } from "@kgu/shared";
 
-import { deleteEdgeCache } from "./guard.ts";
 import { todayKst } from "./kosaf.ts";
 import { readSupabaseRestConfig, type StoreEnv } from "./store.ts";
 
@@ -18,7 +17,8 @@ import { readSupabaseRestConfig, type StoreEnv } from "./store.ts";
  * 온통청년 청년정책API(국무조정실·한국고용정보원) 수집·DB 동기화·조회 모듈.
  * - API 키(YOUTH_POLICY_API_KEY)는 Workers 시크릿에만 두고 응답·로그에 절대 노출하지 않는다.
  * - 간헐적 500 응답에 대비해 요청 간 500ms 딜레이 + 최대 3회 재시도를 적용한다.
- * - 만료(endDate < todayKst) 정책은 적재하지 않고, 전체 순회 완료 시 DB에서 정리한다.
+ * - 만료(endDate < todayKst) 정책은 적재하지 않고, 끝났거나 며칠째 원본에 없는 정책은 DB에서 지운다.
+ * - 하루에 다 못 받을 만큼 많으면 쪽을 나눠 날마다 다음 묶음을 받는다(rotate).
  */
 
 export type YouthPolicyEnv = StoreEnv & {
@@ -27,6 +27,8 @@ export type YouthPolicyEnv = StoreEnv & {
 
 export type YouthSyncOptions = {
   readonly startPage?: number;
+  /** 날마다 하나씩 커지는 수. 전체를 maxPages씩 나눠 그날의 묶음부터 받는다. startPage 대신 쓴다 */
+  readonly rotate?: number;
   readonly maxPages?: number;
   readonly pageSize?: number;
   readonly delayMs?: number;
@@ -49,6 +51,8 @@ export type YouthSyncResult = {
 };
 
 export type YouthListQuery = {
+  /** 시·도 이름. 있으면 그 지역과 전국 정책만 받는다. 없으면 전국 정책을 먼저 채우고 나머지를 마감순으로 채운다 */
+  readonly region?: string;
   readonly category?: string;
   readonly limit?: number;
 };
@@ -62,6 +66,8 @@ const UPSERT_CHUNK_SIZE = 250;
 const DEFAULT_PAGE_SIZE = 100;
 const DEFAULT_DELAY_MS = 500;
 const MAX_ATTEMPTS = 3;
+/** 이만큼 원본에 다시 나오지 않으면 없어진 정책으로 본다. 묶음을 나눠 받느라 며칠에 한 번 확인해도 지우지 않을 만큼 둔다 */
+const GONE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 const DEFAULT_LIST_LIMIT = 600;
 const MAX_LIST_LIMIT = 1000;
 const BOOTSTRAP_MAX_PAGES = 3;
@@ -216,7 +222,7 @@ export async function syncYouthPolicies(
   const nowMs = options.nowMs ?? Date.now();
   const syncedAt = new Date(nowMs).toISOString();
   const today = todayKst(nowMs);
-  const startPage = Math.max(1, Math.trunc(options.startPage ?? 1));
+  let startPage = Math.max(1, Math.trunc(options.startPage ?? 1));
   const maxPages = Math.min(35, Math.max(1, Math.trunc(options.maxPages ?? 22)));
   const pageSize = Math.min(100, Math.max(1, Math.trunc(options.pageSize ?? DEFAULT_PAGE_SIZE)));
   const delayMs = Math.max(0, options.delayMs ?? DEFAULT_DELAY_MS);
@@ -248,6 +254,14 @@ export async function syncYouthPolicies(
   let skippedExpired = 0;
   const failedPages: number[] = [];
   const activeByNo = new Map<string, YouthPolicy>();
+
+  if (options.rotate !== undefined) {
+    const first = await fetchYouthPolicyPage(apiKey, 1, 1, fetchFn, sleepFn);
+    const parts = first.ok ? Math.max(1, Math.ceil(first.totalCount / pageSize / maxPages)) : 1;
+    startPage = (Math.trunc(options.rotate) % parts) * maxPages + 1;
+    endPage = startPage;
+    totalPages = startPage;
+  }
 
   const targetLastPage = startPage + maxPages - 1;
   for (let page = startPage; page <= targetLastPage; page += 1) {
@@ -330,23 +344,14 @@ export async function syncYouthPolicies(
         };
       }
     }
-    if (nextPage === null) {
-      await deleteExpiredFromSupabase(rest.baseUrl, rest.serviceKey, today, fetchFn);
-      // 원본 API가 일시적으로 빈 페이지나 극소수만 돌려줄 때 대량 삭제를 막기 위한 안전장치
-      const minSafeCount = totalCount > 0 ? Math.min(20, Math.ceil(totalCount * 0.5)) : 20;
-      const enoughFetched = totalCount === 0 ? activeList.length >= 20 : fetched >= totalCount * 0.5;
-      if (
-        startPage === 1 &&
-        failedPages.length === 0 &&
-        enoughFetched &&
-        activeList.length >= minSafeCount
-      ) {
-        await deleteStaleFromSupabase(rest.baseUrl, rest.serviceKey, syncedAt, fetchFn);
-      }
+    await deleteExpiredFromSupabase(rest.baseUrl, rest.serviceKey, today, fetchFn);
+    // 원본이 일시적으로 빈 쪽을 돌려준 날에는 지우지 않는다
+    const asked = Math.min(maxPages, totalPages - startPage + 1) * pageSize;
+    if (failedPages.length === 0 && totalCount > 0 && fetched >= Math.min(asked, totalCount) * 0.5) {
+      const cutoff = new Date(nowMs - GONE_AFTER_MS).toISOString();
+      await deleteStaleFromSupabase(rest.baseUrl, rest.serviceKey, cutoff, fetchFn);
     }
   }
-
-  await deleteEdgeCache(YOUTH_POLICIES_CACHE_KEY);
 
   return {
     status: "ok",
@@ -371,30 +376,44 @@ async function querySupabaseYouthPolicies(
   fetchFn: typeof fetch,
 ): Promise<YouthPolicy[] | null> {
   const limit = Math.min(MAX_LIST_LIMIT, Math.max(1, Math.trunc(query.limit ?? DEFAULT_LIST_LIMIT)));
-  const params = new URLSearchParams({
-    select:
-      "plcy_no,title,lclsf_nm,mclsf_nm,keywords,summary,support,min_age,max_age,age_limited,school_cd,major_cd,job_cd,earn_cnd_se_cd,earn_min_amt,earn_max_amt,extra_qual,regions,zip_codes,is_nationwide,apply_period_raw,start_date,end_date,date_source,apply_method,documents,source_url,ref_url,synced_at",
-    or: `(end_date.is.null,end_date.gte.${today})`,
-    order: "end_date.asc.nullslast,synced_at.desc",
-    limit: String(limit),
-  });
+  // 마감순으로만 자르면 연말에는 이틀 안에 끝나는 다른 지역 정책으로 다 차고, 전국·상시 정책이 하나도 오지 않는다(2026-12-30 운영에서 확인)
+  // 한도를 넘으면 뒤에 둔 것부터 잘리므로, 사는 곳을 알면 그 지역 정책을 앞에 둔다
+  const nationwide = { is_nationwide: "is.true" };
+  const filters: readonly Readonly<Record<string, string>>[] = query.region
+    ? [{ regions: `cs.${JSON.stringify([query.region])}` }, nationwide]
+    : [nationwide, { is_nationwide: "is.false" }];
+  const lists = await Promise.all(filters.map((filter) => readRows(filter)));
+  if (lists.some((list) => list === null)) return null;
+  const byNo = new Map(lists.flatMap((list) => list ?? []).map((item) => [item.plcyNo, item]));
+  return [...byNo.values()].slice(0, limit);
 
-  try {
-    const res = await fetchFn(`${baseUrl}/rest/v1/youth_policies?${params.toString()}`, {
-      headers: {
-        apikey: serviceKey,
-        authorization: `Bearer ${serviceKey}`,
-        accept: "application/json",
-      },
-      signal: AbortSignal.timeout(DB_TIMEOUT_MS),
+  async function readRows(filter: Readonly<Record<string, string>>): Promise<YouthPolicy[] | null> {
+    const params = new URLSearchParams({
+      ...filter,
+      select:
+        "plcy_no,title,lclsf_nm,mclsf_nm,keywords,summary,support,min_age,max_age,age_limited,school_cd,major_cd,job_cd,earn_cnd_se_cd,earn_min_amt,earn_max_amt,extra_qual,regions,zip_codes,is_nationwide,apply_period_raw,start_date,end_date,date_source,apply_method,documents,source_url,ref_url,synced_at",
+      or: `(end_date.is.null,end_date.gte.${today})`,
+      order: "end_date.asc.nullslast,synced_at.desc",
+      limit: String(limit),
     });
-    if (!res.ok) return null;
-    const raw: unknown = await res.json().catch(() => null);
-    const parsed = youthPolicyRowsSchema.safeParse(raw);
-    if (!parsed.success) return null;
-    return parsed.data.map(youthPolicyRowToModel);
-  } catch {
-    return null;
+
+    try {
+      const res = await fetchFn(`${baseUrl}/rest/v1/youth_policies?${params.toString()}`, {
+        headers: {
+          apikey: serviceKey,
+          authorization: `Bearer ${serviceKey}`,
+          accept: "application/json",
+        },
+        signal: AbortSignal.timeout(DB_TIMEOUT_MS),
+      });
+      if (!res.ok) return null;
+      const raw: unknown = await res.json().catch(() => null);
+      const parsed = youthPolicyRowsSchema.safeParse(raw);
+      if (!parsed.success) return null;
+      return parsed.data.map(youthPolicyRowToModel);
+    } catch {
+      return null;
+    }
   }
 }
 
@@ -426,6 +445,7 @@ export async function listYouthPolicies(
     items = [...demoPolicies.values()]
       .filter((item) => item.endDate === null || item.endDate >= today)
       .filter((item) => !cat || cat === "전체" || item.lclsfNm === cat)
+      .filter((item) => !query.region || item.isNationwide || item.regions.includes(query.region))
       .sort((a, b) => (a.endDate ?? "9999-12-31").localeCompare(b.endDate ?? "9999-12-31"))
       .slice(0, limit);
   } else if (rest) {

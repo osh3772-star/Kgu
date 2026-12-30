@@ -84,6 +84,17 @@ export type StudentPlan = {
 };
 
 export const LOADS: readonly SemesterLoad[] = [15, 18, 21];
+/** 희망 조건을 몇 개까지 고르는지. 내 정보와 인턴·취업이 같은 수를 쓴다 */
+export const TARGET_ROLES_MAX = 3;
+export const EMPLOYMENT_TYPES_MAX = 5;
+export const PREFERRED_REGIONS_MAX = 5;
+
+/** 고르거나 뺀다. 다 골랐으면 그대로 둔다 */
+export function togglePick<T extends string>(list: readonly T[], value: T, max: number): T[] {
+  if (list.includes(value)) return list.filter((item) => item !== value);
+  return list.length >= max ? [...list] : [...list, value];
+}
+
 export const EARNED_MAX = 200;
 export const REQUIRED_MAX = 30;
 export const REQUIRED_NAME_MAX = 40;
@@ -160,9 +171,9 @@ function parseCareerPlan(raw: unknown): CareerPlan {
       ? updatedRaw.trim().slice(0, 40)
       : null;
   return {
-    targetRoles: pickEnumList(record["targetRoles"], JOB_CATEGORIES, 5),
-    employmentTypes: pickEnumList(record["employmentTypes"], JOB_EMPLOYMENT_TYPES, 5),
-    preferredRegions: pickEnumList(record["preferredRegions"], JOB_REGIONS, 5),
+    targetRoles: pickEnumList(record["targetRoles"], JOB_CATEGORIES, TARGET_ROLES_MAX),
+    employmentTypes: pickEnumList(record["employmentTypes"], JOB_EMPLOYMENT_TYPES, EMPLOYMENT_TYPES_MAX),
+    preferredRegions: pickEnumList(record["preferredRegions"], JOB_REGIONS, PREFERRED_REGIONS_MAX),
     skills: texts(record["skills"], SKILL_NAME_MAX, SKILLS_MAX),
     availability,
     bio,
@@ -261,9 +272,9 @@ export function mergePlans(remote: StudentPlan, local: StudentPlan): StudentPlan
     gradChecksDone: [...new Set([...remote.gradChecksDone, ...local.gradChecksDone])].slice(0, GRAD_CHECKS_MAX),
     done: [...new Set([...remote.done, ...local.done])].slice(0, DONE_MAX),
     career: {
-      targetRoles: [...new Set([...rc.targetRoles, ...lc.targetRoles])].slice(0, 5),
-      employmentTypes: [...new Set([...rc.employmentTypes, ...lc.employmentTypes])].slice(0, 5),
-      preferredRegions: [...new Set([...rc.preferredRegions, ...lc.preferredRegions])].slice(0, 5),
+      targetRoles: [...new Set([...rc.targetRoles, ...lc.targetRoles])].slice(0, TARGET_ROLES_MAX),
+      employmentTypes: [...new Set([...rc.employmentTypes, ...lc.employmentTypes])].slice(0, EMPLOYMENT_TYPES_MAX),
+      preferredRegions: [...new Set([...rc.preferredRegions, ...lc.preferredRegions])].slice(0, PREFERRED_REGIONS_MAX),
       skills: [...new Set([...rc.skills, ...lc.skills])].slice(0, SKILLS_MAX),
       availability: rc.availability ?? lc.availability,
       bio: rc.bio || lc.bio,

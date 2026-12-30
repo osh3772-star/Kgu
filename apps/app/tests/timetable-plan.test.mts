@@ -79,7 +79,13 @@ test("주간 표는 월~금과 9~17시를 기본으로, 주말·저녁 수업이
   assert.equal(new Set(SAMPLE_CLASSES.map((item) => classTone(SAMPLE_CLASSES, item.name))).size, 5);
 });
 
-const asStudent = (major: string, admissionYear: string, plan: Partial<StudentPlan> = {}) => ({ major, admissionYear, plan: { ...DEFAULT_PLAN, ...plan } });
+const asStudent = (major: string, admissionYear: string, plan: Partial<StudentPlan> = {}, major2 = "") => ({
+  major,
+  doubleMajor: major2 !== "",
+  major2,
+  admissionYear,
+  plan: { ...DEFAULT_PLAN, ...plan },
+});
 const names = (...args: Parameters<typeof coursesToMark>) => coursesToMark(...args).map((course) => course.name);
 
 test("지난 학기에 들은 공식 필수과목만, 표기가 조금 달라도 찾아 묻는다", () => {
@@ -88,6 +94,13 @@ test("지난 학기에 들은 공식 필수과목만, 표기가 조금 달라도
   // 이미 표시한 과목과, 아직 안 끝난 학기의 과목은 묻지 않는다
   assert.deepEqual(names([FALL, SPRING], asStudent(major, "2024", { takenCourses: ["회계이론"] }), "2026-12-14"), ["경영학원론"]);
   assert.deepEqual(names([FALL], asStudent("없는 전공", ""), "2026-12-22"), []);
+});
+
+test("복수전공 학과의 전공필수와 직접 적은 남은 과목도 들었는지 묻는다", () => {
+  const taken = spring("재무관리", "머신러닝개론", "없는과목");
+  const found = coursesToMark([taken], asStudent("컴퓨터공학전공", "2024", { required: ["머신러닝 개론"] }, "경영학전공"), "2026-12-22");
+  assert.deepEqual(found.map((course) => [course.kind, course.name]), [["복수전공 필수", "재무관리"], ["직접 적은 과목", "머신러닝 개론"]]);
+  assert.deepEqual(names([taken], asStudent("컴퓨터공학전공", "2024"), "2026-12-22"), []);
 });
 
 const spring = (...classes: string[]): Timetable => ({ ...SPRING, classes: classes.map((name, at) => lesson(0, `${10 + at}:00`, `${10 + at}:50`, name)) });
@@ -163,7 +176,7 @@ test("학생이 뺀 과목은 같은 학기로 다시 묻지 않고, 다시 들�
   assert.deepEqual(change.heardSkipped, ["2026-1:재무관리"]);
   // 저장했다 다시 읽어도 남는다
   const plan = parsePlan({ ...DEFAULT_PLAN, ...change });
-  const student = { major: "경영학전공", admissionYear: "2024", plan };
+  const student = asStudent("경영학전공", "2024", plan);
   assert.deepEqual(names([first], student, "2026-12-22"), []);
   const again: Timetable = { ...FALL, classes: [lesson(0, "09:00", "10:15", "재무관리")] };
   const [retaken] = coursesToMark([again, first], student, "2026-12-22");

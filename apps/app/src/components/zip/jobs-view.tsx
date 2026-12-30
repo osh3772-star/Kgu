@@ -62,12 +62,16 @@ import {
   type CareerPlan,
   type SavedJob,
   type SavedJobStage,
+  EMPLOYMENT_TYPES_MAX,
+  PREFERRED_REGIONS_MAX,
+  TARGET_ROLES_MAX,
+  togglePick,
 } from "@/lib/student-plan";
 import { getSupabase } from "@/lib/supabase";
-import { findEntryByRef, withMajor, type ManagerProfile } from "@/lib/manager-engine";
+import { findLinkedEntry, withMajor } from "@/lib/manager-engine";
 import { screenText } from "@/lib/sentences";
 import { jobSourceUrl, sourceLinkText } from "@/lib/source-link";
-import { useManager } from "@/state/manager-store";
+import { useManager, type ProfilePatch } from "@/state/manager-store";
 import { layout } from "@/theme/tokens";
 
 type ListTab = "matched" | "deadline" | "saved";
@@ -85,16 +89,6 @@ function ddayText(entry: EvaluatedJob): string {
   if (entry.daysLeft === 0) return "오늘 마감";
   if (entry.daysLeft < 0) return "마감";
   return `${entry.daysLeft}일 남음`;
-}
-
-function toggleList<T extends string>(
-  list: readonly T[],
-  value: T,
-  max: number,
-): T[] {
-  if (list.includes(value)) return list.filter((item) => item !== value);
-  if (list.length >= max) return [...list];
-  return [...list, value];
 }
 
 /** AI가 준 항목을 소제목 아래 한 줄에 하나씩 보여 준다. 이어 붙이면 휴대폰에서 한 덩어리로 뭉친다 */
@@ -224,6 +218,7 @@ export function JobsView() {
   const [calendarToast, setCalendarToast] = useState("");
 
   const modalCloseRef = useRef<HTMLButtonElement>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
 
   useScreenTitle(JOBS_META.title, { full: true });
   useFocusTitleOnNavigate("screen-title-jobs");
@@ -256,42 +251,45 @@ export function JobsView() {
   // 보는 기준을 바꾸면 처음부터 다시 펼친다
   useEffect(() => setShownCount(LIST_STEP), [listTab, typeFilter, searchText]);
 
+  // 창이 열려 있는 동안 뒤 화면은 누르거나 Tab으로 갈 수 없게 하고, 닫으면 열었던 자리로 돌아간다
+  const modalOpen = selectedJob !== null;
   useEffect(() => {
-    if (!selectedJob) return undefined;
+    const modal = modalRef.current;
+    if (!modalOpen || !modal) return undefined;
+    const opener = document.activeElement;
+    const behind = [...(modal.parentElement?.children ?? [])].filter(
+      (element): element is HTMLElement => element instanceof HTMLElement && element !== modal && element.getAttribute("role") !== "status",
+    );
+    for (const element of behind) element.inert = true;
     modalCloseRef.current?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setSelectedJob(null);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [selectedJob]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      for (const element of behind) element.inert = false;
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+    };
+  }, [modalOpen]);
 
   /** 이 화면에서 내 정보를 고친다. 고르는 도중에 조건 칸이 저절로 접히지 않게, 처음 고칠 때의 모양을 그대로 둔다 */
-  const editProfile = (patch: Partial<ManagerProfile>) => {
+  const editProfile = (patch: ProfilePatch) => {
     setProfileOpenChoice((prev) => prev ?? profileOpen);
     setProfile(patch);
   };
 
+  // AI 분석을 기다리는 동안 저장한 공고나 바꾼 직무를 옛 값으로 덮지 않게, 저장하는 순간의 계획 위에 고친 것만 얹는다
   const setCareer = (patch: Partial<CareerPlan>) => {
-    editProfile({
-      plan: {
-        ...profile.plan,
-        career: { ...career, ...patch },
-      },
-    });
+    editProfile(({ plan }) => ({ plan: { ...plan, career: { ...plan.career, ...patch } } }));
   };
 
-  const setSavedJobs = (next: readonly SavedJob[]) => {
-    setProfile({
-      plan: {
-        ...profile.plan,
-        savedJobs: [...next],
-      },
-    });
+  const setSavedJobs = (update: (now: readonly SavedJob[]) => readonly SavedJob[]) => {
+    setProfile(({ plan }) => ({ plan: { ...plan, savedJobs: update(plan.savedJobs) } }));
   };
 
   const selectedInCalendar =
-    selectedJob !== null && Boolean(findEntryByRef(state.entries, `job:${selectedJob.job.id}`));
+    selectedJob !== null && Boolean(findLinkedEntry(state.entries, `job:${selectedJob.job.id}`, manager.catalog));
 
   const savedMap = useMemo(
     () => new Map(savedJobs.map((item) => [item.id, item])),
@@ -331,6 +329,12 @@ export function JobsView() {
     () => rankJobPostings(jobs, careerProfile, nowIso, limitGroups),
     [jobs, careerProfile, nowIso, limitGroups],
   );
+  /** 저장했지만 지금 목록에 없는 공고. 말없이 빼면 위의 개수와 어긋나고, 지울 수도 없다 */
+  const goneJobs = useMemo(() => {
+    const listed = new Set(jobs.map((job) => job.id));
+    return savedJobs.filter((job) => !listed.has(job.id));
+  }, [jobs, savedJobs]);
+  const showGone = listTab === "saved" && !feedLoading && feedError === null && goneJobs.length > 0;
   /** 장애인·보훈 학생이 지원할 수 있는 대상 제한 공고 수. AI는 이 정보를 몰라 추천에 넣지 못한다 */
   const limitedForMe = limitGroups.length === 0 ? 0 : evaluatedAll.filter((entry) => entry.eligible && entry.phase !== "closed" && jobLimit(entry.job)).length;
 
@@ -383,12 +387,12 @@ export function JobsView() {
 
   const applyMajor = (value: string) => {
     setMajorDraft(value);
-    editProfile(withMajor(profile, value));
+    editProfile((now) => withMajor(now, value));
   };
 
   const updateJobStage = (job: JobPosting, stage: SavedJobStage | null) => {
     if (stage === null) {
-      setSavedJobs(savedJobs.filter((item) => item.id !== job.id));
+      setSavedJobs((now) => now.filter((item) => item.id !== job.id));
       notify("관심 공고에서 뺐어요");
       return;
     }
@@ -402,10 +406,11 @@ export function JobsView() {
       stage,
       savedAt: existing?.savedAt ?? new Date().toISOString(),
     };
-    const nextList = existing
-      ? savedJobs.map((item) => (item.id === job.id ? nextItem : item))
-      : [nextItem, ...savedJobs];
-    setSavedJobs(nextList);
+    setSavedJobs((now) =>
+      now.some((item) => item.id === job.id)
+        ? now.map((item) => (item.id === job.id ? nextItem : item))
+        : [nextItem, ...now],
+    );
     notify(`'${SAVED_JOB_STAGE_LABELS[stage]}' 상태로 저장했어요`);
   };
 
@@ -424,7 +429,7 @@ export function JobsView() {
       ref: `job:${entry.job.id}`,
       reminderDays: [7, 3, 1],
     });
-    if (!created && !findEntryByRef(state.entries, `job:${entry.job.id}`)) {
+    if (!created && !findLinkedEntry(state.entries, `job:${entry.job.id}`, manager.catalog)) {
       notify("캘린더에 담지 못했어요. 일정이 너무 많으면 지난 일정을 지워 주세요");
       return;
     }
@@ -527,15 +532,14 @@ export function JobsView() {
   };
 
   const vaultChecks = useMemo(() => {
-    // 예시 서류는 데모 학생의 것이다. 본인 정보로 볼 때는 세지 않는다
-    const hasCat = (cat: string) => files.some((file) => (isDemoPreset || !file.sample) && file.cat === cat);
+    const hasCat = (cat: string) => files.some((file) => file.cat === cat);
     return [
       { key: "essay", label: "자기소개서", ok: hasCat("essay") },
       { key: "cert", label: "자격증 사본", ok: hasCat("cert") },
       { key: "lang", label: "어학 성적표", ok: hasCat("lang") },
       { key: "activity", label: "활동·포폴 증빙", ok: hasCat("activity") },
     ];
-  }, [files, isDemoPreset]);
+  }, [files]);
 
   const jobById = useMemo(() => {
     const map = new Map(evaluatedAll.map((entry) => [entry.job.id, entry]));
@@ -685,7 +689,7 @@ export function JobsView() {
               )}
 
               <div className="z-jfield">
-                <span className="z-jlabel">희망 직무 (최대 3개)</span>
+                <span className="z-jlabel">희망 직무 (최대 {TARGET_ROLES_MAX}개)</span>
                 {(() => {
                   const { near, rest } = roleOptionsFor(profile.major);
                   const chip = (opt: (typeof JOB_CATEGORY_OPTIONS)[number]) => (
@@ -694,7 +698,7 @@ export function JobsView() {
                       type="button"
                       aria-pressed={career.targetRoles.includes(opt.key)}
                       onClick={() =>
-                        setCareer({ targetRoles: toggleList(career.targetRoles, opt.key, 3) })
+                        setCareer({ targetRoles: togglePick(career.targetRoles, opt.key, TARGET_ROLES_MAX) })
                       }
                     >
                       {opt.label}
@@ -724,11 +728,7 @@ export function JobsView() {
                         aria-pressed={career.employmentTypes.includes(opt.key)}
                         onClick={() =>
                           setCareer({
-                            employmentTypes: toggleList<JobEmploymentType>(
-                              career.employmentTypes,
-                              opt.key,
-                              5,
-                            ),
+                            employmentTypes: togglePick<JobEmploymentType>(career.employmentTypes, opt.key, EMPLOYMENT_TYPES_MAX),
                           })
                         }
                       >
@@ -739,7 +739,7 @@ export function JobsView() {
                 </div>
 
                 <div className="z-jfield">
-                  <span className="z-jlabel">희망 근무 지역</span>
+                  <span className="z-jlabel">희망 근무 지역 (최대 {PREFERRED_REGIONS_MAX}개)</span>
                   <div className="z-chips">
                     {JOB_REGION_OPTIONS.map((opt) => (
                       <button
@@ -748,11 +748,7 @@ export function JobsView() {
                         aria-pressed={career.preferredRegions.includes(opt.key)}
                         onClick={() =>
                           setCareer({
-                            preferredRegions: toggleList<JobRegion>(
-                              career.preferredRegions,
-                              opt.key,
-                              5,
-                            ),
+                            preferredRegions: togglePick<JobRegion>(career.preferredRegions, opt.key, PREFERRED_REGIONS_MAX),
                           })
                         }
                       >
@@ -772,7 +768,7 @@ export function JobsView() {
                         key={spec.key}
                         type="button"
                         aria-pressed={specs.includes(spec.key)}
-                        onClick={() => editProfile(toggleSpec(profile, spec.key))}
+                        onClick={() => editProfile((now) => toggleSpec(now, spec.key))}
                       >
                         {specLabel(spec.key)}
                       </button>
@@ -1192,7 +1188,7 @@ export function JobsView() {
             ))}
           </div>
 
-          {filteredJobs.length === 0 ? (
+          {filteredJobs.length === 0 && showGone ? null : filteredJobs.length === 0 ? (
             <p className="z-jempty">
               {listTab === "saved"
                 ? "아직 저장한 공고가 없어요. 마음에 드는 공고를 눌러 저장해 보세요."
@@ -1286,6 +1282,37 @@ export function JobsView() {
               공고 {filteredJobs.length - shownCount}개 더 보기
             </button>
           ) : null}
+          {showGone ? (
+            <section className="z-jgone" aria-labelledby="jobs-gone">
+              <h3 id="jobs-gone">지금 목록에 없는 공고 {goneJobs.length}개</h3>
+              <p>마감됐거나 올린 곳에서 내려간 공고예요. 저장한 내용은 그대로 있어요.</p>
+              <ul>
+                {goneJobs.map((job) => (
+                  <li key={job.id}>
+                    <span>
+                      <strong>{job.company}</strong> {job.title}
+                      <em>
+                        {SAVED_JOB_STAGE_LABELS[job.stage]}
+                        {job.deadline ? ` · 마감 ${job.deadline}` : ""}
+                      </em>
+                    </span>
+                    <ExternalLink className="z-src" href={jobSourceUrl(job)} label={`${job.title} 원문 보기 (새 탭)`}>
+                      원문 보기
+                    </ExternalLink>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSavedJobs((now) => now.filter((item) => item.id !== job.id));
+                        notify("관심 공고에서 뺐어요");
+                      }}
+                    >
+                      빼기
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </section>
 
         <footer className="z-own">
@@ -1308,6 +1335,7 @@ export function JobsView() {
       {/* 공고 상세 모달 */}
       {selectedJob ? (
         <div
+          ref={modalRef}
           className="z-jmodal-bg"
           role="dialog"
           aria-modal="true"

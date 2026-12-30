@@ -60,7 +60,7 @@ export function TimetableView() {
     return () => clearTimeout(timer);
   }, [undo, added]);
 
-  const setPlan = (change: Partial<StudentPlan>): void => setProfile({ plan: { ...plan, ...change } });
+  const setPlan = (change: Partial<StudentPlan>): void => setProfile((now) => ({ plan: { ...now.plan, ...change } }));
   const shown = timetables.find((item) => picked && sameTerm(item, picked)) ?? mainTimetable(timetables, today);
   // 캡처를 확인하는 동안에는 그 화면이 같이 묻는다
   const reviewing = flow.captures.some((item) => item.read);

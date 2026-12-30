@@ -553,6 +553,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-alert{max-width:calc(1300px + 2*var(--pad));margin:0 auto 14px;padding:0 var(--pad)}
 .zip .z-alert div{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;background:#fff;border-radius:18px;padding:12px 20px;font-weight:650}
 .zip .z-alert button{border:0;border-radius:12px;min-height:44px;padding:0 16px;background:var(--navy);color:#fff;font-weight:700} .zip .z-alert button+button{background:var(--mist);color:var(--ink)}
+.zip .z-alert a{display:inline-flex;align-items:center;min-height:44px;color:var(--navy);font-weight:700;text-decoration:underline;text-underline-offset:4px}
 .zip .z-first{min-height:100vh;background:var(--navy);color:#fff;padding:34px var(--pad);display:flex;flex-direction:column;gap:22px}
 .zip .z-first img{width:170px;height:auto} .zip .z-first h1{font-size:clamp(34px,6vw,84px);margin-top:min(14vh,120px);outline:0;max-width:12em} .zip .z-first p{font-size:20px}
 @media (max-width:820px){
@@ -755,6 +756,10 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
 .zip .z-jhow p{line-height:1.55} .zip .z-jhow p+p{margin-top:4px}
 .zip .z-jhow dl{max-width:340px;margin:2px 0 12px;border-top:2px solid var(--mist)} .zip .z-jhow dl div{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:2px solid var(--mist)} .zip .z-jhow dd{margin:0;font-weight:750;font-variant-numeric:tabular-nums} .zip .z-jhow dl div:last-child{font-weight:800}
 .zip .z-jempty{margin-top:20px;padding:24px;border-radius:16px;background:var(--mist);font-size:17px;font-weight:650;text-align:center}
+.zip .z-jgone{margin-top:20px;padding:18px 20px;border-radius:16px;background:var(--mist)} .zip .z-jgone p{margin-top:4px;font-size:16px}
+.zip .z-jgone ul{list-style:none;margin:10px 0 0;padding:0} .zip .z-jgone li{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.zip .z-jgone li>span{flex:1 1 240px;min-width:0;font-size:17px} .zip .z-jgone em{display:block;font-style:normal;font-size:15px;color:var(--soft)}
+.zip .z-jgone button{border:0;border-radius:12px;min-height:44px;padding:0 16px;background:#fff;color:var(--ink);font-weight:700}
 .zip .z-jmodal-bg{position:fixed;inset:0;z-index:60;background:rgba(16,42,70,.56);display:grid;place-items:center;padding:16px;overflow-y:auto}
 .zip .z-jmodal{width:100%;max-width:680px;max-height:92vh;overflow-y:auto;background:#fff;border-radius:26px;padding:26px 28px;display:grid;gap:16px;color:var(--ink)}
 .zip .z-jmodal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}

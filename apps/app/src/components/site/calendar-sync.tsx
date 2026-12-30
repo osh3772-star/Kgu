@@ -19,7 +19,7 @@ import { entriesToSync, entryToExport, marksToExport } from "@/lib/calendar-mine
 import { googleSyncMessage, syncGoogleCalendarEntries, type SyncEntryInput } from "@/lib/google-calendar";
 import { isAppleDevice, isEmbeddedBrowser } from "@/lib/google-calendar-connect";
 import { connectGoogleCalendar, keepWantedEvent, takeWantedEvent } from "@/lib/kakao-auth";
-import { activeEntries, type CalendarEntry } from "@/lib/manager-engine";
+import { activeEntries, linkedRefs, type CalendarEntry } from "@/lib/manager-engine";
 import type { CalendarEvent } from "@/lib/month-grid";
 import { objectParticle } from "@/lib/particle";
 import { screenText } from "@/lib/sentences";
@@ -106,7 +106,7 @@ export function CalendarSync({
   readonly events: readonly CalendarEvent[];
   readonly today: string;
 }) {
-  const { ready, markEntrySynced, removeEntry, notify } = useManager();
+  const { ready, catalog, markEntrySynced, removeEntry, notify } = useManager();
   const { googleCalendarToken, googleCalendarConnect, acknowledgeGoogleCalendarConnect, clearGoogleCalendarToken } =
     useAppStore();
   const [app, setApp] = useState<CalendarApp | null>(null);
@@ -124,7 +124,7 @@ export function CalendarSync({
   const active = activeEntries(entries);
   const waiting = entriesToSync(entries);
   const official = marksToExport(events, today);
-  const mine = active.map((entry) => ({ ref: entry.ref, event: entryToExport(entry) }));
+  const mine = active.map((entry) => ({ refs: linkedRefs(entry.ref, catalog), event: entryToExport(entry) }));
   const all: readonly ExportEvent[] = phoneEvents(mine, official);
   const checking = googleCalendarConnect?.status === "checking";
 

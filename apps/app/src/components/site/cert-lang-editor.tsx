@@ -9,6 +9,7 @@ import { ExternalLink } from "@/components/site/nav-link";
 import { graduationCertsOf, pickCertificates } from "@/lib/cert-guide";
 import { CERTIFICATE_SOURCE_URL, findCertificate, suggestCertificates } from "@/lib/certificates";
 import { hasCertificate, LANG_SCORES_MAX, withCertificate, withoutCertificate, type ManagerProfile } from "@/lib/manager-engine";
+import type { ProfilePatch } from "@/state/manager-store";
 import { estimateLanguage, estimateType1, langGroupOptions, languageResultText, man, TYPE1_GUIDE } from "@/lib/mirae-jobkki";
 
 /**
@@ -20,7 +21,7 @@ export function CertLangEditor({
   setProfile,
 }: {
   readonly profile: ManagerProfile;
-  readonly setProfile: (patch: Partial<ManagerProfile>) => void;
+  readonly setProfile: (patch: ProfilePatch) => void;
 }) {
   const [certName, setCertName] = useState("");
   const [test, setTest] = useState<string>(LANGUAGE_TESTS[0]?.key ?? "toeic");
@@ -31,14 +32,14 @@ export function CertLangEditor({
 
   const addCert = (name: string = certName) => {
     if (!name.trim()) return;
-    setProfile(withCertificate(profile, name));
+    setProfile((now) => withCertificate(now, name));
     setCertName("");
   };
 
   const addScore = () => {
     const value = score.trim();
     if (!value || profile.langScores.length >= LANG_SCORES_MAX) return;
-    setProfile({ langScores: [...profile.langScores, { test, score: value }], hasLang: true });
+    setProfile((now) => ({ langScores: [...now.langScores, { test, score: value }], hasLang: true }));
     setScore("");
   };
   const removeScore = (index: number) => {
@@ -125,7 +126,7 @@ export function CertLangEditor({
                 <button
                   type="button"
                   className="btn sm"
-                  onClick={() => setProfile(withoutCertificate(profile, name))}
+                  onClick={() => setProfile((now) => withoutCertificate(now, name))}
                   aria-label={`${name} 빼기`}
                 >
                   빼기

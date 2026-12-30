@@ -20,6 +20,7 @@ import {
 import { analyze, withAdmissionYear, withMajor, withoutReceived, type ManagerProfile } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
 import { prefersReducedMotion } from "@/lib/page-motion";
+import { admissionYears } from "@/lib/school-term";
 import { EARNED_MAX } from "@/lib/student-plan";
 import { SMALL_WIDTH } from "@/lib/zipper";
 import { useAppStore } from "@/state/app-store";
@@ -47,8 +48,8 @@ function spentText(seconds: number): string {
   return minutes === 0 ? `${rest}초` : rest === 0 ? `${minutes}분` : `${minutes}분 ${rest}초`;
 }
 
-/** 입학년도 고르기: 최근 7년 */
-const ADMISSION_YEARS: readonly string[] = Array.from({ length: 7 }, (_, index) => String(2026 - index));
+/** 입학년도를 최근 몇 해까지 보여 줄지 */
+const ADMISSION_YEAR_COUNT = 8;
 
 /** 끝 화면에서 "넣으면 열려요"로 보여 줄 것: 무엇을 넣으면, 무엇이 열리는지, 어디서 넣는지 */
 type Locked = { readonly key: TopicKey; readonly need: string; readonly opens: string; readonly target: InfoTarget };
@@ -149,8 +150,7 @@ export function StartView() {
         setTook(seconds <= TOOK_MAX_SECONDS ? seconds : null);
         startedAt.current = null;
       }
-      const plan = patch.plan ?? profile.plan;
-      setProfile({ ...patch, plan: { ...plan, answered: true } });
+      setProfile((now) => ({ ...patch, plan: { ...(patch.plan ?? now.plan), answered: true } }));
     } else if (Object.keys(patch).length > 0) {
       setProfile(patch);
     }
@@ -333,12 +333,14 @@ export function StartView() {
                   </div>
                   <h2 className="z-on-sub">입학년도 (선택)</h2>
                   <div className="z-chips z-on-years" role="group" aria-label="입학년도">
-                    {ADMISSION_YEARS.map((value) => (
+                    {admissionYears(now ?? Date.now(), ADMISSION_YEAR_COUNT).map((value) => (
                       <button
                         key={value}
                         type="button"
                         aria-pressed={profile.admissionYear === value}
-                        onClick={() => setProfile(withAdmissionYear(profile, profile.admissionYear === value ? "" : value))}
+                        onClick={() =>
+                          setProfile((current) => withAdmissionYear(current, current.admissionYear === value ? "" : value))
+                        }
                       >
                         {value}
                       </button>

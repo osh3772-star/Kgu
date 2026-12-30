@@ -184,7 +184,8 @@ await db.exec(`
     id uuid primary key default gen_random_uuid(),
     bucket_id text references storage.buckets (id),
     name text not null,
-    owner uuid
+    owner uuid,
+    metadata jsonb
   );
   alter table storage.objects enable row level security;
   create function storage.foldername(name text)
@@ -1407,6 +1408,30 @@ await as("authenticated", USERS.alice, async () => {
   check("vault_files는 application/pdf와 text/plain을 허용한다", pdf.rows.length === 1 && txt.rows.length === 1);
   await runQuery("delete from public.vault_files where id in ('ok_pdf', 'ok_txt')");
 });
+
+// ── 7-4. 서류함 한 사람 몫 ───────────────────────────────────────────────────
+console.log("\n[7-4] 서류함 한 사람 몫(100개 · 200MB)");
+const putObject = (userId: string, name: string): Promise<QueryResult> =>
+  as("authenticated", userId, () =>
+    runQuery("insert into storage.objects (bucket_id, name) values ('vault', $1) returning id", [`${userId}/${name}`]),
+  );
+await as("service_role", null, () =>
+  runQuery(
+    `insert into storage.objects (bucket_id, name, metadata)
+     select 'vault', $1 || '/quota_' || n, jsonb_build_object('size', 1000) from generate_series(1, 100) as n`,
+    [USERS.alice],
+  ),
+);
+await expectDenied("서류가 100개면 더 올리지 못한다", () => putObject(USERS.alice, "one_more"));
+check("다른 학생의 서류함에는 영향이 없다", (await putObject(USERS.bob, "quota_bob")).rows.length === 1);
+await as("service_role", null, async () => {
+  await runQuery("delete from storage.objects where name like $1", [`${USERS.alice}/quota_%`]);
+  await runQuery("insert into storage.objects (bucket_id, name, metadata) values ('vault', $1, jsonb_build_object('size', 209715200))", [`${USERS.alice}/quota_big`]);
+});
+await expectDenied("모두 합쳐 200MB면 더 올리지 못한다", () => putObject(USERS.alice, "one_more"));
+await as("service_role", null, () => runQuery("delete from storage.objects where name like '%/quota_%'"));
+check("지우면 다시 올릴 수 있다", (await putObject(USERS.alice, "after_quota")).rows.length === 1);
+await as("service_role", null, () => runQuery("delete from storage.objects where name like '%/after_quota'"));
 
 // ── 8. 민감정보 컬럼 부재 ────────────────────────────────────────────────────
 console.log("\n[8] 민감정보 컬럼 부재");

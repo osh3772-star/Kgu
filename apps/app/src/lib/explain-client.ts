@@ -8,7 +8,7 @@ import {
 } from "@kgu/shared";
 
 import type { PublicScholarship } from "./live-data.ts";
-import type { Evaluation, ManagerProfile } from "./manager-engine.ts";
+import { effectiveBracket, type Evaluation, type ManagerProfile } from "./manager-engine.ts";
 
 /**
  * 학생용 "AI 쉽게 보기(Gemini) + 내 조건 재확인(Jev)" 클라이언트.
@@ -29,9 +29,12 @@ function safeHttpUrl(url: string | null | undefined): string | null {
   return clean.length <= 500 ? clean : null;
 }
 
-function toExplainChecks(items: readonly { readonly tone: ExplainCheck["tone"]; readonly text: string }[]): ExplainCheck[] {
+type CheckLine = { readonly tone: ExplainCheck["tone"]; readonly text: string; readonly aiText?: string };
+
+/** 장애·보훈·기초·차상위를 알 수 있는 줄은 바꾼 글(aiText)로 보내거나 보내지 않는다 */
+function toExplainChecks(items: readonly CheckLine[]): ExplainCheck[] {
   return items
-    .map((item) => ({ tone: item.tone, text: clip(item.text, 300) }))
+    .map((item) => ({ tone: item.tone, text: clip(item.aiText ?? item.text, 300) }))
     .filter((item) => item.text.length > 0)
     .slice(0, 24);
 }
@@ -39,9 +42,11 @@ function toExplainChecks(items: readonly { readonly tone: ExplainCheck["tone"]; 
 /** 규칙 판정이 끝난 장학금(신규 DB 승인 공고·직접 추가 장학금)을 ExplainRequest로 변환한다. */
 export function buildExplainRequestFromEvaluation(
   evaluation: Evaluation,
-  includeProfileSummary = true,
+  withProfile = true,
 ): ExplainRequest {
   const item = evaluation.scholarship;
+  // 장애·보훈 학생 대상 장학금에서는 "신청 가능"이라는 결과만으로도 자격이 드러난다. 이때는 공고 내용만 보낸다
+  const includeProfileSummary = withProfile && !item.rules.needAny;
   const name = clip(item.name, 120) || "장학금 공고";
   return {
     scholarship: {
@@ -87,9 +92,9 @@ export function buildExplainRequestFromPublic(
     const summary: string[] = [];
     if (profile.status) summary.push(`학적 ${profile.status}`);
     if (profile.year.trim()) summary.push(`${profile.year.trim()}학년`);
-    if (profile.bracket.trim()) {
-      summary.push(profile.bracket.trim() === "0" ? "기초·차상위(0구간)" : `소득 ${profile.bracket.trim()}구간`);
-    }
+    const bracket = effectiveBracket(profile);
+    // 0구간은 기초·차상위라는 뜻이라 그대로 보내지 않는다
+    if (bracket !== null) summary.push(bracket === 0 ? "소득 1구간 이하" : `소득 ${bracket}구간`);
     if (profile.gpa.trim()) summary.push(`평점 ${profile.gpa.trim()}/${profile.gpaMax}`);
     if (profile.credits.trim()) summary.push(`직전학기 ${profile.credits.trim()}학점`);
     if (profile.region.trim()) summary.push(`거주지 ${profile.region.trim()}`);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { parseJobAlioResponse } from "./job-alio.ts";
+import { judgeLanguage } from "./job-language.ts";
 import { jobLimit, studentLimit } from "./job-limits.ts";
 import { computeSkillImpact, evaluateJobForStudent, JOB_SCORE_PARTS, rankJobPostings } from "./job-matching.ts";
 import { parseSaraminResponse } from "./job-saramin.ts";
@@ -487,4 +488,20 @@ test("공고가 찾는 자격증은 이름과 급수가 맞을 때만 맞는 조
   assert.ok(lower.score < with_(["컴퓨터활용능력 1급"]).score);
   // 자격증이 하나도 없으면 전처럼 부족한 스펙으로 남는다
   assert.deepEqual(evaluateJobForStudent(job, { ...DEV_PROFILE, certs: [], specs: [] }, NOW).missingSpecs, ["cert"]);
+});
+
+test("공고의 어학 기준을 내 점수와 견주고, 못 읽으면 판단하지 않는다", () => {
+  const toeic = (score: string) => [{ test: "toeic", score }];
+  // 2026-12-30 운영 공고에 실제로 적힌 글
+  for (const text of ["TOEIC(750점)", "TOEIC(730점 이상)", "토익 700점이상", "TOEIC 700점 이상) 보유자"]) {
+    assert.equal(judgeLanguage(text, toeic("760"))?.met, true, text);
+    assert.equal(judgeLanguage(text, toeic("690"))?.met, false, text);
+  }
+  const either = "TOEIC: 700점 이상 / TOEIC-S: IM2 이상 /";
+  assert.deepEqual(judgeLanguage(either, toeic("650")), { met: false, need: "TOEIC 700점", mine: "650점" });
+  assert.equal(judgeLanguage(either, [...toeic("650"), { test: "toeic_speaking_after_2022_06_04", score: "IH" }])?.met, true);
+  assert.equal(judgeLanguage("토익스피킹 IM2 이상", toeic("900")), null);
+  assert.equal(judgeLanguage("OPIc IM3", [{ test: "opic", score: "im2" }])?.met, false);
+  assert.equal(judgeLanguage("영어 능통자", toeic("900")), null);
+  assert.equal(judgeLanguage("TOEIC 700점", []), null);
 });

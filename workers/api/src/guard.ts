@@ -128,6 +128,8 @@ export type RateLimitDecision =
   | { readonly ok: true }
   | { readonly ok: false; readonly retryAfterSec: number };
 
+const RATE_BUCKETS_MAX = 5000;
+
 export function checkRateLimit(
   key: string,
   limit: number,
@@ -135,6 +137,10 @@ export function checkRateLimit(
   nowMs: number = Date.now(),
 ): RateLimitDecision {
   const cutoff = nowMs - windowMs;
+  // 다녀간 주소가 계속 쌓여 워커 메모리를 채우지 않게, 많아지면 한 시간 넘게 조용한 것을 비운다
+  if (rateBuckets.size > RATE_BUCKETS_MAX) {
+    for (const [other, times] of rateBuckets) if ((times.at(-1) ?? 0) < nowMs - 3_600_000) rateBuckets.delete(other);
+  }
   const hits = (rateBuckets.get(key) ?? []).filter((ts) => ts > cutoff);
   if (hits.length >= limit) {
     const oldest = hits[0] ?? nowMs;
@@ -155,6 +161,7 @@ export function resetRateLimitsForTests(): void {
 
 type MemoryCacheEntry = { readonly body: string; readonly contentType: string; readonly expiresAt: number };
 const memoryCache = new Map<string, MemoryCacheEntry>();
+const MEMORY_CACHE_MAX = 200;
 
 function cfDefaultCache(): Cache | null {
   try {
@@ -196,6 +203,11 @@ export async function writeEdgeCache(
   contentType = "application/json; charset=utf-8",
   nowMs: number = Date.now(),
 ): Promise<void> {
+  // 오래된 것부터 비워 워커 메모리가 끝없이 늘지 않게 한다
+  for (const [key, item] of memoryCache) {
+    if (memoryCache.size < MEMORY_CACHE_MAX && item.expiresAt > nowMs) break;
+    memoryCache.delete(key);
+  }
   memoryCache.set(cacheKeyUrl, {
     body,
     contentType,

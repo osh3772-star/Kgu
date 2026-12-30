@@ -48,6 +48,25 @@ const SIDO_BY_PREFIX: Readonly<Record<string, string>> = {
   "50": "제주",
 };
 
+/** 전남광주통합특별시(12)에서 옛 광주의 다섯 구: 동구·서구·남구·북구·광산구. 나머지 시·군은 옛 전남이다 */
+const GWANGJU_DISTRICTS: ReadonlySet<string> = new Set(["12210", "12240", "12270", "12300", "12330"]);
+
+/**
+ * 법정동 코드의 시·도. 2026년에 광주와 전남이 합쳐져 코드가 12로 바뀌었지만, 학생은 옛 이름으로 사는 곳을 고르므로 나눠 읽는다.
+ * 이것을 몰라서 광주·전남 정책 249건이 "지역 없음"으로 저장돼 있었다(2026-12-30 운영에서 확인).
+ */
+function sidosOf(code: string): readonly string[] {
+  if (code.startsWith("12")) {
+    if (code.length < 5 || code.slice(2, 5) === "000") return ["광주", "전남"];
+    return [GWANGJU_DISTRICTS.has(code.slice(0, 5)) ? "광주" : "전남"];
+  }
+  const sido = SIDO_BY_PREFIX[code.slice(0, 2)];
+  return sido ? [sido] : [];
+}
+
+/** 시·군·구가 열 개보다 적은 시·도. 이만큼 모두 적혀 있으면 그 시·도 전체가 대상이다 */
+const FEW_DISTRICTS: Readonly<Record<string, number>> = { 광주: 5, 대전: 5, 울산: 5, 제주: 2, 대구: 9 };
+
 const SIGUNGU_NAME_BY_CODE: Readonly<Record<string, string>> = {
   "4111": "수원",
   "41111": "수원",
@@ -317,7 +336,7 @@ export type ParsedYouthRegions = {
 
 /**
  * 쉼표 구분 법정동 코드(`zipCd`)를 시도·주요 시군구 라벨로 정규화한다.
- * 비어 있거나 14개 이상 시도가 포함되면 전국("전국")으로 간주해 행 비대화를 막는다.
+ * 비어 있거나 모든 시도가 포함되면 전국("전국")으로 간주해 행 비대화를 막는다.
  */
 export function mapZipCodesToRegions(zipCdRaw: unknown): ParsedYouthRegions {
   const raw = asTrimmed(zipCdRaw, 4000);
@@ -339,8 +358,7 @@ export function mapZipCodesToRegions(zipCdRaw: unknown): ParsedYouthRegions {
   const sidos = new Set<string>();
   const highlights = new Set<string>();
   for (const code of codes) {
-    const sido = SIDO_BY_PREFIX[code.slice(0, 2)];
-    if (sido) sidos.add(sido);
+    for (const sido of sidosOf(code)) sidos.add(sido);
     const sig5 = SIGUNGU_HIGHLIGHTS[code.slice(0, 5)];
     const sig4 = SIGUNGU_HIGHLIGHTS[code.slice(0, 4)];
     if (sig5) highlights.add(sig5);
@@ -689,6 +707,11 @@ export type YouthPolicyRegionScope = {
 };
 
 const KNOWN_SIDO_NAMES = new Set(Object.values(SIDO_BY_PREFIX));
+
+/** 시·도 이름인지. 목록을 지역으로 거를 때 아는 이름만 받는다 */
+export function isSidoName(value: string): boolean {
+  return KNOWN_SIDO_NAMES.has(value);
+}
 const KNOWN_SIGUNGU_NAMES = new Set(Object.values(SIGUNGU_NAME_BY_CODE));
 
 /** 정책의 zipCodes·regions에서 전국 / 시도 전체 / 특정 시군구 전용 범위를 판정한다. */
@@ -705,8 +728,7 @@ export function policyRegionScope(
 
   for (const code of policy.zipCodes) {
     const prefix = code.slice(0, 2);
-    const sido = SIDO_BY_PREFIX[prefix];
-    if (sido) {
+    for (const sido of sidosOf(code)) {
       sidoSet.add(sido);
       const bucket = countBySido.get(sido) ?? new Set<string>();
       bucket.add(code.slice(0, 5));
@@ -733,8 +755,8 @@ export function policyRegionScope(
     return { scope: "sido", sidoNames: [...sidoSet], sigunguNames: [] };
   }
 
-  const maxPerSido = Math.max(0, ...[...countBySido.values()].map((s) => s.size));
-  if (hasWildcardSido || maxPerSido >= 10) {
+  const wholeSido = [...countBySido].some(([sido, codes]) => codes.size >= (FEW_DISTRICTS[sido] ?? 10));
+  if (hasWildcardSido || wholeSido) {
     return { scope: "sido", sidoNames: [...sidoSet], sigunguNames: [...sigunguSet] };
   }
   return { scope: "sigungu", sidoNames: [...sidoSet], sigunguNames: [...sigunguSet] };
@@ -816,6 +838,11 @@ export function extractStudentRegionKeys(region?: string, campus?: string): stri
 
 const COLLEGE_BOOST_PATTERN = /교육|주거|금융|복지|문화/;
 const COLLEGE_KEYWORDS = /대학생|장학|학자금|월세|기숙사|등록금|취업|인턴|청년수당|교통비|자격증|어학/;
+
+/** 정책을 받아 올 시·도. 사는 곳이 없으면 캠퍼스로 보고, 둘 다 모르면 null */
+export function studentSido(region?: string, campus?: string): string | null {
+  return extractStudentRegionKeys(region, campus).find(isSidoName) ?? null;
+}
 
 /** 온통청년 정책을 거르고, 신청할 수 있는 지역 → 지역·관심 분야·마감 임박 점수 순으로 정렬한다. */
 export function rankYouthPolicies(

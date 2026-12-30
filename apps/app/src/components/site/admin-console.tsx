@@ -4,6 +4,7 @@ import type {
   TargetGpaScale,
   TargetNeedKey,
 } from "@kgu/shared";
+import { wantedFields } from "@kgu/shared";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { AdminJobsPanel } from "@/components/site/admin-jobs-panel";
@@ -172,6 +173,13 @@ function splitList(raw: string): string[] {
     .split(/[,\n]/)
     .map((part) => part.trim())
     .filter(Boolean);
+}
+
+/** 적은 계열을 앱이 어떻게 알아들었는지. 잘못 적으면 학생에게 숨겨지는 대신 "확인 필요"로 보인다 */
+function fieldsHint(text: string): string {
+  const { fields, unclear } = wantedFields(splitList(text));
+  const known = fields.length > 0 ? `${fields.join(", ")} 학생에게 맞는 공고로 보여요.` : "";
+  return `${known}${unclear ? " 알아보지 못한 계열이 있어, 나머지 학생에게는 '확인 필요'로 보여요." : ""}`.trim();
 }
 
 function splitLines(raw: string): string[] {
@@ -484,14 +492,15 @@ function ScheduleFormFields({
               />
             </label>
             <label className="field" htmlFor={`${idPrefix}-fields`}>
-              <span>계열 키워드 (쉼표 구분)</span>
+              <span>대상 계열 (쉼표 구분)</span>
               <input
                 id={`${idPrefix}-fields`}
                 type="text"
                 value={form.fieldsText}
                 onChange={(e) => set("fieldsText", e.target.value)}
-                placeholder="예: 이공·자연, 인문·사회"
+                placeholder="예: 이공계열, 인문사회"
               />
+              {form.fieldsText.trim() ? <span className="small">{fieldsHint(form.fieldsText)}</span> : null}
             </label>
             <label className="field" htmlFor={`${idPrefix}-mingpa`}>
               <span>최소 평점 (0~4.5)</span>

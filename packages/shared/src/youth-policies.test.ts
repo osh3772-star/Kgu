@@ -8,7 +8,9 @@ import {
   parseYmdDate,
   parseYouthAgeRange,
   parseYouthApplyPeriod,
+  policyRegionScope,
   rankYouthPolicies,
+  studentSido,
   YOUTH_POLICY_DETAIL_BASE,
   youthPolicyApiResponseSchema,
 } from "./youth-policies.ts";
@@ -311,4 +313,36 @@ test("시군구 범위·제목 오매칭·사업기간 D-day·연령 경계·금
     earnMaxAmt: "3000000000",
   });
   assert.equal(hugeAmt.earnMaxAmt, null);
+});
+
+test("전남광주통합특별시(12) 코드를 옛 광주와 전남으로 나눠 읽는다", () => {
+  // 코드와 정책 이름은 2026-12-30 운영 자료에서 확인했다(광산구 12330, 목포 12110, 곡성 12720)
+  assert.deepEqual(mapZipCodesToRegions("12330").regions, ["광주"]);
+  assert.deepEqual(mapZipCodesToRegions("12110").regions, ["전남"]);
+  assert.deepEqual(mapZipCodesToRegions("12720").regions, ["전남"]);
+  assert.deepEqual(mapZipCodesToRegions("12000").regions, ["광주", "전남"]);
+
+  const policy = (codes: readonly string[]) => {
+    const { regions, zipCodes, isNationwide } = mapZipCodesToRegions(codes.join(","));
+    return { regions: [...regions], zipCodes: [...zipCodes], isNationwide };
+  };
+  const gwangju = policy(["12210", "12240", "12270", "12300", "12330"]);
+  assert.equal(policyRegionScope(gwangju).scope, "sido");
+  assert.equal(formatYouthPolicyRegionLabel(gwangju), "광주");
+  // 한 구의 정책은 그 구에 사는지 확인하게 남긴다
+  assert.equal(policyRegionScope(policy(["12330"])).scope, "sigungu");
+  assert.equal(policyRegionScope(policy(["30110", "30140", "30170", "30200", "30230"])).scope, "sido");
+});
+
+test("모든 시·도가 적힌 정책은 전국으로 본다", () => {
+  const codes = ["11110", "26110", "27110", "28110", "30110", "31110", "36110", "41111", "51110", "43111", "44131", "52111", "47111", "48121", "50110", "12210", "12110"];
+  assert.equal(mapZipCodesToRegions(codes.join(",")).isNationwide, true);
+  assert.equal(mapZipCodesToRegions(codes.slice(0, -2).join(",")).isNationwide, false);
+});
+
+test("정책을 받아 올 시·도는 사는 곳, 없으면 캠퍼스로 정한다", () => {
+  assert.equal(studentSido("전남", "수원"), "전남");
+  assert.equal(studentSido("", "수원"), "경기");
+  assert.equal(studentSido("경기 수원시", ""), "경기");
+  assert.equal(studentSido("", ""), null);
 });

@@ -117,12 +117,9 @@ function usedPayables(profile: ManagerProfile): Payable[] {
   });
 }
 
-/** 기본정보의 자격증과 서류함 자격증을 합쳐(이름 중복 제거) 계산한다. */
-export function estimateType1(
-  profile: ManagerProfile,
-  vaultCertNames: readonly string[] = [],
-): Type1Estimate {
-  const names = [...new Set([...activeCerts(profile), ...vaultCertNames].map((name) => name.trim()).filter(Boolean))];
+/** 내 정보의 자격증과 어학 성적으로 계산한다. 서류함에 올린 자격증은 올릴 때 내 정보에도 들어간다(manager-store) */
+export function estimateType1(profile: ManagerProfile): Type1Estimate {
+  const names = [...new Set(activeCerts(profile).map((name) => name.trim()).filter(Boolean))];
   const found: CertificateMatch[] = [];
   const unlisted: string[] = [];
   const seen = new Set<string>();
@@ -189,8 +186,13 @@ export function withType1Received(profile: ManagerProfile, received: boolean): M
     ...estimate.certs.map((cert) => cert.label),
     ...activeLangs(profile).filter((score) => langAmount(estimateLanguage(profile, score)) > 0).map(langKey),
   ];
-  const others = profile.type1Used.filter((key) => !mine.includes(key));
-  return { ...profile, type1Used: received ? [...others, ...mine] : others };
+  if (received) {
+    const added = mine.filter((key) => !profile.type1Used.includes(key));
+    return { ...profile, type1Used: [...profile.type1Used, ...added], type1Latest: added };
+  }
+  // 지난 학기에 받은 것까지 지우면 다시 받을 수 있다고 잘못 알려 준다. 방금 적은 것만 지운다
+  const undo = profile.type1Latest ?? mine;
+  return { ...profile, type1Used: profile.type1Used.filter((key) => !undo.includes(key)), type1Latest: null };
 }
 
 export type Type1Check = { readonly tone: "pass" | "need" | "fail"; readonly text: string };
@@ -295,7 +297,7 @@ export type Type2Estimate = {
   readonly withCerts: Type2Tier | null;
 };
 
-export function estimateType2(profile: ManagerProfile, vaultCertNames: readonly string[] = []): Type2Estimate {
+export function estimateType2(profile: ManagerProfile): Type2Estimate {
   const tierAt = (total: number): Type2Tier | null => [...TYPE2_TIERS].reverse().find((tier) => total >= tier.minPoints) ?? null;
   const points = /^\d+$/.test(profile.kguPoints) ? Number(profile.kguPoints) : null;
   const received = TYPE2_TIERS.find((tier) => tier.grade === profile.type2Received) ?? null;
@@ -306,7 +308,7 @@ export function estimateType2(profile: ManagerProfile, vaultCertNames: readonly 
   const floorRank = Math.max(receivedRank, reached ? RANK[reached.grade] : 0);
   const nextTier = TYPE2_TIERS.find((tier) => RANK[tier.grade] > floorRank) ?? null;
   const next = nextTier ? { tier: nextTier, need: Math.max(0, nextTier.minPoints - (points ?? 0)) } : null;
-  const certPoints = estimateType1(profile, vaultCertNames).points;
+  const certPoints = estimateType1(profile).points;
   const better = points === null || certPoints === 0 ? null : tierAt(points + certPoints);
   const withCerts = better && RANK[better.grade] > floorRank ? better : null;
   return { points, reached, received, payout, next, certPoints, withCerts };

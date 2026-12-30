@@ -250,7 +250,7 @@ test("mergeManagerStates는 계정 값을 우선하면서 빈 칸과 새 항목�
   };
   const local = {
     ...DEFAULT_STATE,
-    profile: { ...DEFAULT_STATE.profile, year: "2", major: "컴퓨터공학부", hasJob: true },
+    profile: { ...DEFAULT_STATE.profile, year: "2", major: "컴퓨터공학부", partTime: "yes" as const },
     received: ["mj1", "nat3"],
     entries: parseEntries([
       entry({ id: "e2", ref: "sch:nat1" }),
@@ -260,7 +260,7 @@ test("mergeManagerStates는 계정 값을 우선하면서 빈 칸과 새 항목�
   const merged = mergeManagerStates(remote, local);
   assert.equal(merged.profile.year, "3");
   assert.equal(merged.profile.major, "컴퓨터공학부");
-  assert.equal(merged.profile.hasJob, true);
+  assert.equal(merged.profile.partTime, "yes");
   assert.deepEqual(merged.received, ["mj1", "nat3"]);
   assert.deepEqual(merged.entries.map((item) => item.id), ["e1", "e3"]);
 });

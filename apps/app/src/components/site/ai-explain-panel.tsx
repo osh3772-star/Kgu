@@ -208,7 +208,7 @@ export function AiExplainPanel({
             지원 포인트를 정리해 드려요.
           </p>
           <p className="meta small ai-privacy">
-            이름·학번·연락처·캠퍼스·이메일·서류함 파일은 AI로 보내지 않아요.{" "}
+            이름·학번·연락처·캠퍼스·이메일·서류함 파일과 기초·차상위·장애·보훈 같은 가정 자격은 AI로 보내지 않아요.{" "}
             <NavLink href="/privacy" onClick={onCloseDialog}>
               개인정보처리방침
             </NavLink>

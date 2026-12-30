@@ -51,7 +51,7 @@ export function createDemoStudentProfile(): ManagerProfile {
     studentId: "",
     phone: "",
     aiExplainConsent: "",
-    hasJob: true,
+    partTime: "yes",
     bracket: "5",
     region: "경기",
     children: "",

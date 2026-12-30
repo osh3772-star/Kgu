@@ -31,10 +31,25 @@ const KOSAF_WORK_URL = "https://www.kosaf.go.kr/ko/scholar.do?pg=scholarship05_0
 const KGU_SCHOLARSHIP_URL = "https://www.kyonggi.ac.kr/scholarship/contents.do?key=3067";
 const MPVA_URL = "https://www.mpva.go.kr";
 
-/** 국가장학금 Ⅰ유형·다자녀 심사 기준: 직전학기 12학점, 백분위 80점(기초·차상위 70점). 신·편입생 첫 학기와 장애 학생은 면제 */
-const NATIONAL_GRADE = { minCredits: 12, minPercentile: { base: 80, lowIncome: 70 }, exemptFirst: true } as const;
-/** 지금 받는 신청이 어느 학기 것인지. 신청은 복학생을 포함해 모든 학적이 할 수 있다 */
-const NATIONAL_TERM = "2027년 1학기";
+/**
+ * 국가장학금 Ⅰ유형·다자녀 심사 기준: 직전학기 12학점, 백분위 80점(기초·차상위 70점). 신·편입생 첫 학기와 장애 학생은 면제.
+ * 졸업·초과학기 학생은 이수학점을 보지 않는다(재단 지원대상 화면, 2026-12-30 확인).
+ */
+const NATIONAL_GRADE = {
+  minCredits: 12,
+  minPercentile: { base: 80, lowIncome: 70 },
+  exemptFirst: true,
+  exemptLastCredits: true,
+} as const;
+/** 받을 수 있는 횟수(4년제 8번, 5년제 10번)와 등록휴학. 같은 화면 */
+const NATIONAL_LIMITS = {
+  timesPerRegularTerm: true,
+  leaveNote: "국가장학금을 받은 학기에 등록휴학했으면 복학한 첫 학기에는 받을 수 없어요",
+} as const;
+/** 재단 지원대상 화면: 재학생은 1차 신청이 원칙이고, 2차 신청은 재학 중 두 번까지만 구제한다 */
+const NATIONAL_FIRST_ROUND = "재학생은 1차 신청이 원칙이에요. 2차에 신청하면 재학 중 두 번까지만 받아 줘요";
+const NATIONAL_NEXT_ROUND =
+  "재학생은 1차에 신청해야 해요. 1차는 보통 5~6월(2학기)과 11~12월(1학기)에 열려요. 2차에 신청하면 재학 중 두 번까지만 받아 줘요. 날짜는 한국장학재단 공지에서 확인해 주세요.";
 const KGU_CONFIRM = "학교 안내가 2023학년도 기준이에요. 올해 장학공지에서 대상과 금액을 확인해 주세요";
 /** 교내 장학금 이수학점: 1~3학년 17학점, 4학년부터 11학점 */
 const KGU_CREDITS = { 1: 17, 2: 17, 3: 17, 4: 11, 5: 11, 6: 11 } as const;
@@ -78,7 +93,7 @@ const BANK = doc("통장 사본");
 const APPLICATION = doc("장학금 신청서");
 const VOLUNTEER = doc("봉사활동 확인서");
 
-export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
+const CATALOG: readonly Scholarship[] = [
   // ── 교외 ──
   {
     id: "nat1",
@@ -91,15 +106,15 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     deadline: national1.deadline,
     deadlineTime: national1.deadlineTime,
     recurring: "semester",
-    nextCycleHint:
-      "이번 차수가 마감돼도 2차(보통 2~3월)와 다음 학기 1차(보통 5~6월·11~12월)에 다시 열려요. 정확한 날짜는 한국장학재단 공지에서 확인해 주세요.",
+    nextCycleHint: NATIONAL_NEXT_ROUND,
     prepHint:
       "가구원 정보제공 동의와 가족관계증명서를 미리 챙겨 두면 다음 회차 신청이 빨라져요.",
     desc: "소득 9구간 이하(기초·차상위 포함) 대학생에게 소득구간에 따라 차등 지원해요. 직전학기에 12학점 이상 이수하고 백분위 80점(기초·차상위는 70점) 이상이어야 해요. 신입생·편입생 첫 학기와 장애 학생은 성적 기준이 없고, 복학 예정이어도 지금 신청해요.",
     sourceUrl: KOSAF_TYPE1_URL,
     sourceLabel: "한국장학재단 지원대상",
     generic: false,
-    rules: { status: ["재학"], enrolledIn: NATIONAL_TERM, maxBracket: 9, ...NATIONAL_GRADE },
+    notes: [NATIONAL_FIRST_ROUND],
+    rules: { status: ["재학"], enrolledNextTerm: true, maxBracket: 9, ...NATIONAL_GRADE, ...NATIONAL_LIMITS },
     docs: [INCOME_NOTICE, FAMILY, ENROLLMENT],
   },
   {
@@ -113,17 +128,16 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     deadline: national1.deadline,
     deadlineTime: national1.deadlineTime,
     recurring: "semester",
-    nextCycleHint:
-      "이번 차수가 마감돼도 2차(보통 2~3월)와 다음 학기 1차(보통 5~6월·11~12월)에 다시 열려요. 정확한 날짜는 한국장학재단 공지에서 확인해 주세요.",
+    nextCycleHint: NATIONAL_NEXT_ROUND,
     prepHint:
       "가족관계증명서·주민등록등본을 서류함에 미리 담아 두면 국가장학금과 함께 바로 신청할 수 있어요.",
     desc: "소득 9구간 이하이고 자녀가 3명 이상인 집의 미혼 대학생이 받아요. 국가장학금 신청서로 같이 신청하고, 성적 기준은 국가장학금 Ⅰ유형과 같아요(12학점·백분위 80점, 기초·차상위 70점).",
     sourceUrl: KOSAF_MULTICHILD_URL,
     sourceLabel: "한국장학재단 지원대상",
     generic: false,
-    notes: ["미혼 학생만 받을 수 있어요"],
+    notes: ["미혼 학생만 받을 수 있어요", NATIONAL_FIRST_ROUND],
     appliedWith: "nat1",
-    rules: { status: ["재학"], enrolledIn: NATIONAL_TERM, minChildren: 3, maxBracket: 9, ...NATIONAL_GRADE },
+    rules: { status: ["재학"], enrolledNextTerm: true, minChildren: 3, maxBracket: 9, ...NATIONAL_GRADE, ...NATIONAL_LIMITS },
     docs: [FAMILY, RESIDENT, ENROLLMENT],
   },
   {
@@ -148,7 +162,7 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     notes: ["자격이 맞아도 학교가 예산과 우선순위에 따라 뽑아요"],
     rules: {
       status: ["재학"],
-      enrolledIn: NATIONAL_TERM,
+      enrolledNextTerm: true,
       maxBracket: 9,
       minPercentile: { base: 70, lowIncome: 70 },
       exemptFirst: true,
@@ -306,7 +320,8 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     sourceUrl: MIRAE_JOBKKI_TYPE1_NOTICE_URL,
     sourceLabel: "경기대 인재개발처 공지",
     generic: false,
-    rules: { status: ["재학"], needCertOrLang: true, preparable: true },
+    // 공지 38402: 휴학생·추가 학기 재학생·수료생은 안 된다. 졸업예정자는 연간 안내에 된다고 적혀 있어 확인으로 남긴다
+    rules: { status: ["재학"], askStatus: ["졸업예정"], regularTermsOnly: true, needCertOrLang: true, preparable: true },
     // 공지 38402: 셋 중 하나라도 빠지면 접수되지 않는다
     docs: [doc("KUTIS에서 출력한 신청서", ["form"]), doc("자격증 사본 또는 어학 성적표", ["cert", "lang"]), BANK],
   },
@@ -331,7 +346,8 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     sourceLabel: "경기대 미래잡끼 안내",
     generic: false,
     kguPlus: true,
-    rules: { status: ["재학"], minSemesters: 7, preparable: true },
+    // 공지 627153: 휴학생·수료생·초과학기생은 안 되고 조기졸업예정자는 문의해야 한다
+    rules: { status: ["재학"], askStatus: ["졸업예정"], minSemesters: 7, regularTermsOnly: true, preparable: true },
     docs: [],
   },
   {
@@ -425,11 +441,13 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     period: "연 1회 (전년 2학기~당해 1학기 봉사 시간 기준)",
     deadline: null,
     recurring: "annual",
+    // 장학지원팀 안내: 재학 중 1회(docs/sources.md 10절)
+    oncePerStudent: true,
     nextCycleHint:
       "매년 반복 모집하는 교내 장학금이에요. 다음 회차 신청 일정은 경기대 장학공지에서 확인해 주세요.",
     prepHint:
       "봉사활동 확인서를 미리 발급받아 모아 두면 접수 기간에 바로 제출할 수 있어요.",
-    desc: "직전학기 평점 2.5 이상, 17학점(4학년 11학점) 이상이고 봉사 시간을 채운 학생을 뽑아요. 시간 기준은 공고에서 확인하세요(2021학년도 공지는 70시간).",
+    desc: "직전학기 평점 2.5 이상, 17학점(4학년 11학점) 이상이고 봉사 시간을 채운 학생을 뽑아요. 재학 중 한 번만 받을 수 있어요. 시간 기준은 공고에서 확인하세요(2021학년도 공지는 70시간).",
     sourceUrl: KGU_SCHOLARSHIP_URL,
     sourceLabel: "경기대 장학지원팀",
     generic: true,
@@ -458,6 +476,34 @@ export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = [
     docs: [FAMILY, ENROLLMENT],
   },
 ];
+
+/**
+ * 함께 받을 수 없는 짝. 한 번만 적고 두 카드에 모두 붙인다(한쪽에만 적히는 일이 없게).
+ * 근거: 한국장학재단 국가장학금 FAQ "국가장학금 I유형과 중복 수혜 불가", "I유형에서는 다자녀가구 중 미혼인 자녀에 대해서
+ * 다자녀 장학금을 지급"(scholarnf.do?pg=scholarship05_12_08 4·5쪽, 2026-12-30 확인).
+ */
+const EXCLUSIVE_PAIRS: readonly (readonly [string, string])[] = [["nat1", "nat3"]];
+const EXCLUSIVE_NOTES: Readonly<Record<string, string>> = {
+  nat1: "다자녀 장학금과 함께 받을 수 없어요. 자녀가 셋 이상인 집의 미혼 학생은 1유형 대신 다자녀 장학금을 받아요. 신청서는 하나예요",
+  nat3: "국가장학금 1유형과 함께 받을 수 없어요. 1유형 대신 이 장학금을 받아요. 신청서는 하나예요",
+};
+
+/**
+ * 등록금을 지원하는 장학금은 국가·교내·교외를 모두 합쳐 그 학기 등록금까지만 받을 수 있다.
+ * 근거: 한국장학재단 학자금 중복지원방지 제도 안내(tuition.do?pg=tuition11_01_01, 2026-12-30 확인). 일한 대가로 받는 근로장학금은 빠진다.
+ */
+const TUITION_CAP = "등록금을 지원하는 장학금은 모두 합쳐 그 학기 등록금까지만 받을 수 있어요. 근로장학금은 빼고 계산해요";
+const COUNTS_TO_TUITION = new Set(["nat1", "nat3", "natbest", "vet", "mj1", "cmerit", "cimprove", "cneed", "cserve", "csib"]);
+
+export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = CATALOG.map((item) => {
+  const others = EXCLUSIVE_PAIRS.flatMap(([a, b]) => (a === item.id ? [b] : b === item.id ? [a] : []));
+  const note = EXCLUSIVE_NOTES[item.id];
+  return {
+    ...item,
+    ...(others.length > 0 && note ? { exclusiveWith: others.map((id) => ({ id, note })) } : {}),
+    ...(COUNTS_TO_TUITION.has(item.id) ? { notes: [...(item.notes ?? []), TUITION_CAP] } : {}),
+  };
+});
 
 /** 관리자 콘솔에서 공고를 기존 대표 카탈로그와 연결할 때 쓰는 선택 목록(중복 카드 방지). */
 export const CATALOG_LINK_OPTIONS: readonly { readonly value: string; readonly label: string }[] = [

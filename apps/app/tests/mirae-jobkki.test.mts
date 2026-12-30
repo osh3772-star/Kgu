@@ -26,10 +26,9 @@ import { miraeJobkkiCertificates } from "../../../packages/scholarship-data/src/
 
 const profile = (over: Partial<ManagerProfile>): ManagerProfile => ({ ...DEFAULT_PROFILE, ...over });
 
-test("여러 자격증을 모두 계산하고 서류함 이름과 겹치면 한 번만 센다", () => {
+test("여러 자격증을 모두 계산하고 같은 자격증은 한 번만 센다", () => {
   const result = estimateType1(
-    profile({ hasCert: true, certs: ["정보처리기사", "컴퓨터활용능력 1급/2급", "없는자격증"] }),
-    ["정보처리기사"],
+    profile({ hasCert: true, certs: ["정보처리기사", "컴퓨터활용능력 1급/2급", "없는자격증", "정보 처리 기사"] }),
   );
   assert.deepEqual(
     result.certs.map((cert) => [cert.name, cert.grade, cert.amount, cert.points]),

@@ -309,6 +309,8 @@ const HASH_PATTERN = /^[0-9a-f]{64}$/;
 const COLUMNS =
   "id,kind,title,starts_at,ends_at,target,source_url,status,verified_at,verified_by,updated_by,updated_at,catalog_key,reject_reason,rejected_at";
 const LIST_LIMIT = 200;
+/** 끝난 공고를 목록에 남겨 두는 기간. 다음 회차를 준비하는 학생이 지난 회차의 조건을 본다 */
+const ENDED_KEEP_MS = 200 * 24 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 8000;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
@@ -526,15 +528,16 @@ function createSupabaseStore(
         );
         return toSchedules(rows);
       }
-      const order =
-        status === "verified"
-          ? "starts_at.asc.nullslast"
-          : "created_at.desc";
+      if (status !== "verified") {
+        return toSchedules(await call("GET", `select=${COLUMNS}&status=eq.${status}&order=created_at.desc&limit=${LIST_LIMIT}`));
+      }
+      // 시작이 이른 것부터 받으면 공고가 200건을 넘을 때 새 공고가 잘린다. 늦게 끝나는 것부터 받고, 지난 학기보다 오래된 것은 뺀다
+      const since = new Date(Date.now() - ENDED_KEEP_MS).toISOString().slice(0, 10);
       const rows = await call(
         "GET",
-        `select=${COLUMNS}&status=eq.${status}&order=${order}&limit=${LIST_LIMIT}`,
+        `select=${COLUMNS}&status=eq.verified&or=(ends_at.is.null,ends_at.gte.${since})&order=ends_at.desc.nullsfirst&limit=${LIST_LIMIT}`,
       );
-      return toSchedules(rows);
+      return toSchedules(rows).sort((a, b) => (a.startsAt ?? "9999").localeCompare(b.startsAt ?? "9999"));
     },
     async addDraft(draft, extractHash, noticeId, catalogKey) {
       const rows = await call("POST", `select=${COLUMNS}`, {

@@ -5,8 +5,9 @@
 ## 빠른 실행
 
 ```powershell
-pnpm check       # strict typecheck + 단위 테스트 69개 + PGlite DB 검사 144개
-pnpm export:web  # 정적 웹 내보내기 + HTML·헤더·CSP·매니페스트 검사
+pnpm check         # strict typecheck + 단위 테스트 + PGlite DB 검사
+pnpm export:web    # 정적 웹 내보내기 + HTML·헤더·CSP·매니페스트 검사
+pnpm test:screens  # 크롬으로 화면을 눌러 저장·합치기·두 기기·끊김을 검사(가짜 계정 서버, 30초쯤)
 ```
 
 ## 규칙별 추적표
@@ -20,6 +21,9 @@ pnpm export:web  # 정적 웹 내보내기 + HTML·헤더·CSP·매니페스트 
 | 한국 시간 기준 | `APP_TIME_ZONE = "Asia/Seoul"`, `timestamptz`, cron `0 22 * * *` | `index.test.ts`의 cron 설정 검사, `schemas.test.ts`의 오프셋 있는 시각 검사 |
 | 성적표 원본·과목 목록 비저장 | `graduation_checks.result`만 허용 | `check-migration.mts`의 민감정보 컬럼 부재·컬럼 화이트리스트 검사 |
 | 시간표 캡처: 그림·교수 이름 비저장, 요일·시간은 잰 값 | `timetable-vision.ts`, `packages/shared/src/timetable.ts`, `workers/api/src/timetable-ai.ts` | `timetable-vision.test.mts`·`timetable-plan.test.mts`·`timetable.test.ts`(공유·API). 진짜 AI로 잰 정확도는 `docs/timetable.md` |
+| 학생 정보를 잃거나 섞지 않음 | `account-sync.ts`, `state-rebase.ts`, `pending-copy.ts`, `manager-store.tsx` | `account-sync.test.mts`(두 기기·끊김·늦은 답), `apps/app/e2e/saving.e2e.mts`(실제 화면) |
+| 맞물린 칸은 양쪽이 같이 바뀜 | `profile-rules.ts`, `received-state.ts` | `profile-rules.test.mts`, `received-state.test.mts`, `manager-engine.test.mts`의 짝 검사 |
+| 개인정보 보관 기간 | `workers/api/src/retention.ts` | `operations.test.ts` |
 | 비밀값 커밋 금지, `.env.example` 키 이름만 | `.gitignore`, `.env.example` | `repo-hygiene.test.mts`의 키 빈 값·`EXPO_PUBLIC_*` 시크릿 이름 차단·비밀값 파일 부재 검사, `pnpm audit` |
 | `any` 없는 공유 타입·zod 스키마 | `packages/shared/src/*` | `schemas.test.ts` 20개, `check-migration.mts`의 DB 행·컬럼 집합 계약 검사 |
 | 정적 웹 보안 헤더·CSP | `apps/app/public/_headers`, `after-export-web.mts` | `after-export-web.test.mts`, `serve-web.test.mts`, `pnpm export:web` |

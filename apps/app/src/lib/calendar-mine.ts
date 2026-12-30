@@ -8,9 +8,19 @@ import { cellTitle, scheduleMarks, type ExportEvent } from "@kgu/shared/ics";
 import type { YouthPolicy } from "@kgu/shared";
 
 import type { PublicScholarship } from "./live-data.ts";
-import type { CalendarEntry, ManagerState } from "./manager-engine.ts";
-import { activeEntries, CERTS_MAX, DEFAULT_CATEGORIES, LANG_SCORES_MAX, parseEntries, parseReceived } from "./manager-engine.ts";
+import type { CalendarEntry, ManagerProfile, ManagerState } from "./manager-engine.ts";
+import {
+  activeEntries,
+  CERTS_MAX,
+  DEFAULT_CATEGORIES,
+  DEFAULT_PROFILE,
+  entryRound,
+  LANG_SCORES_MAX,
+  parseEntries,
+  parseReceived,
+} from "./manager-engine.ts";
 import type { CalendarEvent } from "./month-grid.ts";
+import { settleProfile } from "./profile-rules.ts";
 import { mergePlans } from "./student-plan.ts";
 import { plainNumerals } from "./sentences.ts";
 
@@ -51,28 +61,50 @@ export function entriesToSync(entries: readonly CalendarEntry[]): CalendarEntry[
   );
 }
 
-/** 계정 데이터와 로컬 데이터를 합친다(계정 값 우선 + 빈 칸 보완 + 목록 중복 제거 합집합). */
-export function mergeManagerStates(remote: ManagerState, local: ManagerState): ManagerState {
-  const profile = { ...remote.profile };
-  const mutableProfile = profile as Record<string, unknown>;
-  const localProfile = local.profile as Record<string, unknown>;
-  for (const key of Object.keys(localProfile)) {
-    const remoteVal = mutableProfile[key];
-    const localVal = localProfile[key];
-    if ((remoteVal === "" || remoteVal === undefined) && typeof localVal === "string" && localVal !== "") {
-      mutableProfile[key] = localVal;
-    } else if (remoteVal === false && localVal === true) {
-      mutableProfile[key] = true;
-    }
+type ProfileKey = keyof ManagerProfile;
+
+/**
+ * 한 덩어리로 뜻이 통하는 칸들. with는 앞 칸(keys)을 따라다니는 값이다.
+ * 칸마다 따로 채우면 "5구간인데 기초생활수급자", "4.3 만점 평점을 4.5 만점으로"처럼 앞뒤가 안 맞는 정보가 생긴다.
+ */
+const LINKED_FIELDS: readonly { readonly keys: readonly ProfileKey[]; readonly with: readonly ProfileKey[] }[] = [
+  { keys: ["bracket", "basic", "nearPoor"], with: [] },
+  { keys: ["major"], with: ["college", "field", "campus", "langGroup"] },
+  { keys: ["major2"], with: ["doubleMajor"] },
+  { keys: ["gpa", "credits", "firstSem"], with: ["gpaMax", "gradesTerm"] },
+  { keys: ["year", "semesters"], with: ["status", "standingTerm"] },
+];
+
+function mergeProfiles(remote: ManagerProfile, local: ManagerProfile): ManagerProfile {
+  const out: Record<string, unknown> = { ...remote };
+  const isSet = (side: ManagerProfile, key: ProfileKey): boolean => side[key] !== DEFAULT_PROFILE[key];
+  const linked = new Set<string>();
+  for (const { keys, with: others } of LINKED_FIELDS) {
+    for (const key of [...keys, ...others]) linked.add(key);
+    // 서로 다르게 적힌 칸이 있으면 이 덩어리는 계정 것만 쓴다
+    if (keys.some((key) => isSet(remote, key) && isSet(local, key) && remote[key] !== local[key])) continue;
+    const mine = keys.some((key) => isSet(remote, key));
+    for (const key of keys) if (!isSet(remote, key)) out[key] = local[key];
+    for (const key of others) if (!mine || remote[key] === "") out[key] = local[key];
   }
-  profile.plan = mergePlans(remote.profile.plan, local.profile.plan);
-  profile.certs = [...new Set([...remote.profile.certs, ...local.profile.certs])].slice(0, CERTS_MAX);
-  profile.type1Used = [...new Set([...remote.profile.type1Used, ...local.profile.type1Used])].slice(0, CERTS_MAX + LANG_SCORES_MAX);
-  const existingTests = new Set(remote.profile.langScores.map((item) => item.test));
-  profile.langScores = [
-    ...remote.profile.langScores,
-    ...local.profile.langScores.filter((item) => !existingTests.has(item.test)),
-  ].slice(0, LANG_SCORES_MAX);
+  // 나머지 칸은 계정이 비었을 때만 이 브라우저 값으로 채운다
+  for (const [key, value] of Object.entries(local)) {
+    if (linked.has(key)) continue;
+    if ((out[key] === "" && typeof value === "string") || (out[key] === false && value === true)) out[key] = value;
+  }
+  const existingTests = new Set(remote.langScores.map((item) => item.test));
+  return settleProfile({
+    ...(out as ManagerProfile),
+    plan: mergePlans(remote.plan, local.plan),
+    certs: [...new Set([...remote.certs, ...local.certs])].slice(0, CERTS_MAX),
+    type1Used: [...new Set([...remote.type1Used, ...local.type1Used])].slice(0, CERTS_MAX + LANG_SCORES_MAX),
+    langScores: [...remote.langScores, ...local.langScores.filter((item) => !existingTests.has(item.test))].slice(0, LANG_SCORES_MAX),
+  });
+}
+
+/** 계정 데이터와 로그인 전 데이터를 합친다(계정 값 우선 + 빈 칸 보완 + 목록 중복 제거 합집합). */
+export function mergeManagerStates(remote: ManagerState, local: ManagerState): ManagerState {
+  const profile = mergeProfiles(settleProfile(remote.profile), settleProfile(local.profile));
 
   const catIds = new Set(remote.cats.map((item) => item.id));
   const extraCats = local.cats.filter((item) => item.id.startsWith("u_") && !catIds.has(item.id));
@@ -87,14 +119,10 @@ export function mergeManagerStates(remote: ManagerState, local: ManagerState): M
   const received = parseReceived([...remote.received, ...local.received]);
 
   const entryIds = new Set(remote.entries.map((item) => item.id));
-  const entryRefs = new Set(
-    activeEntries(remote.entries)
-      .map((item) => item.ref)
-      .filter((ref): ref is string => ref !== null),
-  );
+  const rounds = new Set(activeEntries(remote.entries).filter((item) => item.ref !== null).map(entryRound));
   const localToAdd = local.entries.filter((item) => {
     if (entryIds.has(item.id)) return false;
-    if (item.deleted !== true && item.ref && entryRefs.has(item.ref)) return false;
+    if (item.deleted !== true && item.ref && rounds.has(entryRound(item))) return false;
     return true;
   });
   const entries = parseEntries([...remote.entries, ...localToAdd]);

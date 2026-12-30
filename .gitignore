@@ -14,6 +14,7 @@ node_modules/
 .expo/
 dist/
 dist-web/
+dist-e2e/
 web-build/
 expo-env.d.ts
 *.jks

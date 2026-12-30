@@ -7,6 +7,7 @@ import { CERTIFICATE_SOURCE_URL } from "@/lib/certificates";
 import { withCertificate, withoutCertificate, type ManagerProfile } from "@/lib/manager-engine";
 import { man } from "@/lib/mirae-jobkki";
 import { screenText } from "@/lib/sentences";
+import type { ProfilePatch } from "@/state/manager-store";
 
 /** 처음에 보여 줄 전공 자격증 개수. 나머지는 내 정보의 자격증 칸에서 찾는다 */
 const PICKS = 5;
@@ -51,7 +52,7 @@ export function CertPath({
   setProfile,
 }: {
   readonly profile: ManagerProfile;
-  readonly setProfile: (patch: Partial<ManagerProfile>) => void;
+  readonly setProfile: (patch: ProfilePatch) => void;
 }) {
   const steps = certPath(profile);
   const certs = pickCertificates(profile, PICKS);
@@ -68,7 +69,7 @@ export function CertPath({
             <button
               type="button"
               aria-pressed={cert.owned}
-              onClick={() => setProfile(cert.owned ? withoutCertificate(profile, cert.label) : withCertificate(profile, cert.label))}
+              onClick={() => setProfile((now) => (cert.owned ? withoutCertificate(now, cert.label) : withCertificate(now, cert.label)))}
             >
               <span className="z-check-box" aria-hidden="true">
                 {cert.owned ? "✓" : ""}

@@ -1,6 +1,8 @@
+export * from "./client-error.ts";
 export * from "./constants.ts";
 export * from "./enums.ts";
 export * from "./extraction.ts";
+export * from "./fields.ts";
 export * from "./notice-assist.ts";
 export * from "./notice-copy.ts";
 export * from "./matching.ts";
@@ -15,6 +17,7 @@ export * from "./jev.ts";
 export * from "./jobs.ts";
 export * from "./major-roles.ts";
 export * from "./job-limits.ts";
+export * from "./job-language.ts";
 export * from "./job-matching.ts";
 export * from "./job-quality.ts";
 export * from "./job-alio.ts";

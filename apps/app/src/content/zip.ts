@@ -6,6 +6,8 @@
  */
 
 /** 천 색. 휴대폰 주소창 색도 여기에 맞춘다(theme/zip-css.ts의 --fabric과 같은 값) */
+import type { AcademicStatus } from "../lib/manager-engine.ts";
+
 export const ZIP_FABRIC = "#F3E8D2";
 
 export const ZIP_NAME = "대학생zip";
@@ -180,6 +182,8 @@ export type FixedDate = {
   readonly course?: boolean;
   /** 국가장학금 대상(9구간 이하)에게만 보여 준다 */
   readonly grant?: boolean;
+  /** 이 학적의 학생에게만 보여 준다. 없으면 모두 */
+  readonly only?: readonly AcademicStatus[];
 };
 
 export const FIXED_DATES: readonly FixedDate[] = [
@@ -206,6 +210,18 @@ export const FIXED_DATES: readonly FixedDate[] = [
     kind: "academic",
     sourceUrl: ACADEMIC_URL,
     todo: true,
+    only: ["재학", "졸업예정"],
+  },
+  {
+    id: "return-2027-1",
+    title: "복학 신청",
+    from: "2027-01-04",
+    to: "2027-02-26",
+    until: "까지",
+    kind: "academic",
+    sourceUrl: ACADEMIC_URL,
+    todo: true,
+    only: ["휴학"],
   },
   {
     id: "transfer-2027-1",
@@ -216,6 +232,18 @@ export const FIXED_DATES: readonly FixedDate[] = [
     kind: "academic",
     sourceUrl: ACADEMIC_URL,
     todo: false,
+    only: ["재학"],
+  },
+  {
+    id: "leave-2027-1",
+    title: "휴학 신청",
+    from: "2027-02-01",
+    to: "2027-03-05",
+    until: "까지",
+    kind: "academic",
+    sourceUrl: ACADEMIC_URL,
+    todo: false,
+    only: ["재학"],
   },
   {
     id: "wish-2027-1",
@@ -233,6 +261,39 @@ export const FIXED_DATES: readonly FixedDate[] = [
     title: "1학기 수강신청",
     from: "2027-02-16",
     to: "2027-02-18",
+    until: "까지",
+    kind: "academic",
+    sourceUrl: ACADEMIC_URL,
+    todo: true,
+    course: true,
+  },
+  {
+    id: "ceremony-2027-2",
+    title: "학위수여식",
+    from: "2027-02-19",
+    to: "2027-02-19",
+    until: "까지",
+    kind: "academic",
+    sourceUrl: ACADEMIC_URL,
+    todo: false,
+    only: ["졸업예정"],
+  },
+  {
+    id: "enroll-2027-1",
+    title: "1학기 재학생 등록",
+    from: "2027-02-22",
+    to: "2027-02-26",
+    until: "까지 등록금을 내요",
+    kind: "academic",
+    sourceUrl: ACADEMIC_URL,
+    todo: true,
+    only: ["재학", "휴학"],
+  },
+  {
+    id: "adjust-2027-1",
+    title: "1학기 수강정정",
+    from: "2027-02-25",
+    to: "2027-02-26",
     until: "까지",
     kind: "academic",
     sourceUrl: ACADEMIC_URL,

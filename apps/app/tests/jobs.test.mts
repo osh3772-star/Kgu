@@ -152,6 +152,7 @@ test("parsePlan과 mergePlans는 기존 저장값과 하위 호환되고 커리�
 test("sanitizeReturnTo는 오픈 리다이렉트를 차단하고 안전한 내부 경로만 허용한다", () => {
   assert.equal(sanitizeReturnTo("/jobs"), "/jobs");
   assert.equal(sanitizeReturnTo("/my#jobs"), "/my#jobs");
+  assert.equal(sanitizeReturnTo("/start"), "/start");
   assert.equal(sanitizeReturnTo("/"), "/");
   assert.equal(sanitizeReturnTo("https://evil.example/jobs"), null);
   assert.equal(sanitizeReturnTo("//evil.example/jobs"), null);

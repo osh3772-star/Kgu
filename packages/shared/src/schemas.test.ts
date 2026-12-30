@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { wantedFields } from "./fields.ts";
 import {
   adminRoleSchema,
   reportKindSchema,
@@ -410,4 +411,13 @@ test("scheduleReportSchema와 신규 관리자/제보/총괄 요청 스키마를
   assert.equal(ownerSourceCreateSchema.safeParse({ name: "빈 목록", kind: "notice_board" }).success, false);
   assert.equal(ownerSourcePatchSchema.safeParse({}).success, false);
   assert.equal(ownerSourcePatchSchema.safeParse({ crawlEnabled: false }).success, true);
+});
+
+test("공고의 대상 계열은 적은 말이 달라도 학생의 계열과 맞춘다", () => {
+  assert.deepEqual(wantedFields(["이공계열"]), { fields: ["이공·자연"], unclear: false });
+  assert.deepEqual(wantedFields(["인문사회·예체능계열"]).fields, ["인문·사회", "예체능"]);
+  assert.deepEqual(wantedFields(["이공·자연"]).fields, ["이공·자연"]);
+  assert.equal(wantedFields(["전 계열"]).fields.length, 6);
+  assert.deepEqual(wantedFields(["융합"]), { fields: [], unclear: true });
+  assert.deepEqual(wantedFields([]), { fields: [], unclear: false });
 });

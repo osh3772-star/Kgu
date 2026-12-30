@@ -1,7 +1,7 @@
 import { Dropdown } from "@/components/site/dropdown";
 import { GuideDetails } from "@/components/site/guide-details";
 import { NavLink } from "@/components/site/nav-link";
-import type { ManagerProfile, VaultFileMeta } from "@/lib/manager-engine";
+import type { ManagerProfile } from "@/lib/manager-engine";
 import { CONTEST_POINTS, estimateType2, man, TYPE2_GUIDE, TYPE2_TIERS } from "@/lib/mirae-jobkki";
 import { useManager } from "@/state/manager-store";
 
@@ -26,15 +26,12 @@ export function ReceivedTier({ profile }: { readonly profile: ManagerProfile }) 
  */
 export function MiraeType2Panel({
   profile,
-  files,
   nowMs,
 }: {
   readonly profile: ManagerProfile;
-  readonly files: readonly VaultFileMeta[];
   readonly nowMs: number;
 }) {
-  const vaultCerts = files.filter((file) => file.cat === "cert" && file.certName).map((file) => file.certName);
-  const estimate = estimateType2(profile, vaultCerts);
+  const estimate = estimateType2(profile);
   const { certPoints } = estimate;
   const semesters = Number(profile.semesters);
   const semesterNote =
