@@ -8,6 +8,7 @@ import {
   draftPatchSchema,
   explainRequestSchema,
   inquiryStatusPatchSchema,
+  isSidoName,
   jobPatchSchema,
   JOBS_PAGE_COUNT,
   jobStatusPatchSchema,
@@ -36,6 +37,7 @@ import {
 } from "@kgu/shared";
 
 import { deleteUserAccount } from "./account-delete.ts";
+import { readClientError } from "./client-error.ts";
 import { createInquiry } from "./contact.ts";
 import {
   consumeAiDailyBudget,
@@ -84,9 +86,11 @@ import { fetchJobAlio, type RunLater } from "./job-alio.ts";
 import { fetchSaraminJobs } from "./job-saramin.ts";
 import { createJobStore, resetDemoJobStoreForTests, type JobStore } from "./job-store.ts";
 import { fetchKosaf } from "./kosaf.ts";
+import { logError, logInfo, reasonOf } from "./log.ts";
 import { rulesCopy, writeNoticeCopyWithAi } from "./notice-copy.ts";
 import { getFeedStatuses, getSystemStatus, listInquiries, setInquiryStatus } from "./owner-ops.ts";
 import { readTimetable, readTimetableAiConfig } from "./timetable-ai.ts";
+import { deleteOldRecords } from "./retention.ts";
 import { fetchVisitStats } from "./visits.ts";
 import {
   listYouthPolicies,
@@ -164,6 +168,9 @@ export interface Env {
 
 const SCHEDULES_CACHE_KEY = "https://cache.jangak.internal/api/schedules/verified";
 const SCHEDULES_CACHE_TTL_SEC = 60;
+/** 저장소가 멈췄을 때 대신 보여 줄 마지막 목록 */
+const SCHEDULES_LAST_KEY = "https://cache.jangak.internal/api/schedules/last-good";
+const SCHEDULES_LAST_TTL_SEC = 3 * 24 * 60 * 60;
 const JOBS_CACHE_KEY = "https://cache.jangak.internal/api/jobs/public";
 const JOBS_CACHE_TTL_SEC = 60;
 const JOB_RECOMMEND_CACHE_TTL_SEC = 6 * 60 * 60;
@@ -272,6 +279,29 @@ function requireStore(
     };
   }
   return { ok: true, store };
+}
+
+/** 누구나 보는 검수 완료 일정(JSON 글). 저장소가 멈추면 마지막으로 받은 목록을 준다 */
+async function readVerifiedFeed(
+  env: Env,
+  cors: Record<string, string>,
+): Promise<{ readonly ok: true; readonly body: string; readonly cache: "HIT" | "MISS" | "STALE" } | { readonly ok: false; readonly response: Response }> {
+  const storeCheck = requireStore(env, cors);
+  if (!storeCheck.ok) return storeCheck;
+  const cached = await readEdgeCache(SCHEDULES_CACHE_KEY);
+  if (cached) return { ok: true, body: cached.body, cache: "HIT" };
+  try {
+    // 검수한 관리자의 계정 번호는 넣지 않는다
+    const schedules = (await storeCheck.store.list("verified")).map((item) => ({ ...item, verifiedBy: undefined, updatedBy: undefined }));
+    const body = JSON.stringify({ schedules, count: schedules.length });
+    await writeEdgeCache(SCHEDULES_CACHE_KEY, body, SCHEDULES_CACHE_TTL_SEC);
+    await writeEdgeCache(SCHEDULES_LAST_KEY, body, SCHEDULES_LAST_TTL_SEC);
+    return { ok: true, body, cache: "MISS" };
+  } catch (error) {
+    logError("schedules_failed", { reason: reasonOf(error) });
+    const last = await readEdgeCache(SCHEDULES_LAST_KEY);
+    return last ? { ok: true, body: last.body, cache: "STALE" } : { ok: false, response: storeFailure(error, cors) };
+  }
 }
 
 async function requireAdmin(
@@ -968,9 +998,10 @@ async function handleExplain(
     return fail(503, "ai_not_configured", "AI 설명을 아직 쓸 수 없어요(관리자 설정 전).");
   }
 
+  const nowMs = Date.now();
   const budget = await consumeAiDailyBudget(
     env,
-    { userId: auth.userId, feature: "explain" },
+    { userId: auth.userId, feature: "explain", nowMs },
     fetchFn,
   );
   if (!budget.ok) {
@@ -989,11 +1020,13 @@ async function handleExplain(
     checkStudentExplainWithJev(parsed.data, readJevConfig(env), fetchFn),
   ]);
   if (result.status === "failed") {
+    // 받지 못한 설명 때문에 오늘 남은 횟수가 줄지 않게 한다
+    await refundAiDailyBudget(env, { userId: auth.userId, feature: "explain", userCount: budget.userCount, nowMs }, fetchFn);
     return jsonResponse(
       {
         status: "error",
         error: "ai_failed",
-        message: "AI 설명을 만들지 못했어요. 잠시 뒤 다시 해 주세요.",
+        message: "AI 설명을 만들지 못했어요. 오늘 횟수는 그대로예요. 잠시 뒤 다시 해 주세요.",
         reason: result.reason,
       },
       502,
@@ -1020,7 +1053,7 @@ async function handleExplain(
   return jsonResponse(payload, 200, cors);
 }
 
-export default {
+const app = {
   async fetch(
     request: Request,
     env: Env,
@@ -1584,18 +1617,11 @@ export default {
       const blocked = enforcePublicLimit(request, "ics", cors);
       if (blocked) return blocked;
 
-      const storeCheck = requireStore(env, cors);
-      if (!storeCheck.ok) return storeCheck.response;
-
-      let verified;
-      try {
-        verified = await storeCheck.store.list("verified");
-      } catch (error) {
-        return storeFailure(error, cors);
-      }
+      const feed = await readVerifiedFeed(env, cors);
+      if (!feed.ok) return feed.response;
       const ics = buildIcs({
         name: "대학생zip 장학금 일정",
-        events: schedulesToExportEvents(verified),
+        events: schedulesToExportEvents(JSON.parse(feed.body).schedules as Parameters<typeof schedulesToExportEvents>[0]),
         nowMs: Date.now(),
       });
       return new Response(ics, {
@@ -1620,39 +1646,15 @@ export default {
       const blocked = enforcePublicLimit(request, "schedules", cors);
       if (blocked) return blocked;
 
-      const storeCheck = requireStore(env, cors);
-      if (!storeCheck.ok) return storeCheck.response;
-
-      const cached = await readEdgeCache(SCHEDULES_CACHE_KEY);
-      if (cached) {
-        return new Response(cached.body, {
-          status: 200,
-          headers: {
-            ...JSON_HEADERS,
-            ...cors,
-            "cache-control": `public, max-age=${SCHEDULES_CACHE_TTL_SEC}, stale-while-revalidate=300`,
-            "x-cache": "HIT",
-          },
-        });
-      }
-
-      let verified;
-      try {
-        verified = await storeCheck.store.list("verified");
-      } catch (error) {
-        return storeFailure(error, cors);
-      }
-      // 누구나 보는 목록이다. 검수한 관리자의 계정 번호는 넣지 않는다
-      const schedules = verified.map((item) => ({ ...item, verifiedBy: undefined, updatedBy: undefined }));
-      const bodyText = JSON.stringify({ schedules, count: schedules.length });
-      await writeEdgeCache(SCHEDULES_CACHE_KEY, bodyText, SCHEDULES_CACHE_TTL_SEC);
-      return new Response(bodyText, {
+      const feed = await readVerifiedFeed(env, cors);
+      if (!feed.ok) return feed.response;
+      return new Response(feed.body, {
         status: 200,
         headers: {
           ...JSON_HEADERS,
           ...cors,
           "cache-control": `public, max-age=${SCHEDULES_CACHE_TTL_SEC}, stale-while-revalidate=300`,
-          "x-cache": "MISS",
+          "x-cache": feed.cache,
         },
       });
     }
@@ -2422,7 +2424,9 @@ export default {
       const rawLimit = Number(reqUrl.searchParams.get("limit") ?? "");
       const limit =
         Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 1000 ? rawLimit : 600;
-      const cacheKey = limit !== 600 ? `${YOUTH_POLICIES_CACHE_KEY}?l=${limit}` : YOUTH_POLICIES_CACHE_KEY;
+      const rawRegion = reqUrl.searchParams.get("region")?.trim() ?? "";
+      const region = isSidoName(rawRegion) ? rawRegion : undefined;
+      const cacheKey = `${YOUTH_POLICIES_CACHE_KEY}?l=${limit}&r=${encodeURIComponent(region ?? "")}`;
 
       const cached = await readEdgeCache(cacheKey);
       if (cached) {
@@ -2437,7 +2441,7 @@ export default {
         });
       }
 
-      const outcome = await listYouthPolicies(env, { limit }, fetch, Date.now());
+      const outcome = await listYouthPolicies(env, { limit, region }, fetch, Date.now());
       if (outcome.status === "not_configured") {
         return jsonResponse(
           { error: "not_configured", message: "청년정책 저장소가 설정되지 않았어요." },
@@ -2544,7 +2548,19 @@ export default {
       return jsonResponse({ status: "ok", deleted: true }, 200, cors);
     }
 
-    return jsonResponse({ error: "not_found" }, 404);
+    if (pathname === "/api/client-error") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "POST" });
+      }
+      const limit = checkRateLimit(`client-error:${readClientIp(request)}`, 10, 60_000);
+      if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec, cors);
+      const report = readClientError(await request.text().catch(() => ""));
+      if (!report) return jsonResponse({ error: "invalid_request" }, 400, cors);
+      logError("client_error", report);
+      return new Response(null, { status: 204, headers: { ...JSON_HEADERS, ...cors } });
+    }
+
+    return jsonResponse({ error: "not_found" }, 404, cors);
   },
 
   async scheduled(
@@ -2553,16 +2569,36 @@ export default {
     _ctx: ExecutionContext,
   ): Promise<void> {
     const nowMs = Date.now();
-    await runScheduledCrawl(env, fetch, nowMs);
-    if (env.YOUTH_POLICY_API_KEY?.trim()) {
+    // 하나가 실패해도 나머지는 돌린다. 실패는 로그에 남긴다
+    const run = async (name: string, job: () => Promise<unknown>): Promise<void> => {
       try {
-        // 무료 플랜 서브요청 한도를 지키기 위해 UTC 일자 홀짝으로 1~22 / 23~44페이지를 순환 동기화한다.
-        const utcDay = new Date(nowMs).getUTCDate();
-        const startPage = utcDay % 2 === 0 ? 1 : 23;
-        await syncYouthPolicies(env, fetch, { startPage, maxPages: 22, nowMs });
-      } catch {
-        // 청년정책 동기화 실패가 기존 크론 전체를 실패시키지 않도록 격리한다.
+        logInfo("cron", { name, result: await job() });
+      } catch (error) {
+        logError("cron_failed", { name, reason: reasonOf(error) });
       }
+    };
+    await run("notices", () => runScheduledCrawl(env, fetch, nowMs));
+    await run("cleanup", () => deleteOldRecords(env, fetch, nowMs));
+    if (env.YOUTH_POLICY_API_KEY?.trim()) {
+      // 무료 플랜 서브요청 한도를 지키려고 하루에 20쪽씩, 날마다 다음 묶음을 받는다
+      await run("youth_policies", () => syncYouthPolicies(env, fetch, { rotate: Math.floor(nowMs / 86_400_000), maxPages: 20, nowMs }));
     }
   },
+} satisfies ExportedHandler<Env>;
+
+export default {
+  /** 예상하지 못한 오류도 까닭을 담아 답한다. 그냥 두면 학생 화면에는 이유 없는 연결 오류로만 보이고 로그도 남지 않는다 */
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    try {
+      return await app.fetch(request, env, ctx);
+    } catch (error) {
+      logError("unhandled", { method: request.method, path: new URL(request.url).pathname, reason: reasonOf(error) });
+      return jsonResponse(
+        { status: "error", error: "internal", message: "서버에 문제가 생겼어요. 잠시 뒤 다시 해 주세요." },
+        500,
+        corsHeadersFor(request, env),
+      );
+    }
+  },
+  scheduled: app.scheduled,
 } satisfies ExportedHandler<Env>;

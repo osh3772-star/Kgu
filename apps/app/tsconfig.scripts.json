@@ -5,6 +5,7 @@
     "types": ["node"]
   },
   "include": [
+    "e2e/**/*.mts",
     "scripts/**/*.mts",
     "tests/**/*.mts",
     "src/content/**/*.ts",

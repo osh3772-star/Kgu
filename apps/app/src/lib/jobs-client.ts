@@ -21,6 +21,7 @@ import { getDemoJobPostings } from "../content/job-catalog.ts";
 import { findCertificate } from "./certificates.ts";
 import type { ManagerProfile } from "./manager-engine.ts";
 import { activeCerts, activeLangs, CONTEST_POINTS, man, MIRAE_TYPE1_HREF, MIRAE_TYPE2_HREF } from "./mirae-jobkki.ts";
+import { secondMajorOf } from "./profile-rules.ts";
 
 /**
  * 인턴·취업 공고 피드 조회 & 비식별 AI 추천 클라이언트.
@@ -67,7 +68,7 @@ export function buildCareerProfilePayload(profile: ManagerProfile): CareerProfil
 
   const candidate = {
     major: profile.major.trim().slice(0, 80),
-    major2: profile.doubleMajor ? profile.major2.trim().slice(0, 80) : "",
+    major2: secondMajorOf(profile).slice(0, 80),
     field: profile.field.trim().slice(0, 40),
     year,
     status: profile.status,
@@ -82,9 +83,9 @@ export function buildCareerProfilePayload(profile: ManagerProfile): CareerProfil
       .filter((entry) => entry.test && entry.score)
       .slice(0, 10),
     specs: readCareerSpecs(profile),
-    targetRoles: [...profile.plan.career.targetRoles].slice(0, 5),
-    employmentTypes: [...profile.plan.career.employmentTypes].slice(0, 5),
-    preferredRegions: [...profile.plan.career.preferredRegions].slice(0, 5),
+    targetRoles: [...profile.plan.career.targetRoles],
+    employmentTypes: [...profile.plan.career.employmentTypes],
+    preferredRegions: [...profile.plan.career.preferredRegions],
     skills: profile.plan.career.skills.map((s) => s.trim().slice(0, 40)).filter(Boolean).slice(0, 20),
     availability: profile.plan.career.availability,
     bio: sanitizeCareerBio(profile.plan.career.bio),
@@ -99,7 +100,7 @@ export function buildCareerProfilePayload(profile: ManagerProfile): CareerProfil
  */
 export function jobLimitGroups(profile: ManagerProfile): JobLimitGroup[] {
   return (["disabled", "veteran", "basic", "singleParent"] as const).filter(
-    (key) => profile[key] || (key === "basic" && profile.nearPoor),
+    (key) => profile[key] || (key === "basic" && (profile.nearPoor || profile.bracket === "0")),
   );
 }
 

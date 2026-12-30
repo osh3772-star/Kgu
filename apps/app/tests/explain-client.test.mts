@@ -10,7 +10,8 @@ import {
   buildExplainRequestFromPublic,
   requestAiExplanation,
 } from "../src/lib/explain-client.ts";
-import { DEFAULT_PROFILE, type Evaluation } from "../src/lib/manager-engine.ts";
+import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
+import { DEFAULT_PROFILE, evaluateScholarship, type Evaluation, type ManagerProfile } from "../src/lib/manager-engine.ts";
 
 test("buildExplainRequestFromEvaluation은 스키마를 통과하고 긴 텍스트를 안전하게 자른다", () => {
   const evaluation: Evaluation = {
@@ -85,6 +86,25 @@ test("buildExplainRequestFromPublic은 이름·학번·연락처·캠퍼스 같�
   assert.equal(serialized.includes("수원"), false);
   assert.equal(serialized.includes("소득 4구간"), true);
   assert.equal(serialized.includes("경기도"), true);
+});
+
+test("장애·보훈·기초·차상위를 알 수 있는 말은 AI로 보내지 않는다", () => {
+  const nat1 = SCHOLARSHIP_CATALOG.find((item) => item.id === "nat1")!;
+  const forDisabled = { ...nat1, name: "장애 대학생 장학금", rules: { needAny: ["disabled" as const] } };
+  const base: ManagerProfile = { ...DEFAULT_PROFILE, major: "컴퓨터공학전공", year: "3", semesters: "5", gpa: "2.5", credits: "18", region: "경기" };
+  const secrets = /장애|보훈|기초|차상위|한부모|0구간|70점/;
+  for (const flags of [{ disabled: true }, { basic: true, bracket: "0" }, { nearPoor: true, bracket: "0" }, { veteran: true }]) {
+    const profile: ManagerProfile = { ...base, ...flags };
+    // 자격이 맞는 학생과 아닌 학생의 요청이 같아야 결과로도 드러나지 않는다
+    assert.deepEqual(
+      buildExplainRequestFromEvaluation(evaluateScholarship(forDisabled, profile)),
+      buildExplainRequestFromEvaluation(evaluateScholarship(forDisabled, base)),
+    );
+    const mine = buildExplainRequestFromEvaluation(evaluateScholarship(nat1, profile));
+    for (const line of [...mine.checks, ...mine.gaps]) assert.doesNotMatch(line.text, secrets);
+    const open = buildExplainRequestFromPublic({ name: "a", org: null, orgType: null, kind: null, start: null, end: "2027-01-01", support: null, income: null, grade: null, link: null }, profile);
+    assert.doesNotMatch(JSON.stringify(open.checks), secrets);
+  }
 });
 
 test("requestAiExplanation은 Gemini 설명과 Jev 판정을 파싱하고 오류를 한국어 문구로 돌려준다", async () => {

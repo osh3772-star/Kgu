@@ -12,6 +12,7 @@
     "typecheck:db": "pnpm --filter @kgu/shared exec tsc --noEmit -p ../../supabase/tsconfig.json",
     "test": "pnpm -r --if-present run test",
     "test:db": "node supabase/tests/check-migration.mts",
+    "test:screens": "pnpm --filter @kgu/app test:screens",
     "check": "pnpm typecheck && pnpm test && pnpm test:db",
     "dev:app": "pnpm --filter @kgu/app start",
     "dev:web": "pnpm --filter @kgu/app web",

@@ -10,7 +10,7 @@ import {
   ENTRY_MEMO_MAX,
   ENTRY_TITLE_MAX,
   entryDraftFor,
-  findEntryByRef,
+  findLinkedEntry,
   isReceivedActive,
   type CalendarEntry,
   type GoogleSyncState,
@@ -53,7 +53,7 @@ export function entryToDraft(entry: CalendarEntry): EntryDraft {
  * 연결하지 않은 채 구글에도 넣겠다고 고르면, 저장한 뒤 캘린더 화면의 연결 단추로 데려간다(연결되면 저절로 들어간다).
  */
 export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | null; readonly onClose: () => void }) {
-  const { state, addEntry, updateEntry, markEntrySynced, queueEntryDelete, removeEntry, notify } = useManager();
+  const { state, catalog, addEntry, updateEntry, markEntrySynced, queueEntryDelete, removeEntry, notify } = useManager();
   const { googleCalendarToken, clearGoogleCalendarToken, askGoogleCalendar } = useAppStore();
   const router = useRouter();
   const pathname = usePathname();
@@ -80,7 +80,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
     setError("");
   }, [draft, googleCalendarToken]);
 
-  const existingByRef = draft && draft.id === undefined ? findEntryByRef(state.entries, draft.ref) : null;
+  const existingByRef = draft && draft.id === undefined ? findLinkedEntry(state.entries, draft.ref, catalog) : null;
   const editingId = draft?.id ?? existingByRef?.id;
   const editingGoogleEventId = draft?.googleEventId ?? existingByRef?.googleEventId ?? null;
   const editing = editingId !== undefined;
@@ -337,7 +337,7 @@ export function ScholarshipPicker({
     .sort((a, b) => rank(a, today) - rank(b, today) || (a.deadline ?? "").localeCompare(b.deadline ?? "") || a.name.localeCompare(b.name));
 
   const pick = (item: Scholarship) => {
-    const existing = findEntryByRef(state.entries, `sch:${item.id}`);
+    const existing = findLinkedEntry(state.entries, `sch:${item.id}`, catalog);
     if (existing) {
       onPick(entryToDraft(existing));
       return;
@@ -365,8 +365,8 @@ export function ScholarshipPicker({
       ) : (
         <ul className="pick-list">
           {list.map((item) => {
-            const dday = ddayLabel(item.deadline, nowMs);
-            const existing = findEntryByRef(state.entries, `sch:${item.id}`);
+            const dday = ddayLabel(item.deadline, nowMs, item.deadlineTime);
+            const existing = findLinkedEntry(state.entries, `sch:${item.id}`, catalog);
             return (
               <li key={item.id}>
                 <span className="t">

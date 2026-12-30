@@ -9,10 +9,11 @@ export type YouthPoliciesState =
   | { readonly status: "failed"; readonly retry: () => void }
   | { readonly status: "ready"; readonly data: YouthPolicyListResponse; readonly retry: () => void };
 
-let sharedRequest: Promise<YouthPolicyListResponse | null> | null = null;
+/** 지역마다 한 번만 받는다. 열쇠는 시·도 이름, 전체는 빈 글자 */
+const requests = new Map<string, Promise<YouthPolicyListResponse | null>>();
 
-/** 온통청년 청년정책API 목록(Workers /api/youth-policies). API 주소가 없으면 "off". */
-export function useYouthPolicies(): YouthPoliciesState {
+/** 온통청년 청년정책API 목록(Workers /api/youth-policies). region은 시·도 이름, null이면 전체. API 주소가 없으면 "off". */
+export function useYouthPolicies(region: string | null): YouthPoliciesState {
   const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
   const [tick, setTick] = useState(0);
   const [view, setView] = useState<
@@ -22,28 +23,34 @@ export function useYouthPolicies(): YouthPoliciesState {
     | { readonly status: "ready"; readonly data: YouthPolicyListResponse }
   >(apiBase ? { status: "loading" } : { status: "off" });
 
+  const key = region ?? "";
   const retry = useCallback(() => {
-    sharedRequest = null;
+    requests.delete(key);
     if (apiBase) {
       setView({ status: "loading" });
       setTick((prev) => prev + 1);
     }
-  }, [apiBase]);
+  }, [apiBase, key]);
 
   useEffect(() => {
     if (!apiBase) return undefined;
     let cancelled = false;
-    sharedRequest ??= fetchYouthPolicies(apiBase).then((res) => {
-      if (!res) sharedRequest = null;
-      return res;
-    });
-    void sharedRequest.then((res) => {
+    let request = requests.get(key);
+    if (!request) {
+      setView({ status: "loading" });
+      request = fetchYouthPolicies(apiBase, key || null).then((res) => {
+        if (!res) requests.delete(key);
+        return res;
+      });
+      requests.set(key, request);
+    }
+    void request.then((res) => {
       if (!cancelled) setView(res ? { status: "ready", data: res } : { status: "failed" });
     });
     return () => {
       cancelled = true;
     };
-  }, [apiBase, tick]);
+  }, [apiBase, key, tick]);
 
   return { ...view, retry };
 }

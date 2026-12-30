@@ -9,12 +9,12 @@ import {
   ddayLabel,
   entryDraftFor,
   fileMatchesDoc,
-  findEntryByRef,
+  findLinkedEntry,
+  isSubmitted,
   KGU_PLUS_URL,
   PREP_STATUSES,
   type Prepared,
   type PreparedDoc,
-  type PrepStatus,
   type Scholarship,
   type VaultFileMeta,
 } from "@/lib/manager-engine";
@@ -107,15 +107,23 @@ function PreparedCard({
   readonly nowMs: number;
   readonly onCalendar: (draft: EntryDraft) => void;
 }) {
-  const { state, updatePrepared, addPreparedDoc, removePrepared, notify } = useManager();
+  const { state, catalog, updatePrepared, setPrepStatus, restartPrepared, addPreparedDoc, removePrepared, notify } = useManager();
   const [newDoc, setNewDoc] = useState("");
   const done = prepared.docs.filter((row) => files.some((file) => file.id === row.fileId)).length;
   const total = prepared.docs.length;
   const effectiveTime =
     prepared.deadline && prepared.deadline === scholarship.deadline ? scholarship.deadlineTime : null;
   const dday = ddayLabel(prepared.deadline || null, nowMs, effectiveTime);
+  const submitted = isSubmitted(prepared, scholarship);
+  /** 지난 회차에 냈고 새 신청이 열렸다 */
+  const newRound = prepared.status === "제출 완료" && !submitted;
+  /** 공고의 마감일이 준비함에 적어 둔 날과 달라졌다(다음 차수가 열렸거나 연장됐다) */
+  const movedTo =
+    !newRound && !submitted && prepared.deadline !== "" && scholarship.deadline !== null && scholarship.deadline > prepared.deadline
+      ? scholarship.deadline
+      : null;
   const titleId = `prep-${prepared.id}`;
-  const existingEntry = findEntryByRef(state.entries, `sch:${scholarship.id}`);
+  const existingEntry = findLinkedEntry(state.entries, `sch:${scholarship.id}`, catalog);
   const fileName = (id: string): string | null => files.find((file) => file.id === id)?.name ?? null;
 
   const openCalendar = () => {
@@ -137,8 +145,8 @@ function PreparedCard({
           <div className="sch-head">
             <span className="tag">{scholarship.kind}</span>
             {dday ? <span className={`tag ${dday === "마감 지남" ? "gray" : "warn"}`}>{dday}</span> : null}
-            <span className={`tag ${prepared.status === "제출 완료" ? "ok" : prepared.status === "서류 완료" ? "" : "gray"}`}>
-              {prepared.status}
+            <span className={`tag ${submitted ? "ok" : prepared.status === "서류 완료" ? "" : "gray"}`}>
+              {newRound ? "지난 회차 제출" : prepared.status}
             </span>
           </div>
           <h2 id={titleId} style={{ marginTop: 8 }}>
@@ -154,7 +162,7 @@ function PreparedCard({
               value={prepared.status}
               onChange={(value) => {
                 const status = PREP_STATUSES.find((item) => item === value);
-                if (status) updatePrepared(prepared.id, { status: status as PrepStatus });
+                if (status) setPrepStatus(prepared.id, status);
               }}
               options={PREP_STATUSES.map((status) => ({ value: status, label: status }))}
             />
@@ -169,6 +177,26 @@ function PreparedCard({
           </label>
         </div>
       </div>
+
+      {newRound || movedTo ? (
+        <div className="warnbar" role="note" style={{ marginTop: 14, marginBottom: 0 }}>
+          <p>
+            {newRound
+              ? `지난 회차에 낸 장학금이에요. 새 신청이 ${scholarship.deadline}까지라 다시 준비해야 해요.`
+              : `공고의 마감일이 ${movedTo}로 바뀌었어요.`}
+          </p>
+          <button
+            type="button"
+            className="btn sm"
+            style={{ marginTop: 8 }}
+            onClick={() =>
+              newRound ? restartPrepared(prepared.id, scholarship) : updatePrepared(prepared.id, { deadline: movedTo ?? "" })
+            }
+          >
+            {newRound ? "이번 신청 준비하기" : "마감일 맞추기"}
+          </button>
+        </div>
+      ) : null}
 
       {total > 0 ? (
         <>
@@ -238,9 +266,9 @@ function PreparedCard({
         />
       </label>
 
-      {prepared.status === "제출 완료" ? (
+      {submitted ? (
         <p className="note" style={{ marginTop: 10 }}>
-          제출 완료된 장학금은 마감 임박 알림에서 제외돼요.
+          이번 신청은 마감 알림에서 빼 두었어요. 다음 회차가 열리면 다시 알려 드려요.
         </p>
       ) : null}
 

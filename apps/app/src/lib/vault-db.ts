@@ -1,5 +1,5 @@
 import { parseFileMeta, type VaultFileMeta } from "./manager-engine.ts";
-import type { FileStore } from "./vault-store.ts";
+import { isUnsafeFile, type FileStore } from "./vault-store.ts";
 
 /**
  * 서류함 파일 저장소.
@@ -174,7 +174,7 @@ export async function exportBackup(state: unknown, store: FileStore): Promise<Bl
   return new Blob([JSON.stringify(payload)], { type: "application/json" });
 }
 
-export type ImportedBackup = { readonly state: unknown; readonly fileCount: number };
+export type ImportedBackup = { readonly state: unknown; readonly fileCount: number; readonly failed: number };
 
 /** 백업 파일을 읽어 서류함 파일을 되살린다. 형식이 틀리면 null. */
 export async function importBackup(file: Blob, store: FileStore): Promise<ImportedBackup | null> {
@@ -188,24 +188,31 @@ export async function importBackup(file: Blob, store: FileStore): Promise<Import
     return null;
   }
   const record = parsed as Record<string, unknown>;
-  if (record["app"] !== "kgu-jangak" || !Array.isArray(record["files"])) {
+  // 정보가 없는 파일을 받아들이면 지금 정보가 통째로 비워진다
+  const state = record["state"];
+  if (record["app"] !== "kgu-jangak" || !Array.isArray(record["files"]) || typeof state !== "object" || state === null) {
     return null;
   }
   let fileCount = 0;
+  let failed = 0;
   for (const raw of record["files"]) {
     if (typeof raw !== "object" || raw === null) continue;
     const item = raw as Record<string, unknown>;
     const meta = parseFileMeta(item["meta"]);
     const data = item["data"];
-    if (!meta || typeof data !== "string") continue;
+    if (!meta || typeof data !== "string" || isUnsafeFile(meta)) {
+      failed += 1;
+      continue;
+    }
     try {
       await store.put(meta, base64ToBlob(data, meta.type));
       fileCount += 1;
     } catch {
       // 깨진 파일 하나 때문에 나머지를 버리지 않는다.
+      failed += 1;
     }
   }
-  return { state: record["state"], fileCount };
+  return { state, fileCount, failed };
 }
 
 // ── 발표용 예시 파일(가상 데이터) ─────────────────────────────────────────────

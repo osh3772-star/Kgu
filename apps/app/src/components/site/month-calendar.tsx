@@ -17,7 +17,7 @@ import {
   googleSaveOutcome,
   upsertGoogleCalendarEvent,
 } from "@/lib/google-calendar";
-import { findEntryByRef, type CalendarEntry } from "@/lib/manager-engine";
+import { findLinkedEntry, isSubmitted, linkedRefs, scheduleRef, type CalendarEntry } from "@/lib/manager-engine";
 import { useAppStore } from "@/state/app-store";
 import {
   buildMonth,
@@ -95,7 +95,7 @@ function tagsOf(chips: readonly Chip[]): { readonly cls: Chip["cls"]; readonly k
 const FIRST_DAY = todayKst(DEMO_CLOCK);
 
 export function MonthCalendar({ events }: { readonly events: readonly CalendarEvent[] }) {
-  const { state, markEntrySynced } = useManager();
+  const { state, catalog, markEntrySynced } = useManager();
   const entries = state.entries;
   const { timetables } = state.profile.plan;
   const [showClasses, setShowClasses] = useState(true);
@@ -331,14 +331,13 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
           <ul className="mcal-mine" aria-label="내 일정·메모">
             {dayEntries.map((entry) => {
               const exported = entryToExport(entry);
-              const linkedSid = entry.ref?.startsWith("sch:") ? entry.ref.slice(4) : null;
-              const isSubmitted =
-                linkedSid !== null &&
-                state.prepared.some((item) => item.sid === linkedSid && item.status === "제출 완료");
+              const refs = linkedRefs(entry.ref, catalog);
+              const card = catalog.find((item) => refs.includes(`sch:${item.id}`));
+              const submitted = card !== undefined && isSubmitted(state.prepared.find((item) => item.sid === card.id), card);
               return (
                 <li key={entry.id}>
                   <span className="tag mine">{entry.ref ? "내 일정" : "메모"}</span>
-                  {isSubmitted ? <span className="tag ok">제출 완료</span> : null}
+                  {submitted ? <span className="tag ok">제출 완료</span> : null}
                   {entry.googleSync === "synced" ? (
                     <span className="tag ok">구글에도 있음</span>
                   ) : entry.googleSync === "pending_upsert" ? (
@@ -413,8 +412,8 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                   type="button"
                   className="btn sm"
                   onClick={() => {
-                    const ref = `sched:${event.id}`.slice(0, 86);
-                    const existing = findEntryByRef(entries, ref);
+                    const ref = scheduleRef(event.id);
+                    const existing = findLinkedEntry(entries, ref, catalog);
                     if (existing) {
                       setDraft(entryToDraft(existing));
                       return;
@@ -429,7 +428,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
                     });
                   }}
                 >
-                  {findEntryByRef(entries, `sched:${event.id}`.slice(0, 86)) ? "일정 수정" : "메모"}
+                  {findLinkedEntry(entries, scheduleRef(event.id), catalog) ? "일정 수정" : "메모"}
                 </button>
                 <GoogleLink event={event} mark={mark} />
                 {event.href ? (

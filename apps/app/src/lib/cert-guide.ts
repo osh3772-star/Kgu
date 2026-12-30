@@ -5,6 +5,7 @@ import { CERT_FIELDS, MAJOR_CERT_FIELDS } from "../content/cert-fields.jev.ts";
 import { CERTIFICATE_NAMES, findCertificate, type CertificateMatch } from "./certificates.ts";
 import type { ManagerProfile } from "./manager-engine.ts";
 import { activeCerts } from "./mirae-jobkki.ts";
+import { secondMajorOf } from "./profile-rules.ts";
 
 /**
  * 전공과 가까운 자격증 안내: 따면 받는 미래잡끼 유형Ⅰ 금액, KGU+ 포인트, 학과 졸업요건에 쓰이는지.
@@ -42,7 +43,7 @@ function toGuide(name: string, profile: ManagerProfile, graduation: string | nul
 /** 학과 졸업요건에 적힌 자격증과 그 쓰임. 복수전공 학과도 본다 */
 function graduationUses(profile: ManagerProfile): Map<string, string> {
   const uses = new Map<string, string>();
-  for (const major of [profile.major, profile.doubleMajor ? profile.major2 : ""]) {
+  for (const major of [profile.major, secondMajorOf(profile)]) {
     const rule = major ? findMajorGraduation(major)?.assessmentCerts : undefined;
     for (const name of rule?.names ?? []) {
       const label = findCertificate(name)?.label;
@@ -55,7 +56,7 @@ function graduationUses(profile: ManagerProfile): Map<string, string> {
 /** 전공과 가까운 자격증. 졸업요건에 쓰이는 것, 받는 금액이 큰 것 순서이고, 관련 분야가 여럿이면 분야마다 번갈아 놓는다. 모르는 학과면 빈 목록 */
 export function certificatesForMajor(profile: ManagerProfile): GuideCert[] {
   const uses = graduationUses(profile);
-  const own = [profile.major, profile.doubleMajor ? profile.major2 : ""].flatMap((major) => MAJOR_CERT_FIELDS[major.trim()] ?? []);
+  const own = [profile.major, secondMajorOf(profile)].flatMap((major) => MAJOR_CERT_FIELDS[major.trim()] ?? []);
   // 데이터베이스는 컴퓨터 계열에서 배우는 과목이라 SQLD 같은 데이터 자격증도 같이 보여 준다
   const fields = own.includes("it") ? [...own, "data" as const] : own;
   const nearest = (name: string): number => Math.min(...(CERT_FIELDS[name] ?? []).map((field) => fields.indexOf(field)).filter((at) => at >= 0), 9);

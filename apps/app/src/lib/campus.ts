@@ -11,8 +11,10 @@ import {
   generalRequiredCoursesFor,
   graduationCreditsFor,
   officialRequiredCoursesFor,
+  resolveCreditRule,
   type CoreArea,
   type CoreRequirement,
+  type CourseItem,
 } from "@kgu/scholarship-data/graduation";
 
 import {
@@ -52,10 +54,13 @@ import {
   type Prepared,
   type Scholarship,
   type ScholarshipKind,
+  isSubmitted,
 } from "./manager-engine.ts";
 import { activeLangs, estimateType1, estimateType2, man, MIRAE_TYPE1_HREF, type1Items } from "./mirae-jobkki.ts";
 import { kstDay, todayKst, type CalendarEvent } from "./month-grid.ts";
 import { objectParticle } from "./particle.ts";
+import { secondMajorOf } from "./profile-rules.ts";
+import { applyTerm } from "./school-term.ts";
 import { jobSourceUrl } from "./source-link.ts";
 
 /** 이 날수 안에 끝나면 급한 일로 보고 주황으로 표시한다 */
@@ -86,12 +91,37 @@ export type PlannedRequiredCourse = {
   readonly name: string;
   readonly credits: number | null;
   readonly term?: string;
-  readonly kind: "faculty" | "major" | "general" | "custom";
+  readonly kind: "faculty" | "major" | "second" | "general" | "custom";
 };
+
+export type SecondMajorPlan = {
+  readonly name: string;
+  /** 학과 표에 적힌 복수전공 이수학점. 모르면 null */
+  readonly credits: number | null;
+  /** 복수전공 학과의 전공필수(주전공과 겹치는 과목은 뺀다). 과목표가 없으면 null */
+  readonly required: readonly CourseItem[] | null;
+  /** 학과 졸업요건에서 복수전공을 말하는 줄 */
+  readonly notes: readonly string[];
+  readonly sourceUrl: string;
+};
+
+/** 복수전공 학과의 이수학점과 필수과목. 복수전공이 없거나 공식 목록에 없는 학과면 null */
+export function secondMajorPlan(profile: ManagerProfile): SecondMajorPlan | null {
+  const spec = findMajorGraduation(secondMajorOf(profile));
+  if (!spec) return null;
+  const first = new Set((officialRequiredCoursesFor(profile.major) ?? []).map((item) => courseKey(item.name)));
+  return {
+    name: spec.majorName,
+    credits: resolveCreditRule(spec.majorName, profile.admissionYear)?.rule.double ?? null,
+    required: spec.majorRequired?.filter((item) => !first.has(courseKey(item.name))) ?? null,
+    notes: [...(spec.notes ?? []), spec.assessment ?? ""].filter((line) => line.includes("복수전공")),
+    sourceUrl: spec.sourceUrl,
+  };
+}
 
 /** 공식 필수과목(미이수) + 이름을 확인한 필수교양 + 학생이 직접 적은 남은 과목을 중복 없이 합친다. */
 export function remainingRequiredCourses(profile: ManagerProfile): PlannedRequiredCourse[] {
-  const taken = new Set(profile.plan.takenCourses);
+  const taken = new Set(profile.plan.takenCourses.map(courseKey));
   const spec = findMajorGraduation(profile.major);
   const facultyNames = new Set((spec?.facultyRequired ?? []).map((item) => item.name));
   const out: PlannedRequiredCourse[] = [];
@@ -99,7 +129,7 @@ export function remainingRequiredCourses(profile: ManagerProfile): PlannedRequir
 
   for (const item of officialRequiredCoursesFor(profile.major) ?? []) {
     seen.add(item.name);
-    if (taken.has(item.name)) continue;
+    if (taken.has(courseKey(item.name))) continue;
     out.push({
       name: item.name,
       credits: item.credits,
@@ -109,16 +139,21 @@ export function remainingRequiredCourses(profile: ManagerProfile): PlannedRequir
   }
 
   const seenKeys = new Set([...seen].map(courseKey));
+  for (const item of secondMajorPlan(profile)?.required ?? []) {
+    const key = courseKey(item.name);
+    seenKeys.add(key);
+    if (!taken.has(key)) out.push({ name: item.name, credits: item.credits, ...(item.term ? { term: item.term } : {}), kind: "second" });
+  }
   for (const item of generalRequiredCoursesFor(profile.major, profile.admissionYear)) {
     const key = courseKey(item.name);
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
-    if (!taken.has(item.name)) out.push({ name: item.name, credits: item.credits, kind: "general" });
+    if (!taken.has(key)) out.push({ name: item.name, credits: item.credits, kind: "general" });
   }
 
   for (const customName of profile.plan.required) {
     const key = courseKey(customName);
-    if (seenKeys.has(key)) continue;
+    if (seenKeys.has(key) || taken.has(key)) continue;
     seenKeys.add(key);
     out.push({ name: customName, credits: REQUIRED_COURSE_CREDITS, kind: "custom" });
   }
@@ -687,6 +722,11 @@ function fromSchedule(item: CalendarScheduleItem): CampusDate | null {
   };
 }
 
+/** 휴학생에게 기말 성적을, 재학생에게 복학 신청을 챙기라고 하지 않는다 */
+function isForStatus(item: FixedDate, profile: ManagerProfile | null): boolean {
+  return !profile || !item.only || item.only.includes(profile.status);
+}
+
 /** 검수된 일정과 학사일정을 한 줄로 세운다. 내 정보와 맞지 않는 일정은 뺀다. evaluations는 장학금 목록이 쓴 판정이다. */
 export function buildDates(
   schedules: readonly CalendarScheduleItem[],
@@ -702,7 +742,7 @@ export function buildDates(
     return date ? [{ ...date, sureness }] : [];
   });
   const grant = grantSureness(evaluations);
-  const fixed = FIXED_DATES.filter((item) => !(item.grant && (grant === null || (bracket !== null && bracket > 9)))).map((item): CampusDate =>
+  const fixed = FIXED_DATES.filter((item) => isForStatus(item, profile) && !(item.grant && (grant === null || (bracket !== null && bracket > 9)))).map((item): CampusDate =>
     item.grant && grant !== null ? { ...item, sureness: grant } : item,
   );
   return [...picked, ...fixed].sort((a, b) => a.to.localeCompare(b.to)); // 같은 날이면 받은 순서 그대로
@@ -770,6 +810,13 @@ export type Todo = {
   readonly sort: number;
 };
 
+/** 학기마다 다시 신청하는 일은 회차까지 적는다. 1월에 "다 했어요"를 눌러도 6월의 새 신청은 다시 나온다 */
+function roundId(id: string, deadline: string): string {
+  return `${id}@${applyTerm(deadline)}`;
+}
+/** 회차를 적기 전에 누른 "다 했어요"는 모두 이 회차의 것이다 */
+const OLD_ROUND = "@2027-1";
+
 const DOING = /(신청|신고|등록|접수|동의|확인)$/;
 
 function toDo(title: string): string {
@@ -822,8 +869,8 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
   ): void => {
     const box = base.card ? preparedBy.get(base.card.id) : undefined;
     if (base.card) covered.set(base.card.id, base.to);
-    // 준비함에서 제출 완료로 바꾼 장학금은 할 일이 아니다
-    if (box?.status === "제출 완료") return;
+    // 이번 회차를 이미 낸 장학금은 할 일이 아니다
+    if (base.card && isSubmitted(box, base.card)) return;
     if (isPastDate(base, today, nowMs)) return;
     const toEnd = dayGap(today, base.to);
     const toStart = dayGap(today, base.from);
@@ -891,7 +938,7 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
     const name = shortTitle(scholarship.name);
     const title = DOING.test(name) ? name : `${name} 신청`;
     dated({
-      id: `card:${scholarship.id}`,
+      id: roundId(`card:${scholarship.id}`, scholarship.deadline),
       topic: "coins",
       name: title,
       title: toDo(title),
@@ -914,7 +961,7 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
 
   const grant = grantSureness(evaluations);
   for (const item of FIXED_DATES) {
-    if (item.grant && grant === null) continue;
+    if (!isForStatus(item, profile) || (item.grant && grant === null)) continue;
     if (!item.todo || (item.grant && bracket !== null && bracket > 9) || (item.course && left <= 0)) continue;
     const last = nextCourses[nextCourses.length - 1] ?? "";
     const many = nextCourses.length > 2;
@@ -926,7 +973,9 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
       topic: item.course ? "books" : item.grant ? "coins" : "calendar",
       action: item.grant ? { label: "마치러 가기", href: KOSAF_APPLY_URL, external: true } : null,
       more:
-        item.course && nextCourses.length > 0
+        profile.status === "휴학" && item.course
+          ? "복학 신청을 먼저 해야 해요"
+          : item.course && nextCourses.length > 0
           ? many
             ? `${nextCourses[0]}, ${nextCourses[1]} 등 ${nextCourses.length}과목을 담아요`
             : `${nextCourses.join(", ")}${objectParticle(last)} 담아요`
@@ -937,13 +986,14 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
   }
 
   for (const item of prepared) {
-    if (item.status === "제출 완료" || !/^\d{4}-\d{2}-\d{2}$/.test(item.deadline)) continue;
+    const card = evaluations.find((entry) => entry.scholarship.id === item.sid)?.scholarship;
+    if ((card ? isSubmitted(item, card) : item.status === "제출 완료") || !/^\d{4}-\d{2}-\d{2}$/.test(item.deadline)) continue;
     // 같은 장학금이 위에 있으면 거기에 준비함 표시를 붙였다. 마감일을 따로 고친 것만 하나 더 알려 준다
     if (covered.get(item.sid) === item.deadline) continue;
     const name = nameOf(item.sid);
     if (!name) continue;
     dated({
-      id: `prep:${item.id}`,
+      id: roundId(`prep:${item.id}`, item.deadline),
       topic: "coins",
       name: `${name} 신청`,
       title: `${name} 서류 준비하기`,
@@ -1008,7 +1058,8 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
   }
 
   const done = new Set(plan.done);
-  const marked = all.map((item): Todo => (done.has(item.id) ? { ...item, group: "done", hot: false } : item));
+  const isDone = ({ id }: Todo): boolean => done.has(id) || (id.endsWith(OLD_ROUND) && done.has(id.slice(0, -OLD_ROUND.length)));
+  const marked = all.map((item): Todo => (isDone(item) ? { ...item, group: "done", hot: false } : item));
   const pick = (group: TodoGroup): Todo[] =>
     marked
       .filter((item) => item.group === group)
@@ -1040,7 +1091,7 @@ export function leftText(profile: ManagerProfile): string {
 export function specsOf(profile: ManagerProfile): SpecKey[] {
   const own = new Set<string>(profile.plan.specs);
   return SPECS.map((spec) => spec.key).filter((key) =>
-    key === "cert" ? profile.hasCert : key === "lang" ? profile.hasLang : key === "job" ? profile.hasJob : own.has(key),
+    key === "cert" ? profile.hasCert : key === "lang" ? profile.hasLang : key === "job" ? profile.partTime === "yes" : own.has(key),
   );
 }
 
@@ -1048,7 +1099,7 @@ export function specsOf(profile: ManagerProfile): SpecKey[] {
 export function toggleSpec(profile: ManagerProfile, key: SpecKey): Partial<ManagerProfile> {
   if (key === "cert") return { hasCert: !profile.hasCert };
   if (key === "lang") return { hasLang: !profile.hasLang };
-  if (key === "job") return { hasJob: !profile.hasJob };
+  if (key === "job") return { partTime: profile.partTime === "yes" ? "no" : "yes" };
   const { specs } = profile.plan;
   return {
     plan: {

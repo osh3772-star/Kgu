@@ -236,7 +236,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         setUser(null);
         clearSessionGoogleToken();
         setGoogleCalendarToken(null);
-        void getSupabase()?.auth.signOut();
+        // 이 기기에서만 나간다. 기본값은 휴대폰을 포함한 모든 기기의 로그인을 끊는다
+        void getSupabase()?.auth.signOut({ scope: "local" });
       },
       clearGoogleCalendarToken: () => {
         clearSessionGoogleToken();

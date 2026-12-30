@@ -62,6 +62,8 @@ test("toGoogleCalendarEventBody는 하루·기간 종일 일정을 Google Calend
   });
   assert.deepEqual(ranged, {
     summary: "국가장학금 1차 마감",
+    // 메모를 지웠으면 구글에서도 지워지게 빈 글을 보낸다
+    description: "",
     start: { date: "2027-01-07" },
     end: { date: "2027-01-11" },
     extendedProperties: { private: { jangakUid: "entry-1@jangak-mine" } },
@@ -146,6 +148,8 @@ test("toGoogleCalendarEventBody는 reminderDays와 endTimeKst를 반영한다", 
       { method: "popup", minutes: 60 },
     ],
   });
+  // 알림을 모두 끄면 구글의 옛 알림도 지운다
+  assert.deepEqual(toGoogleCalendarEventBody({ ...sampleEvent, reminderDays: [] })?.reminders, { useDefault: false, overrides: [] });
 });
 
 /** 구글 공식 오류 문서의 403 본문 모양 */

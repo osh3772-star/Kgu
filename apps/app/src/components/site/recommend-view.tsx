@@ -38,8 +38,9 @@ import {
   evaluateScholarship,
   evidenceOf,
   fileMatchesDoc,
-  findEntryByRef,
+  findLinkedEntry,
   isReceivedActive,
+  isSubmitted,
   missingFields,
   nextCycleGuidance,
   placeOf,
@@ -178,7 +179,7 @@ function PublicMatches({
   readonly onCalendar: (draft: EntryDraft) => void;
   readonly onExplain: (item: PublicScholarship) => void;
 }) {
-  const { state, isDemoPreset } = useManager();
+  const { state, catalog, isDemoPreset } = useManager();
   const data = usePublicScholarships();
   if (!hasPublicMatching(scholarshipId) || data.status === "off") return null;
   if (data.status !== "ready") {
@@ -220,11 +221,11 @@ function PublicMatches({
                     className="btn sm"
                     onClick={() => {
                       const draft = publicToEntryDraft(item);
-                      const existing = findEntryByRef(state.entries, draft.ref);
+                      const existing = findLinkedEntry(state.entries, draft.ref, catalog);
                       onCalendar(existing ? entryToDraft(existing) : draft);
                     }}
                   >
-                    {findEntryByRef(state.entries, publicToEntryDraft(item).ref) ? "일정 수정" : "캘린더에 넣기"}
+                    {findLinkedEntry(state.entries, publicToEntryDraft(item).ref, catalog) ? "일정 수정" : "캘린더에 넣기"}
                   </button>
                   {isDemoPreset ? null : (
                     <button type="button" className="btn sm" onClick={() => onExplain(item)}>
@@ -299,7 +300,7 @@ function ScholarshipCard({
   readonly onExplain: (ev: Evaluation) => void;
   readonly onCalendar: (draft: EntryDraft) => void;
 }) {
-  const { state, addPrepared, notify } = useManager();
+  const { state, catalog, addPrepared, notify } = useManager();
   const item = evaluation.scholarship;
   // 구간·자격증·포인트마다 다른 금액은 내 것만 보여 준다. 전체 금액표는 상세 보기에 있다
   const mine = myAmount(item.id, state.profile);
@@ -307,9 +308,16 @@ function ScholarshipCard({
   const nextCycle = nextCycleGuidance(item, nowMs);
   const preparedItem = state.prepared.find((prepared) => prepared.sid === item.id);
   const inPrepared = Boolean(preparedItem);
-  const isSubmitted = preparedItem?.status === "제출 완료";
-  const existingEntry = findEntryByRef(state.entries, `sch:${item.id}`);
+  const submitted = isSubmitted(preparedItem, item);
+  const existingEntry = findLinkedEntry(state.entries, `sch:${item.id}`, catalog);
   const titleId = `sch-${item.id}`;
+  /** 함께 받을 수 없는데 나에게는 둘 다 맞는 장학금 */
+  const rival = evaluation.eligible
+    ? item.exclusiveWith?.find(({ id }) => {
+        const other = catalog.find((card) => card.id === id);
+        return other !== undefined && evaluateScholarship(other, state.profile).eligible;
+      })
+    : undefined;
 
   return (
     <article
@@ -326,7 +334,7 @@ function ScholarshipCard({
           </span>
         ) : null}
         {nextCycle ? <span className="tag prep">{nextCycle.badge}</span> : null}
-        {isSubmitted ? <span className="tag ok">제출 완료</span> : null}
+        {submitted ? <span className="tag ok">제출 완료</span> : null}
         {item.verifiedNotice ? <span className="tag ok">검수 공고</span> : null}
         {item.custom ? <span className="tag gray">직접 추가</span> : null}
       </div>
@@ -340,6 +348,7 @@ function ScholarshipCard({
         <Amount text={item.amount} />
       ) : null}
       <Evidence evaluation={evaluation} place={placeOf(evaluation, nowMs)} />
+      {rival ? <p className="next-cycle-note">{screenText(rival.note)}</p> : null}
       {nextCycle ? <p className="next-cycle-note">{nextCycle.summary}</p> : null}
 
       <div className="row actions">
@@ -362,7 +371,7 @@ function ScholarshipCard({
         </button>
         {inPrepared ? (
           <NavLink href="/prepare" className="btn sm">
-            {isSubmitted ? "제출 완료" : "준비함"}
+            {submitted ? "제출 완료" : "준비함"}
           </NavLink>
         ) : (
           <button
@@ -402,7 +411,7 @@ function ScholarshipDetailDialog({
   readonly onReport: (target: ReportDialogTarget) => void;
   readonly onExplainPublic: (item: PublicScholarship) => void;
 }) {
-  const { state, addPrepared, removeCustom, setReceived, notify } = useManager();
+  const { state, catalog, addPrepared, removeCustom, setReceived, notify } = useManager();
   const openId = evaluation?.scholarship.id ?? null;
   useEffect(() => {
     if (aiFirst && openId !== null) document.querySelector("dialog[open] .ai-box")?.scrollIntoView({ block: "start" });
@@ -418,7 +427,7 @@ function ScholarshipDetailDialog({
   const dday = ddayLabel(item.deadline, nowMs, item.deadlineTime);
   const nextCycle = nextCycleGuidance(item, nowMs);
   const preparedItem = state.prepared.find((prepared) => prepared.sid === item.id);
-  const existingEntry = findEntryByRef(state.entries, `sch:${item.id}`);
+  const existingEntry = findLinkedEntry(state.entries, `sch:${item.id}`, catalog);
   const passes = evaluation.checks.filter((check) => check.tone === "pass" || check.tone === "info");
 
   return (
@@ -433,7 +442,7 @@ function ScholarshipDetailDialog({
           </span>
         ) : null}
         {nextCycle ? <span className="tag prep">{nextCycle.badge}</span> : null}
-        {preparedItem?.status === "제출 완료" ? <span className="tag ok">제출 완료</span> : null}
+        {isSubmitted(preparedItem, item) ? <span className="tag ok">제출 완료</span> : null}
         {item.verifiedNotice ? <span className="tag ok">검수 공고</span> : null}
       </div>
       <p className="meta">
@@ -450,7 +459,7 @@ function ScholarshipDetailDialog({
         </div>
       ) : null}
       {item.id === "mj1" ? <MiraeType1Panel profile={state.profile} files={files} nowMs={nowMs} /> : null}
-      {item.id === "mj2" ? <MiraeType2Panel profile={state.profile} files={files} nowMs={nowMs} /> : null}
+      {item.id === "mj2" ? <MiraeType2Panel profile={state.profile} nowMs={nowMs} /> : null}
       <PublicMatches
         scholarshipId={item.id}
         onCalendar={(draft) => onCalendar(draft)}
@@ -549,7 +558,7 @@ function ScholarshipDetailDialog({
           type="button"
           className="btn sm"
           onClick={() => {
-            setReceived(item.id, true, item);
+            setReceived(item, true);
             notify(`${withObject(item.name)} 받은 장학금으로 옮겼어요. 목록 위 "이미 받은 장학금"에서 되돌릴 수 있어요.`);
             onClose();
           }}
@@ -635,7 +644,6 @@ function CustomScholarshipDialog({ open, onClose }: { readonly open: boolean; re
       generic: false,
       custom: true,
       rules: {
-        status: ["재학"],
         minGpa: numberOrUndefined(data.get("minGpa")),
         maxBracket: numberOrUndefined(data.get("maxBracket")),
         minCredits: numberOrUndefined(data.get("minCredits")),
@@ -729,6 +737,8 @@ function ReceivedSummary({ catalog, nowMs }: { readonly catalog: readonly Schola
   const { state, setReceived, notify } = useManager();
   const items = catalog.filter((item) => isReceivedActive(item, state.received, nowMs));
   if (items.length === 0) return null;
+  const gone = new Set(items.flatMap((item) => (item.exclusiveWith ?? []).map(({ id }) => id)));
+  const alsoHidden = catalog.filter((item) => gone.has(item.id) && !items.includes(item));
   return (
     <details className="card recv-summary">
       <summary>
@@ -745,7 +755,7 @@ function ReceivedSummary({ catalog, nowMs }: { readonly catalog: readonly Schola
               type="button"
               className="btn sm"
               onClick={() => {
-                setReceived(item.id, false, item);
+                setReceived(item, false);
                 notify(`${withObject(item.name)} 다시 추천에 넣었어요`);
               }}
             >
@@ -754,6 +764,11 @@ function ReceivedSummary({ catalog, nowMs }: { readonly catalog: readonly Schola
           </li>
         ))}
       </ul>
+      {alsoHidden.length > 0 ? (
+        <p className="meta small" style={{ marginTop: 8 }}>
+          함께 받을 수 없는 {alsoHidden.map((item) => screenText(item.name)).join(", ")}도 뺐어요.
+        </p>
+      ) : null}
       <NavLink href="/info?tab=received" className="btn sm" style={{ marginTop: 10 }}>
         내 정보에서 고치기
       </NavLink>
@@ -786,7 +801,7 @@ export function RecommendView() {
     prepared: state.prepared,
     entries: state.entries,
     nowMs,
-    withinDays: 7,
+    catalog,
   });
   // id로 들고 있어야 상세 창 안에서 자격증을 더했을 때 판정도 같이 바뀐다
   // 이미 받았다고 표시한 장학금은 목록에서 빠지지만, 링크로 왔으면 받는 법을 볼 수 있게 창은 연다
@@ -859,7 +874,7 @@ export function RecommendView() {
           <ul className="urgent-list">
             {urgent.map((item) => {
               const existingEntry = item.scholarship
-                ? findEntryByRef(state.entries, `sch:${item.scholarship.id}`)
+                ? findLinkedEntry(state.entries, `sch:${item.scholarship.id}`, catalog)
                 : item.entry ?? null;
               const matchedEval = item.scholarship
                 ? evaluations.find((ev) => ev.scholarship.id === item.scholarship?.id) ?? null
@@ -1073,7 +1088,7 @@ export function RecommendView() {
           existingRefs={existingRefs}
           onAddToCalendar={(policy, today) => {
             const draft = youthPolicyToEntryDraft(policy, today);
-            const existing = findEntryByRef(state.entries, draft.ref);
+            const existing = findLinkedEntry(state.entries, draft.ref, catalog);
             setEntryDraft(existing ? entryToDraft(existing) : draft);
           }}
         />
@@ -1085,7 +1100,7 @@ export function RecommendView() {
           existingRefs={existingRefs}
           onAddToCalendar={(item) => {
             const draft = publicToEntryDraft(item);
-            const existing = findEntryByRef(state.entries, draft.ref);
+            const existing = findLinkedEntry(state.entries, draft.ref, catalog);
             setEntryDraft(existing ? entryToDraft(existing) : draft);
           }}
           // 데모에는 받아 둔 결과가 없어 눌러도 로그인 안내만 나온다. 검수 공고의 상세 보기에서 AI 설명을 볼 수 있다

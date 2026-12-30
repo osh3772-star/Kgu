@@ -14,6 +14,7 @@ import {
   formatYouthPolicyRegionLabel,
   rankJobPostings,
   rankYouthPolicies,
+  studentSido,
   type EvaluatedJob,
   type JobPosting,
 } from "@kgu/shared";
@@ -22,6 +23,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 
 import { Dropdown } from "@/components/site/dropdown";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
+import { StaleInfoNotice } from "@/components/site/stale-info";
 import { TopMenu } from "@/components/site/top-menu";
 import { CertPath } from "@/components/zip/cert-path";
 import { DemoBanner } from "@/components/zip/demo-banner";
@@ -67,6 +69,7 @@ import {
   objectParticle,
   quickNeeds,
   remainingRequiredCourses,
+  secondMajorPlan,
   scholarshipGaps,
   specLabel,
   specsOf,
@@ -95,6 +98,7 @@ import {
   type ManagerProfile,
 } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
+import { admissionYears } from "@/lib/school-term";
 import { courseText, screenText } from "@/lib/sentences";
 import { jobSourceUrl, sourceLinkText } from "@/lib/source-link";
 import {
@@ -106,7 +110,7 @@ import {
   type StudentPlan,
 } from "@/lib/student-plan";
 import { useAppStore } from "@/state/app-store";
-import { useManager } from "@/state/manager-store";
+import { useManager, type ProfilePatch } from "@/state/manager-store";
 
 type Tab = "todo" | "credits" | "plan" | "money" | "jobs" | "days";
 const TABS: readonly { readonly key: Tab; readonly name: string; readonly topic: TopicKey | null }[] = [
@@ -128,6 +132,7 @@ export function MyView() {
     state,
     catalog,
     setProfile,
+    accountDown,
     saveError,
     retrySave,
     pendingMerge,
@@ -246,7 +251,7 @@ export function MyView() {
     [rankedJobs],
   );
 
-  const setPlan = (patch: Partial<StudentPlan>): void => setProfile({ plan: { ...plan, ...patch } });
+  const setPlan = (patch: Partial<StudentPlan>): void => setProfile((now) => ({ plan: { ...now.plan, ...patch } }));
   const setDone = (todo: Todo, done: boolean): void => {
     setPlan({ done: done ? [...new Set([...plan.done, todo.id])] : plan.done.filter((id) => id !== todo.id) });
     setUndo(done ? todo : null);
@@ -440,6 +445,7 @@ export function MyView() {
         ) : null}
       </header>
 
+      <StaleInfoNotice nowMs={now} look="zip" />
       {pendingMerge ? (
         <div className="z-alert" role="alert">
           <div>
@@ -447,18 +453,22 @@ export function MyView() {
             <button type="button" onClick={() => void resolveMerge("merge")}>
               내 계정에 합치기
             </button>
-            <button type="button" onClick={() => void resolveMerge("keep-account")}>
-              계정 정보만 쓰기
+            <button type="button" onClick={() => void resolveMerge("later")}>
+              나중에
             </button>
           </div>
         </div>
       ) : null}
-      {saveError ? (
+      {accountDown || saveError ? (
         <div className="z-alert" role="alert">
           <div>
-            <span>내 계정에 저장하지 못했어요. 연결을 확인해 주세요.</span>
+            <span>
+              {accountDown
+                ? "내 계정을 아직 열지 못했어요. 저장된 정보는 그대로 있어요. 연결되면 저절로 열려요."
+                : "아직 내 계정에 저장하지 못했어요. 연결되면 저절로 저장해요."}
+            </span>
             <button type="button" onClick={() => void retrySave()}>
-              다시 저장
+              {accountDown ? "다시 열기" : "다시 저장"}
             </button>
           </div>
         </div>
@@ -516,7 +526,9 @@ export function MyView() {
                 type="button"
                 onClick={() => {
                   // 시간표는 이 화면에서 답한 것이 아니라 남긴다(지우기는 /timetable에 따로 있다)
-                  setProfile({ plan: { ...DEFAULT_PLAN, timetables: plan.timetables, timetableAiConsent: plan.timetableAiConsent } });
+                  setProfile(({ plan: now }) => ({
+                    plan: { ...DEFAULT_PLAN, timetables: now.timetables, timetableAiConsent: now.timetableAiConsent },
+                  }));
                   setWiping(false);
                 }}
               >
@@ -653,11 +665,11 @@ function TodoPane({
 
 type PlanPaneProps = {
   readonly profile: ManagerProfile;
-  readonly setProfile: (patch: Partial<ManagerProfile>) => void;
+  readonly setProfile: (patch: ProfilePatch) => void;
   readonly setPlan: (patch: Partial<StudentPlan>) => void;
 };
 
-const ADMISSION_YEAR_OPTIONS: readonly string[] = Array.from({ length: 12 }, (_, idx) => String(2026 - idx));
+const ADMISSION_YEAR_COUNT = 13;
 
 function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
   const { plan } = profile;
@@ -669,6 +681,7 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
   const resolved = resolveCreditRule(profile.major, profile.admissionYear);
   const ge = generalEducationFor(profile.major, profile.admissionYear);
   const rule = resolved?.rule ?? null;
+  const second = secondMajorPlan(profile);
   const [typing, setTyping] = useState<string | null>(null);
   const known = knowsEarned(profile);
   const put = (value: number): void => setPlan({ earned: Math.min(EARNED_MAX, Math.max(0, value)), guessed: false });
@@ -774,10 +787,10 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
             <Dropdown
               aria-label="입학년도 선택"
               value={profile.admissionYear}
-              onChange={(admissionYear) => setProfile(withAdmissionYear(profile, admissionYear))}
+              onChange={(admissionYear) => setProfile((now) => withAdmissionYear(now, admissionYear))}
               options={[
                 { value: "", label: "모름 (최신 기준)" },
-                ...ADMISSION_YEAR_OPTIONS.map((year) => ({ value: year, label: `${year}학번` })),
+                ...admissionYears(Date.now(), ADMISSION_YEAR_COUNT).map((year) => ({ value: year, label: `${year}학번` })),
               ]}
             />
           </div>
@@ -833,6 +846,24 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
           </p>
         )}
         {rule?.note ? <p className="z-grad-note">{screenText(rule.note)}</p> : null}
+        {second ? (
+          <div className="z-grad-detail">
+            <strong>복수전공 {second.name}</strong>
+            <p>
+              {screenText(
+                second.credits !== null
+                  ? `학과 표에 적힌 복수전공 이수학점은 ${second.credits}학점이에요. 주전공도 단일전공이 아니라 복수전공 학점을 봐요.`
+                  : "공개된 표에서 복수전공 이수학점을 찾지 못했어요. 학과에 확인해 주세요.",
+              )}{" "}
+              <ExternalLink href={second.sourceUrl} label={`${second.name} 교과과정 원문 보기 (새 탭)`}>
+                원문 보기
+              </ExternalLink>
+            </p>
+            {second.notes.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+        ) : null}
         {ge ? (
           <div className="z-grad-detail">
             <strong>
@@ -972,6 +1003,8 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
     setName("");
   };
 
+  const second = secondMajorPlan(profile);
+  const secondRequired = second?.required ?? [];
   const facultyRequired = spec?.facultyRequired ?? [];
   const majorRequired = spec?.majorRequired ?? null;
   const officialList = [
@@ -1061,6 +1094,48 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
         <p className="z-grad-note" style={{ marginTop: 14 }}>
           아직 공개된 공식 전공필수 과목표가 없어요(또는 세부 전공 선택 전). 아래에서 직접 추가해 관리할 수 있어요.
         </p>
+      ) : null}
+
+      {second ? (
+        <section className="z-grad-card" aria-label="복수전공 필수과목">
+          <div className="z-grad-head">
+            <h3>
+              복수전공 필수과목
+              {secondRequired.length > 0
+                ? ` (${secondRequired.filter((item) => takenSet.has(item.name)).length} / ${secondRequired.length} 완료)`
+                : ""}
+            </h3>
+            <span className="z-grad-basis">{second.name}</span>
+          </div>
+          {secondRequired.length > 0 ? (
+            <ul className="z-courses">
+              {secondRequired.map((course) => {
+                const taken = takenSet.has(course.name);
+                return (
+                  <li key={course.name}>
+                    <button type="button" aria-pressed={taken} onClick={() => toggleTaken(course.name)}>
+                      <span className="z-check-box" aria-hidden="true">{taken ? "✓" : ""}</span>
+                      <span>
+                        <strong>{courseText(course.name)}</strong>
+                        <span className="z-course-meta">
+                          전공필수
+                          {course.credits !== null ? ` · ${course.credits}학점` : ""}
+                          {course.term ? ` · ${course.term}` : ""}
+                        </span>
+                      </span>
+                      <em>{taken ? "이수 완료" : termOf(course.name) || "미이수"}</em>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+          <p className="z-grad-note">
+            {secondRequired.length > 0
+              ? "학과의 전공필수 과목이에요. 복수전공에서 꼭 들어야 하는 과목은 학과마다 달라서 학과에 확인해 주세요."
+              : "이 학과는 공개된 전공필수 과목이 없어요. 복수전공에서 들어야 하는 과목은 학과에 확인해 주세요."}
+          </p>
+        </section>
       ) : null}
 
       {general && generalCourses.length > 0 ? (
@@ -1244,9 +1319,9 @@ function MoneyPane({
 }: {
   readonly profile: ManagerProfile;
   readonly groups: FitGroups | null;
-  readonly setProfile: (patch: Partial<ManagerProfile>) => void;
+  readonly setProfile: (patch: ProfilePatch) => void;
 }) {
-  const youthState = useYouthPolicies();
+  const youthState = useYouthPolicies(studentSido(profile.region, profile.campus));
   const today = useMemo(() => todayKst(Date.now()), []);
   const youthTop = useMemo(() => {
     if (youthState.status !== "ready") return [];
@@ -1307,13 +1382,7 @@ function MoneyPane({
             <Dropdown
               aria-label="학자금 지원구간"
               value={bracket === null ? "" : String(bracket)}
-              onChange={(nextVal) => {
-                if (nextVal === "0") {
-                  setProfile({ bracket: "0" });
-                } else {
-                  setProfile({ bracket: nextVal, basic: false, nearPoor: false });
-                }
-              }}
+              onChange={(value) => setProfile({ bracket: value })}
               options={[
                 { value: "", label: "잘 모르겠어요" },
                 { value: "0", label: "기초·차상위" },
@@ -1373,7 +1442,7 @@ function JobsPane({
   demoMode,
 }: {
   readonly profile: ManagerProfile;
-  readonly setProfile: (patch: Partial<ManagerProfile>) => void;
+  readonly setProfile: (patch: ProfilePatch) => void;
   readonly rankedJobs: readonly EvaluatedJob[];
   readonly demoMode: boolean;
 }) {
@@ -1411,7 +1480,7 @@ function JobsPane({
             key={spec.key}
             type="button"
             aria-pressed={specs.includes(spec.key)}
-            onClick={() => setProfile(toggleSpec(profile, spec.key))}
+            onClick={() => setProfile((now) => toggleSpec(now, spec.key))}
           >
             {spec.label}
           </button>

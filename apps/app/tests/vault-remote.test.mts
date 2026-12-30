@@ -24,6 +24,8 @@ import {
   VAULT_BUCKET,
 } from "../src/lib/vault-remote.ts";
 
+import { bucketType, isUnsafeFile } from "../src/lib/vault-store.ts";
+
 const USER = "11111111-2222-3333-4444-555555555555";
 
 const meta: VaultFileMeta = {
@@ -42,7 +44,7 @@ const meta: VaultFileMeta = {
 // ── 가짜 Supabase 클라이언트: 부른 순서와 인자를 기록하고 정해 둔 답을 돌려준다 ──────────
 
 type Call = { readonly op: string; readonly args: readonly unknown[] };
-type Answer = { data: unknown; error: { message: string } | null };
+type Answer = { data: unknown; error: { message: string; code?: string } | null };
 
 function fakeClient(answers: Partial<Record<string, Answer>> = {}) {
   const calls: Call[] = [];
@@ -58,6 +60,11 @@ function fakeClient(answers: Partial<Record<string, Answer>> = {}) {
       },
       order: (...args: unknown[]) => {
         calls.push({ op: `${table}.order`, args });
+        return builder;
+      },
+      insert: (...args: unknown[]) => {
+        calls.push({ op: `${table}.insert`, args });
+        last = `${table}.insert`;
         return builder;
       },
       upsert: (...args: unknown[]) => {
@@ -171,31 +178,47 @@ test("상태 줄이 깨져 있어도 기본값으로 읽는다", () => {
 
 // ── Supabase 호출 ────────────────────────────────────────────────────────────
 
-test("저장된 상태가 없으면 null, 있으면 검사해서 읽는다", async () => {
+test("저장된 상태가 없으면 null, 있으면 검사해서 언제 것인지와 함께 읽는다", async () => {
   const empty = fakeClient();
-  assert.equal(await loadRemoteState(empty.client), null);
+  assert.equal(await loadRemoteState(empty.client, USER), null);
+  // 로그인이 다른 사람으로 바뀐 순간에도 남의 줄을 읽지 않게 내 것이라고 적어 묻는다
+  assert.deepEqual(empty.calls.find((call) => call.op === "manager_states.eq")?.args, ["user_id", USER]);
 
-  const saved = fakeClient({
-    "manager_states.maybeSingle": {
-      data: { profile: { major: "경영학부" }, categories: [], custom_scholarships: [], prepared: [] },
-      error: null,
-    },
-  });
-  assert.equal((await loadRemoteState(saved.client))?.profile.major, "경영학부");
+  const row = { profile: { major: "경영학부" }, categories: [], custom_scholarships: [], prepared: [] };
+  const saved = fakeClient({ "manager_states.maybeSingle": { data: { ...row, updated_at: "v1" }, error: null } });
+  const loaded = await loadRemoteState(saved.client, USER);
+  assert.equal(loaded?.state.profile.major, "경영학부");
+  assert.equal(loaded?.version, "v1");
 
   const broken = fakeClient({ "manager_states.maybeSingle": { data: null, error: { message: "jwt expired" } } });
-  await assert.rejects(loadRemoteState(broken.client), RemoteStoreError);
+  await assert.rejects(loadRemoteState(broken.client, USER), RemoteStoreError);
 });
 
-test("상태 저장은 내 user_id로 upsert한다", async () => {
-  const { client, calls } = fakeClient();
-  await saveRemoteState(client, USER, DEFAULT_STATE);
-  const upsert = calls.find((call) => call.op === "manager_states.upsert");
-  assert.ok(upsert);
-  assert.equal((upsert.args[0] as { user_id: string }).user_id, USER);
+test("상태 저장은 내가 마지막으로 본 것 위에만 한다", async () => {
+  const stored = { "manager_states.maybeSingle": { data: { updated_at: "v2" }, error: null } };
+  const first = fakeClient(stored);
+  assert.equal(await saveRemoteState(first.client, USER, DEFAULT_STATE, null), "v2");
+  const insert = first.calls.find((call) => call.op === "manager_states.insert");
+  assert.equal((insert?.args[0] as { user_id: string }).user_id, USER);
 
-  const failing = fakeClient({ "manager_states.upsert": { data: null, error: { message: "denied" } } });
-  await assert.rejects(saveRemoteState(failing.client, USER, DEFAULT_STATE), RemoteStoreError);
+  const next = fakeClient(stored);
+  assert.equal(await saveRemoteState(next.client, USER, DEFAULT_STATE, "v1"), "v2");
+  assert.deepEqual(
+    next.calls.filter((call) => call.op === "manager_states.eq").map((call) => call.args),
+    [
+      ["user_id", USER],
+      ["updated_at", "v1"],
+    ],
+  );
+});
+
+test("그사이 다른 기기가 저장했으면 덮어쓰지 않고 null을 준다", async () => {
+  const moved = fakeClient();
+  assert.equal(await saveRemoteState(moved.client, USER, DEFAULT_STATE, "v1"), null);
+  const taken = fakeClient({ "manager_states.maybeSingle": { data: null, error: { message: "duplicate key", code: "23505" } } });
+  assert.equal(await saveRemoteState(taken.client, USER, DEFAULT_STATE, null), null);
+  const failing = fakeClient({ "manager_states.maybeSingle": { data: null, error: { message: "denied" } } });
+  await assert.rejects(saveRemoteState(failing.client, USER, DEFAULT_STATE, "v1"), RemoteStoreError);
 });
 
 test("파일을 올리면 내 폴더에 본문을, 테이블에 정보를 넣는다", async () => {
@@ -217,6 +240,19 @@ test("파일 정보 저장에 실패하면 올린 본문도 지운다", async ()
   await assert.rejects(store.put(meta, new Blob(["pdf"])), RemoteStoreError);
   const removed = calls.find((call) => call.op === `${VAULT_BUCKET}.remove`);
   assert.deepEqual(removed?.args[0], [`${USER}/${meta.id}`]);
+});
+
+test("계정이 받는 목록에 없는 문서는 일반 파일로 올리고, 실행될 수 있는 파일은 막는다", async () => {
+  const { client, calls } = fakeClient();
+  const heic = { ...meta, name: "통장.heic", type: "image/heic" };
+  await remoteFileStore(client, USER).put(heic, new Blob(["x"]));
+  assert.deepEqual(calls.find((call) => call.op === `${VAULT_BUCKET}.upload`)?.args[2], { contentType: "application/octet-stream", upsert: true });
+  assert.equal(bucketType("text/plain;charset=utf-8"), "text/plain");
+
+  assert.equal(isUnsafeFile({ name: "신청서.hwpx", type: "" }), false);
+  assert.equal(isUnsafeFile({ name: "사진.svg", type: "" }), true);
+  assert.equal(isUnsafeFile({ name: "증명서.pdf.exe", type: "" }), true);
+  assert.equal(isUnsafeFile({ name: "a", type: "text/html" }), true);
 });
 
 test("이름표가 이상한 파일은 올리지 않는다", async () => {

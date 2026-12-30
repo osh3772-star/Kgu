@@ -107,12 +107,12 @@ test("fetchYouthPolicies는 정상 응답을 검증하고 잘못된 응답이나
       { status: 200, headers: { "content-type": "application/json" } },
     )) as unknown as typeof fetch;
 
-  const ok = await fetchYouthPolicies("https://api.example.test", okFetch);
+  const ok = await fetchYouthPolicies("https://api.example.test", "경기", okFetch);
   assert.ok(ok);
   assert.equal(ok.count, 1);
   assert.equal(ok.items[0]?.plcyNo, "R1");
 
   const badFetch = (async () => new Response("err", { status: 500 })) as unknown as typeof fetch;
-  assert.equal(await fetchYouthPolicies("https://api.example.test", badFetch), null);
-  assert.equal(await fetchYouthPolicies("", okFetch), null);
+  assert.equal(await fetchYouthPolicies("https://api.example.test", null, badFetch), null);
+  assert.equal(await fetchYouthPolicies("", null, okFetch), null);
 });

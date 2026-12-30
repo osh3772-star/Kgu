@@ -29,7 +29,9 @@ const feeds: readonly FeedStatus[] = [
 
 const withFeed = (changed: FeedStatus) => feeds.map((feed) => (feed.id === changed.id ? changed : feed));
 const ids = (overview: OwnerOverview | null, list: readonly FeedStatus[] | null) =>
-  buildDevTodos(overview, list).map((todo) => `${todo.tone}:${todo.id}`);
+  buildDevTodos(overview, list, NOW).map((todo) => `${todo.tone}:${todo.id}`);
+
+const NOW = Date.parse("2026-12-30T12:00:00+09:00");
 
 test("다 잘 돌아가면 확인할 것이 없다. 쓰지 않는 자료와 선택 키는 문제로 보지 않는다", () => {
   assert.deepEqual(ids(calm, feeds), []);
@@ -57,7 +59,7 @@ test("학생이 못 쓰는 것을 먼저, 사람이 처리할 것을 그다음�
     "warn:jobs",
     "warn:RESEND_API_KEY",
   ]);
-  const go = Object.fromEntries(buildDevTodos(busy, list).map((todo) => [todo.id, todo.go]));
+  const go = Object.fromEntries(buildDevTodos(busy, list, NOW).map((todo) => [todo.id, todo.go]));
   assert.deepEqual([go["inquiries"], go["reports"], go["drafts"], go["jobs"]], ["inquiries", "admin", "admin", "admin"]);
 });
 
@@ -67,13 +69,13 @@ test("AI 사용량은 한도의 80%부터 알리고, 다 쓰면 멈춤으로 바
 });
 
 test("읽지 못한 현황은 0건으로 보이지 않게 따로 알린다", () => {
-  const [todo] = buildDevTodos({ ...calm, newInquiries: null, aiUsage: null }, feeds);
+  const [todo] = buildDevTodos({ ...calm, newInquiries: null, aiUsage: null }, feeds, NOW);
   assert.equal(todo?.tone, "no");
   assert.match(todo?.detail ?? "", /문의함, AI 사용량/);
 });
 
 test("늦은 자료는 학생에게 언제 것이 보이는지 알려 준다", () => {
-  const [late] = buildDevTodos(calm, withFeed({ id: "youth", state: "late", count: 603, updatedAt: RECEIVED }));
+  const [late] = buildDevTodos(calm, withFeed({ id: "youth", state: "late", count: 603, updatedAt: RECEIVED }), NOW);
   assert.equal(late?.tone, "warn");
   assert.match(late?.detail ?? "", /603건 · 12월 23일 07:00에 받음/);
 });
@@ -141,4 +143,11 @@ test("개발자 API는 토큰을 헤더로만 보내고, 모양이 다른 응답
   assert.deepEqual(await apiWith(() => ({ inquiries: [{ id: 1 }] })).api.inquiries("new"), { ok: false, reason: "unavailable" });
   assert.deepEqual(await apiWith(() => null).api.overview(), { ok: false, reason: "unavailable" });
   assert.deepEqual(await apiWith(() => ({ error: "owner_required" }), 403).api.feeds(), { ok: false, reason: "owner_required" });
+});
+
+test("손으로 적은 학사일정이 한 달 안에 끝나면 새 학기 일정을 넣으라고 알린다", () => {
+  const ids = (day: string) => buildDevTodos(null, null, Date.parse(`${day}T12:00:00+09:00`)).map((todo) => todo.id);
+  assert.deepEqual(ids("2026-12-30"), []);
+  assert.deepEqual(ids("2027-02-20"), ["academic"]);
+  assert.deepEqual(ids("2027-09-01"), ["academic"]);
 });

@@ -1,6 +1,9 @@
 import { SERVER_KEYS, type CrawlSummary, type FeedId, type FeedStatus, type OwnerOverview, type ServerKey } from "@kgu/shared";
 
+import { FIXED_DATES } from "../content/zip.ts";
 import { kstIsoToParts } from "./admin-api.ts";
+import { dayGap } from "./campus.ts";
+import { todayKst } from "./month-grid.ts";
 import { monthDay } from "./visit-labels.ts";
 
 /** 개발자 화면(/dev)의 문구와 "지금 확인할 것"을 고르는 규칙. 화면 없이 시험할 수 있게 순수 함수로 둔다. */
@@ -128,11 +131,29 @@ function overviewTodos(overview: OwnerOverview): DevTodo[] {
   return todos;
 }
 
+/** 학사일정이 끝나기 이만큼 전부터 알린다 */
+const ACADEMIC_NOTICE_DAYS = 30;
+
+/** 손으로 적어 둔 날짜가 곧 다 지나간다. 놓치면 학생 화면에서 수강신청·등록 안내가 말없이 사라진다 */
+function dateTodos(nowMs: number): DevTodo[] {
+  const last = FIXED_DATES.flatMap((item) => (item.kind === "academic" ? [item.to] : [])).sort().at(-1);
+  if (!last || dayGap(todayKst(nowMs), last) > ACADEMIC_NOTICE_DAYS) return [];
+  return [
+    {
+      id: "academic",
+      tone: "warn",
+      title: "다음 학기 학사일정을 넣을 때예요",
+      detail: `지금은 ${monthDay(last)}까지만 들어 있어요. 학교 학사일정을 보고 docs/sources.md 5절과 content/zip.ts의 FIXED_DATES에 넣어 주세요.`,
+    },
+  ];
+}
+
 /** 지금 확인할 것. 학생이 못 쓰는 것을 먼저 보여 준다. 아직 불러오지 않은 쪽은 null로 준다. */
-export function buildDevTodos(overview: OwnerOverview | null, feeds: readonly FeedStatus[] | null): DevTodo[] {
+export function buildDevTodos(overview: OwnerOverview | null, feeds: readonly FeedStatus[] | null, nowMs: number = Date.now()): DevTodo[] {
   const todos = [
     ...(feeds ? feedTodos(feeds) : []),
     ...(overview ? overviewTodos(overview) : []),
+    ...dateTodos(nowMs),
   ];
   return [...todos.filter((todo) => todo.tone === "no"), ...todos.filter((todo) => todo.tone === "warn")];
 }

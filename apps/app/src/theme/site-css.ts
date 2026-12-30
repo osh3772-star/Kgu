@@ -163,6 +163,7 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: var(--muted); }
 .field .req { color: var(--no); }
+.field .fix { color: var(--warn); font-weight: 600; }
 /* 제목처럼 긴 글을 넣는 칸은 한 줄을 다 쓴다 */
 .grid > .field.wide { grid-column: 1 / -1; }
 .site input[type=text], .site input[type=email], .site input[type=tel], .site input[type=url], .site input[type=number], .site input[type=date], .site input[type=search], .site select, .site textarea {

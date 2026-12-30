@@ -1,3 +1,4 @@
+import { judgeLanguage } from "./job-language.ts";
 import type { CareerSpecKey, JobRegion } from "./enums.ts";
 import { jobLimit, studentLimit, type JobLimitGroup } from "./job-limits.ts";
 import type { CareerProfile, JobPosting } from "./jobs.ts";
@@ -399,7 +400,14 @@ export function evaluateJobForStudent(
 
   if (job.requiredLang) {
     criteriaTotal += 1;
-    if (profile.langScores.length > 0 || specSet.has("lang")) {
+    const verdict = judgeLanguage(job.requiredLang, profile.langScores);
+    if (verdict?.met) {
+      criteriaHit += 1;
+      matched.push(`어학 기준(${verdict.need}) 충족`);
+    } else if (verdict) {
+      if (!missingSpecs.includes("lang")) missingSpecs.push("lang");
+      checkItems.push(`어학 기준(${verdict.need})보다 낮아요. 내 점수 ${verdict.mine}`);
+    } else if (profile.langScores.length > 0 || specSet.has("lang")) {
       criteriaHit += 0.85;
       checkItems.push(`어학 기준(${job.requiredLang}) 점수 확인 필요`);
     } else {

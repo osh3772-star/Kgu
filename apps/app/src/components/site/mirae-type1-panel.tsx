@@ -1,14 +1,16 @@
 import { GuideDetails } from "@/components/site/guide-details";
 import { MiraeSubmitHelper } from "@/components/site/mirae-submit-helper";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
-import type { ManagerProfile, VaultFileMeta } from "@/lib/manager-engine";
+import { hasCertificate, withCertificate, type ManagerProfile, type VaultFileMeta } from "@/lib/manager-engine";
 import {
+  activeCerts,
   estimateType1,
   KGU_PLUS_POINT_GUIDE,
   languageResultText,
   man,
   TYPE1_GUIDE,
 } from "@/lib/mirae-jobkki";
+import { useManager } from "@/state/manager-store";
 
 /** 받을 금액. 이미 받았거나 같은 종류로 받은 것이 있으면 그 까닭을 적는다 */
 function payText(item: { readonly pay: number; readonly used: boolean }, amount: number): string {
@@ -30,8 +32,12 @@ export function MiraeType1Panel({
   readonly files: readonly VaultFileMeta[];
   readonly nowMs: number;
 }) {
-  const vaultCerts = files.filter((file) => file.cat === "cert" && file.certName).map((file) => file.certName);
-  const estimate = estimateType1(profile, vaultCerts);
+  const { setProfile } = useManager();
+  const estimate = estimateType1(profile);
+  /** 서류함에는 있는데 내 정보에 없는 자격증. 따로 세면 카드의 판정과 이 금액이 달라진다 */
+  const unlinked = [...new Set(files.filter((file) => file.cat === "cert" && file.certName).map((file) => file.certName))].filter(
+    (name) => !activeCerts(profile).length || !hasCertificate(profile, name),
+  );
   const hasInput = estimate.certs.length + estimate.unlisted.length + estimate.langs.length > 0;
 
   return (
@@ -94,6 +100,17 @@ export function MiraeType1Panel({
           <NavLink href="/info?tab=grades">내 정보에서 넣기</NavLink>
         </p>
       )}
+
+      {unlinked.length > 0 ? (
+        <div className="row" style={{ marginTop: 10 }}>
+          <span className="meta small">서류함에 있는 자격증도 넣어서 계산할까요?</span>
+          {unlinked.map((name) => (
+            <button key={name} type="button" className="btn sm" onClick={() => setProfile((now) => ({ hasCert: true, ...withCertificate(now, name) }))}>
+              {name} 넣기
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <MiraeSubmitHelper profile={profile} files={files} nowMs={nowMs} />
 

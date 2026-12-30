@@ -98,7 +98,7 @@ export function SiteFrame({
   useScreenTitle(spec.title);
   useFocusTitleOnNavigate(titleId);
   const mainRef = useRef<HTMLElement>(null);
-  const { saveError, retrySave, pendingMerge, resolveMerge, isDemoPreset, clearDemoStudent } = useManager();
+  const { accountDown, saveError, retrySave, pendingMerge, resolveMerge, isDemoPreset, clearDemoStudent } = useManager();
   const [retrying, setRetrying] = useState(false);
   const [merging, setMerging] = useState(false);
   const [clearingDemo, setClearingDemo] = useState(false);
@@ -115,7 +115,7 @@ export function SiteFrame({
     setRetrying(false);
   };
 
-  const handleResolveMerge = async (choice: "merge" | "keep-account") => {
+  const handleResolveMerge = async (choice: "merge" | "keep-account" | "later") => {
     setMerging(true);
     await resolveMerge(choice);
     setMerging(false);
@@ -164,16 +164,20 @@ export function SiteFrame({
             </button>
           </div>
         ) : null}
-        {saveError ? (
+        {accountDown || saveError ? (
           <div className="save-err-bar" role="alert">
-            <span>내 계정에 저장하지 못했어요. 네트워크 연결을 확인한 뒤 다시 저장해 주세요.</span>
+            <span>
+              {accountDown
+                ? "내 계정을 아직 열지 못했어요. 저장된 정보는 그대로 있어요. 연결되면 저절로 열려요."
+                : "아직 내 계정에 저장하지 못했어요. 고친 내용은 이 브라우저에 있고, 연결되면 저절로 저장해요."}
+            </span>
             <button
               type="button"
               className="btn sm danger"
               disabled={retrying}
               onClick={() => void handleRetrySave()}
             >
-              {retrying ? "저장하는 중…" : "다시 저장"}
+              {accountDown ? "다시 열기" : retrying ? "저장하는 중…" : "다시 저장"}
             </button>
           </div>
         ) : null}
@@ -183,7 +187,8 @@ export function SiteFrame({
         open={pendingMerge !== null}
         title="이 브라우저에 저장된 정보가 있어요"
         onClose={() => {
-          if (!merging) void handleResolveMerge("keep-account");
+          // 닫기는 "나중에"다. 고르지 않았는데 이 브라우저의 정보와 서류를 지우지 않는다
+          if (!merging && pendingMerge) void handleResolveMerge("later");
         }}
       >
         <p className="meta">
@@ -193,7 +198,11 @@ export function SiteFrame({
         <p className="note">
           합치기를 고르면 계정 값을 우선으로 유지하고, 비어 있는 칸과 새로 추가한 일정·준비함·서류만 중복 없이 더해요.
         </p>
+        <p className="note">계정 데이터만 유지하면 이 브라우저에 넣어 둔 정보와 서류는 지워져요.</p>
         <div className="modal-actions">
+          <button type="button" className="btn" disabled={merging} onClick={() => void handleResolveMerge("later")}>
+            나중에
+          </button>
           <button
             type="button"
             className="btn"

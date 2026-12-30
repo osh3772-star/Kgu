@@ -1,5 +1,5 @@
 import { useRouter, type ErrorBoundaryProps } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -8,16 +8,18 @@ import { ScreenHeading } from "@/components/screen-heading";
 import { SkipLink } from "@/components/skip-link";
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
+import { reportError } from "@/lib/report-error";
 import { colors, radii, spacing, touchTarget } from "@/theme/tokens";
 
-type ActionKey = "retry" | "login";
+type ActionKey = "retry" | "home";
 
 /**
  * 화면을 그리다 오류가 났을 때 보여 주는 공통 오류 화면.
  * 오류 원문(메시지·스택)은 학생 화면에 보여 주지 않는다.
  */
-export function AppErrorBoundary({ retry }: ErrorBoundaryProps) {
+export function AppErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const router = useRouter();
+  useEffect(() => reportError(error, "screen"), [error]);
   const [hovered, setHovered] = useState<ActionKey | null>(null);
   const titleId = "screen-title-error";
   useScreenTitle("화면을 불러오지 못했어요");
@@ -41,7 +43,7 @@ export function AppErrorBoundary({ retry }: ErrorBoundaryProps) {
         >
           <View style={styles.brandRow}>
             <BrandMark />
-            <Text style={styles.brandName}>KGU 캘린더</Text>
+            <Text style={styles.brandName}>대학생zip</Text>
           </View>
 
           <View style={styles.badge}>
@@ -51,7 +53,7 @@ export function AppErrorBoundary({ retry }: ErrorBoundaryProps) {
             화면을 불러오지 못했어요.
           </ScreenHeading>
           <Text style={styles.body}>
-            잠시 후 다시 시도하거나 로그인 화면으로 돌아가 주세요.
+            넣어 둔 정보는 그대로 있어요. 다시 시도하거나 처음 화면으로 가 주세요.
           </Text>
 
           <View style={styles.actions}>
@@ -80,14 +82,14 @@ export function AppErrorBoundary({ retry }: ErrorBoundaryProps) {
               accessibilityRole="button"
               accessibilityLabel="처음 화면으로 이동"
               onPress={() => router.replace("/")}
-              onHoverIn={() => setHovered("login")}
+              onHoverIn={() => setHovered("home")}
               onHoverOut={() =>
-                setHovered((current) => (current === "login" ? null : current))
+                setHovered((current) => (current === "home" ? null : current))
               }
               style={({ pressed }) => [
                 styles.button,
                 styles.secondaryButton,
-                hovered === "login" && styles.secondaryButtonHovered,
+                hovered === "home" && styles.secondaryButtonHovered,
                 pressed && styles.secondaryButtonPressed,
               ]}
             >

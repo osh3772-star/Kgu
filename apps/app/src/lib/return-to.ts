@@ -8,6 +8,7 @@ const RETURN_TO_KEY = "kgu-return-to-v1";
 
 const ALLOWED_RETURN_PATHS: ReadonlySet<string> = new Set([
   "/",
+  "/start",
   "/my",
   "/jobs",
   "/timetable",

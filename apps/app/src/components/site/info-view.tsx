@@ -7,6 +7,7 @@ import { DepartmentPicker } from "@/components/site/department-picker";
 import { Dropdown } from "@/components/site/dropdown";
 import { ReceivedTier } from "@/components/site/mirae-type2-panel";
 import { ExternalLink, NavLink, Shape } from "@/components/site/nav-link";
+import { StaleInfoNotice } from "@/components/site/stale-info";
 import { JOB_CATEGORY_OPTIONS, JOB_REGION_OPTIONS, roleOptionsFor } from "@/content/job-catalog";
 import type { ShapeKind } from "@/content/screens";
 import { CAREER_SPECS } from "@/content/zip";
@@ -28,7 +29,18 @@ import {
   type ManagerProfile,
   type Scholarship,
 } from "@/lib/manager-engine";
-import { EARNED_MAX, LOADS } from "@/lib/student-plan";
+import { profileHints } from "@/lib/profile-rules";
+import { admissionYears } from "@/lib/school-term";
+import { screenText } from "@/lib/sentences";
+import {
+  EARNED_MAX,
+  LOADS,
+  PREFERRED_REGIONS_MAX,
+  TARGET_ROLES_MAX,
+  togglePick,
+  type CareerPlan,
+  type StudentPlan,
+} from "@/lib/student-plan";
 import { useManager } from "@/state/manager-store";
 
 type TextKey = {
@@ -47,16 +59,10 @@ const TABS: readonly { readonly key: TabKey; readonly label: string; readonly sh
   { key: "received", label: "받은 장학금", shape: "c" },
 ];
 
-/** 입학년도 선택지(최근 연도부터) */
-const ADMISSION_YEARS: readonly string[] = Array.from({ length: 19 }, (_, index) => String(2026 - index));
-/** 출생연도 선택지(온통청년 연령 판정용, 선택 항목) */
-const BIRTH_YEARS: readonly string[] = Array.from({ length: 24 }, (_, index) => String(2009 - index));
-
-function toggleTag<T extends string>(list: readonly T[], value: T, max: number): T[] {
-  if (list.includes(value)) return list.filter((item) => item !== value);
-  if (list.length >= max) return [...list];
-  return [...list, value];
-}
+const ADMISSION_YEAR_COUNT = 20;
+const BIRTH_YEAR_COUNT = 26;
+/** 대학에 들어오는 가장 어린 나이(조기 졸업 포함) */
+const YOUNGEST = 16;
 
 const FLAG_KEYS: readonly FlagKey[] = ["basic", "nearPoor", "disabled", "veteran", "singleParent", "sibling"];
 
@@ -69,6 +75,7 @@ function Field({
   important,
   children,
   hint,
+  warn,
   name,
 }: {
   readonly label: string;
@@ -78,6 +85,8 @@ function Field({
   readonly important?: boolean;
   readonly children: ReactNode;
   readonly hint?: ReactNode;
+  /** 앞뒤가 안 맞아 보이는 값. 저장을 막지는 않는다 */
+  readonly warn?: string;
 }) {
   return (
     <label className="field" data-field={name}>
@@ -92,6 +101,11 @@ function Field({
       </span>
       {children}
       {hint ? <span className="small">{hint}</span> : null}
+      {warn ? (
+        <span className="small fix" role="status">
+          {screenText(warn)}
+        </span>
+      ) : null}
     </label>
   );
 }
@@ -119,15 +133,21 @@ function ReceivedList({ catalog }: { readonly catalog: readonly Scholarship[] })
               <Shape kind={group.kind === "교내" ? "c" : "t"} /> {group.kind} 장학금
             </legend>
             <div className="checks">
-              {group.items.map((item) => (
+              {group.items.map((item) => item.id === "mj2" ? (
+                // 등급마다 한 번씩 받는다. 체크로 두면 "받은 등급"과 따로 놀아 남은 차액이 틀린다
+                <label key={item.id} className="field">
+                  <span>{screenText(item.name)}로 받은 등급</span>
+                  <ReceivedTier profile={state.profile} />
+                </label>
+              ) : (
                 <label key={item.id} className="chk">
                   <input
                     type="checkbox"
                     checked={isReceivedActive(item, state.received, nowMs)}
-                    onChange={(event) => setReceived(item.id, event.target.checked, item)}
+                    onChange={(event) => setReceived(item, event.target.checked)}
                   />
                   <span>
-                    {item.name}
+                    {screenText(item.name)}
                     <span className="small recv-org"> · {item.org}</span>
                   </span>
                 </label>
@@ -179,6 +199,9 @@ export function InfoView() {
     value: profile[key],
     onChange: (value: string) => setProfile({ [key]: value } as Partial<ManagerProfile>),
   });
+  const setPlan = (patch: Partial<StudentPlan>): void => setProfile((now) => ({ plan: { ...now.plan, ...patch } }));
+  const setCareer = (patch: (now: CareerPlan) => Partial<CareerPlan>): void =>
+    setProfile(({ plan }) => ({ plan: { ...plan, career: { ...plan.career, ...patch(plan.career) } } }));
   const check = (key: BoolKey) => ({
     checked: profile[key],
     onChange: (event: ChangeEvent<HTMLInputElement>) =>
@@ -232,7 +255,11 @@ export function InfoView() {
   };
 
   const nowMs = Date.now();
-  const activeReceivedCount = catalog.filter((item) => isReceivedActive(item, state.received, nowMs)).length;
+  const activeReceivedCount =
+    catalog.filter((item) => isReceivedActive(item, state.received, nowMs)).length + (profile.type2Received ? 1 : 0);
+  const hints = profileHints(profile, nowMs);
+  const schoolYears = admissionYears(nowMs, ADMISSION_YEAR_COUNT);
+  const birthYears = Array.from({ length: BIRTH_YEAR_COUNT }, (_, at) => String(Number(schoolYears[0]) - YOUNGEST - at));
 
   const tabBadge = (key: TabKey): { readonly text: string; readonly done: boolean } => {
     if (key === "received") {
@@ -249,6 +276,7 @@ export function InfoView() {
       <h2 id="info-form-title" className="sr-only">
         학생 정보 입력
       </h2>
+      <StaleInfoNotice nowMs={nowMs} look="site" />
       <div className="info-more">
         <div className="lines">
           <p>
@@ -360,13 +388,13 @@ export function InfoView() {
               <span className="u-chip">인턴·취업</span>
             </div>
             <div className="grid">
-              <Field label="학교" important>
-                <input type="text" autoComplete="organization" {...text("school")} />
+              <Field label="학교" hint="지금은 경기대 학생용이에요. 교내 장학금과 학사일정이 모두 경기대 기준이에요">
+                <input type="text" readOnly className="auto-field" value="경기대학교" />
               </Field>
               <Field name="major" label="학과·전공" important hint="목록에서 고르면 단과대학·계열이 자동으로 채워져요">
                 <DepartmentPicker
                   value={profile.major}
-                  onChange={(major) => setProfile(withMajor(profile, major))}
+                  onChange={(major) => setProfile((now) => withMajor(now, major))}
                   placeholder="예: 경영학부, AI컴퓨터공학부"
                 />
               </Field>
@@ -419,6 +447,7 @@ export function InfoView() {
               {profile.doubleMajor ? (
                 <Field
                   label="복수전공 학과"
+                  warn={hints.major2}
                   hint={
                     matchedDept2
                       ? `${matchedDept2.college}${matchedDept2.field ? ` · ${matchedDept2.field}` : ""}`
@@ -441,26 +470,26 @@ export function InfoView() {
                   ]}
                 />
               </Field>
-              <Field label="입학년도" hint="졸업학점·교양 기준과 미래잡끼 어학 표가 학번마다 달라요">
+              <Field label="입학년도" warn={hints.admissionYear} hint="졸업학점·교양 기준과 미래잡끼 어학 표가 학번마다 달라요">
                 <Dropdown
                   value={profile.admissionYear}
-                  onChange={(value) => setProfile(withAdmissionYear(profile, value))}
+                  onChange={(value) => setProfile((now) => withAdmissionYear(now, value))}
                   options={[
                     { value: "", label: "선택 안 함" },
-                    ...ADMISSION_YEARS.map((year) => ({ value: year, label: `${year}년(${year.slice(2)}학번)` })),
+                    ...schoolYears.map((year) => ({ value: year, label: `${year}년(${year.slice(2)}학번)` })),
                   ]}
                 />
               </Field>
-              <Field label="출생연도 (선택)" hint="온통청년 청년정책 연령 조건 판정에만 써요">
+              <Field label="출생연도 (선택)" warn={hints.birthYear} hint="온통청년 청년정책 연령 조건 판정에만 써요">
                 <Dropdown
                   {...choose("birthYear")}
                   options={[
                     { value: "", label: "선택 안 함" },
-                    ...BIRTH_YEARS.map((year) => ({ value: year, label: `${year}년생` })),
+                    ...birthYears.map((year) => ({ value: year, label: `${year}년생` })),
                   ]}
                 />
               </Field>
-              <Field label="재학 학기 수" hint="이번 학기까지 등록한 정규학기">
+              <Field label="재학 학기 수" warn={hints.semesters} hint="이번 학기까지 등록한 정규학기(휴학한 학기는 빼요)">
                 <input type="number" inputMode="numeric" min={1} max={16} placeholder="예: 5" {...text("semesters")} />
               </Field>
               <Field label="학적 상태">
@@ -523,7 +552,7 @@ export function InfoView() {
               <span className="u-chip">인턴·취업 AI</span>
             </div>
             <div className="grid">
-              <Field name="earned" label="지금까지 들은 학점" hint="내 대학생활(/my) 남은 학점·학기 계획에 바로 반영돼요">
+              <Field name="earned" label="지금까지 들은 학점" warn={hints.earned} hint="내 대학생활의 남은 학점과 학기 계획에 바로 반영돼요">
                 <input
                   type="number"
                   inputMode="numeric"
@@ -533,14 +562,11 @@ export function InfoView() {
                   value={profile.plan.earned === null ? "" : String(profile.plan.earned)}
                   onChange={(event) => {
                     const digits = event.target.value.replace(/\D/g, "");
-                    if (!digits) {
-                      setProfile({ plan: { ...profile.plan, earned: null, guessed: false } });
-                      return;
-                    }
-                    const nextEarned = Math.min(EARNED_MAX, Math.max(0, Number(digits)));
-                    setProfile({
-                      plan: { ...profile.plan, answered: true, earned: nextEarned, guessed: false },
-                    });
+                    setPlan(
+                      digits
+                        ? { answered: true, earned: Math.min(EARNED_MAX, Number(digits)), guessed: false }
+                        : { earned: null, guessed: false },
+                    );
                   }}
                 />
               </Field>
@@ -549,18 +575,18 @@ export function InfoView() {
                   value={String(profile.plan.load)}
                   onChange={(value) => {
                     const nextLoad = LOADS.find((v) => String(v) === value);
-                    if (nextLoad) setProfile({ plan: { ...profile.plan, load: nextLoad } });
+                    if (nextLoad) setPlan({ load: nextLoad });
                   }}
                   options={LOADS.map((load) => ({ value: String(load), label: `학기당 ${load}학점` }))}
                 />
               </Field>
-              <Field name="gpa" label="직전학기 평점" important={needsGrades}>
+              <Field name="gpa" label="직전학기 평점" important={needsGrades} warn={hints.gpa}>
                 <input
                   type="number"
                   inputMode="decimal"
                   step="0.01"
                   min={0}
-                  max={4.5}
+                  max={profile.gpaMax}
                   placeholder={needsGrades ? "예: 3.6" : "첫 학기는 비워도 돼요"}
                   {...text("gpa")}
                 />
@@ -623,7 +649,7 @@ export function InfoView() {
                         type="button"
                         className="pill"
                         aria-pressed={active}
-                        onClick={() => setProfile(toggleSpec(profile, spec.key))}
+                        onClick={() => setProfile((now) => toggleSpec(now, spec.key))}
                       >
                         {spec.label}
                       </button>
@@ -632,7 +658,7 @@ export function InfoView() {
                 </div>
               </div>
               <div style={{ marginTop: 12 }}>
-                <span className="meta small">희망 직무 (최대 3개)</span>
+                <span className="meta small">희망 직무 (최대 {TARGET_ROLES_MAX}개)</span>
                 {(() => {
                   const { near, rest } = roleOptionsFor(profile.major);
                   const pill = (opt: (typeof JOB_CATEGORY_OPTIONS)[number]) => {
@@ -644,15 +670,7 @@ export function InfoView() {
                         className="pill"
                         aria-pressed={active}
                         onClick={() =>
-                          setProfile({
-                            plan: {
-                              ...profile.plan,
-                              career: {
-                                ...profile.plan.career,
-                                targetRoles: toggleTag(profile.plan.career.targetRoles, opt.key, 3),
-                              },
-                            },
-                          })
+                          setCareer((now) => ({ targetRoles: togglePick(now.targetRoles, opt.key, TARGET_ROLES_MAX) }))
                         }
                       >
                         {opt.label}
@@ -678,7 +696,7 @@ export function InfoView() {
                 })()}
               </div>
               <div style={{ marginTop: 12 }}>
-                <span className="meta small">희망 근무 지역 (최대 3개)</span>
+                <span className="meta small">희망 근무 지역 (최대 {PREFERRED_REGIONS_MAX}개)</span>
                 <div className="info-pills" role="group" aria-label="희망 근무 지역">
                   {JOB_REGION_OPTIONS.map((opt) => {
                     const active = profile.plan.career.preferredRegions.includes(opt.key);
@@ -689,15 +707,9 @@ export function InfoView() {
                         className="pill"
                         aria-pressed={active}
                         onClick={() =>
-                          setProfile({
-                            plan: {
-                              ...profile.plan,
-                              career: {
-                                ...profile.plan.career,
-                                preferredRegions: toggleTag(profile.plan.career.preferredRegions, opt.key, 3),
-                              },
-                            },
-                          })
+                          setCareer((now) => ({
+                            preferredRegions: togglePick(now.preferredRegions, opt.key, PREFERRED_REGIONS_MAX),
+                          }))
                         }
                       >
                         {opt.label}
@@ -720,6 +732,7 @@ export function InfoView() {
               <Field
                 name="bracket"
                 label="소득분위(학자금지원구간)"
+                warn={hints.bracket}
                 hint={
                   <>
                     모르면 비워 두세요 ·{" "}
@@ -730,16 +743,7 @@ export function InfoView() {
                 }
               >
                 <Dropdown
-                  value={profile.basic || profile.nearPoor ? "0" : profile.bracket}
-                  onChange={(value) => {
-                    if (value === "0") {
-                      setProfile({ bracket: "0" });
-                    } else if (value === "") {
-                      setProfile({ bracket: "", basic: false, nearPoor: false });
-                    } else {
-                      setProfile({ bracket: value, basic: false, nearPoor: false });
-                    }
-                  }}
+                  {...choose("bracket")}
                   options={[
                     { value: "", label: "모름" },
                     { value: "0", label: "0구간 (기초·차상위)" },
@@ -759,17 +763,33 @@ export function InfoView() {
               <Field label="가구 내 자녀 수" hint="본인 포함">
                 <input type="number" inputMode="numeric" min={1} max={12} placeholder="예: 2" {...text("children")} />
               </Field>
+              <Field label="아르바이트 등 근로소득" hint="근로장려금을 받을 수 있는지 볼 때 써요">
+                <Dropdown
+                  {...choose("partTime")}
+                  options={[
+                    { value: "", label: "선택 안 함" },
+                    { value: "yes", label: "있어요" },
+                    { value: "no", label: "없어요" },
+                  ]}
+                />
+              </Field>
             </div>
             <div className="checks" style={{ marginTop: 14 }}>
-              {FLAG_KEYS.map((key) => (
+              {FLAG_KEYS.filter((key) => key !== "disabled").map((key) => (
                 <label key={key} className="chk">
                   <input type="checkbox" {...check(key)} />
                   {FLAG_LABELS[key]}
                 </label>
               ))}
-              <label className="chk">
-                <input type="checkbox" {...check("hasJob")} />
-                아르바이트 등 근로소득이 있어요
+            </div>
+            <div className="note">
+              <p>
+                <b>장애인 등록 여부는 민감정보라 따로 동의를 받아요.</b> 장애 학생 대상 장학금과 채용 공고를 찾고, 성적 기준이 면제되는지
+                볼 때만 써요. 체크를 풀거나 탈퇴하면 바로 지워요. 동의하지 않아도 다른 기능은 그대로 쓸 수 있어요.
+              </p>
+              <label className="chk" style={{ marginTop: 8 }}>
+                <input type="checkbox" {...check("disabled")} />
+                동의하고, 장애인으로 등록되어 있다고 적을게요
               </label>
             </div>
             <p className="note">

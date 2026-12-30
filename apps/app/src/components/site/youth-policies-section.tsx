@@ -2,6 +2,7 @@ import {
   extractStudentRegionKeys,
   formatYouthPolicyRegionLabel,
   rankYouthPolicies,
+  studentSido,
   YOUTH_POLICY_CATEGORIES,
   type YouthPolicy,
 } from "@kgu/shared";
@@ -63,11 +64,11 @@ export function YouthPoliciesSection({
   existingRefs,
   onAddToCalendar,
 }: YouthPoliciesSectionProps) {
-  const state = useYouthPolicies();
-  const [category, setCategory] = useState<string>("전체");
-  const [query, setQuery] = useState("");
   /** 사는 곳을 알면 다른 지역 정책은 접어 둔다 */
   const [showOther, setShowOther] = useState(false);
+  const state = useYouthPolicies(showOther ? null : studentSido(profile.region, profile.campus));
+  const [category, setCategory] = useState<string>("전체");
+  const [query, setQuery] = useState("");
   const [onlyUrgent, setOnlyUrgent] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [detail, setDetail] = useState<YouthPolicy | null>(null);

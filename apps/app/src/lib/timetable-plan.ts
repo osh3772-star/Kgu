@@ -18,6 +18,8 @@ import {
   type GeneralCourse,
 } from "@kgu/scholarship-data/graduation";
 
+import type { ManagerProfile } from "./manager-engine.ts";
+import { secondMajorOf } from "./profile-rules.ts";
 import { EARNED_MAX, type StudentPlan } from "./student-plan.ts";
 
 /** 시간표 화면(/timetable)과 캘린더가 같이 쓰는 순수 함수 */
@@ -121,26 +123,30 @@ const ofKind = (kind: string, courses: readonly GeneralCourse[] | null | undefin
 const skipId = (term: TermId, name: string): string => `${term.year}-${term.term}:${name}`;
 
 /**
- * 끝난 학기 시간표에 있는데 아직 "들었어요" 표시를 안 한 공식 필수·지정 과목과 필수·핵심교양(교육과정에 적힌 이름 그대로).
+ * 끝난 학기 시간표에 있는데 아직 "들었어요" 표시를 안 한 공식 필수·지정 과목(복수전공 포함)과 필수·핵심교양(교육과정에 적힌 이름 그대로),
+ * 그리고 학생이 "남은 과목"에 직접 적은 과목.
  * 재수강이나 F일 수 있어서 자동으로 표시하지 않고 학생에게 묻는 데만 쓴다.
  */
 export function coursesToMark(
   timetables: readonly Timetable[],
-  student: { readonly major: string; readonly admissionYear: string; readonly plan: Pick<StudentPlan, "takenCourses" | "heardSkipped"> },
+  student: Pick<ManagerProfile, "major" | "doubleMajor" | "major2" | "admissionYear"> & {
+    readonly plan: Pick<StudentPlan, "takenCourses" | "heardSkipped" | "required">;
+  },
   today: string,
 ): HeardCourse[] {
   const spec = findMajorGraduation(student.major);
-  if (!spec) return [];
   const ended = timetables
     .filter((item) => item.to < today)
     .map(({ year, term, classes }) => ({ year, term, names: new Map(classes.map((entry) => [courseKey(entry.name), entry.name])) }));
   const official = [
-    ...ofKind("학부필수", spec.facultyRequired),
-    ...ofKind("전공필수", spec.majorRequired),
-    ...ofKind("학부기초선택", spec.facultyElective?.courses),
-    ...ofKind("지정 전공선택", spec.designatedElectives?.courses),
+    ...ofKind("학부필수", spec?.facultyRequired),
+    ...ofKind("전공필수", spec?.majorRequired),
+    ...ofKind("복수전공 필수", findMajorGraduation(secondMajorOf(student))?.majorRequired),
+    ...ofKind("학부기초선택", spec?.facultyElective?.courses),
+    ...ofKind("지정 전공선택", spec?.designatedElectives?.courses),
     ...ofKind("필수교양", generalRequiredCoursesFor(student.major, student.admissionYear)),
     ...ofKind("핵심교양", coreRequirementFor(student.major, student.admissionYear)?.areas.flatMap((area) => area.courses)),
+    ...ofKind("직접 적은 과목", student.plan.required.map((name) => ({ name, credits: null }))),
   ];
   const seen = new Set(student.plan.takenCourses.map(courseKey));
   const skipped = new Set(student.plan.heardSkipped);

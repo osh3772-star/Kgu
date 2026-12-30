@@ -24,15 +24,15 @@ test("갤럭시 파일은 구글 캘린더가 받지 않는 형식이어야 한�
 
 test("이미 내 일정으로 담은 공식 일정은 두 번 넣지 않는다", () => {
   const mine = [
-    { ref: "sched:a", event: event("m1") },
-    { ref: null, event: event("m2") },
+    { refs: ["sch:nat1", "sched:a"], event: event("m1") },
+    { refs: [], event: event("m2") },
   ];
   const uids = phoneEvents(mine, [event("a@jangak"), event("b@jangak")]).map((item) => item.uid);
   assert.deepEqual(uids, ["m1", "m2", "b@jangak"]);
 });
 
 test("시작하는 날에 메모만 남겼으면 마감일은 그대로 넣는다", () => {
-  const memo = { ref: "sched:a", event: { ...event("m1"), start: "2026-12-14" } };
+  const memo = { refs: ["sched:a"], event: { ...event("m1"), start: "2026-12-14" } };
   assert.deepEqual(phoneEvents([memo], [event("a@jangak")]).map((item) => item.uid), ["m1", "a@jangak"]);
 });
 

@@ -41,6 +41,7 @@ import {
   quickNeeds,
   rankJobs,
   remainingRequiredCourses,
+  secondMajorPlan,
   scheduleVerdict,
   shortTitle,
   specsOf,
@@ -62,7 +63,7 @@ import {
   type ManagerProfile,
   type Prepared,
 } from "../src/lib/manager-engine.ts";
-import { DEFAULT_PLAN, mergePlans, parsePlan } from "../src/lib/student-plan.ts";
+import { DEFAULT_PLAN, mergePlans, parsePlan, type StudentPlan } from "../src/lib/student-plan.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00+09:00");
 
@@ -174,14 +175,14 @@ test("장학금은 장학닷컴 판정 그대로 상·중·하로 나뉘고, 정
 test("할 일은 마감이 빠른 것부터, 지금과 나중으로 나뉜다", () => {
   const list = todos(student());
   // 국가근로는 캘린더 공고로 올라오지 않아도 신청 기간이면 할 일에 나온다. 다자녀는 국가장학금 신청서로 같이 하므로 따로 만들지 않는다
-  assert.deepEqual(list.now.map((item) => item.id), ["nat", "card:natwork", "consent-2027-1"]);
+  assert.deepEqual(list.now.map((item) => item.id), ["nat", "card:natwork@2027-1", "consent-2027-1"]);
   assert.deepEqual([list.now[1]?.title, list.now[1]?.sub], ["국가근로장학금 신청하기", "1월 7일 18시까지"]);
   assert.equal(list.now[0]?.headline, "지금은 국가장학금 1차 신청 기간이에요");
   assert.equal(list.now[0]?.title, "국가장학금 1차 신청하기");
   assert.equal(list.now[0]?.sub, "1월 7일 18시까지");
   assert.equal(list.now[0]?.right, "18일 남음");
   assert.equal(list.now[0]?.hot, false);
-  assert.deepEqual(list.soon.map((item) => item.id), ["grade-2026-2", "wish-2027-1", "register-2027-1"]);
+  assert.deepEqual(list.soon.map((item) => item.id), ["grade-2026-2", "wish-2027-1", "register-2027-1", "enroll-2027-1", "adjust-2027-1"]);
 });
 
 test("7일 안에 끝나면 급한 일로 표시하고, 지난 일은 뺀다", () => {
@@ -467,7 +468,7 @@ const nowIds = (profile: ManagerProfile, received: readonly string[] = []) =>
 
 test("할 일 제목은 마감이 더 빠른 공고보다 조건이 확실한 장학금이 먼저다", () => {
   const good = student({ gpa: "3.85", credits: "18", field: "이공·자연" });
-  assert.deepEqual(nowIds(good), ["nat", "card:natwork", "consent-2027-1", "hscf", "emons", "hyean"]);
+  assert.deepEqual(nowIds(good), ["nat", "card:natwork@2027-1", "consent-2027-1", "hscf", "emons", "hyean"]);
   const list = buildTodos({ profile: good, schedules: REAL, evaluations: judged(good, REAL), prepared: [], nameOf: () => null, nowMs: NOW }).now;
   assert.equal(list[0]?.headline, "지금은 국가장학금 1차 신청 기간이에요");
   // 앱이 판정하지 못한 조건은 할 일 옆에 적고, 제목으로 올라가도 단정하지 않는다
@@ -581,11 +582,11 @@ test("준비함에 담은 장학금은 할 일 하나로 합치고, 제출을 �
   const list = (item: Prepared) =>
     buildTodos({ profile: student(), schedules: [national], evaluations: judged(student(), [national]), prepared: [item], nameOf: () => "국가장학금 Ⅰ유형", nowMs: NOW }).now;
   const together = list(box("준비중"));
-  assert.deepEqual(together.map((todo) => todo.id), ["nat", "card:natwork", "consent-2027-1"]);
+  assert.deepEqual(together.map((todo) => todo.id), ["nat", "card:natwork@2027-1", "consent-2027-1"]);
   assert.deepEqual(together[0]?.prep, { label: "준비함 서류 1/2", href: "/prepare" });
   assert.equal(list(box("제출 완료")).some((todo) => todo.id === "nat"), false);
   // 학생이 마감일을 따로 고쳤으면 그날도 알려 준다
-  assert.ok(list(box("준비중", "2027-01-03")).some((todo) => todo.id === "prep:p1"));
+  assert.ok(list(box("준비중", "2027-01-03")).some((todo) => todo.id === "prep:p1@2027-1"));
 });
 
 test("들은 과목을 모르는 학생에게는 담을 과목을 짐작해 말하지 않는다", () => {
@@ -637,10 +638,56 @@ test("일정 캘린더의 학사일정은 내 대학생활의 달력과 같은 �
   assert.equal(events.find((event) => event.id === grantId)?.label, "국가장학금");
   const ten = fixedEvents(student({ bracket: "10" }), null).map((event) => event.id);
   assert.equal(ten.includes(grantId), false);
-  assert.equal(ten.length, events.length - 1);
+  const forEnrolled = FIXED_DATES.filter((date) => !date.only || date.only.includes("재학"));
+  assert.equal(ten.length, forEnrolled.length - 1);
 });
 
 test("서버 일정이 오기 전에도 앱에 든 공식 일정으로 다음 마감이 국가장학금 1차가 된다", () => {
   const next = nextDate(buildDates(SEED_SCHEDULES, null), "2026-12-21", Date.parse("2026-12-21T09:00:00+09:00"));
   assert.equal(next?.to, "2027-01-07");
+});
+
+// ── 다음 회차와 학적(2026-12-30 점검) ───────────────────────────────────────
+
+test("1월에 끝낸 국가장학금 신청은 6월에 새 신청이 열리면 다시 할 일이 된다", () => {
+  const june = Date.parse("2027-06-15T09:00:00+09:00");
+  const next = [{ ...SCHOLARSHIP_CATALOG.find((item) => item.id === "nat1")!, deadline: "2027-06-20" }];
+  const at = (plan: Partial<StudentPlan>, prepared: readonly Prepared[] = []) => {
+    const profile = student({}, plan);
+    const list = buildTodos({ profile, schedules: [], evaluations: analyze(next, profile, june), prepared, nameOf: () => null, nowMs: june });
+    return { now: list.now.map((item) => item.id), done: list.done.map((item) => item.id) };
+  };
+  const id = "card:nat1@2027-2";
+  assert.ok(at({ done: ["card:nat1", "card:nat1@2027-1"] }).now.includes(id));
+  assert.ok(at({ done: [id] }).done.includes(id));
+  const sent: Prepared = { id: "p1", sid: "nat1", status: "제출 완료", memo: "", deadline: "2027-01-07", docs: [] };
+  assert.ok(at({}, [sent]).now.includes(id));
+  assert.ok(!at({}, [{ ...sent, deadline: "2027-06-20" }]).now.includes(id));
+  // 회차를 적기 전에 누른 표시는 그때의 회차에만 통한다
+  const before = buildTodos({ profile: student({}, { done: ["card:natwork"] }), schedules: [], evaluations: analyze(SCHOLARSHIP_CATALOG, student(), NOW), prepared: [], nameOf: () => null, nowMs: NOW });
+  assert.ok(before.done.some((item) => item.id === "card:natwork@2027-1"));
+});
+
+test("학사 일정은 학적에 맞는 것만 챙기라고 한다", () => {
+  const ids = (status: ManagerProfile["status"], day: string) => {
+    const nowMs = Date.parse(`${day}T09:00:00+09:00`);
+    const list = buildTodos({ profile: student({ status }), schedules: [], evaluations: [], prepared: [], nameOf: () => null, nowMs });
+    return [...list.now, ...list.soon].map((item) => item.id);
+  };
+  assert.ok(ids("휴학", "2027-01-05").includes("return-2027-1"));
+  assert.ok(!ids("휴학", "2027-01-05").includes("grade-2026-2"));
+  assert.ok(!ids("재학", "2027-01-05").includes("return-2027-1"));
+  assert.ok(ids("재학", "2027-02-23").includes("enroll-2027-1"));
+  assert.ok(!ids("졸업예정", "2027-02-23").includes("enroll-2027-1"));
+});
+
+test("복수전공 학과의 필수과목도 남은 과목에 나오고, 들은 과목은 표기가 달라도 빠진다", () => {
+  const both = student({ major: "컴퓨터공학전공", doubleMajor: true, major2: "경영학전공" });
+  const second = remainingRequiredCourses(both).filter((course) => course.kind === "second").map((course) => course.name);
+  assert.ok(second.includes("재무관리"));
+  assert.ok(!remainingRequiredCourses({ ...both, doubleMajor: false }).some((course) => course.kind === "second"));
+  const heard = { ...both, plan: { ...both.plan, takenCourses: ["재무 관리"], required: ["재무관리"] } };
+  assert.ok(!remainingRequiredCourses(heard).some((course) => course.name === "재무관리"));
+  assert.equal(secondMajorPlan(both)?.name, "경영학전공");
+  assert.equal(secondMajorPlan(student()), null);
 });

@@ -277,6 +277,9 @@ test("Dependabot이 npm과 GitHub Actions를 매주 확인한다", () => {
   }
 });
 
+// 서버 로그는 메일·학번을 가리는 이 파일로만 남긴다
+const LOG_FILE = "workers/api/src/log.ts";
+
 test("소스 코드에 any와 console 호출이 없다", () => {
   const sourceDirs = [
     join(root, "apps/app/src"),
@@ -304,7 +307,7 @@ test("소스 코드에 any와 console 호출이 없다", () => {
     if (/(?::\s*any\b|\bas\s+any\b|<any>)/.test(text)) {
       violations.push(`${relative}: any`);
     }
-    if (/\bconsole\.(?:log|info|warn|error|debug)\s*\(/.test(text)) {
+    if (relative !== LOG_FILE && /\bconsole\.(?:log|info|warn|error|debug)\s*\(/.test(text)) {
       violations.push(`${relative}: console`);
     }
   }

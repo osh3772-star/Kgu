@@ -297,15 +297,15 @@ export function VaultView() {
   const {
     ready,
     state,
-    files,
+    vaultFiles: files,
     storage,
     addCategory,
     addFiles,
     removeFile,
     readFile,
-    addSamples,
     downloadBackup,
     restoreBackup,
+    hasUserData,
     notify,
   } = useManager();
   const [active, setActive] = useState<string>("all");
@@ -318,9 +318,22 @@ export function VaultView() {
   const [preview, setPreview] = useState<VaultFileMeta | null>(null);
   const [editing, setEditing] = useState<VaultFileMeta | null>(null);
   const [removing, setRemoving] = useState<VaultFileMeta | null>(null);
+  const [restoring, setRestoring] = useState<File | null>(null);
   const [maskConfirmed, setMaskConfirmed] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const backupInput = useRef<HTMLInputElement>(null);
+
+  const restore = async (file: File): Promise<void> => {
+    setRestoring(null);
+    const result = await restoreBackup(file);
+    notify(
+      result === null
+        ? "대학생zip 백업 파일이 아니에요"
+        : result.failed > 0
+          ? `백업을 불러왔어요. 서류 ${result.failed}개는 되살리지 못했어요`
+          : "백업을 불러왔어요",
+    );
+  };
 
   const sensitiveUpload = uploadCat === "income" || uploadCat === "bank";
   const uploadBlocked = sensitiveUpload && !maskConfirmed;
@@ -512,17 +525,6 @@ export function VaultView() {
                   type="button"
                   className="btn sm"
                   onClick={async () => {
-                    const count = await addSamples();
-                    if (count === null) return;
-                    notify(count > 0 ? `예시 파일 ${count}개를 넣었어요(가상 데이터)` : "예시 파일은 이미 들어 있어요");
-                  }}
-                >
-                  예시 파일 넣기
-                </button>
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={async () => {
                     const backup = await downloadBackup();
                     if (!backup) return;
                     saveBlob(backup, `대학생zip-백업-${todayKst()}.json`);
@@ -540,10 +542,12 @@ export function VaultView() {
                   accept="application/json,.json"
                   hidden
                   onChange={async (event) => {
-                    const picked = event.target.files?.[0];
+                    const picked = event.target.files?.[0] ?? null;
                     event.target.value = "";
                     if (!picked) return;
-                    notify((await restoreBackup(picked)) ? "백업을 불러왔어요" : "대학생zip 백업 파일이 아니에요");
+                    // 지금 정보가 있으면 덮어쓰기 전에 묻는다. 되돌릴 수 없다
+                    if (hasUserData) setRestoring(picked);
+                    else await restore(picked);
                   }}
                 />
               </div>
@@ -553,7 +557,7 @@ export function VaultView() {
               <p className="meta">서류함을 여는 중이에요…</p>
             ) : shown.length === 0 ? (
               <p className="empty" style={{ marginTop: 14 }}>
-                아직 서류가 없어요. 위에서 올리거나, 발표용 예시 파일을 넣어 보세요.
+                아직 서류가 없어요. 위에서 올리면 장학금마다 필요한 서류에 저절로 이어져요.
               </p>
             ) : (
               <ul className="files">
@@ -642,6 +646,20 @@ export function VaultView() {
           if (await removeFile(file.id)) notify("파일을 지웠어요");
         }}
       />
+      <Dialog open={restoring !== null} title="지금 정보를 백업으로 바꿀까요?" onClose={() => setRestoring(null)}>
+        <p className="meta">
+          지금 넣어 둔 내 정보, 준비함, 받은 장학금, 캘린더 일정이 백업 파일의 내용으로 바뀌어요. 되돌릴 수 없어요. 서류함의 파일은
+          지우지 않고 백업에 있는 것을 더해요.
+        </p>
+        <div className="modal-actions">
+          <button type="button" className="btn" onClick={() => setRestoring(null)}>
+            취소
+          </button>
+          <button type="button" className="btn danger" onClick={() => restoring && void restore(restoring)}>
+            백업으로 바꾸기
+          </button>
+        </div>
+      </Dialog>
     </>
   );
 }

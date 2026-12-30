@@ -128,7 +128,8 @@ export function toGoogleCalendarEventBody(
 
   return {
     summary,
-    ...(description ? { description } : {}),
+    // 빈 글이라도 보낸다. 빼고 보내면 고칠 때 구글에 옛 메모가 남는다
+    description,
     start: { date: range.start },
     end: { date: endExclusive },
     extendedProperties: {
@@ -136,7 +137,8 @@ export function toGoogleCalendarEventBody(
         jangakUid: event.uid,
       },
     },
-    ...(overrides.length > 0
+    // 알림을 모두 끈 것도 뜻이 있다. 정하지 않은 일정만 구글의 기본 알림을 쓴다
+    ...(event.reminderDays !== undefined
       ? {
           reminders: {
             useDefault: false,

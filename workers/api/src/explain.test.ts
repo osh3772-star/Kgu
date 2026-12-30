@@ -62,6 +62,7 @@ function fakeNetwork(options: {
     if (url.endsWith("/rest/v1/rpc/consume_ai_daily_budget")) {
       return Response.json([{ allowed: true, reason: "ok", user_count: 1, global_count: 1 }]);
     }
+    if (url.includes("/rest/v1/ai_daily_usage")) return new Response(null, { status: 204 });
     const next = options.gemini?.[geminiCalls];
     geminiCalls += 1;
     assert.ok(next, `Gemini를 예상보다 많이 불렀음(${geminiCalls}번째)`);
@@ -150,6 +151,10 @@ test("Gemini 답 형식이 계속 틀리면 Hydrogen으로 두 번 시도하고 
   const seen = fakeNetwork({ gemini: [bad, bad] });
   const response = await worker.fetch(explainRequest(body), env, ctx);
   assert.equal(response.status, 502);
+  // 받지 못한 설명은 오늘 횟수로 세지 않는다
+  const refund = seen.find((call) => call.url.includes("/rest/v1/ai_daily_usage"));
+  assert.match(refund?.url ?? "", /count=eq\.1/);
+  assert.equal((JSON.parse(refund?.body ?? "{}") as { count: number }).count, 0);
   const models = seen.filter((call) => call.url.includes("generativelanguage")).map((call) => call.url.split("/models/")[1]);
   assert.deepEqual(models, ["gemini-4-hydrogen:generateContent", "gemini-4-hydrogen:generateContent"]);
 });

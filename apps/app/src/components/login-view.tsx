@@ -15,6 +15,8 @@ import { getSupabase } from "@/lib/supabase";
 import { useAppStore } from "@/state/app-store";
 import { useManager } from "@/state/manager-store";
 
+const SIGN_OUT_WAIT_MS = 4000;
+
 /** 로그인. 버튼 두 개와 "로그인 없이 보기" 하나만 둔다. 설명은 왜 로그인하는지와 무엇을 받지 않는지 한 줄씩만 쓴다 */
 export function LoginView() {
   const router = useRouter();
@@ -27,6 +29,8 @@ export function LoginView() {
     hasUserData,
     loadDemoStudent,
     clearAllLocalData,
+    saveNow,
+    notify,
   } = useManager();
   const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
@@ -51,6 +55,7 @@ export function LoginView() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteDone, setDeleteDone] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const kakaoPending = pending === "kakao";
   const googlePending = pending === "google";
   const isRealAccount = Boolean(user && user.provider !== "demo" && signedIn);
@@ -79,6 +84,18 @@ export function LoginView() {
 
   const handleKakao = () => startOAuth("kakao", signInWithKakao);
   const handleGoogle = () => startOAuth("google", signInWithGoogle);
+
+  /** 방금 고친 것까지 계정에 저장하고 나간다. 연결이 안 되면 오래 붙잡지 않는다 */
+  const handleSignOut = async () => {
+    setLeaving(true);
+    const saved = await Promise.race([
+      saveNow(),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), SIGN_OUT_WAIT_MS)),
+    ]);
+    signOut();
+    setLeaving(false);
+    if (!saved) notify("마지막에 고친 내용은 이 브라우저에 두었어요. 다시 로그인하면 이어서 저장해요");
+  };
 
   const applyDemoPreset = async () => {
     setDemoLoading(true);
@@ -182,8 +199,8 @@ export function LoginView() {
       )}
 
       {user ? (
-        <button type="button" className="cs-link lg-out" onClick={signOut}>
-          로그아웃
+        <button type="button" className="cs-link lg-out" disabled={leaving} onClick={() => void handleSignOut()}>
+          {leaving ? "저장하고 나가는 중…" : "로그아웃"}
         </button>
       ) : null}
       {deleteDone ? (

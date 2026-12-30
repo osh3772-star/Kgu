@@ -6,7 +6,7 @@ import {
   type ManagerState,
   type VaultFileMeta,
 } from "./manager-engine.ts";
-import type { FileStore } from "./vault-store.ts";
+import { bucketType, type FileStore } from "./vault-store.ts";
 
 /**
  * 로그인한 학생의 장학닷컴 저장소(Supabase). 테이블·버킷은 supabase/migrations/20261219000000_manager_storage.sql.
@@ -123,27 +123,53 @@ export function rowToState(row: unknown): ManagerState {
   });
 }
 
+/** 계정에 저장된 상태와, 그것이 언제 것인지(updated_at). 다른 기기가 그사이 저장했는지 알아내는 데 쓴다 */
+export type SavedState = { readonly state: ManagerState; readonly version: string };
+
 /** 저장된 상태가 없으면 null(처음 로그인). */
-export async function loadRemoteState(client: SupabaseClient): Promise<ManagerState | null> {
+export async function loadRemoteState(client: SupabaseClient, userId: string): Promise<SavedState | null> {
   const { data, error } = await client
     .from("manager_states")
-    .select("profile,categories,custom_scholarships,prepared,received,calendar_entries")
+    .select("profile,categories,custom_scholarships,prepared,received,calendar_entries,updated_at")
+    .eq("user_id", userId)
     .maybeSingle();
   if (error) {
     throw new RemoteStoreError("상태를 불러오지 못했어요");
   }
-  return data ? rowToState(data) : null;
+  if (!data) return null;
+  return { state: rowToState(data), version: versionOf(data) };
 }
 
+function versionOf(row: unknown): string {
+  const version = isRecord(row) ? row["updated_at"] : null;
+  if (typeof version !== "string" || !version) throw new RemoteStoreError("저장한 때를 읽지 못했어요");
+  return version;
+}
+
+/** Postgres: 같은 열쇠의 줄이 이미 있다 */
+const UNIQUE_VIOLATION = "23505";
+
+/**
+ * 내가 마지막으로 본 것(version) 위에만 저장한다. 처음 저장이면 version은 null.
+ * 그사이 다른 기기가 저장했으면 덮어쓰지 않고 null을 돌려준다. 저장했으면 새 version을 돌려준다.
+ */
 export async function saveRemoteState(
   client: SupabaseClient,
   userId: string,
   state: ManagerState,
-): Promise<void> {
-  const { error } = await client.from("manager_states").upsert(stateToRow(state, userId));
+  version: string | null,
+): Promise<string | null> {
+  const row = stateToRow(state, userId);
+  const table = client.from("manager_states");
+  const { data, error } =
+    version === null
+      ? await table.insert(row).select("updated_at").maybeSingle()
+      : await table.update(row).eq("user_id", userId).eq("updated_at", version).select("updated_at").maybeSingle();
   if (error) {
+    if (version === null && error.code === UNIQUE_VIOLATION) return null;
     throw new RemoteStoreError("상태를 저장하지 못했어요");
   }
+  return data ? versionOf(data) : null;
 }
 
 /** 내 계정의 서류함. 모든 요청은 로그인 세션으로 보내고, RLS가 본인 것만 허용한다. */
@@ -171,7 +197,7 @@ export function remoteFileStore(client: SupabaseClient, userId: string): FileSto
       }
       const path = storagePath(userId, meta.id);
       const upload = await bucket().upload(path, blob, {
-        contentType: meta.type || "application/octet-stream",
+        contentType: bucketType(meta.type),
         upsert: true,
       });
       if (upload.error) {

@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { createDemoStudentProfile } from "../src/content/demo-student.ts";
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
+import { SEED_SCHEDULES } from "../src/lib/calendar-engine.ts";
 import { findCertificate } from "../src/lib/certificates.ts";
 import {
   activeEntries,
@@ -17,7 +18,7 @@ import {
   evaluateScholarship,
   evidenceOf,
   fileMatchesDoc,
-  findEntryByRef,
+  findLinkedEntry,
   googleCalendarUrl,
   INFO_SECTIONS,
   isReceivedActive,
@@ -26,6 +27,7 @@ import {
   nextCycleGuidance,
   parseEntries,
   parseManagerState,
+  parseProfile,
   parseReceived,
   placeOf,
   RECEIVED_MAX,
@@ -263,7 +265,8 @@ test("이미 받은 장학금은 추천에서 빠지고 되돌리면 다시 나�
   const first = SCHOLARSHIP_CATALOG[0];
   assert.ok(first);
   const without = withoutReceived(SCHOLARSHIP_CATALOG, [first.id]);
-  assert.equal(without.length, SCHOLARSHIP_CATALOG.length - 1);
+  // 국가장학금 1유형을 받았으면 함께 받을 수 없는 다자녀도 빠진다
+  assert.equal(without.length, SCHOLARSHIP_CATALOG.length - 2);
   assert.ok(!without.some((item) => item.id === first.id));
   assert.equal(withoutReceived(SCHOLARSHIP_CATALOG, []).length, SCHOLARSHIP_CATALOG.length);
   const report = buildReport(analyze(without, student(), NOW), student(), [], NOW);
@@ -367,8 +370,8 @@ test("활성 일정·중복 ref 차단·서버 일정 병합·D-7 마감 임박 
     { id: "e2", date: "2026-12-23", end: null, title: "삭제대기", memo: "", url: null, ref: "sch:nat3", googleEventId: "g2", googleSync: "pending_delete", deleted: true },
   ]);
   assert.equal(activeEntries(entries).length, 1);
-  assert.equal(findEntryByRef(entries, "sch:nat1")?.id, "e1");
-  assert.equal(findEntryByRef(entries, "sch:nat3"), null);
+  assert.equal(findLinkedEntry(entries, "sch:nat1", SCHOLARSHIP_CATALOG, NOW)?.id, "e1");
+  assert.equal(findLinkedEntry(entries, "sch:nat3", SCHOLARSHIP_CATALOG, NOW), null);
   assert.deepEqual(entries[0]?.reminderDays, [7, 1]);
   assert.equal(entries[1]?.deleted, true);
 
@@ -432,6 +435,7 @@ test("활성 일정·중복 ref 차단·서버 일정 병합·D-7 마감 임박 
     prepared: [],
     entries: [{ id: "u1", date: "2026-12-21", end: null, title: "수기 마감", memo: "", url: null, ref: null }],
     nowMs: NOW,
+    catalog: [converted],
   });
   assert.deepEqual(urgent.map((u) => u.key), ["entry:u1", "sch:sched_new-sch-1"]);
 
@@ -440,6 +444,7 @@ test("활성 일정·중복 ref 차단·서버 일정 병합·D-7 마감 임박 
     prepared: [{ id: "p1", sid: "sched_new-sch-1", status: "제출 완료", memo: "", deadline: "2026-12-22", docs: [] }],
     entries: [],
     nowMs: NOW,
+    catalog: [converted],
   });
   assert.equal(urgentAfterSubmit.length, 0);
 });
@@ -492,9 +497,29 @@ test("daysUntil·ddayLabel은 KST 날짜 차이를 쓰고 마감 시각 경과 �
       prepared: [],
       entries: [],
       nowMs: Date.parse("2027-01-07T19:00:00+09:00"),
+      catalog: [nat1],
     }).length,
     0,
   );
+});
+
+test("카드에서 넣은 일정과 달력의 공고에서 넣은 일정은 같은 것으로 본다", () => {
+  const notice = { ...SEED_SCHEDULES.find((item) => item.id === "kosaf-national-2027-1")!, id: "db-1", catalogKey: "nat1" };
+  const catalog = mergeCatalogWithSchedules(SCHOLARSHIP_CATALOG, [notice]);
+  const put = (ref: string, date = "2027-01-07") => parseEntries([{ id: "e1", date, end: null, title: "국가장학금 마감", memo: "", url: null, ref }]);
+  assert.equal(findLinkedEntry(put("sch:nat1"), "sched:db-1", catalog, NOW)?.id, "e1");
+  assert.equal(findLinkedEntry(put("sched:db-1"), "sch:nat1", catalog, NOW)?.id, "e1");
+  assert.equal(findLinkedEntry(put("sch:nat3"), "sched:db-1", catalog, NOW), null);
+  // 지난 회차에 넣은 일정은 새 회차를 넣는 데 방해하지 않는다
+  assert.equal(findLinkedEntry(put("sch:nat1", "2026-06-20"), "sch:nat1", catalog, NOW), null);
+
+  const soon = Date.parse("2027-01-05T09:00:00+09:00");
+  const urgent = (entries: ReturnType<typeof put>, received: readonly string[], nowMs = soon) =>
+    urgentDeadlines({ evaluations: analyze(withoutReceived(catalog, received, nowMs), student(), nowMs), prepared: [], entries, nowMs, catalog }).map((item) => item.key);
+  assert.equal(urgent(put("sched:db-1"), []).filter((key) => key.includes("nat1") || key.startsWith("entry")).length, 1);
+  // 이미 받았거나 마감 시각이 지난 장학금은 달력에 넣어 두었어도 재촉하지 않는다
+  assert.equal(urgent(put("sch:nat1"), ["nat1__2027-01-07"]).some((key) => key.startsWith("entry")), false);
+  assert.equal(urgent(put("sch:nat1"), [], Date.parse("2027-01-07T19:00:00+09:00")).some((key) => key.startsWith("entry")), false);
 });
 
 test("aiExplainConsent는 허용된 값만 읽고 나머지는 빈 문자열로 돌려준다", async () => {
@@ -561,23 +586,23 @@ test("scheduleToScholarship은 빈 조건을 적합도 중으로 낮추고 제�
   assert.equal(richTarget.howToApply, "이메일 제출");
   assert.deepEqual(richTarget.eligibilityLines, ["평점 3.44/4.3 이상"]);
   assert.equal(
-    evaluateScholarship(richTarget, student({ hasJob: true, gpa: "3.6", gpaMax: "4.5", region: "경기", basic: true })).fit,
+    evaluateScholarship(richTarget, student({ partTime: "yes", gpa: "3.6", gpaMax: "4.5", region: "경기", basic: true })).fit,
     "상",
   );
   assert.equal(
-    evaluateScholarship(richTarget, student({ hasJob: true, gpa: "3.5", gpaMax: "4.5", region: "경기", basic: true })).eligible,
+    evaluateScholarship(richTarget, student({ partTime: "yes", gpa: "3.5", gpaMax: "4.5", region: "경기", basic: true })).eligible,
     false,
   );
   assert.equal(
-    evaluateScholarship(richTarget, student({ hasJob: false, gpa: "3.6", gpaMax: "4.5", region: "경기", basic: true })).eligible,
+    evaluateScholarship(richTarget, student({ partTime: "no", gpa: "3.6", gpaMax: "4.5", region: "경기", basic: true })).eligible,
     false,
   );
   assert.equal(
-    evaluateScholarship(richTarget, student({ hasJob: true, semesters: "7", gpa: "3.6", gpaMax: "4.5", region: "경기", basic: true })).eligible,
+    evaluateScholarship(richTarget, student({ partTime: "yes", semesters: "7", gpa: "3.6", gpaMax: "4.5", region: "경기", basic: true })).eligible,
     false,
   );
   assert.equal(
-    evaluateScholarship(richTarget, student({ hasJob: true, gpa: "3.6", gpaMax: "4.5", region: "부산", basic: true })).eligible,
+    evaluateScholarship(richTarget, student({ partTime: "yes", gpa: "3.6", gpaMax: "4.5", region: "부산", basic: true })).eligible,
     false,
   );
 
@@ -956,4 +981,69 @@ test("판정 AI가 학교 밖 장학금이라고 본 공고는 교외로 보여 
   assert.equal(scheduleToScholarship({ ...notice, aiCheck: check("교외") }).kind, "교외");
   assert.equal(scheduleToScholarship({ ...notice, aiCheck: check("교내") }).kind, "교내");
   assert.equal(scheduleToScholarship(notice).kind, "교내");
+});
+
+// ── 서로 맞물린 조건(2026-12-30 점검) ───────────────────────────────────────
+
+const linesOf = (id: string, over: Partial<ManagerProfile>) =>
+  evaluateScholarship(byId(id), student(over)).checks.map((check) => `${check.tone} ${check.text}`);
+
+test("함께 받을 수 없는 장학금은 양쪽 카드에 모두 적히고, 하나를 받았으면 둘 다 빠진다", () => {
+  for (const item of SCHOLARSHIP_CATALOG) {
+    for (const other of item.exclusiveWith ?? []) {
+      assert.ok(byId(other.id).exclusiveWith?.some((back) => back.id === item.id), `${item.id} ↔ ${other.id}`);
+    }
+  }
+  assert.ok(linesOf("nat1", {}).some((line) => /다자녀 장학금과 함께 받을 수 없어요/.test(line)));
+  assert.ok(linesOf("nat3", { children: "3" }).some((line) => /1유형과 함께 받을 수 없어요/.test(line)));
+  for (const id of ["nat1", "nat3"]) {
+    const left = withoutReceived(SCHOLARSHIP_CATALOG, [`${id}__2027-01-07`], NOW).map((item) => item.id);
+    assert.ok(!left.includes("nat1") && !left.includes("nat3"), id);
+  }
+});
+
+test("0구간만 고른 학생은 기초·차상위 대상 장학금에서 탈락하지 않는다", () => {
+  const forLow = (needAny: readonly ("basic" | "nearPoor" | "disabled")[]) => ({ ...byId("lowinc"), varies: false, generic: false, rules: { needAny } });
+  const tone = (needAny: readonly ("basic" | "nearPoor" | "disabled")[]) => evaluateScholarship(forLow(needAny), student({ bracket: "0" })).checks[0]?.tone;
+  assert.equal(tone(["basic", "nearPoor"]), "pass");
+  assert.equal(tone(["basic"]), "need");
+  assert.equal(tone(["disabled"]), "fail");
+});
+
+test("국가장학금은 졸업·초과학기 학생의 이수학점을 보지 않고, 횟수는 확인으로 남긴다", () => {
+  const passes = (over: Partial<ManagerProfile>) => evaluateScholarship(byId("nat1"), student(over));
+  assert.equal(passes({ year: "3", credits: "9" }).eligible, false);
+  assert.equal(passes({ year: "4", semesters: "8", status: "졸업예정", credits: "6" }).eligible, true);
+  const senior = passes({ year: "4", semesters: "8", credits: "9" });
+  assert.equal(senior.eligible, true);
+  assert.ok(senior.gaps.some((gap) => /졸업하는 학기면/.test(gap.text)));
+  assert.ok(linesOf("nat1", { year: "4", semesters: "9", credits: "9" }).some((line) => /^need 모두 8번까지만/.test(line)));
+  assert.ok(!linesOf("nat1", { year: "5", semesters: "9", major: "건축학과" }).some((line) => /모두 \d+번까지만/.test(line)));
+  assert.ok(linesOf("nat1", { status: "휴학" }).some((line) => /등록휴학/.test(line)));
+});
+
+test("미래잡끼는 초과학기생을 빼고, 졸업예정자는 확인으로 남긴다", () => {
+  const type2 = (over: Partial<ManagerProfile>) => evaluateScholarship(byId("mj2"), student({ year: "4", kguPoints: "500", ...over }));
+  assert.equal(type2({ semesters: "8" }).fit, "상");
+  assert.equal(type2({ semesters: "8", status: "졸업예정" }).fit, "중");
+  assert.equal(type2({ semesters: "9" }).eligible, false);
+  assert.equal(type2({ semesters: "10", major: "건축학과" }).eligible, true);
+  assert.equal(type2({ semesters: "8", status: "휴학" }).eligible, false);
+  assert.equal(evaluateScholarship(byId("mj1"), student({ semesters: "9", hasCert: true, certs: ["정보처리기사"] })).eligible, false);
+});
+
+test("알바 여부를 답하지 않았으면 없다고 보지 않는다", () => {
+  const work = { ...byId("corp"), varies: false, generic: false, rules: { requiresParttimeJob: true } };
+  assert.equal(evaluateScholarship(work, student({ partTime: "" })).checks[0]?.tone, "need");
+  assert.equal(evaluateScholarship(work, student({ partTime: "no" })).checks[0]?.tone, "fail");
+  assert.equal(toCalendarProfile(student({ partTime: "" })).hasParttimeJob, null);
+  // 예전 저장본: 켜 둔 것은 있음, 꺼진 것은 아직 모름
+  assert.equal(parseProfile({ hasJob: true }).partTime, "yes");
+  assert.equal(parseProfile({ hasJob: false }).partTime, "");
+});
+
+test("직접 추가한 장학금에는 적지 않은 조건을 붙이지 않는다", () => {
+  const [own] = parseManagerState({ custom: [{ id: "c_1", name: "동문회 장학금", rules: { status: ["재학"], minGpa: 3 } }] }).custom;
+  assert.ok(own);
+  assert.equal(evaluateScholarship(own, student({ status: "휴학", gpa: "3.5" })).fit, "상");
 });

@@ -242,6 +242,9 @@ export const crawlSourceRowsSchema = z.array(
   }),
 );
 
+/** 이미 읽은 글의 주소만 */
+export const noticeUrlRowsSchema = z.array(z.object({ url: z.string() }));
+
 export const noticeHashRowsSchema = z.array(
   z.object({
     id: uuidSchema,
