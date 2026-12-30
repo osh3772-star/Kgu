@@ -140,3 +140,14 @@ test("합치기 창을 ESC로 닫으면 이 브라우저의 정보가 남고, �
   await saved({ gpa: "3.7", region: "부산" });
   await again.until("localStorage.getItem('kgu-manager-v1') === null");
 });
+
+test("추천 화면은 내 정보를 읽은 뒤에 사는 지역의 청년정책만 한 번 받는다", async () => {
+  const page = await (await browser.device()).open(FAMILY, me);
+  await page.run("await pick('거주지', '경기')");
+  await saved({ region: "경기" });
+  server.asked.length = 0;
+  await page.go("/recommend");
+  const policies = (): string[] => server.asked.filter((path) => path.startsWith("/api/youth-policies"));
+  for (let tries = 0; tries < 80 && !policies().some((path) => path.includes("region=")); tries += 1) await sleep(100);
+  assert.deepEqual(policies(), ["/api/youth-policies?limit=600&region=경기"]);
+});

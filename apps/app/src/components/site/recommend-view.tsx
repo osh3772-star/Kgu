@@ -1084,6 +1084,7 @@ export function RecommendView() {
 
       <div style={{ marginTop: 28 }}>
         <YouthPoliciesSection
+          ready={ready}
           profile={state.profile}
           existingRefs={existingRefs}
           onAddToCalendar={(policy, today) => {

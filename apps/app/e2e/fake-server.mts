@@ -15,6 +15,8 @@ type Row = Record<string, unknown> & { updated_at: string };
 export type FakeServer = {
   /** 참이면 계정 저장소가 503을 준다 */
   down: boolean;
+  /** 화면이 부른 Workers API 주소. 답은 모두 404다 */
+  readonly asked: string[];
   readonly profileOf: (userId: string) => Record<string, unknown> | null;
   readonly close: () => void;
 };
@@ -36,6 +38,7 @@ export async function startFakeServer(dist: string): Promise<FakeServer> {
   const stamp = (): string => new Date(Date.UTC(2026, 11, 30) + (saves += 1) * 1000).toISOString().replace("Z", "456+00:00");
   const fake: FakeServer = {
     down: false,
+    asked: [],
     profileOf: (userId) => (rows.get(userId)?.["profile"] as Record<string, unknown> | undefined) ?? null,
     close: () => server.close(),
   };
@@ -60,6 +63,7 @@ export async function startFakeServer(dist: string): Promise<FakeServer> {
       const url = new URL(request.url ?? "/", BASE);
       let body = "";
       for await (const chunk of request) body += String(chunk);
+      if (url.pathname.startsWith("/api/")) fake.asked.push(decodeURIComponent(url.pathname + url.search));
       if (url.pathname.startsWith("/auth/v1/logout")) return response.writeHead(204).end();
       if (url.pathname.startsWith("/rest/v1/") && fake.down) return json(response, 503, { message: "down" });
       if (url.pathname === "/rest/v1/manager_states") return states(request, url, body, response);

@@ -12,8 +12,9 @@ export type YouthPoliciesState =
 /** 지역마다 한 번만 받는다. 열쇠는 시·도 이름, 전체는 빈 글자 */
 const requests = new Map<string, Promise<YouthPolicyListResponse | null>>();
 
-/** 온통청년 청년정책API 목록(Workers /api/youth-policies). region은 시·도 이름, null이면 전체. API 주소가 없으면 "off". */
-export function useYouthPolicies(region: string | null): YouthPoliciesState {
+/** 온통청년 청년정책API 목록(Workers /api/youth-policies). region은 시·도 이름, null이면 전체. API 주소가 없으면 "off".
+ * 내 정보를 아직 읽는 중(ready가 거짓)이면 기다린다. 사는 곳을 모른 채 전체 목록부터 받지 않으려는 것이다. */
+export function useYouthPolicies(region: string | null, ready = true): YouthPoliciesState {
   const apiBase = process.env.EXPO_PUBLIC_API_URL?.trim();
   const [tick, setTick] = useState(0);
   const [view, setView] = useState<
@@ -33,7 +34,7 @@ export function useYouthPolicies(region: string | null): YouthPoliciesState {
   }, [apiBase, key]);
 
   useEffect(() => {
-    if (!apiBase) return undefined;
+    if (!apiBase || !ready) return undefined;
     let cancelled = false;
     let request = requests.get(key);
     if (!request) {
@@ -50,7 +51,7 @@ export function useYouthPolicies(region: string | null): YouthPoliciesState {
     return () => {
       cancelled = true;
     };
-  }, [apiBase, key, tick]);
+  }, [apiBase, key, ready, tick]);
 
   return { ...view, retry };
 }

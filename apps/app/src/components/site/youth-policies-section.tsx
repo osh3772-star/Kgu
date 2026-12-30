@@ -17,6 +17,8 @@ import { ageRangeFromBirthYear, type ManagerProfile } from "@/lib/manager-engine
 import { screenText } from "@/lib/sentences";
 
 type YouthPoliciesSectionProps = {
+  /** 내 정보를 다 읽었는지 */
+  readonly ready: boolean;
   readonly profile: ManagerProfile;
   readonly existingRefs: ReadonlySet<string>;
   readonly onAddToCalendar: (policy: YouthPolicy, today: string) => void;
@@ -60,13 +62,14 @@ function shortSnippet(text: string, maxLen: number): string {
 
 /** 온통청년 청년정책API 기반 맞춤 청년정책·지원금 추천 및 마감 알림 등록 섹션 */
 export function YouthPoliciesSection({
+  ready,
   profile,
   existingRefs,
   onAddToCalendar,
 }: YouthPoliciesSectionProps) {
   /** 사는 곳을 알면 다른 지역 정책은 접어 둔다 */
   const [showOther, setShowOther] = useState(false);
-  const state = useYouthPolicies(showOther ? null : studentSido(profile.region, profile.campus));
+  const state = useYouthPolicies(showOther ? null : studentSido(profile.region, profile.campus), ready);
   const [category, setCategory] = useState<string>("전체");
   const [query, setQuery] = useState("");
   const [onlyUrgent, setOnlyUrgent] = useState(false);

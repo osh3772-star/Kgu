@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
+import { normalizeYouthPolicyRaw, youthPolicyToDbRow } from "@kgu/shared";
+
 import { pickToday, runScheduledCrawl } from "./cron.ts";
 import worker, { resetCachesForTests, resetRateLimitsForTests, type Env } from "./index.ts";
 import { mask } from "./log.ts";
@@ -115,11 +117,15 @@ test("보관 기간이 지난 AI 사용 횟수와 답을 마친 문의만 지운
 
 const policy = (no: number) => ({ plcyNo: `P${no}`, plcyNm: `정책 ${no}`, lclsfNm: "주거", zipCd: "41117", aplyYmd: "20261215 ~ 20270120", aplyUrlAddr: "https://example.go.kr/1" });
 
-test("청년정책은 사는 시·도와 전국 것을 따로 받아 합친다", async () => {
-  const { fetchFn, calls } = fakeFetch(() => Response.json([]));
-  await listYouthPolicies(ENV, { region: "경기" }, fetchFn, NOW, async () => undefined);
+test("청년정책은 사는 시·도와 전국 것을 따로 받아 합치고, 한도를 넘으면 전국 것부터 자른다", async () => {
+  const at = new Date(NOW).toISOString();
+  const rows = (nos: readonly number[], zipCd: string) =>
+    nos.flatMap((no) => normalizeYouthPolicyRaw({ ...policy(no), zipCd }, at) ?? []).map((item) => youthPolicyToDbRow(item, at));
+  const { fetchFn, calls } = fakeFetch(({ url }) => Response.json(url.searchParams.get("is_nationwide") === "is.true" ? rows([3, 4], "") : rows([1, 2], "41117")));
+  const result = await listYouthPolicies(ENV, { region: "경기", limit: 3 }, fetchFn, NOW, async () => undefined);
+  assert.deepEqual(result.status === "ok" && result.data.items.map((item) => [item.plcyNo, item.isNationwide]), [["P1", false], ["P2", false], ["P3", true]]);
   const filters = calls.map((call) => [call.url.searchParams.get("is_nationwide"), call.url.searchParams.get("regions")]);
-  assert.deepEqual(filters, [["is.true", null], [null, 'cs.["경기"]']]);
+  assert.deepEqual(filters, [[null, 'cs.["경기"]'], ["is.true", null]]);
 });
 
 test("청년정책이 하루치보다 많으면 날마다 다음 묶음을 받고, 며칠째 안 보인 정책만 지운다", async () => {

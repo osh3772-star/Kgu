@@ -377,10 +377,12 @@ async function querySupabaseYouthPolicies(
 ): Promise<YouthPolicy[] | null> {
   const limit = Math.min(MAX_LIST_LIMIT, Math.max(1, Math.trunc(query.limit ?? DEFAULT_LIST_LIMIT)));
   // 마감순으로만 자르면 연말에는 이틀 안에 끝나는 다른 지역 정책으로 다 차고, 전국·상시 정책이 하나도 오지 않는다(2026-12-30 운영에서 확인)
-  const lists = await Promise.all([
-    readRows({ is_nationwide: "is.true" }),
-    readRows(query.region ? { regions: `cs.${JSON.stringify([query.region])}` } : { is_nationwide: "is.false" }),
-  ]);
+  // 한도를 넘으면 뒤에 둔 것부터 잘리므로, 사는 곳을 알면 그 지역 정책을 앞에 둔다
+  const nationwide = { is_nationwide: "is.true" };
+  const filters: readonly Readonly<Record<string, string>>[] = query.region
+    ? [{ regions: `cs.${JSON.stringify([query.region])}` }, nationwide]
+    : [nationwide, { is_nationwide: "is.false" }];
+  const lists = await Promise.all(filters.map((filter) => readRows(filter)));
   if (lists.some((list) => list === null)) return null;
   const byNo = new Map(lists.flatMap((list) => list ?? []).map((item) => [item.plcyNo, item]));
   return [...byNo.values()].slice(0, limit);
