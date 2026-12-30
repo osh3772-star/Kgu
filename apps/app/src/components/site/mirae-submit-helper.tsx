@@ -15,6 +15,7 @@ import {
   type SubmitPart,
 } from "@/lib/mirae-submit";
 import { mergeToPdf, type MergeInput } from "@/lib/pdf-merge";
+import { saveBlob } from "@/lib/save-blob";
 import { useManager } from "@/state/manager-store";
 
 type Picked = {
@@ -29,17 +30,6 @@ const PART_OPTIONS = (["form", "copy", "bank"] as const).map((part) => ({
   value: part,
   label: SUBMIT_PART_LABEL[part],
 }));
-
-function saveBlob(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
 
 function CopyRow({ label, value }: { readonly label: string; readonly value: string }) {
   const { notify } = useManager();

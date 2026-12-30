@@ -261,7 +261,7 @@ test("POST /api/explain은 Gemini와 Jev를 병렬 호출하고 24시간 캐시�
         body: JSON.stringify(payload),
       }),
       env,
-      {} as ExecutionContext,
+      { waitUntil: () => undefined } as unknown as ExecutionContext,
     );
     assert.equal(r1.status, 200);
     const d1 = (await r1.json()) as {
@@ -281,7 +281,7 @@ test("POST /api/explain은 Gemini와 Jev를 병렬 호출하고 24시간 캐시�
         body: JSON.stringify(payload),
       }),
       env,
-      {} as ExecutionContext,
+      { waitUntil: () => undefined } as unknown as ExecutionContext,
     );
     assert.equal(r2.status, 200);
     const d2 = (await r2.json()) as { cached?: boolean; jevCheck?: { priority?: { choice: string } } };

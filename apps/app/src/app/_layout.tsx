@@ -4,6 +4,7 @@ import { PageAnalytics } from "@/components/page-analytics";
 import { installChunkRetry } from "@/lib/chunk-retry";
 import { installErrorReport } from "@/lib/report-error";
 import { AppStoreProvider } from "@/state/app-store";
+import { ReminderSync } from "@/state/deadline-alerts";
 import { ManagerStoreProvider } from "@/state/manager-store";
 
 export { AppErrorBoundary as ErrorBoundary } from "@/components/app-error-boundary";
@@ -18,6 +19,7 @@ export default function RootLayout() {
       <ManagerStoreProvider>
         <Slot />
         <PageAnalytics />
+        <ReminderSync />
       </ManagerStoreProvider>
     </AppStoreProvider>
   );

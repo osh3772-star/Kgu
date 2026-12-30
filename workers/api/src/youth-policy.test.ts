@@ -132,7 +132,7 @@ test("POST /api/admin/youth-policies/sync는 비인증 요청을 401로 막고, 
     ADMIN_API_TOKEN: "admin-secret",
   };
 
-  const ctx = {} as ExecutionContext;
+  const ctx = { waitUntil: () => undefined } as unknown as ExecutionContext;
   const unauthSync = await worker.fetch(
     new Request("https://api.example.test/api/admin/youth-policies/sync", {
       method: "POST",

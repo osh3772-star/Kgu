@@ -110,6 +110,7 @@ import {
   type StudentPlan,
 } from "@/lib/student-plan";
 import { useAppStore } from "@/state/app-store";
+import { useDeadlineAlerts } from "@/state/deadline-alerts";
 import { useManager, type ProfilePatch } from "@/state/manager-store";
 
 type Tab = "todo" | "credits" | "plan" | "money" | "jobs" | "days";
@@ -642,9 +643,15 @@ function TodoPane({
     { key: "soon", title: "곧 시작해요", items: todos.soon },
     { key: "prep", title: "틈날 때 준비해요", items: todos.prep },
   ];
+  const alerts = useDeadlineAlerts();
   return (
     <>
       <h2>할 일</h2>
+      {process.env.EXPO_PUBLIC_API_URL && !alerts?.here ? (
+        <p className="z-sub">
+          마감이 다가오면 휴대폰으로 알려 드려요. <NavLink href="/calendar#alerts">알림 받기</NavLink>
+        </p>
+      ) : null}
       {groups.map(({ key, title, items }) =>
         items.length > 0 ? (
           <div key={key}>

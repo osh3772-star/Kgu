@@ -3,6 +3,7 @@ import { cellTitle, googleCalendarLink, type ExportEvent } from "@kgu/shared/ics
 import { useEffect, useRef, useState } from "react";
 
 import { CalendarSync } from "@/components/site/calendar-sync";
+import { DeadlineAlerts } from "@/components/site/deadline-alerts";
 import { EntryDialog, entryToDraft, ScholarshipPicker, type EntryDraft } from "@/components/site/entry-dialog";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import {
@@ -442,6 +443,7 @@ export function MonthCalendar({ events }: { readonly events: readonly CalendarEv
         )}
       </div>
 
+      <DeadlineAlerts />
       <CalendarSync entries={entries} events={events.filter((event) => !event.fixed)} today={today} />
 
       <EntryDialog draft={draft} onClose={() => setDraft(null)} />

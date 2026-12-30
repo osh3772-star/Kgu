@@ -21,13 +21,17 @@
     // 사이트 문의 알림을 받을 운영자 메일(보내는 키 RESEND_API_KEY는 wrangler secret으로만)
     "CONTACT_TO": "team03click@gmail.com",
     // 방문 통계를 읽을 GA4 속성 번호(측정 ID G-MKNY8KB6HQ). 읽는 키 GA4_SERVICE_ACCOUNT_KEY는 wrangler secret으로만
-    "GA4_PROPERTY_ID": "571332410"
+    "GA4_PROPERTY_ID": "571332410",
+    // 마감 알림(웹 알림) 서명의 공개 열쇠. 짝인 VAPID_PRIVATE_KEY는 wrangler secret으로만. 바꾸면 켜 둔 학생의 알림이 모두 끊긴다(docs/deploy.md)
+    "VAPID_PUBLIC_KEY": "BNAS4qUHHzI1Xkw3FSLjObpQ4C6fazhcLWXV4JlokaALgPKrW9WZArJUYQEY_lqhwuN6RDhmdygpFJ60GghBW3Q"
   },
+  // 매일 백업(14일 뒤 저절로 지워짐)과 오류 메일을 언제 보냈는지. 저장소 이름은 kgu-api-backup
+  "kv_namespaces": [{ "binding": "KV", "id": "34fdcc1f2e1049b9b21cb491de1d3392" }],
   "observability": {
     "enabled": true
   },
   "triggers": {
-    // 매일 22:00 UTC = 다음 날 07:00 KST (한국 시간 오전 7시)
-    "crons": ["0 22 * * *"]
+    // 한국 시간 04:00 백업, 07:00 공지·청년정책, 09:00~10:55 마감 알림(5분마다). 뜻은 src/crons.ts
+    "crons": ["0 19 * * *", "0 22 * * *", "*/5 0-1 * * *"]
   }
 }

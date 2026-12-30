@@ -11,7 +11,7 @@ import worker, {
 } from "./index.ts";
 import { fetchKosaf } from "./kosaf.ts";
 
-const ctx = {} as ExecutionContext;
+const ctx = { waitUntil: () => undefined } as unknown as ExecutionContext;
 const realFetch = globalThis.fetch;
 const ADMIN_UUID = "11111111-1111-4111-8111-111111111111";
 const STUDENT_UUID = "22222222-2222-4222-8222-222222222222";

@@ -698,6 +698,8 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .cs { margin-top: 16px; padding: 20px; border-radius: 16px; background: var(--card2); border: 2px solid var(--line); scroll-margin-top: 16px; }
 .cs h3 { font-size: 20px; }
 .cs-lead { margin-top: 4px; color: var(--muted); }
+.cs-alert { display: grid; justify-items: start; gap: 10px; margin-top: 14px; }
+.cs-alert .cs-note { margin-top: 0; }
 .cs-apps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; max-width: 560px; }
 .cs-app { display: grid; align-content: start; justify-items: center; gap: 2px; padding: 12px 6px; border-radius: 14px; border: 2px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
 .cs-app:hover { border-color: var(--brand); }

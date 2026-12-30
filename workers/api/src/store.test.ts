@@ -14,7 +14,7 @@ const SUPABASE_URL = "https://example-project.supabase.co";
 const SERVICE_KEY = "service-role-key-for-tests";
 const DB_ENV = { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY };
 const SCHEDULE_ID = "3f2b8c1e-5d4a-4b6f-9a7e-1c2d3e4f5a6b";
-const ctx = {} as ExecutionContext;
+const ctx = { waitUntil: () => undefined } as unknown as ExecutionContext;
 
 const draft: ExtractedDraft = {
   kind: "scholarship",

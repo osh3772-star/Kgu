@@ -11,7 +11,7 @@ import worker, {
   type Env,
 } from "./index.ts";
 
-const ctx = {} as ExecutionContext;
+const ctx = { waitUntil: () => undefined } as unknown as ExecutionContext;
 const realFetch = globalThis.fetch;
 
 const OWNER_UUID = "11111111-1111-4111-8111-111111111111";

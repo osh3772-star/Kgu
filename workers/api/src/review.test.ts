@@ -14,7 +14,7 @@ import { createScheduleStore, extractHashOf } from "./store.ts";
 const ADMIN_TOKEN = "test-admin-token";
 const adminEnv: Env = { ADMIN_API_TOKEN: ADMIN_TOKEN, ALLOW_DEMO_STORE: "true" };
 const ADMIN_AUTH = { authorization: `Bearer ${ADMIN_TOKEN}`, "content-type": "application/json" };
-const ctx = {} as ExecutionContext;
+const ctx = { waitUntil: () => undefined } as unknown as ExecutionContext;
 
 const NOTICE = {
   title: "2027-1 경기대 성적향상 장학금",

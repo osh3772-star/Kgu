@@ -20,7 +20,7 @@ const env: Env = { ALLOW_DEMO_STORE: "true" };
 const ADMIN_TOKEN = "test-admin-token";
 const adminEnv: Env = { ADMIN_API_TOKEN: ADMIN_TOKEN, ALLOW_DEMO_STORE: "true" };
 const ADMIN_AUTH = { authorization: `Bearer ${ADMIN_TOKEN}` };
-const ctx = {} as ExecutionContext;
+const ctx = { waitUntil: () => undefined } as unknown as ExecutionContext;
 
 function expectCommonHeaders(response: Response): void {
   assert.equal(
@@ -104,7 +104,7 @@ test("빈 scheduled()는 예외 없이 끝난다", async () => {
     cron: "0 22 * * *",
     noRetry: () => {},
   } as ScheduledController;
-  await assert.doesNotReject(() => worker.scheduled(controller, env, ctx));
+  await assert.doesNotReject(() => worker.scheduled(controller, env));
 });
 
 test("wrangler.jsonc 크론은 0 22 * * * (07:00 KST)다", () => {
@@ -114,7 +114,7 @@ test("wrangler.jsonc 크론은 0 22 * * * (07:00 KST)다", () => {
   );
   const raw = readFileSync(configPath, "utf8");
   assert.match(raw, /"main"\s*:\s*"src\/index\.ts"/);
-  assert.match(raw, /"crons"\s*:\s*\[\s*"0 22 \* \* \*"\s*\]/);
+  assert.match(raw, /"crons"\s*:\s*\[[^\]]*"0 22 \* \* \*"/);
 });
 
 test("POST /api/extract는 원문 URL이 없으면 400을 돌려준다", async () => {

@@ -5,6 +5,7 @@ import { Dialog } from "@/components/site/dialog";
 import { Dropdown } from "@/components/site/dropdown";
 import { CERTIFICATE_SOURCE_URL, findCertificate } from "@/lib/certificates";
 import { DOC_SUGGESTIONS, formatSize, type VaultFileMeta } from "@/lib/manager-engine";
+import { saveBlob } from "@/lib/save-blob";
 import { MAX_FILE_BYTES } from "@/lib/vault-db";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { useManager } from "@/state/manager-store";
@@ -36,17 +37,6 @@ function CertBadge({ name }: { readonly name: string }) {
   ) : (
     <span className="tag gray">미래잡끼 목록표에 없는 이름</span>
   );
-}
-
-function saveBlob(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
 const BLOCKED_PREVIEW_MIMES = new Set(["image/svg+xml", "text/html", "application/xhtml+xml"]);

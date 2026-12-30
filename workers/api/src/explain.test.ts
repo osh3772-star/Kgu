@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import { buildExplainPrompt } from "./gemini.ts";
 import worker, { resetCachesForTests, resetRateLimitsForTests, type Env } from "./index.ts";
 
-const ctx = {} as ExecutionContext;
+const ctx = { waitUntil: () => undefined } as unknown as ExecutionContext;
 const USER_ID = "11111111-2222-4333-8444-555555555555";
 const TOKEN = "header.payload.signature";
 const env: Env = {

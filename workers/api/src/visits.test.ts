@@ -175,7 +175,7 @@ test("GET /api/owner/visits는 개발자만 부를 수 있고, 키 값은 응답
     const response = await worker.fetch(
       new Request("https://api.test/api/owner/visits", { headers: { authorization: `Bearer ${token}` } }),
       { ADMIN_API_TOKEN: "owner-token", ...use },
-      {} as ExecutionContext,
+      { waitUntil: () => undefined } as unknown as ExecutionContext,
     );
     const text = await response.text();
     assert.doesNotMatch(text, /PRIVATE KEY|ya29|gserviceaccount/);

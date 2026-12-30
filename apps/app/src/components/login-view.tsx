@@ -13,6 +13,7 @@ import {
 import { consumeReturnTo, saveReturnTo } from "@/lib/return-to";
 import { getSupabase } from "@/lib/supabase";
 import { useAppStore } from "@/state/app-store";
+import { forgetAlertsHere, turnOffAlerts } from "@/state/deadline-alerts";
 import { useManager } from "@/state/manager-store";
 
 const SIGN_OUT_WAIT_MS = 4000;
@@ -85,11 +86,11 @@ export function LoginView() {
   const handleKakao = () => startOAuth("kakao", signInWithKakao);
   const handleGoogle = () => startOAuth("google", signInWithGoogle);
 
-  /** 방금 고친 것까지 계정에 저장하고 나간다. 연결이 안 되면 오래 붙잡지 않는다 */
+  /** 방금 고친 것까지 계정에 저장하고, 이 기기의 마감 알림을 끄고 나간다. 연결이 안 되면 오래 붙잡지 않는다 */
   const handleSignOut = async () => {
     setLeaving(true);
     const saved = await Promise.race([
-      saveNow(),
+      Promise.all([saveNow(), turnOffAlerts()]).then(([done]) => done),
       new Promise<boolean>((resolve) => setTimeout(() => resolve(false), SIGN_OUT_WAIT_MS)),
     ]);
     signOut();
@@ -138,6 +139,7 @@ export function LoginView() {
       return;
     }
     await clearAllLocalData();
+    void forgetAlertsHere();
     signOut();
     setDeleting(false);
     setDeleteOpen(false);
@@ -166,6 +168,9 @@ export function LoginView() {
             <span>{googlePending ? "구글로 이동하는 중…" : "Google 계정으로 로그인"}</span>
           </button>
           <p className="lg-safe">학교 포털 비밀번호와 주민번호는 받지 않아요.</p>
+          <p className="lg-safe">
+            로그인하면 카카오·구글이 주는 이름과 메일 주소를 내 계정에 저장해요. <NavLink href="/privacy">개인정보처리방침</NavLink> · <NavLink href="/terms">이용약관</NavLink>
+          </p>
         </>
       )}
       {authError ? (
@@ -226,7 +231,7 @@ export function LoginView() {
           <div className="lg-delete">
             <h3>탈퇴하기 전에 꼭 확인해 주세요</h3>
             <p>
-              계정과 내 정보, 내 대학생활·인턴 저장 목록, 신청 준비함, 서류함 파일이 바로 영구 삭제돼요. 되돌릴 수 없어요.
+              계정과 내 정보, 내 대학생활·인턴 저장 목록, 신청 준비함, 서류함 파일이 바로 영구 삭제돼요. 되돌릴 수 없어요. 사고에 대비한 백업에는 최대 14일 남았다가 지워지고, 서류함 파일은 백업에 없어요.
             </p>
             <label className="field">
               <span>확인을 위해 "탈퇴"라고 적어 주세요</span>

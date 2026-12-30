@@ -151,3 +151,32 @@ test("추천 화면은 내 정보를 읽은 뒤에 사는 지역의 청년정책
   for (let tries = 0; tries < 80 && !policies().some((path) => path.includes("region=")); tries += 1) await sleep(100);
   assert.deepEqual(policies(), ["/api/youth-policies?limit=600&region=경기"]);
 });
+
+test("마감 알림을 켜면 알릴 목록이 적히고, 다른 기기에서 바뀐 일정도 따라가며, 로그아웃하면 꺼진다", async () => {
+  const day = (after: number): string => new Date(Date.now() + 9 * 3_600_000 + after * 86_400_000).toISOString().slice(0, 10);
+  const exam = { id: "e1", date: day(10), end: null, title: "토익 시험", memo: "", url: null, ref: null };
+  const waitFor = async (done: () => boolean): Promise<void> => {
+    for (let tries = 0; tries < 80 && !done(); tries += 1) await sleep(100);
+  };
+  const exams = (): string[] => (server.alertsOf(me).items ?? []).filter((item) => item.title === exam.title).map((item) => item.day);
+  server.put(me, { profile: { major: "컴퓨터공학부" }, calendar_entries: [exam] });
+
+  const phone = await (await browser.device()).open("/calendar", me);
+  await phone.until("button('알림 켜기') && !button('알림 켜기').disabled");
+  await phone.run("button('알림 켜기').click()");
+  await phone.until("document.querySelector('#alerts .tag.ok')");
+  assert.deepEqual(exams(), [day(3), day(7), day(9)]);
+  assert.equal(server.alertsOf(me).devices.length, 1);
+
+  // 알림을 켜지 않은 PC에 들어와도 목록이 새 날짜로 바뀐다
+  server.put(me, { calendar_entries: [{ ...exam, date: day(20), reminderDays: [1] }] });
+  await (await browser.device()).open("/my", me);
+  await waitFor(() => exams()[0] === day(19));
+  assert.deepEqual(exams(), [day(19)]);
+
+  await phone.go("/login");
+  await phone.until("button('로그아웃')");
+  await phone.run("button('로그아웃').click()");
+  await waitFor(() => server.alertsOf(me).items === null);
+  assert.deepEqual(server.alertsOf(me), { devices: [], items: null });
+});

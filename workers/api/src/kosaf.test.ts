@@ -91,7 +91,7 @@ test("응답 형식이 다르거나 실패하면 failed", async () => {
 
 test("GET /api/kosaf는 키가 없으면 503, POST는 405", async () => {
   resetRateLimitsForTests();
-  const ctx = {} as ExecutionContext;
+  const ctx = { waitUntil: () => undefined } as unknown as ExecutionContext;
   const missing = await worker.fetch(new Request("https://api.test/api/kosaf"), {}, ctx);
   assert.equal(missing.status, 503);
   assert.equal(((await missing.json()) as { error: string }).error, "kosaf_not_configured");
