@@ -23,8 +23,8 @@
     "gen:types:remote": "pnpm --filter @kgu/shared gen:types:remote"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^26.6.12",
-    "supabase": "^3.6.0"
+    "supabase": "^3.8.0"
   }
 }
