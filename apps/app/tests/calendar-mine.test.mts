@@ -136,6 +136,12 @@ const pub = (over: Partial<PublicScholarship>): PublicScholarship => ({
   income: null,
   grade: null,
   link: null,
+  schools: null,
+  years: null,
+  majors: null,
+  region: null,
+  need: null,
+  recommend: null,
   ...over,
 });
 

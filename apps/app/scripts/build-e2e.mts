@@ -9,6 +9,6 @@ const result = spawnSync("pnpm exec expo export --platform web --output-dir dist
   cwd: app,
   shell: true,
   stdio: ["ignore", "ignore", "inherit"],
-  env: { ...process.env, EXPO_PUBLIC_SUPABASE_URL: BASE, EXPO_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_e2e", EXPO_PUBLIC_API_URL: BASE },
+  env: { ...process.env, EXPO_PUBLIC_SUPABASE_URL: BASE, EXPO_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_e2e", EXPO_PUBLIC_API_URL: BASE, EXPO_PUBLIC_KOSAF_URL: `${BASE}/api/kosaf` },
 });
 process.exit(result.status ?? 1);

@@ -61,7 +61,8 @@ const FAKE_PUSH = `{
 
 /** 저장소를 따로 쓰는 기기 한 대. signedInAs를 주면 그 사람으로 로그인된 채 연다 */
 export type Device = { readonly open: (path: string, signedInAs?: string) => Promise<Page> };
-export type Browser = { readonly device: () => Promise<Device>; readonly close: () => Promise<void> };
+/** userAgent를 주면 그 브라우저인 척한다(카카오톡 안에서 연 화면 등) */
+export type Browser = { readonly device: (userAgent?: string) => Promise<Device>; readonly close: () => Promise<void> };
 
 function sessionScript(userId: string): string {
   const payload = Buffer.from(JSON.stringify({ sub: userId })).toString("base64url");
@@ -98,10 +99,11 @@ export async function launchBrowser(): Promise<Browser> {
       socket.send(JSON.stringify({ id, method, params, sessionId }));
     });
 
-  const open = async (browserContextId: string, path: string, signedInAs?: string): Promise<Page> => {
+  const open = async (browserContextId: string, path: string, signedInAs?: string, userAgent?: string): Promise<Page> => {
     const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank", browserContextId, newWindow: true });
     const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
     await send("Page.enable", {}, sessionId);
+    if (userAgent) await send("Emulation.setUserAgentOverride", { userAgent }, sessionId);
     await send("Page.addScriptToEvaluateOnNewDocument", { source: FAKE_PUSH }, sessionId);
     if (signedInAs) await send("Page.addScriptToEvaluateOnNewDocument", { source: sessionScript(signedInAs) }, sessionId);
     const page: Page = {
@@ -138,9 +140,9 @@ export async function launchBrowser(): Promise<Browser> {
   };
 
   return {
-    device: async () => {
+    device: async (userAgent) => {
       const { browserContextId } = await send<{ browserContextId: string }>("Target.createBrowserContext");
-      return { open: (path, signedInAs) => open(browserContextId, path, signedInAs) };
+      return { open: (path, signedInAs) => open(browserContextId, path, signedInAs, userAgent) };
     },
     close: async () => {
       await send("Browser.close").catch(() => undefined);

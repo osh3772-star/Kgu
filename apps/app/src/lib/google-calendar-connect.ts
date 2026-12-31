@@ -116,6 +116,11 @@ export function isEmbeddedBrowser(userAgent: string): boolean {
   return /; wv\)|KAKAOTALK|Instagram|FBAN|FBAV|NAVER\(inapp/.test(userAgent);
 }
 
+/** 카카오톡 안에서 연 화면을 휴대폰의 기본 브라우저로 다시 여는 주소. 공식 문서에는 없지만 널리 쓰인다. 다른 앱에는 이런 주소가 없어 null */
+export function kakaoOutsideUrl(userAgent: string, url: string): string | null {
+  return /KAKAOTALK/.test(userAgent) ? `kakaotalk://web/openExternal?url=${encodeURIComponent(url)}` : null;
+}
+
 /** 애플 기기(아이폰·아이패드·맥)인지. webcal:// 구독 주소는 여기서만 애플 캘린더가 연다. */
 export function isAppleDevice(userAgent: string): boolean {
   return /iPhone|iPad|iPod|Macintosh/.test(userAgent);

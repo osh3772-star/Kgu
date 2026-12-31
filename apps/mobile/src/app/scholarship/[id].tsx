@@ -1,8 +1,10 @@
 import { easyExplanationFor } from "@/content/easy-explanations";
 import { untilText, withDate } from "@/lib/campus";
+import { fieldFor } from "@/lib/info-fields";
 import { evaluateScholarship, fileMatchesDoc } from "@/lib/manager-engine";
 import { withReceived } from "@/lib/received-state";
 import { periodText } from "@/lib/sentences";
+import { shareLinkOf } from "@/lib/share-link";
 import { sourceLinkText } from "@/lib/source-link";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState, type ReactNode } from "react";
@@ -13,7 +15,6 @@ import { say } from "~/components/toast";
 import { Button, Icon, Pill, Press, Txt, type IconName } from "~/components/ui";
 import { hasApplied, markApplied, togglePrepared } from "~/lib/actions";
 import { applyLink, cardOf, cardsOf, formOf, type Card } from "~/lib/cards";
-import { fieldFor } from "~/lib/fields";
 import { fillsBy, useFillDoc } from "~/lib/fill-doc";
 import { useGo } from "~/lib/open";
 import { addToPhoneCalendar, buzz, openLink, shareText } from "~/lib/phone";
@@ -127,6 +128,7 @@ export default function ScholarshipSheet() {
 
   const { item } = found;
   const easy = easyExplanationFor(item.id);
+  const forFriend = shareLinkOf(item, nowMs);
   const form = formOf(item, catalog);
   const link = applyLink(form.main, todos);
   const boxed = state.prepared.some(({ sid }) => sid === item.id);
@@ -180,7 +182,7 @@ export default function ScholarshipSheet() {
               onPress={() => void addToPhoneCalendar({ title: `${found.name} 마감`, day: item.deadline ?? "", url: item.sourceUrl, notes: `${until}\n${found.amount}` })}
             />
           ) : null}
-          <Tool icon={{ ios: "square.and.arrow.up", android: "share", web: "share" }} label="보내기" onPress={() => void shareText([found.name, item.amount, until, item.sourceUrl].filter(Boolean).join("\n"))} />
+          <Tool icon={{ ios: "square.and.arrow.up", android: "share", web: "share" }} label="보내기" onPress={() => void shareText(forFriend ? `${forFriend.text}\n${forFriend.url}` : [found.name, until, item.sourceUrl].filter(Boolean).join("\n"))} />
         </View>
 
         {found.place !== "type" && found.met.length + found.left.length > 0 ? (

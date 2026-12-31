@@ -15,10 +15,18 @@ type Reminder = { readonly day: string; readonly end: string; readonly title: st
 /** 알림을 보낼 서버의 공개 열쇠 모양(내용은 아무 뜻이 없다) */
 export const PUSH_KEY = "B".repeat(87);
 
+/** 재단 장학금 셋: 3학년 이공계에게 맞는 것, 사는 곳 조건이 있는 것, 신입생만 받는 것 */
+const foundation = (name: string, org: string, more: object): object => ({ name, org, orgType: "기타", kind: "장학금", start: "2026-12-01", end: "2099-12-31", schools: "4년제(5~6년제포함)", years: "대학5학기대학6학기", majors: "제한없음", ...more });
+const FOUNDATIONS = [
+  foundation("장학생", "가나재단", { need: "3학년 재학생" }),
+  foundation("장학생", "다라장학회", { region: "영천시에 주소를 두고 있는 자" }),
+  foundation("장학생", "마바재단", { years: "대학신입생" }),
+];
+
 export type FakeServer = {
   /** 참이면 계정 저장소가 503을 준다 */
   down: boolean;
-  /** 화면이 부른 Workers API 주소. 공고(빈 목록)와 알림 열쇠만 답하고 나머지는 404다 */
+  /** 화면이 부른 Workers API 주소. 공고(빈 목록), 재단 장학금, 알림 열쇠만 답하고 나머지는 404다 */
   readonly asked: string[];
   readonly profileOf: (userId: string) => Record<string, unknown> | null;
   /** 다른 기기에서 고친 것처럼 계정의 줄을 바꾼다 */
@@ -95,6 +103,7 @@ export async function startFakeServer(dist: string): Promise<FakeServer> {
       for await (const chunk of request) body += String(chunk);
       if (url.pathname.startsWith("/api/")) fake.asked.push(decodeURIComponent(url.pathname + url.search));
       if (url.pathname === "/api/schedules") return json(response, 200, { schedules: [] });
+      if (url.pathname === "/api/kosaf") return json(response, 200, { items: FOUNDATIONS, dataDate: "2026.12.15", truncated: false });
       if (url.pathname === "/api/push/key") return json(response, 200, { key: PUSH_KEY });
       if (url.pathname.startsWith("/auth/v1/logout")) return response.writeHead(204).end();
       if (url.pathname.startsWith("/rest/v1/") && fake.down) return json(response, 503, { message: "down" });

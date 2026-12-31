@@ -29,6 +29,10 @@ async function signInWithProvider(provider: OAuthProvider): Promise<OAuthSignInR
   if (!supabase || typeof window === "undefined") {
     return { status: "unavailable" };
   }
+  // 그대로 보내면 구글의 "액세스 차단됨" 화면에 갇힌다
+  if (provider === "google" && isEmbeddedBrowser(window.navigator.userAgent)) {
+    return { status: "error", message: "카카오톡 같은 앱 안에서는 구글 로그인이 막혀요. 메뉴에서 '다른 브라우저로 열기'를 눌러 주세요." };
+  }
   // 카카오 scope는 Supabase가 정한다(account_email profile_image profile_nickname).
   // 카카오 앱에서 이 동의항목들이 모두 켜져 있어야 KOE205가 나지 않는다. docs/kakao-login.md 참고.
   const { error } = await supabase.auth.signInWithOAuth({

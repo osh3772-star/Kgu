@@ -5,6 +5,7 @@
  * - publicMatchesFor: "재단마다 달라요" 같은 일반 유형 장학금에 맞는, 지금 모집 중인 실제 공고(금액·기간 있음)
  */
 import { cellTitle, scheduleMarks, type ExportEvent } from "@kgu/shared/ics";
+import { judgeKosaf, kosafTitle, type KosafStudent } from "@kgu/shared/kosaf-match";
 import type { YouthPolicy } from "@kgu/shared";
 
 import type { PublicScholarship } from "./live-data.ts";
@@ -158,7 +159,7 @@ export function marksToExport(events: readonly CalendarEvent[], today: string): 
 // ── 공공데이터(한국장학재단 학자금지원정보) 맞추기 ─────────────────────────────
 
 function haystack(item: PublicScholarship): string {
-  return [item.name, item.support ?? "", item.income ?? "", item.grade ?? ""].join(" ");
+  return [item.name, item.support, item.income, item.grade, item.need].filter(Boolean).join(" ");
 }
 
 function isLocalGov(item: PublicScholarship): boolean {
@@ -180,12 +181,16 @@ const KEYWORDS: Readonly<Record<string, RegExp>> = {
   vet: /보훈|유공자/,
 };
 
-/** 공공데이터 공고 중 이 장학금 유형에 맞는 것. 맞출 기준이 없는 유형이면 빈 목록 */
+/**
+ * 공공데이터 공고 중 이 장학금 유형에 맞는 것. 맞출 기준이 없는 유형이면 빈 목록.
+ * student를 주면 대학·학년·계열이 안 맞는 것은 빼고, 맞는 것을 먼저 둔다.
+ */
 export function publicMatchesFor(
   scholarshipId: string,
   items: readonly PublicScholarship[],
   region: string,
   limit = 3,
+  student: KosafStudent | null = null,
 ): PublicScholarship[] {
   const keyword = KEYWORDS[scholarshipId];
   let found: PublicScholarship[];
@@ -196,7 +201,7 @@ export function publicMatchesFor(
     found = items.filter(
       (item) =>
         isLocalGov(item) &&
-        (tokens.length === 0 || tokens.some((token) => `${item.org ?? ""} ${item.name}`.includes(token))),
+        (tokens.length === 0 || tokens.some((token) => `${item.org ?? ""} ${item.name} ${item.region ?? ""}`.includes(token))),
     );
   } else if (scholarshipId === "corp") {
     // 민간 기업·재단: 지자체·정부·한국장학재단 자체 사업은 빼고, 이름이나 기관에 '장학'이 들어간 것만
@@ -211,7 +216,13 @@ export function publicMatchesFor(
   }
   // 대출(학자금) 상품은 장학금 카드에 붙이지 않는다
   found = found.filter((item) => !item.kind || /장학/.test(item.kind));
-  return [...found].sort((a, b) => a.end.localeCompare(b.end)).slice(0, limit);
+  const groupOf = (item: PublicScholarship) => (student ? judgeKosaf(item, student).group : "mine");
+  return found
+    .map((item) => ({ item, group: groupOf(item) }))
+    .filter(({ group }) => group !== "no")
+    .sort((a, b) => Number(a.group !== "mine") - Number(b.group !== "mine") || a.item.end.localeCompare(b.item.end))
+    .slice(0, limit)
+    .map(({ item }) => item);
 }
 
 /** 이 장학금 유형에 공공데이터 공고를 붙여 보여 주나 */
@@ -231,10 +242,11 @@ export function publicToEntryDraft(item: PublicScholarship): {
   let hash = 0;
   for (const char of key) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
   return {
-    title: `${item.name} 마감`,
+    title: `${kosafTitle(item)} 마감`,
     date: item.end,
     memo: [
       item.org ? `운영 기관: ${item.org}` : "",
+      item.need ? `대상: ${item.need}` : "",
       item.start ? `모집 기간: ${item.start} ~ ${item.end}` : `마감: ${item.end}`,
       item.support ? `지원 내용: ${item.support}` : "",
     ]

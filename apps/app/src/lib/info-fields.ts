@@ -1,6 +1,7 @@
-import type { InfoTarget } from "@/lib/campus.ts";
+import type { InfoTarget } from "./campus.ts";
 
 const FIELDS: readonly (readonly [RegExp, InfoTarget])[] = [
+  [/^학년을/, { tab: "academic", field: "year" }],
   [/학점 기준|이수학점/, { tab: "grades", field: "credits" }],
   [/평점/, { tab: "grades", field: "gpa" }],
   [/KGU\+/, { tab: "grades", field: "kguPoints" }],
@@ -16,7 +17,7 @@ const FIELDS: readonly (readonly [RegExp, InfoTarget])[] = [
   [/내 정보에서/, { tab: "family", field: "flags" }],
 ];
 
-/** 아직 모르는 조건이 내 정보의 어느 칸인지. 공고를 봐야 아는 조건이면 null */
+/** 아직 모르는 조건이 내 정보의 어느 칸인지. 공고를 봐야 아는 조건이면 null. 웹과 앱이 같이 쓴다 */
 export function fieldFor(text: string): InfoTarget | null {
   if (!/입력|골라|넣/.test(text)) return null;
   return FIELDS.find(([words]) => words.test(text))?.[1] ?? null;

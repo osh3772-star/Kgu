@@ -24,6 +24,7 @@ import {
   isReceivedActive,
   mergeCatalogWithSchedules,
   missingFields,
+  needsInfo,
   nextCycleGuidance,
   parseEntries,
   parseManagerState,
@@ -204,6 +205,19 @@ test("추천 순서: 지금 신청 → 공고 대기 → 유형 → 다음 준�
   assert.equal(new Set(places).size, order.length);
   const summary = summarize(list, NOW);
   assert.ok(summary.준비 > 0 && summary.유형 > 0);
+  assert.equal(Object.values(summary).reduce((sum, count) => sum + count, 0), SCHOLARSHIP_CATALOG.length);
+});
+
+test("내 정보가 비어 모르는 장학금은 적합도 하가 아니라 정보가 더 필요하다고 한다", () => {
+  const blank = evaluateScholarship(byId("nat1"), DEFAULT_PROFILE);
+  assert.equal(needsInfo(blank), true);
+  assert.equal(needsInfo(evaluateScholarship(byId("nat1"), student())), false, "다 넣었으면 판정한다");
+  // 내 정보를 다 넣었는데도 남는 것은 공고를 봐야 아는 조건이다. 그때만 중·하라고 한다
+  const work = evaluateScholarship(byId("cwork"), student());
+  assert.deepEqual([needsInfo(work), work.fit], [false, "중"]);
+  assert.equal(needsInfo(evaluateScholarship(byId("cwork"), student({ bracket: "" }))), true);
+  const summary = summarize(analyze(SCHOLARSHIP_CATALOG, DEFAULT_PROFILE, NOW), NOW);
+  assert.ok(summary.정보 > 0);
   assert.equal(Object.values(summary).reduce((sum, count) => sum + count, 0), SCHOLARSHIP_CATALOG.length);
 });
 
@@ -818,7 +832,7 @@ test("createDemoStudentProfile은 PII와 AI 동의를 비운 채 parseManagerSta
   // 마감 16일 전인 국가장학금이 맨 위, 공고를 봐야 하는 교내 장학금은 그 아래
   assert.deepEqual(evaluations.slice(0, 2).map((item) => [item.scholarship.id, item.fit]), [["nat1", "상"], ["natwork", "상"]]);
   assert.equal(summary.상, 2);
-  assert.ok(summary.중 >= 1 && summary.하 >= 1 && summary.유형 >= 1, JSON.stringify(summary));
+  assert.ok(summary.중 >= 1 && summary.정보 >= 1 && summary.유형 >= 1, JSON.stringify(summary));
 });
 
 test("짧은 학과명(법학·화학·사학), 약칭(국문·통계·디자인), 묶음 표기(경영·회계·세무 계열)를 정확히 판정한다", () => {

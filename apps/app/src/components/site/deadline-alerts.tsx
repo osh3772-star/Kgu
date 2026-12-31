@@ -2,6 +2,7 @@ import { reminderMessage } from "@kgu/shared";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { NavLink } from "@/components/site/nav-link";
+import { OpenOutside, useEmbeddedBrowser } from "@/components/site/open-outside";
 import { fetchPushKey, pushPlace, type PushPlace, type TurnOnResult } from "@/lib/deadline-push";
 import { todayKst } from "@/lib/month-grid";
 import { buildReminders } from "@/lib/reminders";
@@ -25,6 +26,7 @@ export function DeadlineAlerts() {
   const [key, setKey] = useState<string | null | undefined>(undefined);
   // 정적 HTML과 첫 그림이 같아야 해서 화면이 뜬 뒤에 알아본다
   const [place, setPlace] = useState<PushPlace | null>(null);
+  const embedded = useEmbeddedBrowser();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const box = useRef<HTMLElement>(null);
@@ -88,6 +90,8 @@ export function DeadlineAlerts() {
         </div>
       </>
     );
+  } else if (embedded) {
+    action = <OpenOutside>카카오톡 같은 앱 안에서는 알림을 켤 수 없어요.</OpenOutside>;
   } else if (place === "install") {
     action = <p className="cs-note">아이폰은 홈 화면에 추가한 뒤 켤 수 있어요. 사파리의 공유 단추에서 "홈 화면에 추가"를 누르고, 새로 생긴 아이콘으로 열어 주세요.</p>;
   } else if (place === "none") {

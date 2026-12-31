@@ -12,6 +12,9 @@ allowBuilds:
 overrides:
   "@expo/fingerprint>minimatch": 11.0.25
   "simple-plist>plist": 5.2.2
+  # 개발 서버(metro, wrangler, 개발자 도구)만 쓰는 웹소켓 부품의 보안 권고(GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525, GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr). 학생에게 가는 파일에는 들어가지 않는다
+  "ws@7": 7.5.16
+  "ws@8": 8.23.4
 minimumReleaseAgeExclude:
   - "@cloudflare/workers-types@5.20261216.1"
   - "@cloudflare/workers-utils@0.66.0"

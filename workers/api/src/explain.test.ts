@@ -171,6 +171,15 @@ test("앱이 판정하지 않은 공고는 신청 가능이라고 말하지 않�
   assert.equal(seen.filter((call) => call.url.includes("generativelanguage")).length, 2);
 });
 
+test("평점이나 소득분위를 안 넣어 모르는 조건이 있으면 AI에게 신청 가능이라고 하지 않는다", () => {
+  const ask = (gaps: { tone: "need"; text: string }[], fit: "상" | "하"): string =>
+    buildExplainPrompt({ ...body, scholarship: { ...body.scholarship, kind: "교외" }, fit, checks: [], gaps }, null);
+  const blank = ask([{ tone: "need", text: "직전학기 평점을 입력해 주세요" }], "하");
+  assert.match(blank, /아직 모르는 조건이 있다/);
+  assert.doesNotMatch(blank, /모두 맞아 신청 가능/);
+  assert.match(ask([], "상"), /조건이 모두 맞아 신청 가능/);
+});
+
 test("프롬프트: 자료 안의 꺾쇠는 지워 자료 칸을 벗어나지 못하고, 원문 확인 안내를 시킨다", () => {
   const prompt = buildExplainPrompt(
     {

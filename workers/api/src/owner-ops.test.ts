@@ -294,7 +294,9 @@ test("한국장학재단 자료는 새로 받지 못하면 지난 자료와 그 
     "uddi:aaaa": () => Response.json({ matchCount: 1, data: [{ 상품명: "장학금", 모집종료일: "2027-01-07" }] }),
   };
   assert.deepEqual((await readFeeds(good)).kosaf, { state: "ok", count: 1, updatedAt: "2026-11-10" });
-  assert.deepEqual((await readFeeds({})).kosaf, { state: "late", count: 1, updatedAt: "2026-11-10" });
+  assert.deepEqual((await readFeeds({}, NOW + 2 * HOUR_MS)).kosaf, { state: "late", count: 1, updatedAt: "2026-11-10" });
+  // 잘 받고 있어도 자료가 너무 오래됐으면 새 달 것을 놓친 것이다
+  assert.equal((await readFeeds(good, Date.parse("2027-01-05T12:00:00+09:00"))).kosaf.state, "late");
   resetCachesForTests();
   assert.equal((await readFeeds({})).kosaf.state, "failed");
 });

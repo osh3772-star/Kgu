@@ -5,7 +5,7 @@ import { Dialog } from "@/components/site/dialog";
 import { Dropdown } from "@/components/site/dropdown";
 import { CERTIFICATE_SOURCE_URL, findCertificate } from "@/lib/certificates";
 import { DOC_SUGGESTIONS, formatSize, type VaultFileMeta } from "@/lib/manager-engine";
-import { saveBlob } from "@/lib/save-blob";
+import { saveBlob, savedMessage } from "@/lib/save-blob";
 import { MAX_FILE_BYTES } from "@/lib/vault-db";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { useManager } from "@/state/manager-store";
@@ -518,7 +518,7 @@ export function VaultView() {
                     const backup = await downloadBackup();
                     if (!backup) return;
                     saveBlob(backup, `대학생zip-백업-${todayKst()}.json`);
-                    notify("백업 파일을 내려받았어요");
+                    notify(savedMessage("백업 파일을 내려받았어요"));
                   }}
                 >
                   백업 내려받기
@@ -589,7 +589,9 @@ export function VaultView() {
                           className="btn sm"
                           onClick={async () => {
                             const blob = await readFile(file.id);
-                            if (blob) saveBlob(blob, file.name);
+                            if (!blob) return;
+                            saveBlob(blob, file.name);
+                            notify(savedMessage(`'${file.name}' 파일을 내려받았어요`));
                           }}
                         >
                           받기

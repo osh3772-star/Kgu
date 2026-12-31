@@ -329,3 +329,14 @@ test("저장소에 비밀값 파일이 없다", () => {
     );
   }
 });
+
+test("시험 파일은 모두 test 명령에 적혀 있다. 빠지면 조용히 안 돈다", () => {
+  for (const [folder, places] of [["apps/app", ["tests", "scripts"]], ["packages/shared", ["src"]], ["packages/scholarship-data", ["src"]], ["workers/api", ["src"]]] as const) {
+    const base = new URL(`../../../${folder}/`, import.meta.url);
+    const command = (JSON.parse(readFileSync(new URL("package.json", base), "utf8")) as { scripts: { test: string } }).scripts.test;
+    const files = places.flatMap((place) => readdirSync(new URL(`${place}/`, base)).filter((name) => /\.test\.m?ts$/.test(name)).map((name) => `${place}/${name}`));
+    assert.ok(files.length > 0, folder);
+    if (command.includes("*")) continue;
+    assert.deepEqual(files.filter((file) => !command.includes(file)), [], folder);
+  }
+});

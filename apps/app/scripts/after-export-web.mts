@@ -19,6 +19,7 @@ import { JOBS_META, MY_META, SITE_ORIGIN, START_META, TIMETABLE_META, ZIP_FABRIC
  * 1) 화면별 HTML이 빠진 빌드를 성공으로 보고하지 않는다.
  * 2) 정적 HTML의 title·description·OG 값을 화면에 맞게 채운다(JS 없이도 탭 제목이 맞다).
  * 3) 정적 웹 호스트가 자동으로 찾는 404.html을 +not-found.html에서 복사한다.
+ * 4) 검색 로봇에게 줄 화면 목록(sitemap.xml)을 만든다.
  *
  * 사용법: node scripts/after-export-web.mts [출력 폴더=dist-web]
  */
@@ -34,6 +35,9 @@ const ADMIN_PAGES = [
 /** 대학생zip 전용 레이아웃 화면: SiteNav 대신 대학생zip 전용 헤더를 쓴다 */
 const ZIP_FILES = ["index.html", "start.html", "my.html", "jobs.html", "timetable.html"] as const;
 const requiredFiles = [...ZIP_FILES, ...screenFiles, ...legalFiles, "contact.html", "making.html", ...ADMIN_PAGES.map((page) => page.file), "+not-found.html"];
+/** 검색에 나와도 되는 화면. 로그인·내 정보·서류함처럼 사람마다 다른 화면은 넣지 않는다 */
+const SEARCH_FILES = ["index.html", "start.html", "recommend.html", "calendar.html", "jobs.html", "timetable.html", "making.html", "contact.html", "privacy.html", "terms.html"] as const;
+const routeOf = (file: string): string => (file === "index.html" ? "/" : `/${file.replace(/\.html$/, "")}`);
 const FONT_FILE = "fonts/baskinrobbins-r.otf";
 const LOGO_FILE = "zip/logo.webp";
 
@@ -113,10 +117,9 @@ function applyRouteMeta(file: string, meta: RouteMeta): void {
     `${file} og:description`,
   );
   // 검색 대표 주소: 화면마다 제 주소로. 404 화면에는 두지 않는다
-  const route = file === "index.html" ? "/" : `/${file.replace(/\.html$/, "")}`;
   html = html.replace(
     /<link rel="canonical" href="[^"]*"\/>/,
-    file === "+not-found.html" ? "" : `<link rel="canonical" href="${SITE_ORIGIN}${route}"/>`,
+    file === "+not-found.html" ? "" : `<link rel="canonical" href="${SITE_ORIGIN}${routeOf(file)}"/>`,
   );
   if (meta.themeColor) {
     html = replaceMeta(
@@ -149,6 +152,9 @@ for (const meta of routeMeta) {
     process.exit(1);
   }
 }
+
+const locations = SEARCH_FILES.map((file) => `  <url><loc>${SITE_ORIGIN}${routeOf(file)}</loc></url>`).join("\n");
+writeFileSync(join(outDir, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${locations}\n</urlset>\n`);
 
 function requireFile(name: string, label: string): void {
   const file = join(outDir, name);
@@ -297,6 +303,10 @@ function assertStaticMarkers() {
   }
   for (const iconFile of ["icon-192.png", "icon-512.png", "favicon.ico", "favicon.png"]) {
     requireFile(iconFile, "아이콘");
+  }
+  requireFile("robots.txt", "검색 로봇 안내");
+  if (!readFileSync(join(outDir, "robots.txt"), "utf8").includes(`Sitemap: ${SITE_ORIGIN}/sitemap.xml`)) {
+    throw new Error("robots.txt에 sitemap.xml 주소가 없습니다.");
   }
   requireFile(FONT_FILE, "글꼴 파일");
   requireFile(LOGO_FILE, "로고 이미지");

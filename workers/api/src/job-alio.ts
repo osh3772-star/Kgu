@@ -61,10 +61,8 @@ async function refreshPage(
   timeoutMs: number,
 ): Promise<readonly JobPosting[] | null> {
   try {
-    const response = await fetchFn(jobAlioUrl(key, page, JOB_ALIO_PAGE_SIZE), {
-      cf: { cacheTtl: JOB_ALIO_FRESH_MS / 1000, cacheEverything: true },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    // Cloudflare의 캐시에 맡기지 않는다. 원본에 못 닿으면 옛 사본을 새것처럼 준다(kosaf.ts)
+    const response = await fetchFn(jobAlioUrl(key, page, JOB_ALIO_PAGE_SIZE), { signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) return null;
     const json: unknown = await response.json();
     const parsedItems = parseJobAlioResponse(json, todayKst(nowMs));

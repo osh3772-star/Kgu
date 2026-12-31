@@ -42,6 +42,13 @@ export type KosafItem = {
   readonly income: string | null;
   readonly grade: string | null;
   readonly link: string | null;
+  /** 아래는 누가 받을 수 있는지. 원문 칸을 그대로 옮긴다 */
+  readonly schools: string | null;
+  readonly years: string | null;
+  readonly majors: string | null;
+  readonly region: string | null;
+  readonly need: string | null;
+  readonly recommend: string | null;
 };
 
 export type KosafList = {
@@ -81,6 +88,8 @@ export function kosafDataUrl(path: string, serviceKey: string, today: string): s
 export function clipKosafText(value: unknown, max: number): string | null {
   if (typeof value !== "string") return null;
   const text = value
+    // 칸마다 붙는 말이라 뺀다. 화면이 "홈페이지에서 확인해요"라고 한 번 말한다
+    .replace(/※?\s*자세한\s*사항은\s*(?:첨부파일\s*또는\s*)?홈페이지\s*참고/g, " ")
     .replace(/\s*○\s*/g, " · ")
     .replace(/^\s*·\s*/, "")
     .replace(/\s*※/g, " ※")
@@ -117,6 +126,12 @@ export function toKosafList(raw: unknown, dataDate: string): KosafList | null {
       income: clipKosafText(row["소득기준 상세내용"], 110),
       grade: clipKosafText(row["성적기준 상세내용"], 110),
       link: /^https?:\/\/\S+$/i.test(home) ? home : null,
+      schools: clipKosafText(row["대학구분"], 120),
+      years: clipKosafText(row["학년구분"], 160),
+      majors: clipKosafText(row["학과구분"], 120),
+      region: clipKosafText(row["지역거주여부 상세내용"], 200),
+      need: clipKosafText(row["특정자격 상세내용"], 300),
+      recommend: clipKosafText(row["추천필요여부 상세내용"], 120),
     });
   }
   items.sort((a, b) => a.end.localeCompare(b.end) || a.name.localeCompare(b.name));

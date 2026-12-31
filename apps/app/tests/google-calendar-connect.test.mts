@@ -9,6 +9,7 @@ import {
   isAppleDevice,
   isCalendarReturn,
   isEmbeddedBrowser,
+  kakaoOutsideUrl,
   parseWantedEvent,
   readCalendarReturn,
 } from "../src/lib/google-calendar-connect.ts";
@@ -127,6 +128,16 @@ test("구글이 막는 앱 안 브라우저만 가려내고 일반 브라우저�
   for (const agent of [CHROME_ANDROID, SAFARI_IPHONE, SAFARI_IPAD, HOME_SCREEN_IPHONE, CHROME_WINDOWS]) {
     assert.equal(isEmbeddedBrowser(agent), false, agent);
   }
+});
+
+test("카카오톡 안에서는 보던 주소를 그대로 들고 기본 브라우저로 나간다", () => {
+  const here = "https://kgu-calendar.pages.dev/login?next=/recommend?open=nat1#x";
+  for (const agent of [KAKAO_ANDROID, KAKAO_IPHONE]) {
+    const url = kakaoOutsideUrl(agent, here) ?? "";
+    assert.ok(url.startsWith("kakaotalk://web/openExternal?url="));
+    assert.equal(new URL(url).searchParams.get("url"), here);
+  }
+  for (const agent of [CHROME_ANDROID, SAFARI_IPHONE, "Instagram 350.0; wv)"]) assert.equal(kakaoOutsideUrl(agent, here), null, agent);
 });
 
 test("애플 캘린더 구독은 애플 기기에서만 연다", () => {

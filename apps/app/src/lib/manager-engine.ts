@@ -20,6 +20,7 @@ import { googleCalendarLink, normalizeReminderDays } from "@kgu/shared/ics";
 import { formatKstPeriod, type CalendarScheduleItem } from "./calendar-engine.ts";
 import { findCertificate } from "./certificates.ts";
 import { estimateType2, type1Check } from "./mirae-jobkki.ts";
+import { fieldFor } from "./info-fields.ts";
 import { secondMajorOf, settleProfile } from "./profile-rules.ts";
 import { applyTerm, termName } from "./school-term.ts";
 import { DEFAULT_PLAN, parsePlan, type StudentPlan } from "./student-plan.ts";
@@ -1174,15 +1175,21 @@ export function analyze(
     .map((item) => item.evaluation);
 }
 
-export type FitSummary = { 상: number; 중: number; 하: number; 유형: number; 준비: number; 제외: number };
+/** 걸리는 조건은 없는데 판정에 쓸 내 정보가 비어 있는 것. 채우면 등급이 달라지므로 아직 "적합도 중·하"라고 하지 않는다 */
+export function needsInfo({ fit, gaps }: Evaluation): boolean {
+  return fit !== null && fit !== "상" && gaps.some((gap) => fieldFor(gap.text) !== null);
+}
 
-/** 상·중·하는 아직 신청할 수 있는 것만 센다. 마감된 것은 준비로 센다. */
+export type FitSummary = { 상: number; 중: number; 하: number; 정보: number; 유형: number; 준비: number; 제외: number };
+
+/** 상·중·하는 아직 신청할 수 있는 것만 센다. 마감된 것은 준비로, 내 정보가 비어 모르는 것은 정보로 센다. */
 export function summarize(evaluations: readonly Evaluation[], nowMs: number): FitSummary {
-  const summary: FitSummary = { 상: 0, 중: 0, 하: 0, 유형: 0, 준비: 0, 제외: 0 };
+  const summary: FitSummary = { 상: 0, 중: 0, 하: 0, 정보: 0, 유형: 0, 준비: 0, 제외: 0 };
   for (const evaluation of evaluations) {
     const place = placeOf(evaluation, nowMs);
     if (place === "no") summary.제외 += 1;
     else if (place === "next") summary.준비 += 1;
+    else if (needsInfo(evaluation)) summary.정보 += 1;
     else if (evaluation.fit) summary[evaluation.fit] += 1;
     else summary.유형 += 1;
   }

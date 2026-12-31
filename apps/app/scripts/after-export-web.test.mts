@@ -96,6 +96,7 @@ function makeDist(files: Record<string, string>): string {
   writeFileSync(join(dist, "icon-192.png"), "png");
   writeFileSync(join(dist, "icon-512.png"), "png");
   writeFileSync(join(dist, "favicon.ico"), "ico");
+  writeFileSync(join(dist, "robots.txt"), readFileSync(join(import.meta.dirname, "../public/robots.txt")));
   writeFileSync(join(dist, "favicon.png"), "png");
   writeFileSync(join(dist, "fonts", "baskinrobbins-r.otf"), "otf");
   writeFileSync(join(dist, "brand", "jangak-logo.png"), "png");
@@ -146,6 +147,15 @@ test("정적 HTML을 확인하고 화면별 메타와 404.html을 만든다", (t
   const notFound = readFileSync(join(dist, "404.html"), "utf8");
   assert.match(notFound, /<title>페이지를 찾을 수 없어요 · 대학생zip<\/title>/);
   assert.equal(notFound, readFileSync(join(dist, "+not-found.html"), "utf8"));
+});
+
+test("검색 로봇에게는 누구에게나 같은 화면만 알려 준다", (t) => {
+  const root = makeDist(pages());
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  assert.equal(runScript(root).status, 0);
+  const paths = [...readFileSync(join(root, "dist-web", "sitemap.xml"), "utf8").matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url ?? "").pathname);
+  assert.ok(["/", "/recommend", "/calendar"].every((path) => paths.includes(path)));
+  for (const path of ["/login", "/info", "/my", "/vault", "/prepare", "/admin", "/dev"]) assert.equal(paths.includes(path), false, path);
 });
 
 test("필수 HTML이 빠지면 실패한다", (t) => {

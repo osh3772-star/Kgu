@@ -5,6 +5,7 @@ import {
   aiNoticeDraftSchema,
   claimsEligible,
   geminiGenerateContentResponseSchema,
+  hasUnknowns,
   isUnjudged,
   quoteAppearsInSource,
   readGeminiAnswerText,
@@ -575,9 +576,11 @@ export function buildExplainPrompt(input: ExplainRequest, feedback: string | nul
   const { scholarship } = input;
   const verdict = isUnjudged(input)
     ? "규칙 확인 결과: 앱이 대상 여부를 판정하지 못했다. '신청 가능'이나 '신청할 수 있어요'라고 쓰지 않는다. 이름과 기관을 보고 누구를 위한 장학금인지, 신청 전에 어떤 제한(지역·소속·대상)을 확인해야 하는지만 알려 준다."
-    : input.eligible
-      ? `규칙 확인 결과: 신청 가능(추천 정도 ${input.fit})`
-      : "규칙 확인 결과: 지금 조건으로는 신청하기 어려움";
+    : hasUnknowns(input)
+      ? "규칙 확인 결과: 걸리는 조건은 없지만 아직 모르는 조건이 있다. '신청 가능'이나 '신청할 수 있어요'라고 단정하지 않는다. 아래 '확인 필요' 항목을 먼저 확인하면 된다고 알려 준다."
+      : input.eligible
+        ? "규칙 확인 결과: 조건이 모두 맞아 신청 가능"
+        : "규칙 확인 결과: 지금 조건으로는 신청하기 어려움";
   const lines = [
     "너는 대학생에게 장학금을 쉬운 한국어로 설명해 주는 도우미다.",
     "아래 <scholarship> 자료와 <checks>(앱의 규칙 코드가 이미 판정한 결과)만 근거로 설명하라.",

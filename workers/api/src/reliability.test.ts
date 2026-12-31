@@ -122,7 +122,7 @@ test("오류 메일은 종류마다 한 시간에 한 번만 보내고, 메일 �
     return Response.json({ id: "mail" });
   }) as typeof fetch;
   const mailEnv = { KV: kv, RESEND_API_KEY: "key", CONTACT_TO: "dev@example.com" };
-  const tell = (kind: "server" | "cron", detail: Record<string, string>) => alertOperator(mailEnv, kind, detail, fetchFn, NOW);
+  const tell = (kind: "server" | "cron" | "data", detail: Record<string, string>) => alertOperator(mailEnv, kind, detail, fetchFn, NOW);
   assert.equal(await tell("server", { 주소: "/api/x", 까닭: "duplicate 202112345 kim@kgu.ac.kr" }), true);
   assert.equal(await tell("server", { 주소: "/api/y", 까닭: "again" }), false);
   assert.equal(await tell("cron", { 이름: "backup", 까닭: "x" }), true);
@@ -131,6 +131,10 @@ test("오류 메일은 종류마다 한 시간에 한 번만 보내고, 메일 �
   assert.match(mails[0]?.text ?? "", /12월 31일/);
   assert.doesNotMatch(mails[0]?.text ?? "", /202112345|kim@/);
   assert.ok([...items.values()].every(({ ttl }) => ttl === 3600));
+  // 오래된 자료는 고칠 때까지 이어지므로 하루에 한 번만
+  assert.equal(await tell("data", { 이름: "한국장학재단 장학금 목록", 기준일: "2026.11.10" }), true);
+  assert.match(mails[3]?.text ?? "", /기준일: 2026\.11\.10[\s\S]*하루에 한 번만/);
+  assert.equal(items.get("alert/data/한국장학재단 장학금 목록")?.ttl, 86_400);
   // 막아 둘 곳이 없으면 메일이 쏟아질 수 있어 보내지 않는다
   assert.equal(await alertOperator({ RESEND_API_KEY: "key", CONTACT_TO: "dev@example.com" }, "server", {}, fetchFn, NOW), false);
 });

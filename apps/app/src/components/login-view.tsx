@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import { GoogleMark, KakaoMark } from "@/components/site/brand-marks";
 import { NavLink } from "@/components/site/nav-link";
+import { OpenOutside, useEmbeddedBrowser } from "@/components/site/open-outside";
 import { usePageRestored } from "@/hooks/use-page-restored";
 import { deleteMyAccount } from "@/lib/account-api";
 import {
@@ -60,6 +61,7 @@ export function LoginView() {
   const kakaoPending = pending === "kakao";
   const googlePending = pending === "google";
   const isRealAccount = Boolean(user && user.provider !== "demo" && signedIn);
+  const embedded = useEmbeddedBrowser();
   usePageRestored(() => setPending(null));
 
   const startOAuth = async (
@@ -163,10 +165,16 @@ export function LoginView() {
             <KakaoMark />
             <span>{kakaoPending ? "카카오로 이동하는 중…" : "카카오 로그인"}</span>
           </button>
-          <button type="button" className="lg-btn lg-google" disabled={pending !== null} aria-busy={googlePending} onClick={() => void handleGoogle()}>
-            <GoogleMark />
-            <span>{googlePending ? "구글로 이동하는 중…" : "Google 계정으로 로그인"}</span>
-          </button>
+          {embedded ? (
+            <OpenOutside>
+              카카오톡 같은 앱 안에서는 구글 로그인이 막혀요.{hasUserData && !isDemoPreset ? " 지금 넣은 정보를 이어 가려면 카카오로 로그인해 주세요." : ""} 구글로 하려면
+            </OpenOutside>
+          ) : (
+            <button type="button" className="lg-btn lg-google" disabled={pending !== null} aria-busy={googlePending} onClick={() => void handleGoogle()}>
+              <GoogleMark />
+              <span>{googlePending ? "구글로 이동하는 중…" : "Google 계정으로 로그인"}</span>
+            </button>
+          )}
           <p className="lg-safe">학교 포털 비밀번호와 주민번호는 받지 않아요.</p>
           <p className="lg-safe">
             로그인하면 카카오·구글이 주는 이름과 메일 주소를 내 계정에 저장해요. <NavLink href="/privacy">개인정보처리방침</NavLink> · <NavLink href="/terms">이용약관</NavLink>

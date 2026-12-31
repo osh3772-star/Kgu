@@ -329,7 +329,7 @@ test("더 찾아보기: 청년정책을 캘린더에 넣으면 앱의 일정에 
   await open("terms");
   await open("more");
   await until("정책 요청", () => asked.some(({ path }) => path.startsWith("/api/youth-policies")));
-  await until("정책과 재단 장학금", () => run<boolean>("return T(document.body).includes('경기 청년 교통비 지원') && T(document.body).includes('수원시 장학금')"));
+  await until("정책과 재단 장학금", () => run<boolean>("return T(document.body).includes('경기 청년 교통비 지원') && T(document.body).includes('수원사랑장학재단 수원시 장학금')"));
   await shot("web-more-list");
   // 앱에서는 로그인 없이 못 쓰는 AI 설명과, 휴대폰 캘린더와 겹치는 구글 연결을 두지 않는다
   assert.equal(await run("return Boolean(button('AI 쉽게 보기'))"), false);
@@ -341,7 +341,7 @@ test("더 찾아보기: 청년정책을 캘린더에 넣으면 앱의 일정에 
     await until(`${title} 일정`, () => store.get().entries.length === count);
     await run("await wait(200)");
   }
-  assert.deepEqual(store.get().entries.map(({ title }) => title.replace(/ (마감|신청 마감)$/, "")).sort(), ["경기 청년 교통비 지원", "수원시 장학금"]);
+  assert.deepEqual(store.get().entries.map(({ title }) => title.replace(/ (마감|신청 마감)$/, "")).sort(), ["경기 청년 교통비 지원", "수원사랑장학재단 수원시 장학금"]);
   await run("link('원문 보기').click(); await wait();");
   await until("원문은 앱이 연다", () => went.includes("https://example.go.kr/p1"));
 });

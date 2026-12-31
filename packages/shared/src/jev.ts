@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { AI_CHECK_LOW, percent, type AiCheck, type AiCheckFact } from "./ai-check.ts";
-import { isUnjudged, type ExplainRequest } from "./ai-explain.ts";
+import { hasUnknowns, isUnjudged, type ExplainRequest } from "./ai-explain.ts";
 import type { JobCategory } from "./enums.ts";
 
 /**
@@ -252,9 +252,11 @@ export function buildStudentJevRequest(
     `규칙 판정: ${
       isUnjudged(input)
         ? "앱이 대상 여부를 판정하지 못함(지역·소속·대상 제한을 공고에서 확인해야 함)"
-        : input.eligible
-          ? `신청 가능(적합도 ${input.fit})`
-          : "현재 조건으로 어려움"
+        : hasUnknowns(input)
+          ? "걸리는 조건은 없지만 아직 확인하지 못한 조건이 있음"
+          : input.eligible
+            ? "조건이 모두 맞아 신청 가능"
+            : "현재 조건으로 어려움"
     }`,
   ];
   if (input.checks.length > 0) {

@@ -3,17 +3,19 @@ import { mailOperator, type MailEnv } from "./mail.ts";
 
 /**
  * 문제가 생기면 운영자에게 메일로 알린다. 로그만 쌓이면 아무도 모른다.
- * 같은 종류는 한 시간에 한 번만 보낸다. 오류가 몰리거나 누가 일부러 일으켜도 메일이 쏟아지지 않는다.
+ * 같은 종류는 한 시간(오래된 자료는 하루)에 한 번만 보낸다. 오류가 몰리거나 누가 일부러 일으켜도 메일이 쏟아지지 않는다.
  */
 
 export type AlertEnv = MailEnv & { readonly KV?: KVNamespace };
 
-const QUIET_SEC = 3600;
 const TITLES = {
   server: "서버에서 오류가 났어요",
   screen: "학생 화면에서 오류가 났어요",
   cron: "자동 실행이 실패했어요",
+  data: "학생에게 오래된 자료가 보이고 있어요",
 } as const;
+/** 오래된 자료는 고칠 때까지 계속되므로 하루에 한 번만 알린다 */
+const QUIET_SEC: Readonly<Record<keyof typeof TITLES, number>> = { server: 3600, screen: 3600, cron: 3600, data: 86_400 };
 
 /** 보냈으면 true. 알리다가 실패해도 하던 일을 막지 않는다 */
 export async function alertOperator(
@@ -28,7 +30,7 @@ export async function alertOperator(
   try {
     const key = `alert/${kind}/${detail["이름"] ?? ""}`;
     if (await env.KV.get(key)) return false;
-    await env.KV.put(key, "1", { expirationTtl: QUIET_SEC });
+    await env.KV.put(key, "1", { expirationTtl: QUIET_SEC[kind] });
     const when = new Date(nowMs).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "long", timeStyle: "short" });
     return await mailOperator(
       env,
@@ -41,7 +43,7 @@ export async function alertOperator(
           ...Object.entries(detail).map(([name, value]) => `${name}: ${mask(value)}`),
           "",
           "──",
-          "같은 종류의 오류는 한 시간에 한 번만 알려요. 자세한 기록은 Cloudflare의 kgu-api 로그에 있어요.",
+          `같은 일은 ${kind === "data" ? "하루" : "한 시간"}에 한 번만 알려요. 자세한 기록은 Cloudflare의 kgu-api 로그에 있어요.`,
         ].join("\n"),
       },
       fetchFn,

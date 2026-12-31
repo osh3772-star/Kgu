@@ -1616,6 +1616,9 @@ const app = {
           cors,
         );
       }
+      if (outcome.late) {
+        ctx.waitUntil(alertOperator(env, "data", { 이름: "한국장학재단 장학금 목록", 기준일: outcome.list.dataDate, 건수: `${outcome.list.items.length}` }, fetch, Date.now()));
+      }
       return jsonResponse(outcome.list, 200, {
         ...cors,
         "cache-control": outcome.list.stale ? "public, max-age=120" : "public, max-age=600",

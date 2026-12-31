@@ -16,7 +16,7 @@ import {
   type SubmitPart,
 } from "@/lib/mirae-submit";
 import { mergeToPdf, type MergeInput } from "@/lib/pdf-merge";
-import { saveBlob } from "@/lib/save-blob";
+import { saveBlob, savedMessage } from "@/lib/save-blob";
 import { useManager } from "@/state/manager-store";
 
 type Picked = {
@@ -132,7 +132,7 @@ export function MiraeSubmitHelper({
       return;
     }
     saveBlob(result.blob, text.fileName);
-    notify(`${result.pages}쪽짜리 PDF를 '${text.fileName}'로 받았어요`);
+    notify(savedMessage(`${result.pages}쪽짜리 PDF를 '${text.fileName}'로 받았어요`));
   };
 
   return (

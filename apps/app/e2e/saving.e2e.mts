@@ -63,6 +63,41 @@ test("1학년이 학기 수를 지우고 다시 적으면 첫 학기 표시도 �
   await saved({ year: "1", semesters: "2", firstSem: false });
 });
 
+test("장학금 창의 '넣기'는 그 칸을 바로 열고, 뒤로 가면 보던 장학금으로 돌아온다", async () => {
+  const page = await (await browser.device()).open("/recommend?open=nat1");
+  await page.until(`${DIALOG}?.innerText.includes('직전학기 평점을 입력해 주세요')`);
+  assert.equal(await page.run(`return ${DIALOG}.innerText.includes('내 정보 더 필요')`), true);
+  await page.run(`[...${DIALOG}.querySelectorAll('a')].find((e) => e.getAttribute('aria-label')?.startsWith('직전학기 평점')).click()`);
+  await page.until("location.pathname === '/info' && document.activeElement?.closest('[data-field=gpa]')");
+  await page.run("await put('직전학기 평점', '3.7'); history.back()");
+  await page.until(`location.pathname === '/recommend' && ${DIALOG} && !${DIALOG}.innerText.includes('직전학기 평점을 입력해 주세요')`);
+});
+
+test("재단 장학금은 학과와 학년을 넣으면 맞는 것부터 나오고, 대상이 아닌 것은 까닭과 함께 접힌다", async () => {
+  const page = await (await browser.device()).open("/recommend", me);
+  const list = "document.querySelector('#public').innerText";
+  await page.until(`${list}.includes('학과와 학년을 넣으면')`);
+  await page.go(ACADEMIC);
+  await page.run("await put('학과·전공', '컴퓨터공학전공'); await pick('현재 학년', '3학년'); await put('재학 학기 수', '5')");
+  await saved({ year: "3", semesters: "5" });
+  await page.go("/recommend");
+  await page.until(`${list}.includes('학년과 계열이 맞는 1건')`);
+  assert.deepEqual(await page.run(`const t = ${list}; return ['가나재단 장학생', '다라장학회', '마바재단'].map((name) => t.includes(name))`), [true, false, false]);
+  await page.run("[...document.querySelectorAll('#public [role=button]')].find((e) => T(e).startsWith('대상이 아닌 1건')).click()");
+  await page.until(`${list}.includes('마바재단 장학생 신입생만 받아요')`);
+});
+
+test("친구에게 보낸 링크는 그 장학금을 바로 열고, 내려간 장학금이면 그렇다고 말한다", async () => {
+  const page = await (await browser.device()).open("/recommend?open=nat1");
+  await page.until(DIALOG);
+  await page.run("window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} }); navigator.share = async (sent) => { window.sent = sent; }; button('친구에게 보내기').click()");
+  await page.until("window.sent");
+  assert.match(await page.run("return window.sent.url"), /\/recommend\?open=nat1$/);
+  await page.go("/recommend?open=gone");
+  await page.until("document.body.innerText.includes('그 장학금은 지금 목록에 없어요')");
+  assert.equal(await page.run(`return Boolean(${DIALOG})`), false);
+});
+
 test("두 기기에서 서로 다른 칸을 고치면 둘 다 남는다", async () => {
   const phone = await (await browser.device()).open(FAMILY, me);
   await phone.run("await pick('거주지', '경기')");
@@ -160,6 +195,17 @@ test("추천 화면은 내 정보를 읽은 뒤에 사는 지역의 청년정책
   const policies = (): string[] => server.asked.filter((path) => path.startsWith("/api/youth-policies"));
   for (let tries = 0; tries < 80 && !policies().some((path) => path.includes("region=")); tries += 1) await sleep(100);
   assert.deepEqual(policies(), ["/api/youth-policies?limit=600&region=경기"]);
+});
+
+test("카카오톡 안에서 열면 막히는 구글 로그인 대신 다른 브라우저로 나가는 길을 보여 준다", async () => {
+  const kakao = await browser.device("Mozilla/5.0 (Linux; Android 15; SM-S931N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36;KAKAOTALK 2411050");
+  const page = await kakao.open("/login");
+  await page.until("button('다른 브라우저로 열기')");
+  assert.deepEqual(await page.run("return [Boolean(button('카카오 로그인')), Boolean(button('Google 계정으로 로그인'))]"), [true, false]);
+  await page.go("/calendar#alerts");
+  await page.until("document.querySelector('#alerts .out button')");
+  const plain = await (await browser.device()).open("/login");
+  assert.deepEqual(await plain.run("return [Boolean(button('Google 계정으로 로그인')), Boolean(button('다른 브라우저로 열기'))]"), [true, false]);
 });
 
 test("마감 알림을 켜면 알릴 목록이 적히고, 다른 기기에서 바뀐 일정도 따라가며, 로그아웃하면 꺼진다", async () => {
