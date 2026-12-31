@@ -15,6 +15,7 @@ import { youthPolicyToEntryDraft } from "@/lib/calendar-mine";
 import { kstDate } from "@/lib/live-data";
 import { ageRangeFromBirthYear, type ManagerProfile } from "@/lib/manager-engine";
 import { screenText } from "@/lib/sentences";
+import { youthCodesOf } from "@/lib/youth-student";
 
 type YouthPoliciesSectionProps = {
   /** 내 정보를 다 읽었는지 */
@@ -93,10 +94,11 @@ export function YouthPoliciesSection({
         category,
         query,
         hideOtherRegions: !showOther,
+        codes: showOther ? null : youthCodesOf(profile, Date.now()),
         onlyUrgent,
         today,
       }),
-    [items, profile.region, profile.campus, studentAgeRange, category, query, showOther, onlyUrgent, today],
+    [items, profile, studentAgeRange, category, query, showOther, onlyUrgent, today],
   );
 
   if (state.status === "off") return null;
@@ -179,19 +181,17 @@ export function YouthPoliciesSection({
               ))}
             </div>
             <div className="yp-subfilters">
-              {studentRegionKeys.length > 0 ? (
-                <button
-                  type="button"
-                  className="pill"
-                  aria-pressed={showOther}
-                  onClick={() => {
-                    setShowOther((prev) => !prev);
-                    setShowAll(false);
-                  }}
-                >
-                  다른 지역도 보기
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className="pill"
+                aria-pressed={showOther}
+                onClick={() => {
+                  setShowOther((prev) => !prev);
+                  setShowAll(false);
+                }}
+              >
+                {studentRegionKeys.length > 0 ? "다른 지역·대상도 보기" : "다른 대상도 보기"}
+              </button>
               <button
                 type="button"
                 className="pill"

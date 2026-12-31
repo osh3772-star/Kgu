@@ -114,6 +114,7 @@ import {
   REQUIRED_NAME_MAX,
   type StudentPlan,
 } from "@/lib/student-plan";
+import { youthCodesOf } from "@/lib/youth-student";
 import { useAppStore } from "@/state/app-store";
 import { useDeadlineAlerts } from "@/state/deadline-alerts";
 import { useManager, type ProfilePatch } from "@/state/manager-store";
@@ -1347,9 +1348,10 @@ function MoneyPane({
       campus: profile.campus,
       ageRange: ageRangeFromBirthYear(profile.birthYear),
       hideOtherRegions: true,
+      codes: youthCodesOf(profile, Date.now()),
       today,
     }).slice(0, 4);
-  }, [youthState, profile.region, profile.campus, profile.birthYear, today]);
+  }, [youthState, profile, today]);
 
   const foundations = usePublicScholarships();
   const mine = foundations.status === "ready" ? myFoundations(foundations.list.items, profile, Date.now()) : [];
