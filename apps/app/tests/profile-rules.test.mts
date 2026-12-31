@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { mergeManagerStates } from "../src/lib/calendar-mine.ts";
 import { DEFAULT_PROFILE, DEFAULT_STATE, parseProfile, type ManagerProfile } from "../src/lib/manager-engine.ts";
-import { applyProfilePatch, nextStanding, profileHints, secondMajorOf, settleProfile, staleInfo } from "../src/lib/profile-rules.ts";
+import { applyProfilePatch, isIncoming, nextStanding, profileHints, secondMajorOf, settleProfile, staleInfo } from "../src/lib/profile-rules.ts";
 import { admissionYears, applyTerm, currentTerm, gradedTerm, termName } from "../src/lib/school-term.ts";
 import { DEFAULT_PLAN } from "../src/lib/student-plan.ts";
 
@@ -39,6 +39,23 @@ test("첫 학기와 지난 학기 성적은 함께 있을 수 없다", () => {
   assert.equal(set(from({ status: "졸업예정" }), { firstSem: true }).status, "재학");
   // 편입생은 3학년 첫 학기일 수 있다. 학년만으로 끄지 않는다
   assert.equal(set(from({ firstSem: true }), { year: "3" }).firstSem, true);
+});
+
+test("학기 수를 지우고 다시 적어도 1학년의 첫 학기 표시와 서로 맞는다", () => {
+  const first = set(from({ year: "1", admissionYear: "2026", semesters: "1" }), { firstSem: true });
+  // 화면은 한 글자마다 저장한다. 사람은 1을 지우고 2를 적는다
+  const second = set(set(first, { semesters: "" }), { semesters: "2" });
+  assert.equal(second.firstSem, false);
+  assert.equal(set(from({ firstSem: true, semesters: "2" }), { year: "1" }).firstSem, false, "학년을 나중에 골라도 같다");
+  // 반대로 첫 학기라고 하면 학기 수가 1이 된다
+  const again = set(second, { firstSem: true });
+  assert.deepEqual([again.firstSem, again.semesters], [true, "1"]);
+  assert.equal(parseProfile({ year: "1", semesters: "2", firstSem: true }).firstSem, false);
+  // 편입한 첫 학기일 수 있으면 바꾸지 않고 칸 아래에 묻는다
+  const transfer = set(from({ year: "3", firstSem: true }), { semesters: "5" });
+  assert.equal(transfer.firstSem, true);
+  assert.match(profileHints(transfer, NOW).semesters ?? "", /첫 학기/);
+  assert.equal(profileHints(first, NOW).semesters, undefined);
 });
 
 test("들은 과목과 남은 과목에 같은 과목이 함께 있지 않다", () => {
@@ -135,4 +152,29 @@ test("한 학기가 지나면 학기 수가 하나 늘고, 두 학기마다 학�
   assert.deepEqual(nextStanding(from({ year: "4", semesters: "8" })), { year: "4", semesters: "9" });
   assert.equal(nextStanding(from({ year: "3" })), null);
   assert.equal(nextStanding(from({ year: "3", semesters: "2" })), null, "서로 안 맞는 값에는 권하지 않는다");
+});
+
+test("겨울에 합격한 신입생은 들은 학점이 0이고, 3월에 학년을 고치라고 하지 않는다", () => {
+  const answered = set(set(from({}), { year: "1" }), { firstSem: true });
+  assert.equal(isIncoming(answered, NOW), true);
+  assert.deepEqual([answered.plan.earned, answered.plan.guessed, answered.standingTerm], [0, false, "2027-1"]);
+  assert.deepEqual(set(set(from({}), { firstSem: true }), { year: "1" }), answered, "답한 순서와 상관없다");
+  // 입학년도를 내년으로 고르면 첫 학기인지 따로 묻지 않아도 안다
+  const picked = set(set(from({}), { year: "1" }), { admissionYear: "2027" });
+  assert.deepEqual([picked.firstSem, picked.plan.earned], [true, 0]);
+  assert.equal(set(set(from({}), { admissionYear: "2027" }), { year: "1" }).firstSem, true);
+  assert.equal(set(set(from({}), { year: "1" }), { admissionYear: "2026" }).firstSem, false);
+  assert.equal(set(from({ year: "1", gpa: "3.5" }), { admissionYear: "2027" }).firstSem, false, "적어 둔 성적을 지우지 않는다");
+  // 잘못 눌렀다가 고치면 첫 학기 표시도 거둔다
+  for (const fix of [{ admissionYear: "2026" }, { year: "3" }]) assert.deepEqual([set(picked, fix).firstSem, set(picked, fix).plan.earned], [false, null]);
+  assert.deepEqual(staleInfo(answered, at("2027-03-05")), { grades: null, standing: null });
+  assert.equal(isIncoming(answered, at("2027-03-05")), false, "입학하면 재학생이다");
+  // 첫 성적이 나오면 들은 학점은 다시 모르는 것이다
+  const after = applyProfilePatch(answered, { gpa: "3.8" }, at("2027-07-10"));
+  assert.deepEqual([after.firstSem, after.plan.earned], [false, null]);
+  assert.equal(applyProfilePatch(answered, { plan: { ...answered.plan, earned: 18 } }, at("2027-07-10")).plan.earned, 18);
+  // 지난 3월에 들어온 1학년과, 봄에 첫 학기인 학생은 신입생으로 보지 않는다
+  assert.equal(isIncoming(from({ year: "1", firstSem: true, admissionYear: "2026" }), NOW), false);
+  assert.equal(isIncoming(from({ year: "1", gpa: "3.5" }), NOW), false);
+  assert.equal(set(from({ year: "3" }), { firstSem: true }).plan.earned, null, "편입생은 인정 학점이 있을 수 있다");
 });

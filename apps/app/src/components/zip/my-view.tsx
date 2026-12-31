@@ -8,6 +8,7 @@ import {
   KGU_GRAD_CERT_AREAS,
   resolveCreditRule,
   uncountedGeneralEducation,
+  courseKey,
 } from "@kgu/scholarship-data/graduation";
 import {
   computeSkillImpact,
@@ -678,7 +679,7 @@ type PlanPaneProps = {
 
 const ADMISSION_YEAR_COUNT = 13;
 
-function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
+export function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
   const { plan } = profile;
   const earned = earnedCredits(profile);
   const left = leftCredits(profile);
@@ -985,11 +986,16 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
 }
 
 /** 공식 학과 필수과목(학부·전공) + 필수·핵심교양 + 지정 전공선택 풀 + 학생이 직접 적은 남은 과목을 함께 관리한다. */
-function CoursesPane({ profile, setPlan }: PlanPaneProps) {
+export function CoursesPane({ profile, setPlan }: PlanPaneProps) {
   const { plan } = profile;
   const [name, setName] = useState("");
   const spec = findMajorGraduation(profile.major);
   const takenSet = new Set(plan.takenCourses);
+  /** 직접 적은 과목을 들었다. 학교 목록에도 있으면 그 이름으로 적어, 위의 필수과목에서도 같이 끝나게 한다 */
+  const heardOwn = (course: string): void => {
+    const official = remainingRequiredCourses({ ...profile, plan: { ...plan, required: [] } }).find((item) => courseKey(item.name) === courseKey(course));
+    setPlan({ required: plan.required.filter((item) => item !== course), takenCourses: [...takenSet, official?.name ?? course] });
+  };
   const reqCourses = remainingRequiredCourses(profile);
   const terms = splitTerms(leftCredits(profile), plan.load, reqCourses);
   const termOf = (course: string): string =>
@@ -1308,7 +1314,7 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
             <button
               type="button"
               aria-label={`${course} 들었어요`}
-              onClick={() => setPlan({ required: plan.required.filter((item) => item !== course) })}
+              onClick={() => heardOwn(course)}
             >
               들었어요
             </button>

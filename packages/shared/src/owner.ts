@@ -133,6 +133,8 @@ export const backupInfoSchema = z.object({
   at: z.string(),
   /** 표마다 몇 줄을 담았는지 */
   rows: z.record(z.string(), z.number()),
+  /** 줄을 담은 자리. 같은 날 다시 백업하면 새 자리에 담는다(예전 것에는 없다) */
+  run: z.string().optional(),
 });
 export const backupDaySchema = backupInfoSchema.extend({ day: z.iso.date() });
 export type BackupDay = z.infer<typeof backupDaySchema>;

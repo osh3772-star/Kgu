@@ -12,7 +12,6 @@ import {
   type JobRegion,
   type JobSourcesMeta,
 } from "@kgu/shared";
-import { useRouter, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { DepartmentPicker } from "@/components/site/department-picker";
@@ -67,10 +66,11 @@ import {
   TARGET_ROLES_MAX,
   togglePick,
 } from "@/lib/student-plan";
-import { getSupabase } from "@/lib/supabase";
+import { readAccessToken } from "@/lib/supabase";
 import { findLinkedEntry, withMajor } from "@/lib/manager-engine";
 import { screenText } from "@/lib/sentences";
 import { jobSourceUrl, sourceLinkText } from "@/lib/source-link";
+import { useAppHost, useGo } from "@/state/app-host";
 import { useManager, type ProfilePatch } from "@/state/manager-store";
 import { layout } from "@/theme/tokens";
 
@@ -172,10 +172,13 @@ function aiName(model: string): string {
   return /^solar/i.test(model) ? "Solar" : model;
 }
 
+const NO_JOBS: readonly JobPosting[] = [];
+
 export function JobsView() {
   const manager = useManager();
   const { ready, signedIn, state, files, setProfile, addEntry, notify, toast, isDemoPreset, clearDemoStudent } = manager;
-  const router = useRouter();
+  const go = useGo();
+  const inApp = useAppHost() !== null;
   const { profile } = state;
   const { career, savedJobs } = profile.plan;
   const now = useNow();
@@ -185,6 +188,7 @@ export function JobsView() {
   const [liveMode, setLiveMode] = useState<"live" | "demo">("demo");
   const [feedLoading, setFeedLoading] = useState(true);
   const [liveError, setLiveError] = useState<string | null>(null);
+  const [feedTry, setFeedTry] = useState(0);
   const [liveSources, setLiveSources] = useState<JobSourcesMeta | null>(null);
   const [liveJobs, setLiveJobs] = useState<readonly JobPosting[]>(DEMO_JOB_POSTINGS);
 
@@ -193,6 +197,8 @@ export function JobsView() {
   const [initializedFold, setInitializedFold] = useState(false);
   const [skillInput, setSkillInput] = useState("");
   const [majorDraft, setMajorDraft] = useState("");
+  /** 여기서 전공·학년을 고르기 시작했다. 한 글자만 적어도 "내 정보에서 가져왔어요"로 바뀌면 더 적을 수 없다 */
+  const [pickingBasics, setPickingBasics] = useState(false);
 
   const [listTab, setListTab] = useState<ListTab>("matched");
   const [typeFilter, setTypeFilter] = useState<JobEmploymentType | "all">("all");
@@ -246,7 +252,7 @@ export function JobsView() {
     return () => {
       cancelled = true;
     };
-  }, [apiBase]);
+  }, [apiBase, feedTry]);
 
   // 보는 기준을 바꾸면 처음부터 다시 펼친다
   useEffect(() => setShownCount(LIST_STEP), [listTab, typeFilter, searchText]);
@@ -300,7 +306,9 @@ export function JobsView() {
   // 데모 학생에게는 예시 공고만 보여 준다. 미리 받아 둔 AI 결과와 목록이 맞고, 시연에 가상 데이터만 쓰게 된다
   const demoStudent = !signedIn && showsDemoJobs(profile, careerProfile, isDemoPreset);
   const feedMode = demoStudent ? "demo" : liveMode;
-  const jobs = demoStudent ? DEMO_JOB_POSTINGS : liveJobs;
+  /** 앱에서는 예시 공고를 보여 주지 않는다. 인터넷 없이 여는 일이 잦아서, 진짜 공고로 착각한다 */
+  const noFeed = inApp && !demoStudent && liveMode === "demo";
+  const jobs = demoStudent ? DEMO_JOB_POSTINGS : noFeed ? NO_JOBS : liveJobs;
   const sources = demoStudent ? null : liveSources;
   const feedError = demoStudent ? null : liveError;
   /** 방금 받은 결과가 없을 때만 보여 주는, 데모 학생용으로 미리 받아 둔 결과 */
@@ -334,7 +342,7 @@ export function JobsView() {
     const listed = new Set(jobs.map((job) => job.id));
     return savedJobs.filter((job) => !listed.has(job.id));
   }, [jobs, savedJobs]);
-  const showGone = listTab === "saved" && !feedLoading && feedError === null && goneJobs.length > 0;
+  const showGone = listTab === "saved" && !feedLoading && (feedError === null || noFeed) && goneJobs.length > 0;
   /** 장애인·보훈 학생이 지원할 수 있는 대상 제한 공고 수. AI는 이 정보를 몰라 추천에 넣지 못한다 */
   const limitedForMe = limitGroups.length === 0 ? 0 : evaluatedAll.filter((entry) => entry.eligible && entry.phase !== "closed" && jobLimit(entry.job)).length;
 
@@ -386,6 +394,7 @@ export function JobsView() {
   };
 
   const applyMajor = (value: string) => {
+    setPickingBasics(true);
     setMajorDraft(value);
     editProfile((now) => withMajor(now, value));
   };
@@ -446,11 +455,7 @@ export function JobsView() {
       setAiError("먼저 외부 AI 전송 안내를 확인해 주세요.");
       return;
     }
-    const client = getSupabase();
-    const session = client
-      ? ((await client.auth.getSession().catch(() => null))?.data.session ?? null)
-      : null;
-    const token = session?.access_token?.trim() || null;
+    const token = (await readAccessToken()) || null;
     if (!token && guestTrialUsed) {
       setAiError(
         "비로그인 AI 맞춤 분석 체험(1회)을 모두 썼어요. 로그인하면 하루 20회까지 계속 이용할 수 있어요.",
@@ -460,7 +465,7 @@ export function JobsView() {
     setAiRun({ stage: null, done: null });
     setAiError(null);
     const candidatePayload =
-      token && feedMode === "demo"
+      token && feedMode === "demo" && !noFeed
         ? evaluatedAll
             .filter((entry) => entry.phase !== "closed")
             .slice(0, 20)
@@ -517,7 +522,7 @@ export function JobsView() {
 
   const startWithMyInfo = async () => {
     await clearDemoStudent();
-    router.push("/start" as Href);
+    go("/start");
   };
 
   const handleRevokeAiConsent = () => {
@@ -613,6 +618,17 @@ export function JobsView() {
               데모 학생 정보라서 예시 공고를 보여 줘요. <NavLink href="/info">내 정보로 바꾸면</NavLink> 실제 공고가 나와요.
             </span>
           </div>
+        ) : noFeed ? (
+          feedLoading ? null : (
+            <div className="z-jnotice" role="status">
+              <span>
+                {feedError ? "공고를 받지 못했어요. 인터넷을 확인해 주세요." : "지금 올라온 공고가 없어요."}{" "}
+                <button type="button" className="z-jtoggle" onClick={() => setFeedTry((count) => count + 1)}>
+                  다시 받기
+                </button>
+              </span>
+            </div>
+          )
         ) : feedError ? (
           <div className="z-jnotice" role="status">
             <span>{feedError}</span>
@@ -654,7 +670,7 @@ export function JobsView() {
 
           {profileOpen ? (
             <div className="z-jform">
-              {knowsBasics ? (
+              {knowsBasics && !pickingBasics ? (
                 <p className="z-jknown">
                   전공·학년은 내 정보에서 가져왔어요: <b>{profile.major} · {profile.year}학년</b>. 여기서 바꾼 직무·스펙도
                   내 정보에 같이 저장돼요.
@@ -678,7 +694,10 @@ export function JobsView() {
                         key={yr}
                         type="button"
                         aria-pressed={Number(profile.year) === yr}
-                        onClick={() => editProfile({ year: String(yr) })}
+                        onClick={() => {
+                          setPickingBasics(true);
+                          editProfile({ year: String(yr) });
+                        }}
                       >
                         {yr}학년
                       </button>
@@ -1105,7 +1124,9 @@ export function JobsView() {
           <div className="z-jcard-head">
             <h2 id="job-explorer-heading">맞춤 공고 목록</h2>
             <p className="z-sub">
-              {sources
+              {noFeed
+                ? feedLoading ? "불러오는 중…" : "아직 받은 공고가 없어요"
+                : sources
                 ? `검수 ${sources.db} · 잡알리오 ${sources.alio.count}${sources.saramin.count > 0 ? ` · 사람인 ${sources.saramin.count}` : ""}${feedMode === "demo" ? " (현재 예시 체험)" : ""}`
                 : feedLoading
                   ? "불러오는 중…"
@@ -1188,7 +1209,7 @@ export function JobsView() {
             ))}
           </div>
 
-          {filteredJobs.length === 0 && showGone ? null : filteredJobs.length === 0 ? (
+          {filteredJobs.length === 0 && (showGone || (noFeed && listTab !== "saved")) ? null : filteredJobs.length === 0 ? (
             <p className="z-jempty">
               {listTab === "saved"
                 ? "아직 저장한 공고가 없어요. 마음에 드는 공고를 눌러 저장해 보세요."
@@ -1284,8 +1305,8 @@ export function JobsView() {
           ) : null}
           {showGone ? (
             <section className="z-jgone" aria-labelledby="jobs-gone">
-              <h3 id="jobs-gone">지금 목록에 없는 공고 {goneJobs.length}개</h3>
-              <p>마감됐거나 올린 곳에서 내려간 공고예요. 저장한 내용은 그대로 있어요.</p>
+              <h3 id="jobs-gone">{noFeed ? "저장한" : "지금 목록에 없는"} 공고 {goneJobs.length}개</h3>
+              <p>{noFeed ? "공고를 새로 받지 못해서 저장해 둔 내용만 보여 드려요." : "마감됐거나 올린 곳에서 내려간 공고예요. 저장한 내용은 그대로 있어요."}</p>
               <ul>
                 {goneJobs.map((job) => (
                   <li key={job.id}>

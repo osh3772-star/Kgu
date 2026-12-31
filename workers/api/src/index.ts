@@ -170,6 +170,8 @@ export interface Env {
   /** 웹 알림(마감 알림) 서명 열쇠. 개인 열쇠는 wrangler secret으로만 넣는다. 없으면 알림을 켤 수 없다 */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
+  /** 이보다 낮은 번호의 휴대폰 앱에는 "업데이트해 주세요"만 띄운다(예: "1.2.0"). 비워 두면 막지 않는다 */
+  MIN_APP_VERSION?: string;
   /** 방문 통계(Google Analytics 4) 속성 번호. 비밀이 아니라 wrangler.jsonc에 적는다. */
   GA4_PROPERTY_ID?: string;
   /** 방문 통계를 읽는 서비스 계정 키(JSON 전체). wrangler secret으로만 넣는다. 없으면 /dev에 통계가 안 나온다. */
@@ -303,7 +305,8 @@ async function readVerifiedFeed(
   try {
     // 검수한 관리자의 계정 번호는 넣지 않는다
     const schedules = (await storeCheck.store.list("verified")).map((item) => ({ ...item, verifiedBy: undefined, updatedBy: undefined }));
-    const body = JSON.stringify({ schedules, count: schedules.length });
+    const minApp = env.MIN_APP_VERSION?.trim();
+    const body = JSON.stringify({ schedules, count: schedules.length, ...(minApp ? { minApp } : {}) });
     await writeEdgeCache(SCHEDULES_CACHE_KEY, body, SCHEDULES_CACHE_TTL_SEC);
     await writeEdgeCache(SCHEDULES_LAST_KEY, body, SCHEDULES_LAST_TTL_SEC);
     return { ok: true, body, cache: "MISS" };
@@ -2638,12 +2641,13 @@ const app = {
     };
     if (controller.cron === CRONS.backup) return run("backup", () => runBackup(env, fetch, nowMs));
     if (controller.cron === CRONS.reminders) return run("reminders", () => sendDueReminders(env, fetch, nowMs));
+    if (controller.cron === CRONS.policies) {
+      if (!env.YOUTH_POLICY_API_KEY?.trim()) return;
+      // 무료 플랜 서브요청 한도를 지키려고 하루에 20쪽씩, 날마다 다음 묶음을 받는다
+      return run("youth_policies", () => syncYouthPolicies(env, fetch, { rotate: Math.floor(nowMs / 86_400_000), maxPages: 20, nowMs }));
+    }
     await run("notices", () => runScheduledCrawl(env, fetch, nowMs));
     await run("cleanup", () => deleteOldRecords(env, fetch, nowMs));
-    if (env.YOUTH_POLICY_API_KEY?.trim()) {
-      // 무료 플랜 서브요청 한도를 지키려고 하루에 20쪽씩, 날마다 다음 묶음을 받는다
-      await run("youth_policies", () => syncYouthPolicies(env, fetch, { rotate: Math.floor(nowMs / 86_400_000), maxPages: 20, nowMs }));
-    }
   },
 } satisfies ExportedHandler<Env>;
 

@@ -129,10 +129,10 @@ async function fetchJobsPage(
     const response = await fetchImpl(`${base}/api/jobs${page > 1 ? `?page=${page}` : ""}`, {
       headers: { accept: "application/json" },
     });
-    if (!response.ok) return "실시간 공고를 불러오지 못해 예시 공고로 보여 드려요.";
+    if (!response.ok) return "지금 공고를 받지 못해서 예시 공고를 보여 드려요.";
     const raw: unknown = await response.json().catch(() => null);
     if (typeof raw !== "object" || raw === null || !("jobs" in raw)) {
-      return "공고 응답 형식이 올바르지 않아 예시 공고로 보여 드려요.";
+      return "지금 공고를 받지 못해서 예시 공고를 보여 드려요.";
     }
     const record = raw as { jobs?: unknown; sources?: unknown };
     const jobs: JobPosting[] = [];
@@ -145,7 +145,7 @@ async function fetchJobsPage(
     const parsedSources = jobSourcesMetaSchema.safeParse(record.sources);
     return { jobs, sources: parsedSources.success ? parsedSources.data : EMPTY_SOURCES };
   } catch {
-    return "네트워크 연결 문제로 예시 공고를 먼저 보여 드려요.";
+    return "인터넷이 끊겨서 예시 공고를 보여 드려요.";
   }
 }
 
@@ -386,7 +386,7 @@ export async function requestAiJobRecommendations(
         };
       }
       const friendlyByReason = serverReason.startsWith("network:")
-        ? "AI 분석 시간이 초과됐어요. 잠시 뒤 다시 시도하거나 아래 조건별 추천 공고를 먼저 확인해 주세요."
+        ? "AI가 너무 오래 걸려서 멈췄어요. 잠시 뒤 다시 누르거나 아래 추천 공고를 먼저 봐 주세요."
         : serverReason.includes("HTTP 503") || serverReason.includes("HTTP 429") || serverReason.toLowerCase().includes("high demand")
           ? "지금 AI 서버에 요청이 몰려 있어요. 잠시 뒤 다시 눌러 보시거나 아래 조건별 추천 공고를 먼저 확인해 주세요."
           : serverReason.startsWith("auth:")
@@ -410,7 +410,7 @@ export async function requestAiJobRecommendations(
       return {
         ok: false,
         reason: "unavailable",
-        message: "AI 응답 형식을 읽지 못했어요.",
+        message: "AI의 답을 읽지 못했어요. 잠시 뒤 다시 눌러 주세요.",
       };
     }
     const recRecord = raw as {
@@ -466,7 +466,7 @@ export async function requestAiJobRecommendations(
     return {
       ok: false,
       reason: "unavailable",
-      message: "네트워크 오류로 AI 추천을 불러오지 못했어요.",
+      message: "인터넷이 끊겨서 추천을 받지 못했어요. 연결한 뒤 다시 눌러 주세요.",
     };
   }
 }

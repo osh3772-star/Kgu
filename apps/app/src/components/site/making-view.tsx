@@ -61,7 +61,7 @@ export function MakingView() {
       <section className="card mk" id="time" aria-labelledby="mk-compare">
         <h2 id="mk-compare">기존엔 이랬고, 지금은 이래요</h2>
         <table className="mk-table">
-          <Head names={["", "기존엔", "대학생zip은"]} />
+          <Head names={["비교할 것", "기존엔", "대학생zip은"]} />
           <tbody>
             {COMPARE.map((row) => (
               <tr key={row.point}>

@@ -16,7 +16,7 @@ import {
 import { usePageRestored } from "@/hooks/use-page-restored";
 import { CALENDAR_FILES, guessCalendarApp, phoneEvents, type CalendarApp } from "@/lib/calendar-file";
 import { entriesToSync, entryToExport, marksToExport } from "@/lib/calendar-mine";
-import { googleSyncMessage, syncGoogleCalendarEntries, type SyncEntryInput } from "@/lib/google-calendar";
+import { deleteGoogleCalendarEvent, googleSyncMessage, syncGoogleCalendarEntries, type SyncEntryInput } from "@/lib/google-calendar";
 import { isAppleDevice, isEmbeddedBrowser } from "@/lib/google-calendar-connect";
 import { connectGoogleCalendar, keepWantedEvent, takeWantedEvent } from "@/lib/kakao-auth";
 import { activeEntries, linkedRefs, type CalendarEntry } from "@/lib/manager-engine";
@@ -120,6 +120,8 @@ export function CalendarSync({
   // 연결하지 않은 채 "구글 캘린더"를 누른 일정. 내 일정이면 이름만, 내 목록에 없는 공식 일정이면 일정까지 들고 있다
   const [wanted, setWanted] = useState<{ readonly name: string; readonly event: ExportEvent | null } | null>(null);
   const box = useRef<HTMLElement>(null);
+  const entriesNow = useRef(entries);
+  entriesNow.current = entries;
   const feed = feedUrl();
   const active = activeEntries(entries);
   const waiting = entriesToSync(entries);
@@ -189,9 +191,26 @@ export function CalendarSync({
     if (!googleCalendarToken) return;
     setResult(null);
     setSyncing(true);
-    const done = await syncGoogleCalendarEntries(googleCalendarToken, items);
+    /** 실제로 보낸 내용. 보내는 사이 또 고쳤는지 견준다 */
+    const sent = new Map<string, string>();
+    const mineIds = new Set(entries.map((entry) => entry.id));
+    const now = (id: string) => entriesNow.current.find((entry) => entry.id === id);
+    const done = await syncGoogleCalendarEntries(googleCalendarToken, items, fetch, (item) => {
+      // 내 목록에 없는 공식 일정은 바뀌지 않는다
+      if (!mineIds.has(item.id)) return item;
+      const entry = now(item.id);
+      if (!entry) return null;
+      sent.set(item.id, JSON.stringify(entryToExport(entry)));
+      return toSyncInput(entry);
+    });
     for (const [id, googleEventId] of Object.entries(done.syncedIds)) {
-      markEntrySynced(id, googleEventId, "synced");
+      if (!mineIds.has(id)) continue;
+      const entry = now(id);
+      // 보내는 사이 지웠으면 구글에 막 생긴 것도 지운다
+      if (!entry) await deleteGoogleCalendarEvent(googleCalendarToken, googleEventId);
+      // 지우기를 기다리는 것은 번호만 적어 다음에 지우고, 그사이 고친 것은 다시 보낼 것으로 남긴다
+      else if (entry.deleted) markEntrySynced(id, googleEventId, "pending_delete");
+      else markEntrySynced(id, googleEventId, sent.get(id) === JSON.stringify(entryToExport(entry)) ? "synced" : "pending_upsert");
     }
     for (const id of done.removedIds) {
       removeEntry(id);
@@ -347,7 +366,7 @@ export function CalendarSync({
             type="button"
             className={waiting.length > 0 ? "btn primary" : "btn"}
             disabled={syncing}
-            onClick={() => void send((waiting.length > 0 ? waiting : entries).map(toSyncInput))}
+            onClick={() => void send((waiting.length > 0 ? waiting : entries.filter((entry) => entry.googleSync !== "off")).map(toSyncInput))}
           >
             {syncing ? "보내는 중…" : waiting.length > 0 ? `${waiting.length}개 보내기` : "다시 맞추기"}
           </button>

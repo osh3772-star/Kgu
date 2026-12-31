@@ -25,7 +25,8 @@ import { monthDay } from "@/lib/campus";
 import { prepareTimetableImage } from "@/lib/timetable-image";
 import type { ManagerProfile } from "@/lib/manager-engine";
 import { coursesToMark, freeTerm, putTimetable, type HeardAnswer } from "@/lib/timetable-plan";
-import { getSupabase } from "@/lib/supabase";
+import { readAccessToken } from "@/lib/supabase";
+import { useAppHost } from "@/state/app-host";
 
 /** 한 번에 올릴 수 있는 캡처 수(4년 여덟 학기) */
 const CAPTURES_MAX = 8;
@@ -116,8 +117,7 @@ export function useTimetableImport(consent: boolean, today: string) {
     busy.current = true;
     const { id, image } = next;
     void (async () => {
-      const session = (await getSupabase()?.auth.getSession().catch(() => null))?.data.session ?? null;
-      const result = await requestTimetableRead(process.env.EXPO_PUBLIC_API_URL, session?.access_token?.trim() || null, image);
+      const result = await requestTimetableRead(process.env.EXPO_PUBLIC_API_URL, (await readAccessToken()) || null, image);
       busy.current = false;
       if (!result.ok) {
         patch(id, { error: result.message });
@@ -236,6 +236,7 @@ export function CapturePicker({
 }
 
 export function CapturePocket({ flow, onManual }: { readonly flow: TimetableImport; readonly onManual: () => void }) {
+  const inApp = useAppHost() !== null;
   return (
     <section className={flow.dragging ? "z-pocket z-over" : "z-pocket"} aria-labelledby="pocket-title">
       <h2 id="pocket-title">시간표 캡처를 넣어 주세요</h2>
@@ -244,9 +245,11 @@ export function CapturePocket({ flow, onManual }: { readonly flow: TimetableImpo
         <CapturePicker flow={flow} className="z-btn z-o">
           캡처 고르기
         </CapturePicker>
-        <button type="button" className="z-quiet" onClick={() => void flow.addSample()}>
-          예시 캡처로 해 보기
-        </button>
+        {inApp ? null : (
+          <button type="button" className="z-quiet" onClick={() => void flow.addSample()}>
+            예시 캡처로 해 보기
+          </button>
+        )}
         <button type="button" className="z-quiet" onClick={onManual}>
           직접 넣기
         </button>
@@ -591,18 +594,42 @@ export function TermFields({
         </p>
       )}
       {datesOpen ? (
-        <div className="z-termdates">
-          <span>
-            <label htmlFor={`${id}-from`}>수업 시작</label>
-            <input id={`${id}-from`} type="date" value={value.from} max={value.to} onChange={(event) => event.target.value && onChange({ ...value, from: event.target.value })} />
-          </span>
-          <span>
-            <label htmlFor={`${id}-to`}>수업 끝</label>
-            <input id={`${id}-to`} type="date" value={value.to} min={value.from} onChange={(event) => event.target.value && onChange({ ...value, to: event.target.value })} />
-          </span>
-        </div>
+        <TermDates key={`${value.year}-${value.term}`} id={id} from={value.from} to={value.to} onChange={(period) => onChange({ ...value, ...period })} />
       ) : null}
     </div>
+  );
+}
+
+const DAY = /^20\d{2}-\d{2}-\d{2}$/;
+
+/** 수업 기간. 앞뒤가 맞는 날짜일 때만 넘긴다. 자판으로 적는 도중의 날짜(0002년)나 뒤집힌 기간을 저장하면 시간표가 통째로 버려진다 */
+function TermDates({ id, from, to, onChange }: { readonly id: string; readonly from: string; readonly to: string; readonly onChange: (period: { readonly from: string; readonly to: string }) => void }) {
+  const [draft, setDraft] = useState({ from, to });
+  const fits = (period: { readonly from: string; readonly to: string }): boolean => DAY.test(period.from) && DAY.test(period.to) && period.from <= period.to;
+  const edit = (patch: { readonly from?: string; readonly to?: string }): void => {
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    if (fits(next)) onChange(next);
+  };
+  const wrong = !fits(draft);
+  return (
+    <>
+      <div className="z-termdates">
+        <span>
+          <label htmlFor={`${id}-from`}>수업 시작</label>
+          <input id={`${id}-from`} type="date" value={draft.from} aria-invalid={wrong} aria-describedby={wrong ? `${id}-dates-err` : undefined} onChange={(event) => edit({ from: event.target.value })} />
+        </span>
+        <span>
+          <label htmlFor={`${id}-to`}>수업 끝</label>
+          <input id={`${id}-to`} type="date" value={draft.to} aria-invalid={wrong} aria-describedby={wrong ? `${id}-dates-err` : undefined} onChange={(event) => edit({ to: event.target.value })} />
+        </span>
+      </div>
+      {wrong ? (
+        <p className="z-field-err" id={`${id}-dates-err`} role="alert">
+          끝나는 날을 시작하는 날보다 늦게 골라 주세요. 그 전에는 {monthDay(from)}~{monthDay(to)}로 둘게요.
+        </p>
+      ) : null}
+    </>
   );
 }
 

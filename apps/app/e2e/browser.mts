@@ -22,9 +22,11 @@ const HELPERS = `
   const field = (label) => [...document.querySelectorAll('.field, label.chk')].find((e) => T(e).startsWith(label));
   const button = (text) => [...document.querySelectorAll('button')].find((e) => T(e) === text);
   const shown = (label) => { const i = field(label).querySelector('input'); return !i ? T(field(label).querySelector('button')) : i.type === 'checkbox' ? i.checked : i.value; };
-  const tick = async (label) => { field(label).querySelector('input').click(); await wait(); };
-  const put = async (label, value) => { const i = field(label).querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, value); i.dispatchEvent(new Event('input', { bubbles: true })); await wait(); };
-  const pick = async (label, option) => { field(label).querySelector('button').click(); await wait(); [...document.querySelectorAll('.dd-panel > *')].find((e) => T(e).startsWith(option)).click(); await wait(); };
+  // 주소에 적힌 탭은 화면이 뜬 뒤에 열린다. 칸이 나올 때까지 기다린다
+  const come = async (label) => { for (let tries = 0; tries < 60 && !field(label); tries += 1) await wait(); return field(label); };
+  const tick = async (label) => { (await come(label)).querySelector('input').click(); await wait(); };
+  const put = async (label, value) => { const i = (await come(label)).querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, value); i.dispatchEvent(new Event('input', { bubbles: true })); await wait(); };
+  const pick = async (label, option) => { (await come(label)).querySelector('button').click(); await wait(); [...document.querySelectorAll('.dd-panel > *')].find((e) => T(e).startsWith(option)).click(); await wait(); };
 `;
 
 export type Page = {

@@ -465,7 +465,7 @@ export async function insertGoogleCalendarEvent(
   } catch {
     return {
       status: "error",
-      message: "구글 캘린더 응답을 읽지 못했어요.",
+      message: "구글 캘린더의 답을 읽지 못했어요. 잠시 뒤 다시 해 주세요.",
     };
   }
   const created = readCreatedFields(payload);
@@ -507,6 +507,8 @@ export async function syncGoogleCalendarEntries(
   accessToken: string,
   entries: readonly SyncEntryInput[],
   fetchImpl: typeof fetch = fetch,
+  /** 보내기 바로 전의 내용. 앞의 것을 보내는 동안 학생이 고치거나 지울 수 있다. 지웠으면 null */
+  latest: (item: SyncEntryInput) => SyncEntryInput | null = (item) => item,
 ): Promise<GoogleCalendarSyncResult> {
   let created = 0;
   let updated = 0;
@@ -516,7 +518,9 @@ export async function syncGoogleCalendarEntries(
   const removedIds: string[] = [];
   const failedIds: string[] = [];
 
-  for (const item of entries) {
+  for (const listed of entries) {
+    const item = latest(listed);
+    if (!item) continue;
     if (item.deleted) {
       if (!item.googleEventId) {
         removedIds.push(item.id);

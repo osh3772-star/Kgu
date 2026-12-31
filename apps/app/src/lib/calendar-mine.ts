@@ -57,7 +57,7 @@ export function entryToExport(entry: CalendarEntry): ExportEvent {
 /** 구글 캘린더에 아직 맞추지 않은 내 일정(새로 담음·고침·지움 대기) */
 export function entriesToSync(entries: readonly CalendarEntry[]): CalendarEntry[] {
   return entries.filter(
-    (entry) => entry.deleted === true || entry.googleSync === "pending_upsert" || !entry.googleEventId,
+    (entry) => entry.deleted === true || entry.googleSync === "pending_upsert" || (!entry.googleEventId && entry.googleSync !== "off"),
   );
 }
 

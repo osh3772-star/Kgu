@@ -31,6 +31,7 @@ import { formatDayTitle, todayKst } from "@/lib/month-grid";
 import type { ManagerProfile } from "@/lib/manager-engine";
 import type { StudentPlan } from "@/lib/student-plan";
 import { clockKst, coursesToMark, heardCredits, mainTimetable, markHeard, nextClass, putTimetable, type HeardAnswer, type HeardCourse } from "@/lib/timetable-plan";
+import { useAppHost } from "@/state/app-host";
 import { useManager } from "@/state/manager-store";
 
 const UNDO_MS = 7_000;
@@ -40,6 +41,7 @@ export function TimetableView() {
   useScreenTitle(TIMETABLE_META.title, { full: true });
   useFocusTitleOnNavigate("screen-title-timetable");
   const { ready, signedIn, state, setProfile, isDemoPreset } = useManager();
+  const inApp = useAppHost() !== null;
   const { plan } = state.profile;
   const { timetables } = plan;
   const nowMs = useNow() ?? DEMO_CLOCK;
@@ -75,7 +77,8 @@ export function TimetableView() {
     setAdded(null);
     setUndo({
       text: `${intro}${did}${credits}`,
-      plan: { takenCourses: plan.takenCourses, heardSkipped: plan.heardSkipped, earned: plan.earned },
+      // 들은 과목이 되면 직접 적은 남은 과목에서도 빠진다. 같이 되돌린다
+      plan: { takenCourses: plan.takenCourses, required: plan.required, heardSkipped: plan.heardSkipped, earned: plan.earned },
       ...(intro ? { label: "표시 되돌리기" } : {}),
     });
     setPlan({ ...extra, ...change });
@@ -200,7 +203,7 @@ export function TimetableView() {
               "시간표는 내 계정에 저장돼요. 캡처는 저장하지 않아요."
             ) : (
               <>
-                시간표는 이 브라우저에만 저장돼요. <NavLink href="/login?next=/timetable">로그인하면</NavLink> 다른 기기에서도 볼 수 있어요.
+                시간표는 {inApp ? "이 휴대폰" : "이 브라우저"}에만 저장돼요. <NavLink href="/login?next=/timetable">로그인하면</NavLink> 다른 기기에서도 볼 수 있어요.
               </>
             )}
           </p>

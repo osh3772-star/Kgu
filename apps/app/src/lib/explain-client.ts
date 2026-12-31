@@ -217,7 +217,7 @@ export async function requestAiExplanation(
       return {
         ok: false,
         reason: "unavailable",
-        message: "AI 응답 형식을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+        message: "AI의 답을 읽지 못했어요. 잠시 뒤 다시 눌러 주세요.",
       };
     }
     const parsedExp = aiExplanationSchema.safeParse(raw["explanation"]);
@@ -225,7 +225,7 @@ export async function requestAiExplanation(
       return {
         ok: false,
         reason: "unavailable",
-        message: "AI 설명 형식이 올바르지 않아요. 잠시 뒤 다시 시도해 주세요.",
+        message: "AI의 답을 읽지 못했어요. 잠시 뒤 다시 눌러 주세요.",
       };
     }
     const model = typeof raw["model"] === "string" ? raw["model"] : "gemini";
@@ -241,7 +241,7 @@ export async function requestAiExplanation(
     return {
       ok: false,
       reason: "unavailable",
-      message: "네트워크 오류로 AI 설명을 불러오지 못했어요.",
+      message: "인터넷이 끊겨서 설명을 받지 못했어요. 연결한 뒤 다시 눌러 주세요.",
     };
   }
 }

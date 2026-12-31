@@ -102,3 +102,13 @@ test("searchKguDepartments는 학과명·단과대학·별칭으로 검색되고
   assert.ok(bizPartial.some((dept) => dept.name === "AI컴퓨터공학부"));
   assert.ok(searchKguDepartments("시큐리티").some((dept) => dept.name === "경호보안학과"));
 });
+
+test("줄여 부르는 이름으로도 학과를 찾고, 없는 이름에는 아무것도 주지 않는다", () => {
+  const first = (query: string): string | undefined => searchKguDepartments(query)[0]?.name;
+  assert.equal(first("컴공"), "컴퓨터공학전공");
+  assert.match(first("기공") ?? "", /^기계/);
+  assert.match(first("산공") ?? "", /^산업/);
+  // 그대로 들어 있는 이름이 있으면 줄임말로 보지 않는다
+  assert.ok(searchKguDepartments("경영").every((dept) => /경영/.test([dept.name, dept.college, dept.school, ...(dept.aliases ?? [])].join(" "))));
+  assert.deepEqual(searchKguDepartments("없는학과"), []);
+});

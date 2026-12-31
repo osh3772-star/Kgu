@@ -67,6 +67,14 @@ const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 const DATE = String.raw`(?:(20\d{2})\s*[.\-/년]\s*)?(\d{1,2})\s*[.\-/월]\s*(\d{1,2})(?!\d)\s*[.일]?\s*(?:\(\s*[월화수목금토일]\s*\))?`;
 const TIME = String.raw`(?:(오전|오후|낮|밤)\s*)?(\d{1,2})\s*(?::\s*(\d{2})|시(?:\s*(\d{1,2})\s*분)?)`;
 const RANGE = new RegExp(String.raw`${DATE}\s*(?:${TIME})?\s*(?:부터|[~～∼–—-])\s*${DATE}\s*(?:${TIME})?`);
+/** 끝나는 날에 달을 다시 적지 않은 것: "1월 4일 ~ 15일", "1. 4.(월) ~ 15.(금) 17:00" */
+const RANGE_IN_MONTH = new RegExp(String.raw`${DATE}\s*(?:${TIME})?\s*(?:부터|[~～∼–—-])\s*(\d{1,2})\s*(?:일|\.(?!\s*\d)|(?=\())\s*(?:\(\s*[월화수목금토일]\s*\))?\s*(?:${TIME})?`);
+/** 연도를 따로 적지 않은 기간의 해. "2027학년도 1학기" 신청은 앞 해 겨울에 시작하기도 한다 */
+function yearFor(text: string, month: number): number {
+  const [, year, first] = /(20\d{2})\s*(?:학년도|년)\s*[(（]?\s*제?\s*(1학기)?/.exec(text) ?? [];
+  const before = month >= 10 && first !== undefined;
+  return Number(year ?? NaN) - (before ? 1 : 0);
+}
 /** 마감일만 적은 공지: "~ 2027. 1. 15.(금)", "1월 15일(금) 17시까지" */
 const UNTIL = new RegExp(String.raw`(?:^|[^\d\s)일])\s*[~～∼–—]\s*${DATE}\s*(?:${TIME})?`);
 const BY = new RegExp(String.raw`${DATE}\s*(?:${TIME})?\s*까지`);
@@ -147,6 +155,15 @@ function readPeriod(text: string): Pick<NoticeFacts, "startDate" | "startTime" |
   };
   for (const line of [...named, ...others]) {
     const match = RANGE.exec(line);
+    const short = match ? null : RANGE_IN_MONTH.exec(line);
+    if (short) {
+      const [, y1, m1, d1, half1, h1, min1, minKo1, d2, half2, h2, min2, minKo2] = short;
+      const year = y1 ? Number(y1) : yearFor(text, Number(m1));
+      const [startDate, endDate] = [toDate(year, Number(m1), Number(d1)), toDate(year, Number(m1), Number(d2))];
+      if (startDate && endDate && endDate >= startDate) {
+        return { startDate, startTime: toTime(half1, h1, min1 ?? minKo1), endDate, endTime: toTime(half2, h2, min2 ?? minKo2) ?? separateTime(line), line };
+      }
+    }
     if (!match) {
       const until = UNTIL.exec(line) ?? (named.includes(line) ? BY.exec(line) : null);
       if (!until) continue;
@@ -157,7 +174,7 @@ function readPeriod(text: string): Pick<NoticeFacts, "startDate" | "startTime" |
       continue;
     }
     const [, y1, m1, d1, half1, h1, min1, minKo1, y2, m2, d2, half2, h2, min2, minKo2] = match;
-    const startYear = Number(y1 ?? /(20\d{2})\s*(?:학년도|년)/.exec(text)?.[1] ?? NaN);
+    const startYear = y1 ? Number(y1) : yearFor(text, Number(m1));
     if (!Number.isFinite(startYear)) continue;
     const endYear = y2 ? Number(y2) : Number(m2) < Number(m1) ? startYear + 1 : startYear;
     const startDate = toDate(startYear, Number(m1), Number(d1));
@@ -173,7 +190,8 @@ function readPeriod(text: string): Pick<NoticeFacts, "startDate" | "startTime" |
  * 공지 문장에서 대상 학년을 읽는다.
  * - 범위: "1~4학년", "1학년~4학년", "2-3학년" → [1,2,3,4] 등
  * - 나열: "1·2학년", "1, 2, 3학년" → [1,2] 등
- * - 이상: "3학년 이상" → [3,4] (4년제 기준)
+ * - 이상·이하: "3학년 이상" → [3,4], "2학년 이하" → [1,2] (4년제 기준)
+ * - 제외: "4학년 제외" → [1,2,3]
  * - "2024학년도"처럼 연도로 쓴 숫자는 학년으로 보지 않는다.
  */
 export function parseTargetGrades(text: string): number[] | undefined {
@@ -202,9 +220,13 @@ export function parseTargetGrades(text: string): number[] | undefined {
     const from = Number(match[1]);
     addRange(from, Math.max(4, from));
   }
+  for (const match of text.matchAll(/(?<!\d)([1-6])\s*학년\s*이하/g)) addRange(1, Number(match[1]));
+  const without = [...text.matchAll(/(?<!\d)([1-6])\s*학년(?:생|은|은\s*신청)?\s*제외/g)].map((match) => Number(match[1]));
   for (const match of text.matchAll(/(?<!\d)([1-6])\s*학년(?!도)/g)) {
-    grades.add(Number(match[1]));
+    if (!without.includes(Number(match[1]))) grades.add(Number(match[1]));
   }
+  if (without.length > 0 && grades.size === 0) addRange(1, 4);
+  without.forEach((grade) => grades.delete(grade));
 
   return grades.size > 0 ? [...grades].sort((a, b) => a - b) : undefined;
 }
@@ -244,7 +266,7 @@ function readNotice(text: string): Found {
   const resultLine = pick(/(결과|합격|선정|선발)[^\n]{0,8}(발표|통보|안내)|발표\s*(일|:|：)|지급\s*(일|시기|예정)|입금/, /\d/);
   const contactLine = pick(/문\s*의/, CONTACT);
   const band = /(\d{1,2})\s*(?:구간|분위)\s*이하/.exec(text);
-  const credits = /(\d{1,2})\s*학점\s*이상/.exec(text);
+  const credits = /(?<![\d.])(\d{1,2})\s*학점\s*이상/.exec(text);
 
   return {
     facts: {

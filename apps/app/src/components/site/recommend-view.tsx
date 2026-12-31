@@ -56,7 +56,7 @@ import {
   withoutReceived,
 } from "@/lib/manager-engine";
 import { withObject } from "@/lib/particle";
-import { screenText } from "@/lib/sentences";
+import { periodText, screenText } from "@/lib/sentences";
 import { sourceLinkText } from "@/lib/source-link";
 import { makeId, useManager } from "@/state/manager-store";
 import { layout } from "@/theme/tokens";
@@ -340,7 +340,7 @@ function ScholarshipCard({
       </div>
       <h3 id={titleId}>{screenText(item.name)}</h3>
       <p className="meta">
-        <Units text={`${item.org} · ${item.period || "기간 공고 확인"}`} />
+        <Units text={`${item.org} · ${periodText(item.period) || "기간 공고 확인"}`} />
       </p>
       {mine ? (
         <Amount text={mine.amount} note={mine.note} />
@@ -446,7 +446,7 @@ function ScholarshipDetailDialog({
         {item.verifiedNotice ? <span className="tag ok">검수 공고</span> : null}
       </div>
       <p className="meta">
-        <Units text={`${item.org} · ${item.period || "기간 공고 확인"}`} />
+        <Units text={`${item.org} · ${periodText(item.period) || "기간 공고 확인"}`} />
       </p>
       {item.amount ? <Amount text={item.amount} /> : null}
       {item.desc ? <Sentences className="desc" text={item.desc} /> : null}

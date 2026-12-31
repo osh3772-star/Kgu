@@ -33,6 +33,8 @@ export function clockKst(nowMs: number): string {
 
 /** 같은 학기가 있으면 바꾸고, 없으면 더한다. 최근 학기가 앞에 온다. */
 export function putTimetable(list: readonly Timetable[], item: Timetable): Timetable[] {
+  // 저장할 수 없는 시간표(기간이 뒤집힘)로 바꾸면 그 학기가 통째로 사라진다. 있던 것을 지킨다
+  if (parseTimetables([item]).length === 0) return [...list];
   return parseTimetables([item, ...list.filter((saved) => !sameTerm(saved, item))]);
 }
 

@@ -265,3 +265,10 @@ test("예시 시간표는 형식에 맞고 겹치지 않으며, 데모 학생은
   assert.equal(plan.timetableAiConsent, false);
   assert.equal(sanitizeReturnTo("/timetable"), "/timetable");
 });
+
+test("기간이 뒤집힌 시간표를 저장하려 해도 있던 시간표가 지워지지 않는다", () => {
+  const kept = { year: 2027, term: "1" as const, from: "2027-03-02", to: "2027-06-15", classes: [{ name: "운영체제", room: "", day: 1 as const, start: "09:00", end: "10:15" }] };
+  const list = putTimetable([], kept);
+  assert.equal(list.length, 1);
+  for (const from of ["2027-07-01", "2027-13-01"]) assert.deepEqual(putTimetable(list, { ...kept, from }), list);
+});

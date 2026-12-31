@@ -20,6 +20,7 @@ import {
 import { analyze, withAdmissionYear, withMajor, withoutReceived, type ManagerProfile } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
 import { prefersReducedMotion } from "@/lib/page-motion";
+import { isIncoming } from "@/lib/profile-rules";
 import { admissionYears } from "@/lib/school-term";
 import { EARNED_MAX } from "@/lib/student-plan";
 import { SMALL_WIDTH } from "@/lib/zipper";
@@ -134,6 +135,9 @@ export function StartView() {
   const step = STEPS[at] ?? "earned";
   const info = STEP[step];
   const year = Number(profile.year) || 0;
+  /** 입학 전이라 들은 학점을 물을 것이 없다 */
+  const incoming = isIncoming(profile, now ?? Date.now());
+  const maybeIncoming = !incoming && isIncoming({ ...profile, firstSem: true }, now ?? Date.now());
   const earnedNumber = earned === "" ? null : Math.min(EARNED_MAX, Number(earned));
 
   const go = (index: number): void => {
@@ -141,8 +145,7 @@ export function StartView() {
     setMoved((value) => value + 1);
   };
   /** 다음 질문으로. 세 번째를 마치면 답한 것으로 표시하고 끝 화면을 보여 준다 */
-  const next = (patch: Partial<ManagerProfile> = {}): void => {
-    const last = at === STEPS.length - 1;
+  const next = (patch: Partial<ManagerProfile> = {}, last = at === STEPS.length - 1): void => {
     if (last) {
       if (startedAt.current !== null) {
         const seconds = Math.max(1, Math.round((performance.now() - startedAt.current) / 1000));
@@ -154,7 +157,7 @@ export function StartView() {
     } else if (Object.keys(patch).length > 0) {
       setProfile(patch);
     }
-    go(at + 1);
+    go(last ? STEPS.length : at + 1);
   };
 
   const submitMajor = (picked: string = major): void => {
@@ -394,8 +397,8 @@ export function StartView() {
                   </button>
                 ) : null}
                 {step === "year" ? (
-                  <button type="button" className="z-btn z-n" disabled={year === 0} onClick={() => next()}>
-                    다음
+                  <button type="button" className="z-btn z-n" disabled={year === 0} onClick={() => (incoming ? next({}, true) : next())}>
+                    {incoming ? "결과 보기" : "다음"}
                   </button>
                 ) : null}
                 {step === "earned" ? (
@@ -403,6 +406,11 @@ export function StartView() {
                     <button type="submit" className="z-btn z-n" disabled={earnedNumber === null}>
                       결과 보기
                     </button>
+                    {maybeIncoming ? (
+                      <button type="button" className="z-skipq" onClick={() => next({ firstSem: true })}>
+                        아직 입학 전이에요
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="z-skipq"

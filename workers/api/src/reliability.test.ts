@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { alertOperator } from "./alert.ts";
 import { backupFile, BACKUP_TABLES, listBackups, NOT_BACKED_UP, restoreStudents, runBackup } from "./backup.ts";
 import { CRONS } from "./crons.ts";
+import { groundDate, groundTarget } from "./extract.ts";
+import { readClientIp } from "./guard.ts";
 import worker, { type Env } from "./index.ts";
 import { sendDueReminders } from "./reminders.ts";
 
@@ -78,7 +80,7 @@ test("하루치를 통째로 복사하고 14일 뒤 저절로 지워지게 한�
   const done = await runBackup(env(kv), fetchFn, NOW);
   assert.equal(done?.day, DAY);
   assert.equal(done?.rows["manager_states"], 230);
-  assert.deepEqual([...items.keys()].filter((key) => key.includes("manager_states")), [1, 2, 3].map((page) => `row/${DAY}/manager_states/${page}`));
+  assert.deepEqual([...items.keys()].filter((key) => key.includes("manager_states")), [1, 2, 3].map((page) => `row/${done?.run}/manager_states/${page}`));
   assert.ok([...items.values()].every(({ ttl }) => ttl === 14 * 86_400));
 
   const file = JSON.parse(await new Response(await backupFile(kv, DAY)).text()) as { tables: Record<string, unknown[][]> };
@@ -151,7 +153,9 @@ test("마감 알림을 보낸 기기는 적어 두고, 꺼진 기기는 지우�
   assert.deepEqual(result, { sent: 2, gone: 1, failed: 1 });
   assert.deepEqual(calls, [
     `POST rpc/push_due {"p_day":"${DAY}","p_limit":20}`,
-    `PATCH push_devices?id=in.(${ANN},44444444-1111-4111-8111-111111111111) {"last_sent_on":"${DAY}"}`,
+    // 보내기 전에 모두 적고, 잠깐 끊긴 기기만 지운다
+    `PATCH push_devices?id=in.(${ANN},${BEN},${GONE},44444444-1111-4111-8111-111111111111) {"last_sent_on":"${DAY}"}`,
+    `PATCH push_devices?id=in.(${GONE}) {"last_sent_on":null}`,
     `DELETE push_devices?id=in.(${BEN}) `,
   ]);
   assert.equal(await sendDueReminders({ SUPABASE_URL: BASE, SUPABASE_SERVICE_ROLE_KEY: "k" }, fetchFn, NOW), null);
@@ -179,4 +183,65 @@ test("자동 실행 시각은 wrangler.jsonc에 적힌 것과 같고, 시각마�
     console.log = real.log;
     console.error = real.error;
   }
+});
+
+test("같은 날 다시 백업하다 멈추거나 정보가 지워진 뒤에 눌러도 아침 백업으로 되살릴 수 있다", async () => {
+  const { kv } = fakeKv();
+  const morning = [student(ANN, "3.1"), student(BEN, "3.2")];
+  await runBackup(env(kv), fakeDb([ANN, BEN], morning).fetchFn, NOW);
+  await assert.rejects(runBackup(env(kv), fakeDb([ANN, BEN], [student(ANN, "9")], "schedules").fetchFn, NOW + 60_000), /schedules 500/);
+  await assert.rejects(runBackup(env(kv), fakeDb([ANN, BEN], []).fetchFn, NOW + 120_000), /kept the earlier backup/);
+  const now = fakeDb([ANN, BEN], []);
+  assert.deepEqual(await restoreStudents(env(kv), DAY, null, now.fetchFn), { restored: 2, left: 0 });
+  assert.deepEqual(now.students, morning);
+});
+
+test("보낼 수 없는 기기가 앞을 막지 않고, 적는 일이 실패하면 보내지 않는다", async () => {
+  const good = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
+  const devices = Array.from({ length: 41 }, (_, at) => ({ id: `${String(at).padStart(8, "0")}-1111-4111-8111-111111111111`, path: at < 20 ? "refuse" : "ok", key: at >= 20 && at < 40 ? "B".repeat(87) : good, sent: null as string | null }));
+  let [pushes, broken] = [0, false];
+  const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.host === "fcm.googleapis.com") {
+      if (url.pathname === "/refuse") return new Response(null, { status: 403 });
+      pushes += 1;
+      return new Response(null, { status: 201 });
+    }
+    if (url.pathname.endsWith("push_due")) {
+      return Response.json(devices.filter((item) => item.sent !== DAY).slice(0, 20).map((item) => ({ device_id: item.id, endpoint: `https://fcm.googleapis.com/${item.path}`, p256dh: item.key, auth: "BTBZMqHH6r4Tts7J_aSIgg", items: [{ day: DAY, end: "2027-01-07", title: "국가장학금 2차", event: false }] })));
+    }
+    if (broken) return new Response(null, { status: 503 });
+    const ids = decodeURIComponent(url.search);
+    for (const item of [...devices]) {
+      if (!ids.includes(item.id)) continue;
+      if (init?.method === "DELETE") devices.splice(devices.indexOf(item), 1);
+      else item.sent = (JSON.parse(String(init?.body)) as { last_sent_on: string | null }).last_sent_on;
+    }
+    return new Response(null, { status: 204 });
+  }) as typeof fetch;
+  const run = () => sendDueReminders({ SUPABASE_URL: BASE, SUPABASE_SERVICE_ROLE_KEY: "k", ...PUSH }, fetchFn, NOW);
+  broken = true;
+  await assert.rejects(run());
+  assert.equal(pushes, 0);
+  broken = false;
+  for (let time = 0; time < 5; time += 1) await run();
+  assert.equal(pushes, 1, "마흔한 번째 기기가 한 번만 받는다");
+  assert.equal(devices.length, 21, "거절당한 기기는 지우지 않고, 열쇠가 망가진 기기만 지운다");
+});
+
+test("IPv6는 한 집을 한 사람으로 세고, IPv4는 그대로 센다", () => {
+  const ip = (value: string) => readClientIp(new Request("https://a.test", { headers: { "cf-connecting-ip": value } }));
+  assert.equal(ip("2001:0db8:0001:0002:aaaa::1"), ip("2001:db8:1:2:ffff:1:2:3"));
+  assert.notEqual(ip("2001:db8:1:2::1"), ip("2001:db8:1:3::1"));
+  assert.equal(ip("2001:db8::1"), "2001:db8:0:0::/64");
+  assert.equal(ip("203.0.113.7"), "203.0.113.7");
+});
+
+test("공지에 흔한 줄여 쓴 날짜와 평점이 근거로 인정된다", () => {
+  const source = "신청 기간: 2027. 1. 4.(월) ~ 15.(금) 17:00 / 평점 3.50/4.5 이상";
+  assert.equal(groundDate("2027-01-15T17:00:00+09:00", source), "2027-01-15T17:00:00+09:00");
+  assert.equal(groundDate("2027-01-16T17:00:00+09:00", source), null);
+  assert.equal(groundDate("2027-02-15T17:00:00+09:00", source), null);
+  assert.deepEqual(groundTarget({ minGpa: 3.5, gpaScale: "4.5" }, source), { minGpa: 3.5, gpaScale: "4.5" });
+  assert.deepEqual(groundTarget({ minGpa: 3 }, source), {});
 });

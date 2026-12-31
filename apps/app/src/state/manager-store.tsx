@@ -158,8 +158,22 @@ export type ProfilePatch = Partial<ManagerProfile> | ((now: ManagerProfile) => P
 
 const ManagerStoreContext = createContext<ManagerStoreValue | null>(null);
 
+/**
+ * 앱 안에 넣은 웹 화면에서 쓴다(docs/app-plan.md). 정보는 앱이 한 벌만 들고 있고, 이 화면은 받아서 보여 주고 고친 것을 돌려준다.
+ * 화면마다 따로 저장하면 앱의 다른 화면과 말이 갈린다.
+ */
+export type HostStore = {
+  readonly state: ManagerState;
+  readonly save: (state: ManagerState) => void;
+  /** 앱에서 로그인했는지. 그러면 앱이 계정에 저장한다 */
+  readonly signedIn: boolean;
+  /** 앱 서류함의 목록. 파일은 앱에만 있다 */
+  readonly files: readonly VaultFileMeta[];
+};
+
 type Backend =
   | { readonly kind: "local"; readonly store: FileStore }
+  | { readonly kind: "host"; readonly store: FileStore }
   | {
       readonly kind: "account";
       readonly store: FileStore;
@@ -307,7 +321,7 @@ function errorText(error: unknown, fallback: string): string {
   return error instanceof RemoteStoreError ? error.message : fallback;
 }
 
-export function ManagerStoreProvider({ children }: { children: ReactNode }) {
+export function ManagerStoreProvider({ children, host }: { children: ReactNode; host?: HostStore }) {
   const [ready, setReady] = useState(false);
   const [state, setState] = useState<ManagerState>(DEFAULT_STATE);
   const [files, setFiles] = useState<readonly VaultFileMeta[]>([]);
@@ -331,6 +345,11 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
   const saveFailed = useRef(false);
   /** 계정을 열지 못했으면, 다시 열어 보는 함수 */
   const reopenAccount = useRef<(() => void) | null>(null);
+
+  const hostRef = useRef(host);
+  hostRef.current = host;
+  /** 앱과 이 화면이 마지막으로 주고받은 상태 */
+  const hostBase = useRef<ManagerState | null>(null);
 
   const { updateProfile: updateCalendarProfile, schedules: serverSchedules } = useAppStore();
   const calendarSync = useRef(updateCalendarProfile);
@@ -548,6 +567,19 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
       }
     };
 
+    const given = hostRef.current;
+    if (given) {
+      const gen = ++generation.current;
+      void localFileStore().then((store) => {
+        if (generation.current !== gen) return;
+        hostBase.current = given.state;
+        show({ kind: "host", store }, given.state, given.files, null);
+      });
+      return () => {
+        generation.current += 1;
+      };
+    }
+
     const client = getSupabase();
     if (!client) {
       void openLocal(++generation.current);
@@ -580,9 +612,33 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
     };
   }, [change, notify]);
 
+  // 앱의 다른 화면이나 다른 기기에서 바뀐 것을 받는다. 그사이 여기서 고친 칸은 지킨다
+  const hostState = host?.state;
+  const hostFiles = host?.files;
+  const signedInApp = host?.signedIn === true;
+  useEffect(() => {
+    const base = hostBase.current;
+    if (!hostState || !base || hostState === base) return;
+    hostBase.current = hostState;
+    change((mine) => rebaseState(base, mine, hostState));
+  }, [change, hostState]);
+  useEffect(() => {
+    if (hostFiles) setFiles(hostFiles);
+  }, [hostFiles]);
+
   useEffect(() => {
     const backend = backendRef.current;
     if (!ready || !backend) return undefined;
+    if (backend.kind === "host") {
+      // 앱이 보낸 것을 방금 합쳤으면 화면에 그려진 state는 한발 늦다. 늘 최신인 stateRef를 보낸다
+      const mine = stateRef.current;
+      // 앱이 되돌려 준 내 수정에 다시 답하면 끝없이 주고받는다
+      if (JSON.stringify(mine) !== JSON.stringify(hostBase.current)) {
+        hostBase.current = mine;
+        hostRef.current?.save(mine);
+      }
+      return undefined;
+    }
     if (backend.kind === "local") {
       localBase.current = state;
       writeText(STORAGE_KEY, JSON.stringify(state));
@@ -685,7 +741,7 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
     };
     return {
       ready,
-      signedIn: storage === "account",
+      signedIn: storage === "account" || signedInApp,
       state,
       catalog,
       files: myFiles,
@@ -983,6 +1039,7 @@ export function ManagerStoreProvider({ children }: { children: ReactNode }) {
     files,
     myFiles,
     storage,
+    signedInApp,
     toast,
     accountDown,
     saveError,

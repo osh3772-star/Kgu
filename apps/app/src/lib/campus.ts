@@ -3,6 +3,7 @@
  * 브라우저·React에 기대지 않는 순수 함수만 둔다(node --test로 검사).
  */
 
+import type { StudentPlan } from "./student-plan.ts";
 import { findKguDepartment } from "@kgu/scholarship-data/departments";
 import {
   coreRequirementFor,
@@ -59,7 +60,7 @@ import {
 import { activeLangs, estimateType1, estimateType2, man, MIRAE_TYPE1_HREF, type1Items } from "./mirae-jobkki.ts";
 import { kstDay, todayKst, type CalendarEvent } from "./month-grid.ts";
 import { objectParticle } from "./particle.ts";
-import { secondMajorOf } from "./profile-rules.ts";
+import { isIncoming, secondMajorOf } from "./profile-rules.ts";
 import { applyTerm } from "./school-term.ts";
 import { jobSourceUrl } from "./source-link.ts";
 
@@ -695,7 +696,8 @@ function kstTime(iso: string | null): string {
   return match;
 }
 
-function untilText(iso: string | null): string {
+/** "18시까지", "23시 30분까지". 하루가 끝나는 시각이면 그냥 "까지" */
+export function untilText(iso: string | null): string {
   const time = kstTime(iso);
   if (!time || time === "23:59" || time === "00:00") return "까지";
   const [hour = "", minute = ""] = time.split(":");
@@ -722,9 +724,9 @@ function fromSchedule(item: CalendarScheduleItem): CampusDate | null {
   };
 }
 
-/** 휴학생에게 기말 성적을, 재학생에게 복학 신청을 챙기라고 하지 않는다 */
-function isForStatus(item: FixedDate, profile: ManagerProfile | null): boolean {
-  return !profile || !item.only || item.only.includes(profile.status);
+/** 휴학생에게 기말 성적을, 재학생에게 복학 신청을, 아직 입학 전인 신입생에게 재학생 등록을 챙기라고 하지 않는다 */
+function isForStatus(item: FixedDate, profile: ManagerProfile | null, nowMs: number): boolean {
+  return !profile || !item.only || item.only.includes(isIncoming(profile, nowMs) ? "신입" : profile.status);
 }
 
 /** 검수된 일정과 학사일정을 한 줄로 세운다. 내 정보와 맞지 않는 일정은 뺀다. evaluations는 장학금 목록이 쓴 판정이다. */
@@ -732,17 +734,18 @@ export function buildDates(
   schedules: readonly CalendarScheduleItem[],
   profile: ManagerProfile | null,
   evaluations: readonly Evaluation[] | null = null,
+  nowMs: number = Date.now(),
 ): CampusDate[] {
   const bracket = profile ? effectiveBracket(profile) : null;
   const picked = schedules.flatMap((item): CampusDate[] => {
     if (item.status !== "verified") return [];
-    const sureness = surenessOf(item, profile, evaluations, new Date().toISOString());
+    const sureness = surenessOf(item, profile, evaluations, new Date(nowMs).toISOString());
     if (sureness === null) return [];
     const date = fromSchedule(item);
     return date ? [{ ...date, sureness }] : [];
   });
   const grant = grantSureness(evaluations);
-  const fixed = FIXED_DATES.filter((item) => isForStatus(item, profile) && !(item.grant && (grant === null || (bracket !== null && bracket > 9)))).map((item): CampusDate =>
+  const fixed = FIXED_DATES.filter((item) => isForStatus(item, profile, nowMs) && !(item.grant && (grant === null || (bracket !== null && bracket > 9)))).map((item): CampusDate =>
     item.grant && grant !== null ? { ...item, sureness: grant } : item,
   );
   return [...picked, ...fixed].sort((a, b) => a.to.localeCompare(b.to)); // 같은 날이면 받은 순서 그대로
@@ -752,8 +755,8 @@ export function buildDates(
  * 일정 캘린더의 달력에 공고와 같이 올릴 날(학사일정, 국가장학금 서류).
  * 내 대학생활의 달력과 같은 목록(buildDates)을 쓴다. 따로 고르면 한쪽 달력에만 있는 날이 생긴다.
  */
-export function fixedEvents(profile: ManagerProfile | null, evaluations: readonly Evaluation[] | null): CalendarEvent[] {
-  return buildDates([], profile, evaluations).map((date) => ({
+export function fixedEvents(profile: ManagerProfile | null, evaluations: readonly Evaluation[] | null, nowMs: number = Date.now()): CalendarEvent[] {
+  return buildDates([], profile, evaluations, nowMs).map((date) => ({
     id: date.id,
     title: date.title,
     label: date.kind === "academic" ? "학사 일정" : KIND_LABELS.national_scholarship,
@@ -816,6 +819,30 @@ function roundId(id: string, deadline: string): string {
 }
 /** 회차를 적기 전에 누른 "다 했어요"는 모두 이 회차의 것이다 */
 const OLD_ROUND = "@2027-1";
+
+/** "다 했어요"를 누른 일인지. 회차를 적기 전에 누른 것도 알아본다 */
+function doneIn(done: ReadonlySet<string>, id: string): boolean {
+  return done.has(id) || (id.endsWith(OLD_ROUND) && done.has(id.slice(0, -OLD_ROUND.length)));
+}
+
+/** 이 장학금이 할 일에서 갖는 이름표. 공고로 올라온 것은 공고 번호, 나머지는 카드와 회차다 */
+export function todoIdsOf(card: Pick<Scholarship, "id" | "deadline" | "scheduleIds">): string[] {
+  return [
+    ...(card.scheduleIds ?? (card.id.startsWith("sched_") ? [card.id.slice("sched_".length)] : [])),
+    ...(card.deadline ? [roundId(`card:${card.id}`, card.deadline)] : []),
+  ];
+}
+
+/** 할 일에서 이번 신청을 "다 했어요"로 끝냈는지 */
+export function isTicked(card: Pick<Scholarship, "id" | "deadline" | "scheduleIds">, plan: Pick<StudentPlan, "done">): boolean {
+  const done = new Set(plan.done);
+  return todoIdsOf(card).some((id) => doneIn(done, id));
+}
+
+/** 준비함에 직접 적은 마감일의 할 일을 "다 했어요"로 끝냈는지 */
+export function isPrepTicked(box: Pick<Prepared, "id" | "deadline">, plan: Pick<StudentPlan, "done">): boolean {
+  return doneIn(new Set(plan.done), roundId(`prep:${box.id}`, box.deadline));
+}
 
 const DOING = /(신청|신고|등록|접수|동의|확인)$/;
 
@@ -961,7 +988,7 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
 
   const grant = grantSureness(evaluations);
   for (const item of FIXED_DATES) {
-    if (!isForStatus(item, profile) || (item.grant && grant === null)) continue;
+    if (!isForStatus(item, profile, nowMs) || (item.grant && grant === null)) continue;
     if (!item.todo || (item.grant && bracket !== null && bracket > 9) || (item.course && left <= 0)) continue;
     const last = nextCourses[nextCourses.length - 1] ?? "";
     const many = nextCourses.length > 2;
@@ -1058,8 +1085,7 @@ export function buildTodos({ profile, schedules, evaluations, prepared, nameOf, 
   }
 
   const done = new Set(plan.done);
-  const isDone = ({ id }: Todo): boolean => done.has(id) || (id.endsWith(OLD_ROUND) && done.has(id.slice(0, -OLD_ROUND.length)));
-  const marked = all.map((item): Todo => (isDone(item) ? { ...item, group: "done", hot: false } : item));
+  const marked = all.map((item): Todo => (doneIn(done, item.id) ? { ...item, group: "done", hot: false } : item));
   const pick = (group: TodoGroup): Todo[] =>
     marked
       .filter((item) => item.group === group)

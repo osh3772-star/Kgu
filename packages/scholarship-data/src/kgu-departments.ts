@@ -816,7 +816,17 @@ export function findKguDepartment(major: string): KguDepartment | null {
   return key ? (DEPT_BY_KEY.get(key) ?? null) : null;
 }
 
-/** 검색어로 학과명·단과대학·학부·별칭을 찾는다. 비어 있으면 전체 목록을 돌려준다. 정확 일치·앞글자 일치를 먼저 둔다. */
+/** "컴공"이 "컴퓨터공학전공"의 글자를 차례로 따온 줄임말인지. 앞에서부터 줄였으면 0, 가운데부터면 1, 아니면 null */
+function shortenedFrom(name: string, key: string): 0 | 1 | null {
+  let at = -1;
+  for (const letter of key) {
+    at = name.indexOf(letter, at + 1);
+    if (at < 0) return null;
+  }
+  return name.startsWith(key.charAt(0)) ? 0 : 1;
+}
+
+/** 검색어로 학과명·단과대학·학부·별칭을 찾는다. 비어 있으면 전체 목록을 돌려준다. 정확 일치·앞글자 일치를 먼저 두고, 하나도 없으면 줄임말로 본다. */
 export function searchKguDepartments(query: string): readonly KguDepartment[] {
   const key = normalizeDeptKey(query);
   if (!key) return KGU_DEPARTMENTS;
@@ -840,6 +850,12 @@ export function searchKguDepartments(query: string): readonly KguDepartment[] {
     }
     if (rank >= 0) ranked.push({ rank, index, dept });
   });
+  if (ranked.length === 0 && key.length >= 2) {
+    KGU_DEPARTMENTS.forEach((dept, index) => {
+      const rank = shortenedFrom(normalizeDeptKey(dept.name), key);
+      if (rank !== null) ranked.push({ rank, index, dept });
+    });
+  }
   return ranked.sort((a, b) => a.rank - b.rank || a.index - b.index).map((item) => item.dept);
 }
 

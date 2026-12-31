@@ -7,7 +7,8 @@
 export type PushTarget = { readonly endpoint: string; readonly p256dh: string; readonly auth: string };
 export type PushKeys = { readonly publicKey: string; readonly privateKey: string };
 /** gone: 알림을 껐거나 브라우저를 지워 다시 보낼 수 없는 기기 */
-export type PushResult = "sent" | "gone" | "failed";
+/** refused: 알림 서버가 받지 않겠다고 했다. 다시 보내도 같으니 오늘은 그만두고, 우리 열쇠 탓일 수 있어 기기는 지우지 않는다 */
+export type PushResult = "sent" | "gone" | "refused" | "failed";
 
 const TIMEOUT_MS = 8_000;
 /** 기기가 꺼져 있으면 이만큼 맡아 둔다. 마감 알림은 하루가 지나면 틀린 말이 된다 */
@@ -96,6 +97,9 @@ export function pushSender(keys: PushKeys, contact: string, fetchFn: typeof fetc
   const signatures = new Map<string, Promise<string>>();
   return async (target, message) => {
     if (!isPushEndpoint(target.endpoint)) return "gone";
+    // 열쇠가 망가진 기기에는 영영 보낼 수 없다. 남겨 두면 다른 사람 차례를 막는다
+    const body = await encryptPush(target, message).catch(() => null);
+    if (!body) return "gone";
     try {
       const { origin } = new URL(target.endpoint);
       const signature = signatures.get(origin) ?? signPush(origin, keys, contact, nowMs);
@@ -109,11 +113,12 @@ export function pushSender(keys: PushKeys, contact: string, fetchFn: typeof fetc
           ttl: String(TTL_SEC),
           urgency: "normal",
         },
-        body: await encryptPush(target, message),
+        body,
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (response.ok) return "sent";
-      return response.status === 404 || response.status === 410 ? "gone" : "failed";
+      if (response.status === 404 || response.status === 410) return "gone";
+      return response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429 ? "refused" : "failed";
     } catch {
       return "failed";
     }

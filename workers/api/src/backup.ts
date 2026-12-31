@@ -6,7 +6,8 @@ import { readSupabaseRestConfig, type StoreEnv } from "./store.ts";
 /**
  * 매일 새벽 DB의 표를 Cloudflare KV에 복사해 둔다. Supabase 무료 요금제에는 자동 백업이 없다.
  * - 읽은 글자를 그대로 넣는다. 다시 쓰지 않으니 나중에 생긴 열도 빠지지 않는다.
- * - 열쇠는 `row/<날짜>/<표>/<쪽>`이고, 모두 넣은 뒤에만 `day/<날짜>`를 적는다. 이것이 있는 날만 온전한 백업이다.
+ * - 열쇠는 `row/<날짜와 시각>/<표>/<쪽>`이고, 모두 넣은 뒤에만 `day/<날짜>`를 적는다. 이것이 있는 날만 온전한 백업이다.
+ * - 같은 날 다시 하면 새 자리에 담는다. 도중에 멈춰도 아침에 한 백업은 그대로다. 학생 정보가 반보다 줄었으면 바꾸지 않는다.
  * - 14일이 지나면 KV가 저절로 지운다. 탈퇴한 사람의 정보도 그때 사라진다(처리방침 8번).
  * - 서류함 파일은 넣지 않는다. 민감한 서류를 한 벌 더 두지 않으려는 것이고, 원본은 학생이 갖고 있다.
  */
@@ -83,14 +84,18 @@ export async function runBackup(env: BackupEnv, fetchFn: typeof fetch, nowMs: nu
   if (!rest) return null;
   if (!env.KV) throw new Error("KV is not connected");
   const day = kstDateStr(nowMs);
+  const run = `${day}T${new Date(nowMs).toISOString().slice(11, 19).replaceAll(":", "")}`;
   const rows: Record<string, number> = {};
   for (const source of SOURCES) {
     for await (const { page, total, body } of readPages(rest, source, fetchFn)) {
       rows[source.name] = total;
-      await env.KV.put(`row/${day}/${source.name}/${page}`, body, { expirationTtl: KEEP_SEC });
+      await env.KV.put(`row/${run}/${source.name}/${page}`, body, { expirationTtl: KEEP_SEC });
     }
   }
-  const info = { at: new Date(nowMs).toISOString(), rows };
+  // 정보가 지워진 뒤에 "지금 백업"을 누르면, 되살릴 수 있는 아침 백업을 빈 것으로 바꾸게 된다
+  const before = (await findBackup(env.KV, day))?.rows["manager_states"] ?? 0;
+  if ((rows["manager_states"] ?? 0) * 2 < before) throw new Error(`manager_states dropped from ${before} to ${rows["manager_states"] ?? 0}; kept the earlier backup`);
+  const info = { at: new Date(nowMs).toISOString(), rows, run };
   await env.KV.put(`day/${day}`, JSON.stringify(info), { expirationTtl: KEEP_SEC, metadata: info });
   return { day, ...info };
 }
@@ -106,10 +111,10 @@ export async function listBackups(kv: KVNamespace): Promise<BackupDay[]> {
     .reverse();
 }
 
-async function* savedPages(kv: KVNamespace, day: string, name: string, total: number): AsyncGenerator<string> {
+async function* savedPages(kv: KVNamespace, { day, run = day, rows }: BackupDay, name: string): AsyncGenerator<string> {
   const size = name === USERS ? USERS_PER_PAGE : ROWS_PER_PAGE;
-  for (let page = 1; page <= Math.max(1, Math.ceil(total / size)); page += 1) {
-    const text = await kv.get(`row/${day}/${name}/${page}`);
+  for (let page = 1; page <= Math.max(1, Math.ceil((rows[name] ?? 0) / size)); page += 1) {
+    const text = await kv.get(`row/${run}/${name}/${page}`);
     if (text === null) throw new Error(`backup ${day} ${name}/${page} is missing`);
     yield text;
   }
@@ -127,11 +132,11 @@ export async function backupFile(kv: KVNamespace, day: string): Promise<Readable
   async function* text(info: BackupDay): AsyncGenerator<string> {
     yield `{"day":${JSON.stringify(info.day)},"at":${JSON.stringify(info.at)},"tables":{`;
     let first = true;
-    for (const [name, total] of Object.entries(info.rows)) {
+    for (const name of Object.keys(info.rows)) {
       yield `${first ? "" : ","}${JSON.stringify(name)}:[`;
       first = false;
       let page = 0;
-      for await (const body of savedPages(kv, info.day, name, total)) yield (page++ === 0 ? "" : ",") + body;
+      for await (const body of savedPages(kv, info, name)) yield (page++ === 0 ? "" : ",") + body;
       yield "]";
     }
     yield "}}";
@@ -164,7 +169,7 @@ export async function restoreStudents(env: BackupEnv, day: string, userId: strin
 
   let restored = 0;
   let left = 0;
-  for await (const text of savedPages(env.KV, day, "manager_states", backup.rows["manager_states"] ?? 0)) {
+  for await (const text of savedPages(env.KV, backup, "manager_states")) {
     const saved = studentRowsSchema.parse(JSON.parse(text)).filter((row) => userId === null || row.user_id === userId);
     const rows = saved.filter((row) => accounts.has(row.user_id));
     left += saved.length - rows.length;

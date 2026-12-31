@@ -182,8 +182,8 @@ export type FixedDate = {
   readonly course?: boolean;
   /** 국가장학금 대상(9구간 이하)에게만 보여 준다 */
   readonly grant?: boolean;
-  /** 이 학적의 학생에게만 보여 준다. 없으면 모두 */
-  readonly only?: readonly AcademicStatus[];
+  /** 이 학적의 학생에게만 보여 준다. 없으면 모두. "신입"은 합격했지만 아직 입학하지 않은 학생이다 */
+  readonly only?: readonly (AcademicStatus | "신입")[];
 };
 
 export const FIXED_DATES: readonly FixedDate[] = [
@@ -255,6 +255,7 @@ export const FIXED_DATES: readonly FixedDate[] = [
     sourceUrl: ACADEMIC_URL,
     todo: true,
     course: true,
+    only: ["재학", "휴학", "졸업예정"],
   },
   {
     id: "register-2027-1",
@@ -266,6 +267,19 @@ export const FIXED_DATES: readonly FixedDate[] = [
     sourceUrl: ACADEMIC_URL,
     todo: true,
     course: true,
+    only: ["재학", "휴학", "졸업예정"],
+  },
+  {
+    id: "register-new-2027-1",
+    title: "신입생 수강신청",
+    from: "2027-02-22",
+    to: "2027-02-23",
+    until: "까지",
+    kind: "academic",
+    sourceUrl: ACADEMIC_URL,
+    todo: true,
+    course: true,
+    only: ["신입"],
   },
   {
     id: "ceremony-2027-2",

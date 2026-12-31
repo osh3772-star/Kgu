@@ -2,14 +2,14 @@ import { findKguDepartment, normalizeDeptKey } from "@kgu/scholarship-data/depar
 import { courseKey } from "@kgu/scholarship-data/graduation";
 
 import type { ManagerProfile } from "./manager-engine.ts";
-import { currentTerm, gradedTerm } from "./school-term.ts";
+import { comingYear, currentTerm, gradedTerm } from "./school-term.ts";
 import type { StudentPlan } from "./student-plan.ts";
 
 /**
  * 내 정보에서 서로 맞물린 칸. 한쪽을 바꾸면 반대쪽도 같이 바뀐다.
  *
  * - 기초생활수급 ↔ 차상위 ↔ 지원구간(0구간)
- * - 입학 후 첫 학기(성적 없음) ↔ 직전학기 평점·이수학점, 졸업예정
+ * - 입학 후 첫 학기(성적 없음) ↔ 직전학기 평점·이수학점, 졸업예정, 1학년의 재학 학기 수
  * - 주전공 ↔ 복수전공(같은 학과일 수 없다)
  * - 들은 과목 ↔ 남은 과목
  *
@@ -50,8 +50,22 @@ function grew(before: string, after: string | undefined): boolean {
   return after !== undefined && before.trim() !== "" && Number(after) > Number(before);
 }
 
+/** 1학년이 두 학기째면 첫 학기일 수 없다. 2학년부터는 편입한 첫 학기일 수 있어 단정하지 않고 칸 아래에 묻는다 */
+function pastFirst(profile: Pick<ManagerProfile, "year" | "semesters">): boolean {
+  return profile.year === "1" && Number(profile.semesters) > 1;
+}
+
 const GRADE_KEYS = ["gpa", "credits", "firstSem"] as const;
 const STANDING_KEYS = ["year", "semesters", "status"] as const;
+
+/**
+ * 합격했지만 아직 입학하지 않은 신입생인지. 겨울에 "1학년, 첫 학기라 성적이 없다"고 답한 학생이다.
+ * 지난 3월에 들어온 1학년은 이때 이미 성적이 있다. 입학년도를 적었으면 그것도 맞아야 한다.
+ */
+export function isIncoming(profile: Pick<ManagerProfile, "firstSem" | "status" | "year" | "admissionYear">, nowMs: number): boolean {
+  const year = comingYear(nowMs);
+  return year !== null && profile.firstSem && profile.status === "재학" && profile.year === "1" && (profile.admissionYear === "" || profile.admissionYear === String(year));
+}
 
 /** 화면에서 바꾼 값을 넣고, 맞물린 칸을 같이 고친다 */
 export function applyProfilePatch(
@@ -73,11 +87,19 @@ export function applyProfilePatch(
     next.bracket = "";
   }
 
+  // 겨울에 "내년에 입학하는 1학년"이라고 답했으면 아직 성적이 있을 수 없다. 따로 묻지 않는다
+  const noGrades = next.gpa === "" && next.credits === "";
+  if ((patch.year || patch.admissionYear) && noGrades && next.admissionYear !== "" && isIncoming({ ...next, firstSem: true }, nowMs)) next.firstSem = true;
+
+  // 입학년도를 잘못 눌렀다가 고쳤으면, 저절로 켠 "첫 학기"도 거둔다
+  if (patch.firstSem === undefined && (patch.year !== undefined || patch.admissionYear !== undefined) && isIncoming(before, nowMs) && !isIncoming(next, nowMs)) next.firstSem = false;
+
   if (patch.firstSem) {
     next.gpa = "";
     next.credits = "";
     if (next.status === "졸업예정") next.status = "재학";
-  } else if (patch.gpa || patch.credits || next.status === "졸업예정" || grew(before.semesters, patch.semesters)) {
+    if (pastFirst(next)) next.semesters = "1";
+  } else if (patch.gpa || patch.credits || next.status === "졸업예정" || grew(before.semesters, patch.semesters) || pastFirst(next)) {
     next.firstSem = false;
   }
 
@@ -86,9 +108,14 @@ export function applyProfilePatch(
 
   if (patch.plan) next.plan = settlePlan(patch.plan, before.plan);
 
+  // 입학 전이면 들은 학점은 어림할 것 없이 0이다. 첫 학기가 끝나면 다시 모르는 것이 된다
+  const entering = isIncoming(next, nowMs) && !isIncoming(before, nowMs);
+  if (entering && next.plan.earned === null) next.plan = { ...next.plan, earned: 0, guessed: false };
+  else if (before.firstSem && !next.firstSem && !patch.plan && next.plan.earned === 0) next.plan = { ...next.plan, earned: null };
+
   // 언제 것인지 적어 두어야, 학기가 바뀐 뒤 옛 평점으로 판정하고 있다고 알려 줄 수 있다
   if (GRADE_KEYS.some((key) => next[key] !== before[key])) next.gradesTerm = gradedTerm(nowMs);
-  if (STANDING_KEYS.some((key) => next[key] !== before[key])) next.standingTerm = currentTerm(nowMs);
+  if (entering || STANDING_KEYS.some((key) => next[key] !== before[key])) next.standingTerm = isIncoming(next, nowMs) ? `${comingYear(nowMs)}-1` : currentTerm(nowMs);
   return next;
 }
 
@@ -100,7 +127,7 @@ export function settleProfile(profile: ManagerProfile): ManagerProfile {
     ...profile,
     nearPoor,
     bracket: profile.basic || nearPoor ? "0" : profile.bracket,
-    firstSem: profile.firstSem && !hasGrades && profile.status !== "졸업예정",
+    firstSem: profile.firstSem && !hasGrades && profile.status !== "졸업예정" && !pastFirst(profile),
     major2: secondMajorOf(profile),
     plan: settlePlan(profile.plan, null),
   };
@@ -153,6 +180,7 @@ export function profileHints(profile: ManagerProfile, nowMs: number): ProfileHin
     const usual = year >= 4 ? "7학기 이상" : `${year * 2 - 1}~${year * 2}학기`;
     if (!isUsualPair(year, semesters)) hints.semesters = `${year}학년은 보통 ${usual}예요. 편입하거나 학년이 늦어졌으면 그대로 두세요`;
   }
+  if (profile.firstSem && semesters > 1) hints.semesters = "아래에 첫 학기라고 표시돼 있어요. 편입한 첫 학기가 아니면 꺼 주세요";
   if (admission > 0 && year >= 1) {
     const schoolYear = Number(currentTerm(nowMs).slice(0, 4));
     const oldest = schoolYear - admission + 1;

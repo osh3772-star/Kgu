@@ -112,11 +112,21 @@ export function corsHeadersFor(
   };
 }
 
+/** IPv6는 한 집이 주소를 수없이 바꿔 쓸 수 있어, 한 집에 주는 단위(앞 네 마디)로 센다 */
+function sameHome(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head = "", tail] = ip.toLowerCase().split("::");
+  const front = head.split(":").filter(Boolean);
+  const back = (tail ?? "").split(":").filter(Boolean);
+  const groups = tail === undefined ? front : [...front, ...Array<string>(Math.max(0, 8 - front.length - back.length)).fill("0"), ...back];
+  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
 export function readClientIp(request: Request): string {
   const cfIp = request.headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp;
+  if (cfIp) return sameHome(cfIp);
   const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  if (forwarded) return forwarded;
+  if (forwarded) return sameHome(forwarded);
   return "unknown";
 }
 

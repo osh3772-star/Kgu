@@ -11,6 +11,7 @@ import {
   orderParts,
   submitText,
 } from "../src/lib/mirae-submit.ts";
+import { turnOf } from "../src/lib/pdf-merge.ts";
 
 const DEC = Date.parse("2026-12-03T12:00:00+09:00");
 const profile = (over: Partial<ManagerProfile>): ManagerProfile => ({ ...DEFAULT_PROFILE, ...over });
@@ -38,6 +39,7 @@ test("빈 칸은 자리표시로 남기고 빠진 항목을 알려 준다", () =
   const text = submitText(profile({ realName: "홍길동" }), DEC);
   assert.equal(text.subject, "홍길동_[학번]_미래잡끼 장학금 유형 I");
   assert.deepEqual(text.missing, ["캠퍼스", "학번", "학과·전공", "연락처", "현재 학년"]);
+  assert.deepEqual(text.field, { tab: "academic", field: "campus" }, "먼저 비어 있는 칸을 연다");
 });
 
 test("학기는 한국 시간 월로 정한다", () => {
@@ -100,4 +102,15 @@ test("PDF와 PNG를 순서대로 PDF 하나로 합친다", async () => {
   if (result.status === "ok") assert.equal(result.pages, 3);
   const bad = await mergeToPdf([{ name: "a.hwp", type: "", blob: new Blob(["x"]) }], () => import("pdf-lib"));
   assert.equal(bad.status, "error");
+});
+
+test("눕혀 저장된 휴대폰 사진이 몇 도 돌아 있는지 읽는다", () => {
+  const jpeg = (orientation: number, little: boolean): Uint8Array => {
+    const word = (value: number): number[] => (little ? [value & 255, value >> 8] : [value >> 8, value & 255]);
+    const long = (value: number): number[] => (little ? [...word(value), 0, 0] : [0, 0, ...word(value)]);
+    const tiff = [...(little ? [0x49, 0x49] : [0x4d, 0x4d]), ...word(42), ...long(8), ...word(1), ...word(0x0112), ...word(3), ...long(1), ...word(orientation), 0, 0, ...long(0)];
+    return Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xe1, 0, tiff.length + 8, 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff, 0xff, 0xda]);
+  };
+  for (const little of [true, false]) assert.deepEqual([1, 3, 6, 8].map((value) => turnOf(jpeg(value, little))), [0, 180, 90, 270]);
+  assert.equal(turnOf(Uint8Array.from([0xff, 0xd8, 0xff])), 0);
 });

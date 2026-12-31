@@ -52,7 +52,7 @@ export async function deleteMyAccount(
   } catch {
     return {
       ok: false,
-      message: "네트워크 오류로 탈퇴 요청을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+      message: "인터넷이 끊겨서 탈퇴하지 못했어요. 연결한 뒤 다시 눌러 주세요.",
     };
   }
 }

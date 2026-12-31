@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Dropdown } from "@/components/site/dropdown";
 import { NavLink } from "@/components/site/nav-link";
+import { infoHref } from "@/lib/campus";
 import type { ManagerProfile, VaultFileMeta } from "@/lib/manager-engine";
 import {
   defaultPart,
@@ -146,7 +147,7 @@ export function MiraeSubmitHelper({
       {text.missing.length > 0 ? (
         <p className="warnbar small">
           비어 있는 항목: {text.missing.join(", ")} — 하나라도 빠지면 접수가 안 돼요.{" "}
-          <NavLink href="/info">내 정보에서 채우기</NavLink>
+          <NavLink href={text.field ? infoHref(text.field) : "/info"}>내 정보에서 채우기</NavLink>
         </p>
       ) : null}
       <CopyRow label="받는 사람" value={SUBMIT_EMAIL} />

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkNotice, inventedParts, koreanDate, omittedFacts, periodText, readNoticeFacts, writeNoticeCopy, type NoticeItemKey } from "./notice-assist.ts";
+import { checkNotice, inventedParts, koreanDate, omittedFacts, parseTargetGrades, periodText, readNoticeFacts, writeNoticeCopy, type NoticeItemKey } from "./notice-assist.ts";
 import { AI_NOTICE_COPY_JSON_SCHEMA, aiNoticeCopySchema } from "./notice-copy.ts";
 
 const FULL = `[가상 공지] 2027학년도 1학기 도약 장학금
@@ -192,4 +192,20 @@ test("AI가 마감·조건·금액·문의처를 빠뜨리면 잡고, 표기만 
 test("AI 답 형식(zod)과 모델에 넘기는 형식이 같다", () => {
   assert.deepEqual(Object.keys(aiNoticeCopySchema.shape).sort(), [...AI_NOTICE_COPY_JSON_SCHEMA.required].sort());
   assert.deepEqual(Object.keys(aiNoticeCopySchema.shape.faqs.element.shape).sort(), [...AI_NOTICE_COPY_JSON_SCHEMA.properties.faqs.items.required].sort());
+});
+
+test("줄여 쓴 기간, 학년도와 다른 해, 이하와 제외를 바르게 읽는다", () => {
+  const period = (text: string) => { const { startDate, endDate, endTime } = readNoticeFacts(text); return [startDate, endDate, endTime]; };
+  assert.deepEqual(period("신청 기간: 2027년 1월 4일 ~ 15일"), ["2027-01-04", "2027-01-15", null]);
+  assert.deepEqual(period("신청 기간: 2027. 1. 4.(월) ~ 15.(금) 오후 5시"), ["2027-01-04", "2027-01-15", "17:00"]);
+  assert.deepEqual(period("2027학년도 1학기 장학생 모집\n신청 기간: 12. 21. ~ 1. 8."), ["2026-12-21", "2027-01-08", null]);
+  assert.deepEqual(period("2026학년도 2학기 장학생 모집\n신청 기간: 12. 1. ~ 12. 4."), ["2026-12-01", "2026-12-04", null]);
+  for (const name of ["2026학년도 도약 장학금", "2026학년도 제2학기 장학금", "2026학년도(2학기) 장학금", "2026학년도 동계 근로"]) {
+    assert.deepEqual(period(`${name}\n신청 기간: 12. 1. ~ 12. 4.`), ["2026-12-01", "2026-12-04", null], name);
+  }
+  assert.deepEqual(period("2027학년도 제1학기 장학금\n신청 기간: 12. 1. ~ 12. 4."), ["2026-12-01", "2026-12-04", null]);
+  assert.deepEqual(parseTargetGrades("3학년 이하"), [1, 2, 3]);
+  assert.deepEqual(parseTargetGrades("재학생(4학년 제외)"), [1, 2, 3]);
+  assert.deepEqual(parseTargetGrades("1~4학년 (1학년 제외)"), [2, 3, 4]);
+  assert.equal(readNoticeFacts("직전학기 3.5학점 이상").minCredits, null);
 });

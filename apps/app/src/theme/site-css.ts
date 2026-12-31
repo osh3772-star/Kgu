@@ -1,3 +1,4 @@
+import { RARE_HANGUL } from "./rare-hangul.ts";
 import { colors, fonts, layout } from "./tokens.ts";
 
 /**
@@ -29,6 +30,14 @@ export const SITE_CSS = `
   font-weight: 400 1000;
   font-style: normal;
   font-display: swap;
+}
+@font-face {
+  font-family: 'Wanted Sans Variable';
+  src: url('${fonts.bodyRareFile}') format('woff2');
+  font-weight: 400 1000;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: ${RARE_HANGUL};
 }
 :root {
   --font: ${fonts.family};
@@ -583,7 +592,7 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .mcal-day-btn.has-end { border-color: var(--no); }
 .mcal-day-btn:hover { border-color: var(--brand); }
 .mcal-day-btn.out { background: transparent; border-color: transparent; color: var(--muted); }
-.mcal-day-btn.out .num { opacity: .55; }
+.mcal-day-btn.out .num { opacity: .8; }
 .mcal-day-btn[aria-pressed=true] { border-color: var(--brand); box-shadow: inset 0 0 0 2px var(--brand); }
 .mcal-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .mcal-day-btn .num { margin-right: auto; font-size: 20px; font-weight: 700; line-height: 34px; font-variant-numeric: tabular-nums; }

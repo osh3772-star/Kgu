@@ -691,3 +691,16 @@ test("복수전공 학과의 필수과목도 남은 과목에 나오고, 들은 
   assert.equal(secondMajorPlan(both)?.name, "경영학전공");
   assert.equal(secondMajorPlan(student()), null);
 });
+
+test("아직 입학 전인 신입생에게는 재학생 일정 대신 신입생 수강신청을 알려 준다", () => {
+  const todosOf = (profile: ReturnType<typeof student>, day: string) => {
+    const { now, soon } = buildTodos({ profile, schedules: [], evaluations: [], prepared: [], nameOf: () => null, nowMs: Date.parse(`${day}T10:00:00+09:00`) });
+    return [...now, ...soon].map(({ id }) => id);
+  };
+  const fresh = student({ year: "1", firstSem: true, gpa: "", credits: "" });
+  assert.deepEqual(todosOf(fresh, "2027-01-02").filter((id) => /grade|enroll|wish/.test(id)), []);
+  assert.deepEqual(todosOf(fresh, "2027-02-22"), ["register-new-2027-1", "adjust-2027-1"]);
+  assert.deepEqual(todosOf(student({ year: "3" }), "2027-02-22"), ["enroll-2027-1", "adjust-2027-1"]);
+  const days = buildDates([], fresh, null, Date.parse("2027-01-02T10:00:00+09:00")).map(({ id }) => id);
+  assert.ok(days.includes("register-new-2027-1") && !days.includes("enroll-2027-1") && !days.includes("transfer-2027-1"));
+});

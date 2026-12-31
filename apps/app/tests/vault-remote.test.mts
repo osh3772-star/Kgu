@@ -221,6 +221,23 @@ test("그사이 다른 기기가 저장했으면 덮어쓰지 않고 null을 준
   await assert.rejects(saveRemoteState(failing.client, USER, DEFAULT_STATE, "v1"), RemoteStoreError);
 });
 
+test("이 버전이 모르는 새 칸은 지우지 않고 그대로 돌려보낸다", async () => {
+  const saved = { ...stateToRow(DEFAULT_STATE, USER), updated_at: "v1" };
+  const row = { ...saved, profile: { ...saved.profile, year: "3", newField: "새 칸", plan: { ...saved.profile.plan, newPlan: [1] } } };
+  const { client, calls } = fakeClient({ "manager_states.maybeSingle": { data: row, error: null } });
+  const loaded = await loadRemoteState(client, USER);
+  assert.ok(loaded);
+  assert.ok(!("newField" in loaded.state.profile), "화면에는 모르는 칸이 들어오지 않는다");
+  await saveRemoteState(client, USER, { ...loaded.state, profile: { ...loaded.state.profile, year: "4" } }, loaded.version);
+  const sent = calls.find((call) => call.op === "manager_states.update")?.args[0] as { profile: Record<string, unknown> & { plan: Record<string, unknown> } };
+  assert.deepEqual([sent.profile["year"], sent.profile["newField"], sent.profile.plan["newPlan"]], ["4", "새 칸", [1]]);
+
+  // 다른 사람으로 바뀌면 앞사람의 칸을 넘기지 않는다
+  await saveRemoteState(client, "다른 사람", DEFAULT_STATE, "v1");
+  const other = calls.filter((call) => call.op === "manager_states.update").at(-1)?.args[0] as { profile: Record<string, unknown> };
+  assert.ok(!("newField" in other.profile));
+});
+
 test("파일을 올리면 내 폴더에 본문을, 테이블에 정보를 넣는다", async () => {
   const { client, calls } = fakeClient();
   const store = remoteFileStore(client, USER);

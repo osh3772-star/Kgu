@@ -350,12 +350,28 @@ test("학년별 최소 이수학점(1~3학년 17 / 4학년 11)과 학과·계열
 test("학기·연간 반복 장학금의 '이미 받았어요'는 다음 주기에 자동으로 다시 추천된다", () => {
   const nat1 = byId("nat1");
   const key = receivedKey(nat1, NOW);
-  assert.equal(key, "nat1__2027-01-07");
+  assert.equal(key, "nat1__2027-1");
   assert.equal(isReceivedActive(nat1, [key], NOW), true);
   assert.equal(withoutReceived([nat1], [key], NOW).length, 0);
   const afterDeadline = Date.parse("2027-01-08T12:00:00+09:00");
-  assert.equal(isReceivedActive(nat1, [key], afterDeadline), false);
-  assert.equal(withoutReceived([nat1], [key], afterDeadline).length, 1);
+  assert.equal(isReceivedActive(nat1, [key], afterDeadline), true, "같은 학기에 다시 재촉하지 않는다");
+  // 같은 학기의 2차는 이미 받은 것이고, 다음 학기의 신청은 새것이다
+  const at = (day: string): number => Date.parse(`${day}T12:00:00+09:00`);
+  assert.equal(isReceivedActive({ ...nat1, deadline: "2027-02-25" }, [key], at("2027-02-05")), true);
+  assert.equal(isReceivedActive({ ...nat1, deadline: "2027-06-20" }, [key], at("2027-05-25")), false);
+  assert.equal(isReceivedActive(nat1, [key], at("2027-04-02")), false, "다음 신청을 준비할 때가 되면 다시 보인다");
+  const late = receivedKey(nat1, at("2027-02-10"));
+  assert.equal(late, "nat1__2027-1", "마감 뒤에 눌러도 이번 학기 것이다");
+  // 신청과 신청 사이에 누른 것은 지난 것이다. 바로 숨지만, 새 신청이 열리면 다시 보인다
+  const gap = receivedKey(nat1, at("2027-04-10"));
+  assert.deepEqual([isReceivedActive(nat1, [gap], at("2027-04-10")), isReceivedActive({ ...nat1, deadline: "2027-06-20" }, [gap], at("2027-05-25"))], [true, false]);
+  const autumn = receivedKey({ ...nat1, deadline: "2026-06-20" }, at("2026-10-10"));
+  assert.equal(isReceivedActive(nat1, [autumn], at("2026-12-10")), false);
+  // 예전에 날짜로 적은 것도 알아본다
+  for (const old of ["nat1__2027-01-07", "nat1__2027-06-30"]) {
+    assert.equal(isReceivedActive(nat1, [old], at("2027-02-10")), true, old);
+    assert.equal(isReceivedActive({ ...nat1, deadline: "2027-06-20" }, [old], at("2027-05-25")), false, old);
+  }
 
   const annual = { id: "ann1", recurring: "annual" as const, deadline: null };
   const annKey = receivedKey(annual, NOW);

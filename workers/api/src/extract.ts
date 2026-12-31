@@ -1,4 +1,4 @@
-import { readNoticeFacts, type AiCheck, type AiNoticeDraft, type ScheduleTarget } from "@kgu/shared";
+import { parseTargetGrades, readNoticeFacts, type AiCheck, type AiNoticeDraft, type ScheduleTarget } from "@kgu/shared";
 
 import {
   extractNoticeWithGemini,
@@ -90,23 +90,7 @@ export function validateExtractRequest(
   return { ok: true, data: { title, sourceUrl, rawText } };
 }
 
-function pad2(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-function buildKstIso(
-  year: number,
-  month: number,
-  day: number,
-  hour: number,
-  minute: number,
-): string | null {
-  if (month < 1 || month > 12 || day < 1 || day > 31) {
-    return null;
-  }
-  const iso = `${year}-${pad2(month)}-${pad2(day)}T${pad2(hour)}:${pad2(minute)}:00+09:00`;
-  return Number.isNaN(Date.parse(iso)) ? null : iso;
-}
+export { parseTargetGrades };
 
 function detectKind(text: string): ScheduleKind {
   if (/근로장려금|자녀장려금|종합소득세|국세청|홈택스/.test(text)) {
@@ -125,38 +109,11 @@ function extractDateRange(text: string): {
   startsAt: string | null;
   endsAt: string | null;
 } {
-  const fullRange = text.match(
-    /(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*일?(?:\s*\([월화수목금토일]\))?(?:\s*(\d{1,2})\s*[:시]\s*(\d{1,2})?)?\s*[~～\-]\s*(?:(20\d{2})\s*[.\-/년]\s*)?(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*일?(?:\s*\([월화수목금토일]\))?(?:\s*(\d{1,2})\s*[:시]\s*(\d{1,2})?)?/,
-  );
-
-  if (!fullRange) {
-    // "2026. 11. 24.(화) 09:00 ~"처럼 날짜 뒤에 점과 요일이 붙는 공문 표기. 시각이 없으면 AI 추출과 같은 값(09:00, 23:59)을 쓴다
-    const facts = readNoticeFacts(text);
-    return {
-      startsAt: facts.startDate ? `${facts.startDate}T${facts.startTime ?? "09:00"}:00+09:00` : null,
-      endsAt: facts.endDate ? `${facts.endDate}T${facts.endTime ?? "23:59"}:00+09:00` : null,
-    };
-  }
-
-  const startYear = Number(fullRange[1]);
-  const startMonth = Number(fullRange[2]);
-  const startDay = Number(fullRange[3]);
-  const startHour = fullRange[4] ? Number(fullRange[4]) : 9;
-  const startMin = fullRange[5] ? Number(fullRange[5]) : 0;
-
-  const endYear = fullRange[6]
-    ? Number(fullRange[6])
-    : Number(fullRange[7]) < startMonth
-      ? startYear + 1
-      : startYear;
-  const endMonth = Number(fullRange[7]);
-  const endDay = Number(fullRange[8]);
-  const endHour = fullRange[9] ? Number(fullRange[9]) : 18;
-  const endMin = fullRange[10] ? Number(fullRange[10]) : 0;
-
+  // 시각이 없으면 AI 추출과 같은 값(09:00, 23:59)을 쓴다
+  const facts = readNoticeFacts(text);
   return {
-    startsAt: buildKstIso(startYear, startMonth, startDay, startHour, startMin),
-    endsAt: buildKstIso(endYear, endMonth, endDay, endHour, endMin),
+    startsAt: facts.startDate ? `${facts.startDate}T${facts.startTime ?? "09:00"}:00+09:00` : null,
+    endsAt: facts.endDate ? `${facts.endDate}T${facts.endTime ?? "23:59"}:00+09:00` : null,
   };
 }
 
@@ -170,46 +127,6 @@ function pickEvidenceQuote(rawText: string): string {
   );
   const chosen = prioritized ?? lines[0] ?? rawText.slice(0, 120);
   return chosen.length > 160 ? `${chosen.slice(0, 157)}...` : chosen;
-}
-
-/**
- * 공지 문장에서 대상 학년을 읽는다.
- * - 범위: "1~4학년", "1학년~4학년", "2-3학년" → [1,2,3,4] 등
- * - 나열: "1·2학년", "1, 2, 3학년" → [1,2] 등
- * - 이상: "3학년 이상" → [3,4] (4년제 기준)
- * - "2024학년도"처럼 연도로 쓴 숫자는 학년으로 보지 않는다.
- */
-export function parseTargetGrades(text: string): number[] | undefined {
-  const grades = new Set<number>();
-  const addRange = (from: number, to: number): void => {
-    const low = Math.min(from, to);
-    const high = Math.max(from, to);
-    for (let grade = low; grade <= high; grade += 1) {
-      grades.add(grade);
-    }
-  };
-
-  for (const match of text.matchAll(
-    /(?<!\d)([1-6])\s*(?:학년\s*)?[~～\-–]\s*([1-6])\s*학년(?!도)/g,
-  )) {
-    addRange(Number(match[1]), Number(match[2]));
-  }
-  for (const match of text.matchAll(
-    /(?<!\d)([1-6](?:\s*(?:학년\s*)?[·ㆍ,，、/]\s*[1-6])+)\s*학년(?!도)/g,
-  )) {
-    for (const digit of match[1]?.match(/[1-6]/g) ?? []) {
-      grades.add(Number(digit));
-    }
-  }
-  for (const match of text.matchAll(/(?<!\d)([1-6])\s*학년\s*이상/g)) {
-    const from = Number(match[1]);
-    addRange(from, Math.max(4, from));
-  }
-  for (const match of text.matchAll(/(?<!\d)([1-6])\s*학년(?!도)/g)) {
-    grades.add(Number(match[1]));
-  }
-
-  return grades.size > 0 ? [...grades].sort((a, b) => a - b) : undefined;
 }
 
 export function extractHeuristically(input: ExtractRequest): ExtractedDraft {
@@ -295,7 +212,7 @@ export function extractHeuristically(input: ExtractRequest): ExtractedDraft {
  */
 export function groundTarget(target: ScheduleTarget, source: string): ScheduleTarget {
   const kept: ScheduleTarget = { ...target };
-  const near = (value: number, unit: string) => new RegExp(`(?<![\\d.])${value}(?:\\.0+)?\\s*${unit}`).test(source);
+  const near = (value: number, unit: string) => new RegExp(`(?<![\\d.])${Number.isInteger(value) ? `${value}(?:\\.0+)?` : `${String(value).replace(".", "\\.")}0*`}\\s*${unit}`).test(source);
   if (kept.maxIncomeBand !== undefined && !near(kept.maxIncomeBand, "(?:구간|분위)") && !(kept.maxIncomeBand === 0 && /기초\s*생활|차상위/.test(source))) {
     delete kept.maxIncomeBand;
   }
@@ -321,7 +238,10 @@ export function groundTarget(target: ScheduleTarget, source: string): ScheduleTa
 export function groundDate(iso: string | null, source: string): string | null {
   const [, month, day] = /^\d{4}-(\d{2})-(\d{2})/.exec(iso ?? "") ?? [];
   if (!month || !day) return null;
-  return new RegExp(`(?<!\\d)0?${Number(month)}\\s*[.\\-/월]\\s*0?${Number(day)}(?!\\d)`).test(source) ? iso : null;
+  const written = new RegExp(`(?<!\\d)0?${Number(month)}\\s*[.\\-/월]\\s*0?${Number(day)}(?!\\d)`);
+  // "1. 4.(월) ~ 15.(금)"처럼 끝나는 날에 달을 다시 적지 않은 것
+  const dayOnly = new RegExp(`(?<!\\d)0?${Number(month)}\\s*[.\\-/월]\\s*\\d{1,2}(?!\\d)[^~～∼–—\\n]{0,25}[~～∼–—]\\s*0?${Number(day)}\\s*(?:일|\\.(?!\\s*\\d)|\\()`);
+  return written.test(source) || dayOnly.test(source) ? iso : null;
 }
 
 function toExtractedDraft(

@@ -67,12 +67,21 @@ export type StudentLimit = { readonly enrolled: boolean; readonly onLeave: boole
 const GRADUATE_SCHOOL = /(?:대학원생?|[석박]사|과정)\s*(?:재학생?|휴학생?)/g;
 /** 앞말과 "제외·지원 불가" 사이에 "지원 가능"이나 단서가 끼면 다른 이야기다 */
 const REFUSED = "(?:(?!가능|단,|다만)[^.※ㅇ○□■/]){0,40}?(?:제외|(?:지원|응시)\\s*불가)";
-const NO_ENROLLED = new RegExp(`재(?:학생|\\s*[·,]\\s*휴학생)${REFUSED}`);
-const NO_ON_LEAVE = new RegExp(`휴학생${REFUSED}`);
+const NO_ENROLLED = new RegExp(`재(?:학생|\\s*[·,]\\s*휴학생)${REFUSED}`, "g");
+const NO_ON_LEAVE = new RegExp(`휴학생${REFUSED}`, "g");
+
+/** 빼는 문장. "재학생(휴학생 제외)"의 제외는 괄호 안의 휴학생에게만 걸린다. "재학생(지원 불가)"는 재학생 이야기다 */
+function refusal(pattern: RegExp, body: string): string {
+  const found = [...body.matchAll(pattern)].map(([text]) => text).find((text) => {
+    const opened = text.lastIndexOf("(");
+    return opened <= text.lastIndexOf(")") || /^\(\s*(?:제외|지원|응시)/.test(text.slice(opened));
+  });
+  return found ?? "";
+}
 
 export function studentLimit(job: PostingText): StudentLimit {
   const body = bodyOf(job).replace(GRADUATE_SCHOOL, "");
-  const refused = NO_ENROLLED.exec(body)?.[0] ?? "";
+  const refused = refusal(NO_ENROLLED, body);
   // "학사 학위 소지자(졸업예정자 포함)"처럼 받아 준다는 말과 섞이지 않게, 빼는 문장 안에 있을 때만 센다
-  return { enrolled: refused !== "", onLeave: NO_ON_LEAVE.test(body), graduating: /졸업\s*예정자?\s*포함/.test(refused) };
+  return { enrolled: refused !== "", onLeave: refusal(NO_ON_LEAVE, body) !== "", graduating: /졸업\s*예정자?\s*포함/.test(refused) };
 }

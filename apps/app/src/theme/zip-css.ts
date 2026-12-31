@@ -797,7 +797,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
   .zip .z-jitem{grid-template-columns:minmax(0,1fr)}
   .zip .z-jitem-side{justify-items:start;width:100%}
     .zip .z-jsearch{width:100%;flex:1 1 100%}
-  .zip .z-jfilters .z-seg{width:100%} .zip .z-jfilters .z-seg button{flex:1 1 auto;padding:0 8px}
+  .zip .z-jfilters .z-seg{width:100%;gap:clamp(3px,1.6vw,6px)} .zip .z-jfilters .z-seg button{flex:1 1 auto;padding:0 clamp(5px,2.2vw,8px)}
   .zip .z-jmodal{padding:20px 18px}
   .zip .z-jai-sum{font-size:16px} .zip .z-jai-sum p:first-child{font-size:18px} .zip .z-jai-why{font-size:16px}
 }
@@ -953,7 +953,7 @@ html body .zip .z-whoami+.tmenu{margin-left:0}
   .zip .z-termfields{grid-template-columns:minmax(0,1fr)} .zip .z-termdates{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} .zip .z-termfields input{padding:0 6px 0 10px;font-size:16px}
   .zip .z-review-foot .z-jmade{margin-left:0}
   .zip .modal{padding:22px 18px} .zip .z-times input{padding:0 8px 0 12px;font-size:16px}
-  .zip .z-ttcard .z-jcard-head{flex-wrap:nowrap;align-items:center} .zip .z-ttcard .z-jcard-head .z-btn{min-height:46px;padding:0 16px;font-size:17px;white-space:nowrap}
+  .zip .z-ttcard .z-jcard-head{align-items:center} .zip .z-ttcard .z-jcard-head>:first-child{flex:1 1 0;min-width:min-content} .zip .z-ttcard .z-jcard-head .z-btn{min-height:46px;padding:0 16px;font-size:17px;white-space:nowrap}
 }
 /* 천과 지퍼의 색 */
 .zip .z-up,.zip .z-dn,.zip .z-cloth{fill:var(--fabric)} .zip .z-tu,.zip .z-td,.zip .z-tape{stroke:var(--tape)} .zip .z-su,.zip .z-sd{stroke:var(--seam)} .zip .z-eu,.zip .z-ed,.zip .z-teeth{stroke:var(--teeth)} .zip .z-edge{stroke:var(--deep)} .zip .z-shade{stroke:var(--lining-shade)}
@@ -1420,7 +1420,7 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-path ul{list-style:none;padding:0;margin-top:14px;display:grid;gap:8px}
 .zip .z-path ul button{width:100%;min-height:60px;display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;align-items:center;padding:9px 14px;border:0;border-radius:14px;background:rgba(255,255,255,.1);color:#fff;text-align:left;transition:background-color .15s}
 .zip .z-path ul strong{display:block;font-size:17px;font-weight:700;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
-.zip .z-path ul em b{font-weight:750;color:#FFC36E;white-space:nowrap}
+.zip .z-path ul em b{font-weight:750;color:#FFC36E;white-space:nowrap} .zip .z-path ul button[aria-pressed=true] em b{color:#FFDDA8}
 .zip .z-path ul .z-check-box{background:none;border-color:#fff}
 .zip .z-path ul button[aria-pressed=true]{background:rgba(255,255,255,.2)} .zip .z-path ul button[aria-pressed=true]>.z-check-box{background:var(--orange);border-color:var(--orange);color:var(--deep)}
 .zip .z-path .z-src{margin-top:8px;font-size:15px}
@@ -1445,4 +1445,7 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 /* 졸업요건에서 내 자격증이 쓰이는 곳, 내 정보로 저절로 채워진 영역 */
 .zip .z-grad-detail .z-grad-mine{margin-top:6px;font-weight:750;color:var(--deep)}
 .zip .z-grad-checklist button:disabled{cursor:default}
+/* 띄어쓰기 없이 긴 과목 이름, 접는 휴대폰의 바깥 화면(폭 280)과 아주 큰 글자 */
+.zip .z-pool-chips button{max-width:100%;overflow-wrap:anywhere}
+@media (max-width:480px){.zip .z-seg{flex-wrap:wrap}}
 `;

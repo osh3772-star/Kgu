@@ -97,7 +97,7 @@ export function FitBoard({
     return (
       <section key={group.key} className={`z-tier z-t-${group.tone}`} aria-label={`적합도 ${group.key}`}>
         <header>
-          <img {...PURSE[group.tone === "high" && items.length === 0 ? "low" : group.tone]} alt="" />
+          <img {...PURSE[group.tone === "high" && items.length === 0 ? "low" : group.tone]} alt="" loading="lazy" decoding="async" />
           <h3>
             <span>{group.key}</span> {group.text}
           </h3>

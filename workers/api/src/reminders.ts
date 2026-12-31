@@ -7,7 +7,7 @@ import { pushSender, type PushResult } from "./web-push.ts";
 /**
  * 마감 알림을 켠 기기에 오늘 알릴 마감을 보낸다.
  * 무엇을 언제 알릴지는 학생 화면이 정해 push_reminders에 적어 둔다. 화면의 "마감 임박"과 같은 계산을 쓰므로 말이 갈리지 않는다.
- * 여기서는 오늘 것을 골라 보내기만 한다. 보낸 기기는 오늘 날짜를 적어, 5분 뒤 다시 돌아도 두 번 보내지 않는다.
+ * 여기서는 오늘 것을 골라 보내기만 한다. 보내기 전에 오늘 날짜를 먼저 적는다. 보낸 뒤에 적으면, 적기가 실패할 때 5분마다 같은 알림이 간다.
  */
 
 export type ReminderEnv = StoreEnv & {
@@ -43,6 +43,9 @@ export async function sendDueReminders(env: ReminderEnv, fetchFn: typeof fetch, 
   };
 
   const due = pushDueRowsSchema.parse(await (await db("POST", "rpc/push_due", { p_day: today, p_limit: DEVICES_PER_RUN })).json());
+  if (due.length === 0) return { sent: 0, gone: 0, failed: 0 };
+  const mark = (ids: readonly string[], day: string | null): Promise<Response> => db("PATCH", `push_devices?id=in.(${ids.join(",")})`, { last_sent_on: day });
+  await mark(due.map((row) => row.device_id), today);
   const send = pushSender({ publicKey, privateKey }, CONTACT, fetchFn, nowMs);
   const results = await Promise.all(
     due.map(async (row) => ({
@@ -55,8 +58,9 @@ export async function sendDueReminders(env: ReminderEnv, fetchFn: typeof fetch, 
 
   const sent = idsOf("sent");
   const gone = idsOf("gone");
-  // 실패한 기기는 적지 않는다. 다음 번(5분 뒤)에 다시 보낸다
-  if (sent.length > 0) await db("PATCH", `push_devices?id=in.(${sent.join(",")})`, { last_sent_on: today });
+  const failed = idsOf("failed");
+  // 잠깐 끊겨 실패한 기기만 적은 것을 지워 다음 번(5분 뒤)에 다시 보낸다
+  if (failed.length > 0) await mark(failed, null);
   if (gone.length > 0) await db("DELETE", `push_devices?id=in.(${gone.join(",")})`);
-  return { sent: sent.length, gone: gone.length, failed: idsOf("failed").length };
+  return { sent: sent.length, gone: gone.length, failed: failed.length + idsOf("refused").length };
 }

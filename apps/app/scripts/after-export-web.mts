@@ -300,7 +300,7 @@ function assertStaticMarkers() {
   }
   requireFile(FONT_FILE, "글꼴 파일");
   requireFile(LOGO_FILE, "로고 이미지");
-  requireFile("fonts/wanted-sans-variable.woff2", "대학생zip 글꼴");
+  for (const name of ["common", "rare"]) requireFile(`fonts/wanted-sans-${name}.woff2`, "대학생zip 글꼴");
   requireFile("fonts/wanted-sans-OFL.txt", "대학생zip 글꼴 라이선스");
   requireFile("zip/logo.webp", "대학생zip 로고");
   for (const purse of ["open", "half", "closed"]) requireFile(`zip/purse-${purse}.webp`, "장학금 지갑 그림");

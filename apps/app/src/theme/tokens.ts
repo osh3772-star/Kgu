@@ -38,7 +38,9 @@ export const fonts = {
   file: "/fonts/baskinrobbins-r.otf",
   /** 본문과 작은 글씨용. 굵기가 여러 가지라 작은 글자도 또렷하고 강조가 보인다 */
   body: "'Wanted Sans Variable', 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif",
-  bodyFile: "/fonts/wanted-sans-variable.woff2",
+  bodyFile: "/fonts/wanted-sans-common.woff2",
+  /** 자주 안 쓰는 한글 8,822자. 그 글자가 화면에 있을 때만 받는다 */
+  bodyRareFile: "/fonts/wanted-sans-rare.woff2",
 } as const;
 
 export const radii = {

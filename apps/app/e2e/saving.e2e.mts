@@ -19,6 +19,7 @@ let me = "";
 
 const GRADES = "/info?tab=grades";
 const FAMILY = "/info?tab=family";
+const ACADEMIC = "/info?tab=academic";
 const NOT_SAVED = "document.body.innerText.includes('아직 내 계정에 저장하지 못했어요')";
 const DIALOG = "document.querySelector('dialog[open]')";
 
@@ -51,6 +52,15 @@ test("맞물린 칸은 어느 쪽을 바꿔도 같이 바뀐다", async () => {
   assert.equal(await shown(page, "기초생활수급자"), false);
   await page.run("await pick('소득분위', '3구간')");
   await saved({ bracket: "3", basic: false, nearPoor: false });
+});
+
+test("1학년이 학기 수를 지우고 다시 적으면 첫 학기 표시도 풀린다", async () => {
+  const page = await (await browser.device()).open(ACADEMIC, me);
+  await page.run("await pick('현재 학년', '1학년'); await put('재학 학기 수', '1'); await tick('입학 후 첫 학기예요')");
+  assert.equal(await shown(page, "입학 후 첫 학기예요"), true);
+  await page.run("await put('재학 학기 수', ''); await put('재학 학기 수', '2')");
+  assert.equal(await shown(page, "입학 후 첫 학기예요"), false);
+  await saved({ year: "1", semesters: "2", firstSem: false });
 });
 
 test("두 기기에서 서로 다른 칸을 고치면 둘 다 남는다", async () => {

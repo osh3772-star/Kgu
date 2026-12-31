@@ -42,15 +42,18 @@ export function ClassDialog({
   const [problem, setProblem] = useState<Problem | null>(null);
 
   const item = draft?.item ?? null;
+  /** 연 수업. 뒤 화면은 1분마다 다시 그려지며 draft를 새로 만든다. 같은 수업이면 적던 것을 지우지 않는다 */
+  const opened = draft ? JSON.stringify(item) : "";
   useEffect(() => {
-    if (!draft) return;
+    if (!opened) return;
+    const item = JSON.parse(opened) as ReadClass | null;
     setName(item?.name ?? "");
     setRoom(item?.room ?? "");
     setDays(item ? [item.day] : []);
     setStart(item?.start ?? "09:00");
     setEnd(item?.end ?? "10:15");
     setProblem(null);
-  }, [draft, item]);
+  }, [opened]);
 
   const clash = draft?.others.find((other) => days.includes(other.day) && other.start < end && start < other.end) ?? null;
   const error = (field: Problem["field"]) =>
