@@ -1278,13 +1278,15 @@ const app = {
         count: pool.jobs.length,
         sources: pool.sources,
       });
-      await writeEdgeCache(cacheKey, bodyText, JOBS_CACHE_TTL_SEC);
+      // 못 받은 답을 저장하면 다시 받을 수 있는데도 모두가 "0건"을 본다
+      const missing = pool.sources.alio.status === "unavailable" || pool.sources.saramin.status === "unavailable";
+      if (!missing) await writeEdgeCache(cacheKey, bodyText, JOBS_CACHE_TTL_SEC);
       return new Response(bodyText, {
         status: 200,
         headers: {
           ...JSON_HEADERS,
           ...cors,
-          "cache-control": `public, max-age=${JOBS_CACHE_TTL_SEC}, stale-while-revalidate=300`,
+          "cache-control": missing ? "no-store" : `public, max-age=${JOBS_CACHE_TTL_SEC}, stale-while-revalidate=300`,
           "x-cache": "MISS",
         },
       });
