@@ -9,8 +9,9 @@ import { buzz } from "~/lib/phone";
 import { useStore } from "~/lib/store";
 import { whenText } from "~/lib/today";
 import { useOverview } from "~/overview";
+import { DEVICE } from "~/size";
 import { settings } from "~/state";
-import { c, card } from "~/theme";
+import { c, card, sheet } from "~/theme";
 
 const HOURS = [8, 9, 12, 18, 21].map((hour) => ({ value: hour, label: hour < 12 ? `아침 ${hour}시` : hour === 12 ? "낮 12시" : `저녁 ${hour - 12}시` }));
 
@@ -32,7 +33,7 @@ export default function AlertsSheet() {
   const [first] = planned;
 
   return (
-    <ScrollView style={{ backgroundColor: c.paper }} contentContainerStyle={{ padding: 20, paddingTop: 30, paddingBottom: 40, gap: 16 }}>
+    <ScrollView style={{ backgroundColor: c.paper }} contentContainerStyle={[sheet, { gap: 16 }]}>
       <Txt size="xl" title>
         마감 알림
       </Txt>
@@ -41,14 +42,14 @@ export default function AlertsSheet() {
         <View style={{ flex: 1 }}>
           <Txt bold>7일·3일·1일 전과 마감 날</Txt>
           <Txt size="s" color={c.muted}>
-            휴대폰에 예약해 둬서 인터넷이 없어도 울려요
+            {DEVICE}에 예약해 둬서 인터넷이 없어도 울려요
           </Txt>
         </View>
         <Toggle label="마감 알림" on={alerts} onChange={(on) => void turn(on)} />
       </View>
       {blocked ? (
         <View style={[card, { gap: 12 }]}>
-          <Txt bold>휴대폰에서 알림이 꺼져 있어요</Txt>
+          <Txt bold>{DEVICE}에서 알림이 꺼져 있어요</Txt>
           <Button tone="quiet" onPress={() => void Linking.openSettings()}>
             설정 열기
           </Button>
@@ -89,7 +90,7 @@ export default function AlertsSheet() {
       </Txt>
       {alerts && signedIn ? (
         <Txt size="s" color={c.muted}>
-          이 휴대폰의 웹사이트에서도 알림을 켰다면 웹 알림은 꺼 주세요. 두 번 울려요
+          이 {DEVICE}의 웹사이트에서도 알림을 켰다면 웹 알림은 꺼 주세요. 두 번 울려요
         </Txt>
       ) : null}
     </ScrollView>

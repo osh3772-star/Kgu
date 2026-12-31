@@ -13,3 +13,6 @@ export const card: ViewStyle = {
   backgroundColor: c.surface,
   boxShadow: "0 2px 0 rgba(22, 59, 99, 0.08)",
 };
+
+/** 위로 뜨는 화면의 안쪽. 태블릿에서 화면 끝까지 늘어나지 않게 가운데에 모은다 */
+export const sheet: ViewStyle = { width: "100%", maxWidth: 640, alignSelf: "center", padding: 20, paddingTop: 30, paddingBottom: 40 };

@@ -14,7 +14,7 @@ import { allowAlarms } from "~/lib/notify";
 import { buzz } from "~/lib/phone";
 import { useOverview } from "~/overview";
 import { manager, settings } from "~/state";
-import { c, card } from "~/theme";
+import { c, card, sheet } from "~/theme";
 
 const STEPS = [
   { title: "전공이 뭐예요?", why: "학과마다 받을 수 있는 장학금이 달라요" },
@@ -132,7 +132,7 @@ export default function StartScreen() {
 
   return (
     <View style={{ flex: 1, paddingTop: insets.top + 8, backgroundColor: c.paper }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, height: 48 }}>
+      <View style={{ width: "100%", maxWidth: sheet.maxWidth, alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, height: 48 }}>
         {step ? (
           <Press label={at === 0 ? "닫기" : "이전"} onPress={() => (at === 0 ? router.back() : setAt(at - 1))} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
             <Icon name={at === 0 ? { ios: "xmark", android: "close", web: "close" } : { ios: "chevron.left", android: "chevron_left", web: "chevron_left" }} />
@@ -142,7 +142,7 @@ export default function StartScreen() {
           <View style={{ width: `${(Math.min(at + 1, STEPS.length) / STEPS.length) * 100}%`, height: 8, borderRadius: 4, backgroundColor: c.accent }} />
         </View>
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 28 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[sheet, { paddingTop: 20, paddingBottom: insets.bottom + 28 }]}>
         <Animated.View key={at} entering={FadeInRight.duration(200)} style={{ gap: 10 }}>
           {step ? (
             <>

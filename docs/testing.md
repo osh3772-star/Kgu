@@ -27,6 +27,7 @@ pnpm test:screens  # 크롬으로 화면을 눌러 저장·합치기·두 기기
 | 비밀값 커밋 금지, `.env.example` 키 이름만 | `.gitignore`, `.env.example` | `repo-hygiene.test.mts`의 키 빈 값·`EXPO_PUBLIC_*` 시크릿 이름 차단·비밀값 파일 부재 검사, `pnpm audit` |
 | `any` 없는 공유 타입·zod 스키마 | `packages/shared/src/*` | `schemas.test.ts` 20개, `check-migration.mts`의 DB 행·컬럼 집합 계약 검사 |
 | 정적 웹 보안 헤더·CSP | `apps/app/public/_headers`, `after-export-web.mts` | `after-export-web.test.mts`, `serve-web.test.mts`, `pnpm export:web` |
+| 태블릿·접는 폰·화면 나누기 | `apps/mobile/src/lib/size.ts`, `screen.tsx` | `size.test.mts`, `apps/mobile/e2e/tablet.e2e.mts`(진짜 태블릿은 손으로) |
 | 접근성·반응형 | `docs/design.md`, `apps/app/src/components/*` | `theme.test.mts`, `content.test.mts`, `pnpm export:web`의 정적 표식 검사, axe·Lighthouse(수동 확인 기록은 README) |
 | iOS 없음 | `app.json`의 `platforms: ["web"]` | `repo-hygiene.test.mts`의 플랫폼·`ios` 부재 검사 |
 | 자동 신청·포털 로그인 없음 | 일정마다 공식 원문 링크만 제공 | `live-data.test.mts`(원문 주소 없는 일정은 버림), `docs/sources.md` 확인 기록 |

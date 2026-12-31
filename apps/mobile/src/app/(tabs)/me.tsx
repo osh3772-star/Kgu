@@ -8,7 +8,7 @@ import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Screen } from "~/components/screen";
+import { Columns, Screen } from "~/components/screen";
 import { Button, Icon, Press, Txt, type IconName } from "~/components/ui";
 import WebDom, { type WebHandle } from "~/dom/web-dom";
 import { account } from "~/lib/account";
@@ -17,6 +17,7 @@ import { useOpen } from "~/lib/open";
 import { useStore } from "~/lib/store";
 import { askApi, pickImages } from "~/lib/web-bridge";
 import { isWebScreen, WEB_SCREENS, type OpenSpot, type WebScreen, type WebSpot } from "~/lib/web-routes";
+import { useSize } from "~/size";
 import { documents, manager, notices, settings } from "~/state";
 import { c, card } from "~/theme";
 
@@ -89,38 +90,45 @@ function MeList({ show }: { readonly show: (spot: WebSpot) => void }) {
   const { profile } = useStore(manager);
   const { alerts } = useStore(settings);
   const me = useStore(account);
+  const { two } = useSize();
   const to = (screen: WebScreen) => () => show({ screen });
   const { timetables, savedJobs } = profile.plan;
   return (
     <Screen title={profile.major || "나"} sub={["경기대학교", profile.year ? `${profile.year}학년` : ""].filter(Boolean).join(" · ")}>
-      <Summary show={show} />
-      <Rows
-        rows={[
-          { icon: { ios: "person.text.rectangle.fill", android: "badge", web: "badge" }, name: "내 정보 고치기", onPress: to("info") },
-          { icon: { ios: "graduationcap.fill", android: "school", web: "school" }, name: "학점과 필수과목", value: `${leftText(profile)} 남음`, onPress: to("my") },
-          { icon: { ios: "tablecells.fill", android: "table_chart", web: "table_chart" }, name: "시간표", value: timetables.length > 0 ? `${timetables.length}개 학기` : "캡처로 넣기", onPress: to("timetable") },
-          { icon: { ios: "briefcase.fill", android: "work", web: "work" }, name: "인턴·취업", ...(savedJobs.length > 0 ? { value: `담은 공고 ${savedJobs.length}개` } : {}), onPress: to("jobs") },
-          { icon: { ios: "magnifyingglass", android: "search", web: "search" }, name: "청년정책·재단 장학금", onPress: to("more") },
-        ]}
-      />
-      <Rows
-        rows={[
-          { icon: { ios: "bell.fill", android: "notifications", web: "notifications" }, name: "마감 알림", value: alerts ? "켜짐" : "꺼짐", onPress: () => router.push("/alerts") },
-          me.status === "in"
-            ? { icon: { ios: "person.crop.circle.fill", android: "account_circle", web: "account_circle" }, name: "계정", value: me.label, onPress: () => router.push("/account") }
-            : { icon: { ios: "person.crop.circle.badge.plus", android: "login", web: "login" }, name: "로그인", value: "PC와 이어져요", onPress: () => router.push("/login") },
-        ]}
-      />
-      <Rows
-        rows={[
-          { icon: { ios: "envelope.fill", android: "mail", web: "mail" }, name: "문의하기", onPress: to("contact") },
-          { icon: { ios: "hand.raised.fill", android: "shield", web: "shield" }, name: "개인정보처리방침", onPress: to("privacy") },
-          { icon: { ios: "doc.text.fill", android: "description", web: "description" }, name: "이용약관", onPress: to("terms") },
-        ]}
-      />
-      <Txt size="s" color={c.muted} style={{ textAlign: "center" }}>
-        {`대학생zip ${Constants.expoConfig?.version ?? ""} · 경기대학교가 만든 앱이 아니에요`}
-      </Txt>
+      <Columns on={two}>
+        <>
+          <Summary show={show} />
+          <Rows
+            rows={[
+              { icon: { ios: "person.text.rectangle.fill", android: "badge", web: "badge" }, name: "내 정보 고치기", onPress: to("info") },
+              { icon: { ios: "graduationcap.fill", android: "school", web: "school" }, name: "학점과 필수과목", value: `${leftText(profile)} 남음`, onPress: to("my") },
+              { icon: { ios: "tablecells.fill", android: "table_chart", web: "table_chart" }, name: "시간표", value: timetables.length > 0 ? `${timetables.length}개 학기` : "캡처로 넣기", onPress: to("timetable") },
+              { icon: { ios: "briefcase.fill", android: "work", web: "work" }, name: "인턴·취업", ...(savedJobs.length > 0 ? { value: `담은 공고 ${savedJobs.length}개` } : {}), onPress: to("jobs") },
+              { icon: { ios: "magnifyingglass", android: "search", web: "search" }, name: "청년정책·재단 장학금", onPress: to("more") },
+            ]}
+          />
+        </>
+        <>
+          <Rows
+            rows={[
+              { icon: { ios: "bell.fill", android: "notifications", web: "notifications" }, name: "마감 알림", value: alerts ? "켜짐" : "꺼짐", onPress: () => router.push("/alerts") },
+              me.status === "in"
+                ? { icon: { ios: "person.crop.circle.fill", android: "account_circle", web: "account_circle" }, name: "계정", value: me.label, onPress: () => router.push("/account") }
+                : { icon: { ios: "person.crop.circle.badge.plus", android: "login", web: "login" }, name: "로그인", value: "PC와 이어져요", onPress: () => router.push("/login") },
+            ]}
+          />
+          <Rows
+            rows={[
+              { icon: { ios: "envelope.fill", android: "mail", web: "mail" }, name: "문의하기", onPress: to("contact") },
+              { icon: { ios: "hand.raised.fill", android: "shield", web: "shield" }, name: "개인정보처리방침", onPress: to("privacy") },
+              { icon: { ios: "doc.text.fill", android: "description", web: "description" }, name: "이용약관", onPress: to("terms") },
+            ]}
+          />
+          <Txt size="s" color={c.muted} style={{ textAlign: "center" }}>
+            {`대학생zip ${Constants.expoConfig?.version ?? ""} · 경기대학교가 만든 앱이 아니에요`}
+          </Txt>
+        </>
+      </Columns>
     </Screen>
   );
 }
@@ -172,7 +180,7 @@ export default function MeScreen() {
   const router = useRouter();
   const focused = useIsFocused();
   const { width } = useWindowDimensions();
-  const { top } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   const { screen, tab, field, from, under } = useLocalSearchParams<{ screen?: string; tab?: string; field?: string; from?: string; under?: string }>();
   /** 연 순서. 웹 화면에서 다른 웹 화면으로 갔으면 뒤로는 앞 화면이다 */
   const [spots, setSpots] = useState<readonly OpenSpot[]>([]);
@@ -251,7 +259,8 @@ export default function MeScreen() {
         aria-hidden={!open}
         importantForAccessibility={open ? "auto" : "no-hide-descendants"}
         pointerEvents={open ? "auto" : "none"}
-        style={[{ position: "absolute", inset: 0, paddingTop: top, backgroundColor: c.paper }, slide]}
+        // 아이폰은 아래 탭이 화면 위에 떠 있다. 비우지 않으면 웹 화면의 맨 아래가 탭에 가린다(안드로이드는 라우터가 비워 준다)
+        style={[{ position: "absolute", inset: 0, paddingTop: top, paddingBottom: Platform.OS === "ios" ? bottom : 0, backgroundColor: c.paper }, slide]}
       >
         <View style={{ height: HEADER, flexDirection: "row", alignItems: "center", paddingHorizontal: 6 }}>
           <Press label="뒤로" onPress={back} style={{ width: 46, height: 46, alignItems: "center", justifyContent: "center" }}>

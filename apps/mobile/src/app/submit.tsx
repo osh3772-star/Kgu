@@ -11,8 +11,9 @@ import { buzz } from "~/lib/phone";
 import { useStore } from "~/lib/store";
 import { lackingParts, PART_DOC, submitFiles } from "~/lib/submit";
 import { useOverview } from "~/overview";
+import { DEVICE } from "~/size";
 import { documents, settings } from "~/state";
-import { c, card } from "~/theme";
+import { c, card, sheet } from "~/theme";
 
 function Row({ name, value }: { readonly name: string; readonly value: string }) {
   return (
@@ -54,7 +55,7 @@ export default function SubmitSheet() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: c.paper }} contentContainerStyle={{ padding: 20, paddingTop: 30, paddingBottom: 40, gap: 14 }}>
+    <ScrollView style={{ backgroundColor: c.paper }} contentContainerStyle={[sheet, { gap: 14 }]}>
       <Txt size="xl" title>
         메일로 낼 준비
       </Txt>
@@ -121,7 +122,7 @@ export default function SubmitSheet() {
         메일 앱 열기
       </Button>
       <Txt size="s" color={c.muted} style={{ textAlign: "center" }}>
-        파일은 메일에 직접 붙여 주세요. 파일은 이 휴대폰 안에서만 합쳐요
+        파일은 메일에 직접 붙여 주세요. 파일은 이 {DEVICE} 안에서만 합쳐요
       </Txt>
     </ScrollView>
   );

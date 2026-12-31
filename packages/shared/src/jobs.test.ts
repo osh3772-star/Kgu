@@ -514,3 +514,21 @@ test("재학생(휴학생 제외)은 재학생이 지원할 수 있는 공고다
   assert.equal(limit("재학생(지원 불가)").enrolled, true);
   assert.equal(limit("재학생(졸업예정자 포함) 제외").enrolled, true);
 });
+
+test("공공기관 공고의 학력 칸: 석·박사만 뽑으면 학부생을 빼고, 고졸·대졸 채용은 확인하라고 한다", () => {
+  const read = (acbgCondNmLst: string) => {
+    const [job] = parseJobAlioResponse({ result: [{ recrutPblntSn: 1, instNm: "어느공단", recrutPbancTtl: "연구원 채용", pbancBgngYmd: "20261220", pbancEndYmd: "20270115", srcUrl: "https://example.go.kr/1", acbgCondNmLst }] }, "2026-12-31") ?? [];
+    assert.ok(job);
+    return job;
+  };
+  const judge = (education: string, over: Partial<CareerProfile> = {}) => {
+    const { ineligibleReasons, checkItems } = evaluateJobForStudent(read(education), careerProfileSchema.parse({ major: "컴퓨터공학전공", year: 3, status: "재학", ...over }), "2026-12-31T12:00:00+09:00");
+    return { out: ineligibleReasons.filter((text) => text.includes("학위")), ask: checkItems.filter((text) => /고졸 채용|졸업 시기/.test(text)).length };
+  };
+  assert.deepEqual(read("학력무관,대졸(4년)").education, ["학력무관", "대졸(4년)"]);
+  assert.deepEqual(judge("석사,박사").out, ["석사·박사 학위가 있어야 지원할 수 있는 공고예요"]);
+  for (const open of ["", "학력무관", "학력무관,박사", "고졸,대졸(4년)"]) assert.deepEqual(judge(open), { out: [], ask: 0 }, open);
+  assert.deepEqual(judge("대졸(4년),석사,박사"), { out: [], ask: 1 });
+  assert.deepEqual(judge("대졸(4년)", { status: "졸업예정", year: 4 }), { out: [], ask: 0 });
+  assert.deepEqual(judge("고졸"), { out: [], ask: 1 });
+});

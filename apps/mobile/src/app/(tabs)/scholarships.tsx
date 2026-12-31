@@ -3,9 +3,9 @@ import { useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { RefreshControl, SectionList, View } from "react-native";
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Header } from "~/components/screen";
+import { ScholarshipDetail } from "~/components/scholarship-detail";
+import { Header, useTabScroll } from "~/components/screen";
 import { say } from "~/components/toast";
 import { Chips, Icon, Pill, Press, Txt } from "~/components/ui";
 import { hasApplied, togglePrepared } from "~/lib/actions";
@@ -16,6 +16,7 @@ import { useRefresh } from "~/lib/refresh";
 import { useStore } from "~/lib/store";
 import { whenText } from "~/lib/today";
 import { useOverview } from "~/overview";
+import { useSize } from "~/size";
 import { documents, foundations, makeId, manager, notices } from "~/state";
 import { c, card } from "~/theme";
 
@@ -27,8 +28,7 @@ const FILTERS = [
 ] as const;
 type Filter = (typeof FILTERS)[number]["value"];
 
-function Row({ item, boxed, applied }: { readonly item: Card; readonly boxed: boolean; readonly applied: boolean }) {
-  const router = useRouter();
+function Row({ item, boxed, applied, open, onOpen }: { readonly item: Card; readonly boxed: boolean; readonly applied: boolean; /** 옆에 펼쳐 둔 것인지 */ readonly open: boolean; readonly onOpen: () => void }) {
   const swipe = useRef<SwipeableMethods>(null);
   const toggle = (): void => {
     const before = manager.get();
@@ -40,11 +40,14 @@ function Row({ item, boxed, applied }: { readonly item: Card; readonly boxed: bo
   return (
     <Swipeable
       ref={swipe}
+      // 두 줄로 놓았을 때 옆 칸과 높이를 맞춘다
+      containerStyle={{ flex: 1 }}
+      childrenContainerStyle={{ flex: 1 }}
       friction={1.6}
       rightThreshold={64}
       onSwipeableOpen={toggle}
       renderRightActions={() => (
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 104, marginLeft: 8, alignItems: "center", justifyContent: "center", gap: 4, borderRadius: 22, backgroundColor: boxed ? c.muted : c.accent }}>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 104, margin: 1, marginLeft: 8, alignItems: "center", justifyContent: "center", gap: 4, borderRadius: 22, backgroundColor: boxed ? c.muted : c.accent }}>
           <Icon name={boxed ? { ios: "tray.and.arrow.up.fill", android: "remove", web: "remove" } : { ios: "tray.and.arrow.down.fill", android: "add", web: "add" }} color={boxed ? c.inverse : c.ink} />
           <Txt bold color={boxed ? c.inverse : c.ink}>
             {boxed ? "빼기" : "담기"}
@@ -52,7 +55,7 @@ function Row({ item, boxed, applied }: { readonly item: Card; readonly boxed: bo
         </View>
       )}
     >
-      <Press label={`${item.name}, ${item.amount}${item.dday ? `, ${item.dday}` : ""}`} more={[{ label: boxed ? "준비함에서 빼기" : "준비함에 담기", run: toggle }]} onPress={() => router.push({ pathname: "/scholarship/[id]", params: { id: item.id } })} style={[card, { gap: 8 }]}>
+      <Press label={`${item.name}, ${item.amount}${item.dday ? `, ${item.dday}` : ""}`} more={[{ label: boxed ? "준비함에서 빼기" : "준비함에 담기", run: toggle }]} onPress={onOpen} {...(open ? { selected: true } : {})} style={[card, { flex: 1, gap: 8, padding: 16, borderWidth: 2, borderColor: open ? c.primary : c.surface }]}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
           {applied ? <Pill tone="ok">신청했어요</Pill> : item.dday ? <Pill tone={item.hot ? "hot" : "soft"}>{item.dday}</Pill> : null}
           {boxed && !applied ? <Pill tone="info">담았어요</Pill> : null}
@@ -78,6 +81,9 @@ function Row({ item, boxed, applied }: { readonly item: Card; readonly boxed: bo
   );
 }
 
+/** 한 줄에 놓을 만큼씩 묶는다 */
+const linesOf = (cards: readonly Card[], perLine: number): (readonly Card[])[] => cards.flatMap((_, at) => (at % perLine === 0 ? [cards.slice(at, at + perLine)] : []));
+
 function Mark({ ok, text }: { readonly ok?: boolean; readonly text: string }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
@@ -90,27 +96,32 @@ function Mark({ ok, text }: { readonly ok?: boolean; readonly text: string }) {
 }
 
 export default function ScholarshipsScreen() {
+  const router = useRouter();
   const overview = useOverview();
   const { state, nowMs } = overview;
   const { at } = useStore(notices);
   const { refreshing, refresh } = useRefresh();
-  const insets = useSafeAreaInsets();
+  const scroll = useTabScroll();
+  const { two, side } = useSize();
   const go = useGo();
   const [filter, setFilter] = useState<Filter>("all");
+  /** 목록 옆에 펼친 장학금. 고르기 전에는 맨 위의 것을 보여 준다 */
+  const [picked, setPicked] = useState<string | null>(null);
   const cards = useMemo(() => cardsOf(overview), [overview]);
   const boxed = new Set(state.prepared.map(({ sid }) => sid));
   const shown = cards.filter(({ id, item }) => filter === "all" || (filter === "box" ? boxed.has(id) : item.kind === filter));
-  const sections = PLACES.map(({ place, title }) => ({ title, data: shown.filter((item) => item.place === place) })).filter(({ data }) => data.length > 0);
+  const perLine = two && !side ? 2 : 1;
+  const sections = PLACES.map(({ place, title }) => ({ title, data: linesOf(shown.filter((item) => item.place === place), perLine) })).filter(({ data }) => data.length > 0);
+  const beside = side ? (shown.find(({ id }) => id === picked) ?? sections[0]?.data[0]?.[0]) : undefined;
   const open = cards.filter(({ place }) => place === "now").length;
   const { items: listed } = useStore(foundations);
   const more = useMemo(() => myFoundations(listed, state.profile, nowMs).length, [listed, nowMs, state.profile]);
 
-  return (
+  const list = (
     <SectionList
-      style={{ flex: 1, backgroundColor: c.paper }}
-      contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: insets.bottom + 96, paddingHorizontal: 18 }}
+      {...scroll}
       sections={sections}
-      keyExtractor={({ id }) => id}
+      keyExtractor={(line) => line.map(({ id }) => id).join()}
       stickySectionHeadersEnabled={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.primary} />}
       ListHeaderComponent={
@@ -130,7 +141,22 @@ export default function ScholarshipsScreen() {
         </Txt>
       )}
       ItemSeparatorComponent={() => <View style={{ height: 9 }} />}
-      renderItem={({ item }) => <Row item={item} boxed={boxed.has(item.id)} applied={item.place === "now" && hasApplied(state, formOf(item.item, overview.catalog).main)} />}
+      renderItem={({ item: line }) => (
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          {line.map((item) => (
+            <View key={item.id} style={{ flex: 1 }}>
+              <Row
+                item={item}
+                boxed={boxed.has(item.id)}
+                applied={item.place === "now" && hasApplied(state, formOf(item.item, overview.catalog).main)}
+                open={item.id === beside?.id}
+                onOpen={() => (side ? setPicked(item.id) : router.push({ pathname: "/scholarship/[id]", params: { id: item.id } }))}
+              />
+            </View>
+          ))}
+          {line.length < perLine ? <View style={{ flex: 1 }} /> : null}
+        </View>
+      )}
       ListEmptyComponent={
         <View style={[card, { marginTop: 18, alignItems: "center", padding: 28 }]}>
           <Txt bold>{filter === "box" ? "아직 담은 장학금이 없어요" : "조건에 맞는 장학금이 없어요"}</Txt>
@@ -140,7 +166,7 @@ export default function ScholarshipsScreen() {
         </View>
       }
       ListFooterComponent={
-        <View style={{ gap: 16, marginTop: 20 }}>
+        <View style={{ width: "100%", maxWidth: 640, alignSelf: "center", gap: 16, marginTop: 20 }}>
           <Press onPress={() => go("/me", { screen: "more" })} style={[card, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
             <Icon name={{ ios: "magnifyingglass", android: "search", web: "search" }} />
             <View style={{ flex: 1 }}>
@@ -157,5 +183,15 @@ export default function ScholarshipsScreen() {
         </View>
       }
     />
+  );
+  return (
+    <View style={{ flex: 1, flexDirection: "row", backgroundColor: c.paper }}>
+      <View style={side ? { width: 430 } : { flex: 1 }}>{list}</View>
+      {beside ? (
+        <View style={{ flex: 1, borderLeftWidth: 1, borderLeftColor: c.line }}>
+          <ScholarshipDetail key={beside.id} id={beside.id} inTab onClose={() => setPicked(null)} />
+        </View>
+      ) : null}
+    </View>
   );
 }

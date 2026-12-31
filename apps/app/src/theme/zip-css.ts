@@ -1367,6 +1367,13 @@ html[data-demo-tap="early"] .zip [data-demo-open]::after,.zip [data-demo-open][a
 .zip .z-hero .z-bag{order:0;grid-column:2;grid-row:1/3;align-self:center;margin:0}
 .zip .z-hero :is(.z-peek,.z-cta,.z-versus){grid-column:1/-1}
 .zip .z-hero .z-peek{margin-top:20px}
+/* 휴대폰용 단추는 화면 끝까지 늘어난다. 넓은 화면에서는 나란히 놓고, 글자만큼만 넓힌다 */
+.zip .z-cta .z-btn{flex:1 1 0;width:auto}
+.zip .z-acts{gap:10px 24px}
+.zip .z-acts .z-btn,.zip .z-acts .z-did{flex:0 1 auto;padding:0 34px}
+.zip .z-acts .z-src{flex-basis:auto}
+.zip .z-fill:has(>img){grid-template-columns:48px minmax(0,1fr) auto}
+.zip .z-fill:has(>img) .z-btn{grid-column:auto;width:auto;margin:0}
 }
 /* 남은 학점 학기 칸(휴대폰·PC 같게): 학기 이름이 위, 과목 칸은 모두 같은 높이로 한 줄을 채운다 */
 .zip .z-terms{align-items:start}

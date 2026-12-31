@@ -33,6 +33,8 @@ export type Phone = {
   readonly type: (text: string) => Promise<void>;
   readonly go: (path: string) => Promise<void>;
   readonly shot: (name: string) => Promise<void>;
+  /** 기기를 돌리거나 창의 크기를 바꾼다 */
+  readonly resize: (size: { readonly width: number; readonly height: number }) => Promise<void>;
   readonly problems: () => readonly string[];
   readonly close: () => Promise<void>;
 };
@@ -116,7 +118,11 @@ export async function launch(): Promise<{ readonly phone: (base: string, options
       }
     });
     await Promise.all([send("Page.enable"), send("Runtime.enable"), send("Fetch.enable")]);
-    await send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 2, mobile: true });
+    const resize: Phone["resize"] = async (to) => {
+      await send("Emulation.setDeviceMetricsOverride", { ...to, deviceScaleFactor: 2, mobile: true });
+      await sleep(300);
+    };
+    await resize(size);
     await send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await send("Emulation.setLocaleOverride", { locale: "ko-KR" });
     await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Seoul" });
@@ -166,6 +172,7 @@ export async function launch(): Promise<{ readonly phone: (base: string, options
       run,
       until,
       drag,
+      resize,
       tap: async (label, nth) => press(await spot(label, nth)),
       tab: async (label) => {
         await until(`tabs(${JSON.stringify(label)}).length > 0`);

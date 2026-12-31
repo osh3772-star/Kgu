@@ -9,7 +9,8 @@ import { account, canSignIn, signIn, startAccount, useSignedOutByItself } from "
 import { lastProvider, type Provider } from "~/lib/account-saved";
 import { useOpen } from "~/lib/open";
 import { useStore } from "~/lib/store";
-import { c } from "~/theme";
+import { DEVICE } from "~/size";
+import { c, sheet } from "~/theme";
 
 /** 카카오와 구글의 로그인 단추 규칙(색·심볼·글)을 그대로 따른다 */
 const WAYS: readonly { readonly provider: Provider; readonly label: string; readonly mark: number; readonly back: string; readonly ink: string; readonly line: string }[] = [
@@ -50,13 +51,13 @@ export default function LoginSheet() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: c.paper }} contentContainerStyle={{ padding: 24, paddingTop: 30, paddingBottom: 40, gap: 12 }}>
+    <ScrollView style={{ backgroundColor: c.paper }} contentContainerStyle={[sheet, { maxWidth: 480, paddingHorizontal: 24, gap: 12 }]}>
       <Image source={require("../../public/zip/login.webp")} contentFit="contain" style={{ alignSelf: "center", width: 132, height: 132 }} />
       <Txt size="xl" title style={{ textAlign: "center" }}>
-        {again ? "다시 로그인해 주세요" : "웹과 휴대폰을 이어요"}
+        {again ? "다시 로그인해 주세요" : "웹과 앱을 이어요"}
       </Txt>
       <Txt color={c.muted} style={{ textAlign: "center", marginBottom: 8 }}>
-        {again ? "로그인이 풀렸어요. 정보는 이 휴대폰에 그대로 있고, 로그인하면 이어서 저장해요" : "어디서 넣든 내 정보와 일정, 서류가 양쪽에 똑같이 있어요"}
+        {again ? `로그인이 풀렸어요. 정보는 이 ${DEVICE}에 그대로 있고, 로그인하면 이어서 저장해요` : "어디서 넣든 내 정보와 일정, 서류가 양쪽에 똑같이 있어요"}
       </Txt>
       {canSignIn ? (
         WAYS.map(({ provider, label, mark, back, ink, line }) => (

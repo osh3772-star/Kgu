@@ -64,6 +64,8 @@ export const jobPostingSchema = z.object({
   requirements: z.array(z.string().trim().min(1).max(300)).max(25),
   preferred: z.array(z.string().trim().min(1).max(300)).max(25),
   evidenceQuote: z.string().trim().max(1000),
+  /** 공공기관 공고의 학력 칸(학력무관·고졸·대졸(4년)·석사·박사 등). 칸이 없는 출처는 비운다 */
+  education: z.array(z.string().max(20)).max(8).optional(),
   sourceUrl: httpUrlSchema,
   status: jobStatusSchema,
   verifiedAt: isoDateTimeOrNullSchema,

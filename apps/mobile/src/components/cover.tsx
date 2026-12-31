@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react";
-import { AppState, Platform, StyleSheet, View } from "react-native";
+import { AppState, Dimensions, Platform, StyleSheet, View } from "react-native";
 
 import { Txt } from "~/components/ui";
 import { c } from "~/theme";
+
+/** 태블릿에서 화면을 나눠 쓰는 중인지. 옆 앱을 누를 때마다 blur가 오는데, 그때 덮으면 서류를 보며 신청서를 쓸 수 없다 */
+function sharingScreen(): boolean {
+  const [mine, all] = [Dimensions.get("window"), Dimensions.get("screen")];
+  return mine.width * mine.height < all.width * all.height * 0.8;
+}
 
 /**
  * 최근 앱 화면에는 앱의 마지막 모습이 찍힌다. 서류가 보이는 화면은 앱을 벗어나는 순간 덮는다.
@@ -13,7 +19,7 @@ export function Cover() {
   useEffect(() => {
     const listeners = [
       AppState.addEventListener("change", (status) => setAway(status !== "active")),
-      ...(Platform.OS === "android" ? [AppState.addEventListener("blur", () => setAway(true)), AppState.addEventListener("focus", () => setAway(false))] : []),
+      ...(Platform.OS === "android" ? [AppState.addEventListener("blur", () => setAway(!sharingScreen())), AppState.addEventListener("focus", () => setAway(false))] : []),
     ];
     return () => listeners.forEach((listener) => listener.remove());
   }, []);

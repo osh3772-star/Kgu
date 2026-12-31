@@ -203,7 +203,7 @@ export function TimetableView() {
               "시간표는 내 계정에 저장돼요. 캡처는 저장하지 않아요."
             ) : (
               <>
-                시간표는 {inApp ? "이 휴대폰" : "이 브라우저"}에만 저장돼요. <NavLink href="/login?next=/timetable">로그인하면</NavLink> 다른 기기에서도 볼 수 있어요.
+                시간표는 {inApp ? "이 기기" : "이 브라우저"}에만 저장돼요. <NavLink href="/login?next=/timetable">로그인하면</NavLink> 다른 기기에서도 볼 수 있어요.
               </>
             )}
           </p>

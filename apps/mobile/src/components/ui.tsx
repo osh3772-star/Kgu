@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Pressable, Switch, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from "react-native";
 
 import { buzz } from "~/lib/phone";
+import { useSize } from "~/size";
 import { c, DISPLAY } from "~/theme";
 
 type Size = "s" | "m" | "l" | "xl" | "xxl";
@@ -13,6 +14,14 @@ const SIZE: Readonly<Record<Size, TextStyle>> = {
   l: { fontSize: 17, lineHeight: 24 },
   xl: { fontSize: 22, lineHeight: 29 },
   xxl: { fontSize: 30, lineHeight: 38 },
+};
+/** 태블릿은 휴대폰보다 멀리 두고 본다 */
+const BIGGER: Readonly<Record<Size, TextStyle>> = {
+  s: { fontSize: 14.5, lineHeight: 20 },
+  m: { fontSize: 16.5, lineHeight: 24 },
+  l: { fontSize: 19, lineHeight: 27 },
+  xl: { fontSize: 24, lineHeight: 32 },
+  xxl: { fontSize: 34, lineHeight: 43 },
 };
 
 /** 글자. title은 브랜드 글꼴이라 제목과 숫자에만 쓴다 */
@@ -25,9 +34,10 @@ export function Txt({
   children,
   ...rest
 }: TextProps & { readonly size?: Size; readonly title?: boolean; readonly bold?: boolean; readonly color?: string }) {
+  const { two } = useSize();
   const weight: TextStyle = title ? { fontFamily: DISPLAY } : { fontWeight: bold ? "700" : "500" };
   return (
-    <Text accessibilityRole={title ? "header" : undefined} lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.5} {...rest} style={[SIZE[size], weight, { color }, style]}>
+    <Text accessibilityRole={title ? "header" : undefined} lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.5} {...rest} style={[(two ? BIGGER : SIZE)[size], weight, { color }, style]}>
       {typeof children === "string" ? plainNumerals(children) : children}
     </Text>
   );
