@@ -11,8 +11,11 @@ import {
   policyRegionScope,
   rankYouthPolicies,
   studentSido,
+  YOUTH_CODES,
   YOUTH_POLICY_DETAIL_BASE,
   youthPolicyApiResponseSchema,
+  type YouthPolicy,
+  type YouthStudentCodes,
 } from "./youth-policies.ts";
 
 test("parseYmdDate는 유효한 달력 날짜만 YYYY-MM-DD로 정규화한다", () => {
@@ -345,4 +348,29 @@ test("정책을 받아 올 시·도는 사는 곳, 없으면 캠퍼스로 정한
   assert.equal(studentSido("", "수원"), "경기");
   assert.equal(studentSido("경기 수원시", ""), "경기");
   assert.equal(studentSido("", ""), null);
+});
+
+test("대학생에게 재직자·석박사·고교생 전용 정책을 보여 주지 않고, 칸이 비었거나 제한이 없으면 남긴다", () => {
+  const { school, job, major } = YOUTH_CODES;
+  const policy = (title: string, codes: Partial<Pick<YouthPolicy, "schoolCd" | "jobCd" | "majorCd">>): YouthPolicy => {
+    const made = normalizeYouthPolicyRaw({ plcyNo: title, plcyNm: title, lclsfNm: "교육", zipCd: "", aplyYmd: "20261215 ~ 20270201", schoolCd: codes.schoolCd ?? "", jobCd: codes.jobCd ?? "", plcyMajorCd: codes.majorCd ?? "" }, "2026-12-31T00:00:00Z");
+    assert.ok(made);
+    return made;
+  };
+  const items = [
+    policy("칸 없음", {}),
+    policy("제한 없음", { schoolCd: school.any, jobCd: job.any, majorCd: major.any }),
+    policy("대학 재학", { schoolCd: `${school.college},0049006` }),
+    policy("미취업 공학", { jobCd: job.jobless, majorCd: major.engineering }),
+    policy("재직자 훈련", { schoolCd: school.any, jobCd: "0013001" }),
+    policy("영농", { jobCd: "0013008" }),
+    policy("석박사", { schoolCd: "0049008" }),
+    policy("특성화고", { schoolCd: "0049002" }),
+    policy("예술가", { majorCd: major.arts }),
+  ];
+  const see = (codes: YouthStudentCodes | null): string[] => rankYouthPolicies(items, { region: "", today: "2026-12-31", codes }).map(({ policy: { title } }) => title).sort();
+  const engineer = { schools: [school.college], jobs: [job.jobless], majors: [major.engineering] };
+  assert.deepEqual(see(engineer), ["대학 재학", "미취업 공학", "제한 없음", "칸 없음"].sort());
+  assert.ok(see({ ...engineer, majors: [] }).includes("예술가"), "전공을 모르면 전공으로 거르지 않는다");
+  assert.equal(see(null).length, items.length, "다른 대상도 보기를 누르면 모두 나온다");
 });

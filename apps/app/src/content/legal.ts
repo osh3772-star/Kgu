@@ -14,7 +14,7 @@ export type LegalDoc = {
   readonly sections: readonly LegalSection[];
 };
 
-export const LEGAL_EFFECTIVE_DATE = "2026년 12월 30일";
+export const LEGAL_EFFECTIVE_DATE = "2026년 12월 31일";
 export const LEGAL_CONTACT = "team03click@gmail.com";
 
 export const PRIVACY: LegalDoc = {
@@ -25,7 +25,7 @@ export const PRIVACY: LegalDoc = {
   sections: [
     {
       heading: "1. 받는 정보",
-      body: "구글·카카오로 로그인하면 그 회사가 넘겨 주는 이메일 주소(있을 때), 이름이나 닉네임, 프로필 사진 주소를 받아요. 학생이 직접 넣는 학과·복수전공·입학년도·학년·학기 수·학적·평점·이수학점·봉사 시간·KGU+ 포인트·자격증 이름·공인 어학 성적·소득분위(선택)·가구 자녀 수(선택)·거주지·출생연도(선택, 온통청년 청년정책 연령 판정용)·아르바이트 여부(선택)·가정 자격(선택: 기초생활수급, 차상위, 국가보훈, 한부모, 가족 재학)·이미 받은 장학금, 신청 준비함의 진행 상태와 메모, 캘린더에 넣은 일정과 메모 같은 내 정보, 내 대학생활(/my)에서 답한 들은 학점·스펙·수강한 필수과목·졸업요건 체크 상태·다 한 일 표시, 인턴·취업(/jobs)에서 입력한 희망 직무·채용 유형·근무 지역·근무 가능 시기·보유 기술·경험 메모(최대 300자)·저장 공고 및 지원 현황, 시간표(/timetable)의 강의명·강의실·요일·시간·학기 기간, 서류함에 올린 파일(자기소개서·성적증명서·자격증 등), AI 일일 사용량 집계(계정 식별자·날짜·횟수)도 저장해요. 제출 서류 준비를 쓰는 학생은 이름·학번·연락처·캠퍼스를 선택해서 넣을 수 있어요. 장애인 등록 여부는 민감정보라 내 정보 화면에서 따로 동의한 경우에만 받아요. 화면이 멈추는 오류가 나면 오류 종류와 화면 주소(?와 # 뒤는 떼고)만 받고, 누구에게 생겼는지는 받지 않아요. 문의하기(/contact)로 문의를 보내면 문의 내용과, 적은 경우 답장 받을 메일 주소를 받아요(로그인했으면 계정과 함께 저장해요).",
+      body: "구글·카카오로 로그인하면 그 회사가 넘겨 주는 이메일 주소(있을 때), 이름이나 닉네임, 프로필 사진 주소를 받아요. 학생이 직접 넣는 학과·복수전공·입학년도·학년·학기 수·학적·평점·이수학점·봉사 시간·KGU+ 포인트·자격증 이름·공인 어학 성적·소득분위(선택)·가구 자녀 수(선택)·거주지·출생연도(선택, 온통청년 청년정책 연령 판정용)·아르바이트 여부(선택)·가정 자격(선택: 기초생활수급, 차상위, 국가보훈, 한부모, 가족 재학)·이미 받은 장학금, 신청 준비함의 진행 상태와 메모, 캘린더에 넣은 일정과 메모 같은 내 정보, 내 대학생활(/my)에서 답한 들은 학점·스펙·수강한 필수과목·졸업요건 체크 상태·다 한 일 표시, 인턴·취업(/jobs)에서 입력한 희망 직무·채용 유형·근무 지역·근무 가능 시기·보유 기술·경험 메모(최대 300자)·저장 공고 및 지원 현황, 시간표(/timetable)의 강의명·강의실·요일·시간·학기 기간, 서류함에 올린 파일(자기소개서·성적증명서·자격증 등), AI 일일 사용량 집계(계정 식별자·날짜·횟수)도 저장해요. 제출 서류 준비를 쓰는 학생은 이름·학번·연락처·캠퍼스를 선택해서 넣을 수 있어요. 장애인 등록 여부는 민감정보라 내 정보 화면에서 따로 동의한 경우에만 받아요. 마감 알림을 켜면 브라우저가 만들어 준 알림 주소와 암호 열쇠, 알릴 날짜와 제목(예: 장학금 이름)을 받아요. 이것으로 이름이나 전화번호를 알 수는 없어요. 화면이 멈추는 오류가 나면 오류 종류와 화면 주소(?와 # 뒤는 떼고)만 받고, 누구에게 생겼는지는 받지 않아요. 문의하기(/contact)로 문의를 보내면 문의 내용과, 적은 경우 답장 받을 메일 주소를 받아요(로그인했으면 계정과 함께 저장해요).",
     },
     {
       heading: "2. 받지 않는 정보",
@@ -33,11 +33,11 @@ export const PRIVACY: LegalDoc = {
     },
     {
       heading: "3. 쓰는 곳",
-      body: "로그인 확인, 졸업학점·필수과목 확인, 내 조건에 맞는 장학금·온통청년 청년정책 맞춤 추천, 신청 준비함과 서류함 보여 주기, 장학금 제출 서류 준비(예: 미래잡끼 메일 제목·본문·첨부파일 이름 채우기), 인턴·취업 공고 맞춤 추천과 저장·지원 현황 관리, 주간 시간표와 캘린더에 수업 보여 주기, 방문 통계(11번)에만 써요. 광고·마케팅·판매에는 쓰지 않아요.",
+      body: "로그인 확인, 졸업학점·필수과목 확인, 내 조건에 맞는 장학금·온통청년 청년정책 맞춤 추천, 신청 준비함과 서류함 보여 주기, 장학금 제출 서류 준비(예: 미래잡끼 메일 제목·본문·첨부파일 이름 채우기), 인턴·취업 공고 맞춤 추천과 저장·지원 현황 관리, 주간 시간표와 캘린더에 수업 보여 주기, 마감 알림 보내기, 방문 통계(11번)에만 써요. 광고·마케팅·판매에는 쓰지 않아요.",
     },
     {
       heading: "4. 저장 위치",
-      body: "로그인하기 전에는 직접 넣은 정보가 이 브라우저에만 저장돼요. 로그인하면 내 정보와 서류함 파일이 Supabase(데이터베이스·비공개 파일 저장소)에 내 계정으로 저장되고, 본인만 읽고 고칠 수 있게 막혀 있어요. 계정에 아직 저장하지 못한 수정은 이 브라우저에 잠깐 두었다가 저장이 끝나면 지워요. 사는 시·도 이름은 그 지역 청년정책을 받을 때 서버로 보내고 저장하지 않아요. 사이트와 API는 Cloudflare에서 돌아가요. 문의는 Supabase에 운영자만 볼 수 있게 저장하고, 새 문의 알림 메일은 Resend(메일 발송 서비스)를 거쳐 운영자 메일로 보내요.",
+      body: "로그인하기 전에는 직접 넣은 정보가 이 브라우저에만 저장돼요. 로그인하면 내 정보와 서류함 파일이 Supabase(데이터베이스·비공개 파일 저장소)에 내 계정으로 저장되고, 본인만 읽고 고칠 수 있게 막혀 있어요. 계정에 아직 저장하지 못한 수정은 이 브라우저에 잠깐 두었다가 저장이 끝나면 지워요. 사는 시·도 이름은 그 지역 청년정책을 받을 때 서버로 보내고 저장하지 않아요. 사이트와 API는 Cloudflare에서 돌아가요. 문의는 Supabase에 운영자만 볼 수 있게 저장하고, 새 문의 알림 메일은 Resend(메일 발송 서비스)를 거쳐 운영자 메일로 보내요. 서버나 화면에 오류가 나도 같은 방법으로 운영자에게 알리는데, 학생 정보는 넣지 않아요. 사고로 지워졌을 때 되살리려고 매일 새벽 데이터베이스를 Cloudflare에 한 벌 복사해 두어요. 서류함 파일은 복사하지 않고, 파일 이름 같은 목록만 들어 있어요.",
     },
     {
       heading: "5. 구글 캘린더 연동(선택)",
@@ -53,15 +53,15 @@ export const PRIVACY: LegalDoc = {
     },
     {
       heading: "8. 보관 기간과 삭제",
-      body: "서류함 파일은 언제든 직접 지울 수 있어요. 계정과 저장된 정보(프로필·신청 준비함·서류함 파일·내 대학생활 및 인턴 저장 목록·시간표)를 모두 지우고 싶으면 로그인(/login) 화면의 '내 계정 → 회원 탈퇴'에서 바로 삭제할 수 있어요. 보낸 문의는 답을 마친 뒤, 받은 날부터 1년이 지나면 저절로 지워지고 답장 메일도 최대 1년간 보관해요. 삭제를 요청하면 바로 지워요. 회원 탈퇴 시 계정에 저장된 프로필·서류함·준비함 데이터는 즉시 삭제되고, 이미 보낸 문의는 계정 연결이 해제돼요(문의 내용 삭제는 문의처로 요청). AI 일일 사용량 집계는 14일이 지나면 저절로 지워져요.",
+      body: "서류함 파일은 언제든 직접 지울 수 있어요. 계정과 저장된 정보(프로필·신청 준비함·서류함 파일·내 대학생활 및 인턴 저장 목록·시간표)를 모두 지우고 싶으면 로그인(/login) 화면의 '내 계정 → 회원 탈퇴'에서 바로 삭제할 수 있어요. 보낸 문의는 답을 마친 뒤, 받은 날부터 1년이 지나면 저절로 지워지고 답장 메일도 최대 1년간 보관해요. 삭제를 요청하면 바로 지워요. 지울 때는 데이터베이스의 줄과 저장소의 파일을 되돌릴 수 없게 삭제해요. 회원 탈퇴 시 계정에 저장된 프로필·서류함·준비함 데이터는 즉시 삭제되고, 이미 보낸 문의는 계정 연결이 해제돼요(문의 내용 삭제는 문의처로 요청). 다만 매일 복사해 두는 백업에는 최대 14일 남았다가 저절로 지워져요. 백업은 사고가 났을 때 되살리는 데만 쓰고, 탈퇴한 사람의 정보는 되살리지 않아요. 마감 알림을 끄거나 로그아웃하면 이 기기의 알림 주소를 바로 지워요. AI 일일 사용량 집계는 14일이 지나면 저절로 지워져요.",
     },
     {
       heading: "9. 처리위탁 및 국외 이전",
-      body: "법에 따라 요청받은 경우가 아니면 다른 사람이나 회사에 판매·제공하지 않아요. 다만 서비스 운영과 사용자가 직접 요청한 기능을 위해 아래 수탁사에 필요한 범위만 처리위탁·전송해요: (주)업스테이지(Upstage · 대한민국 · 사용자가 직접 요청·동의한 경우 Solar API로 공고·비식별 조건 설명 및 인턴·취업 맞춤 추천), TypeSafe(미국 국외 · 장학금 AI 설명 요청 및 인턴·취업 AI 추천 품질 검사 시 Jev API로 공고·조건 일치 재확인, 동의한 시간표 캡처의 글자 확인), Vaaya Inc.(미국 · 동의한 시간표 캡처를 DeepSeek V4.1 Flash 모델로 읽기), Google LLC(미국 · 사이트를 방문할 때 Google Analytics 4로 방문 통계 집계, 자세한 내용은 11번), Supabase Inc.(미국 등 국외 · 회원 인증·DB·비공개 서류함 저장), Cloudflare, Inc.(미국·글로벌 엣지 국외 · 웹 호스팅·API 운영), Resend, Inc.(미국 국외 · 문의 접수 시 운영자 알림 메일 발송). 각 수탁사는 해당 업무 목적 달성 또는 계약 종료 시까지 보관해요.",
+      body: "법에 따라 요청받은 경우가 아니면 다른 사람이나 회사에 판매·제공하지 않아요. 다만 서비스 운영과 사용자가 직접 요청한 기능을 위해 아래 수탁사에 필요한 범위만 처리위탁·전송해요: (주)업스테이지(Upstage · 대한민국 · 사용자가 직접 요청·동의한 경우 Solar API로 공고·비식별 조건 설명 및 인턴·취업 맞춤 추천), TypeSafe(미국 국외 · 장학금 AI 설명 요청 및 인턴·취업 AI 추천 품질 검사 시 Jev API로 공고·조건 일치 재확인, 동의한 시간표 캡처의 글자 확인), Vaaya Inc.(미국 · 동의한 시간표 캡처를 DeepSeek V4.1 Flash 모델로 읽기), Google LLC(미국 · 사이트를 방문할 때 Google Analytics 4로 방문 통계 집계, 자세한 내용은 11번), Supabase Inc.(미국 등 국외 · 회원 인증·DB·비공개 서류함 저장), Cloudflare, Inc.(미국·글로벌 엣지 국외 · 웹 호스팅·API 운영·매일 백업 14일 보관), Resend, Inc.(미국 국외 · 문의나 오류가 있을 때 운영자 알림 메일 발송). 마감 알림을 켜면 그 브라우저를 만든 회사(Google·Apple·Mozilla·Microsoft, 미국 등 국외)의 알림 서버가 알림을 전달해요. 내용은 학생의 브라우저만 풀 수 있게 암호화해서 보내요. 각 수탁사는 해당 업무 목적 달성 또는 계약 종료 시까지 보관해요.",
     },
     {
       heading: "10. 개인정보 보호 조치",
-      body: "민감한 정보(소득분위·취약계층 여부·이름·학번·연락처·서류함 파일·구글 계정 데이터)를 지키려고 이렇게 해요. ① 전송 암호화: 사이트·API·데이터베이스와 주고받는 모든 통신은 HTTPS(TLS)로 암호화해요. ② 저장 암호화: 데이터베이스와 파일 저장소(Supabase)는 저장된 데이터를 암호화해 보관해요. ③ 접근 제어: 모든 데이터베이스 표에 행 단위 보안(RLS)을 켜서 로그인한 본인 데이터만 읽고 고칠 수 있고, 서류함 파일은 비공개 저장소에 두어 본인만 열 수 있어요. 운영자 기능은 등록된 관리자 계정만 쓸 수 있어요. ④ 비밀 키 관리: 서버 키와 외부 API 키는 서버 비밀값으로만 두고 웹 화면 코드에는 넣지 않아요. ⑤ 최소 수집·최소 전송: 필요한 정보만 받고, 이름·학번·연락처·서류함 파일은 외부 AI로 보내지 않으며 로그에도 남기지 않아요. 시간표 캡처는 표 바깥에 찍힌 이름이 빠지도록 브라우저에서 먼저 잘라요. ⑥ 구글 데이터: 구글 캘린더 액세스 토큰은 지금 연 브라우저 탭의 임시 저장소에만 두고 서버·데이터베이스·로그에 저장하지 않으며, 사람이 열람하거나 다른 곳에 주지 않아요. ⑦ 삭제: 회원 탈퇴나 삭제 요청 시 바로 지워요.",
+      body: "민감한 정보(소득분위·취약계층 여부·이름·학번·연락처·서류함 파일·구글 계정 데이터)를 지키려고 이렇게 해요. ① 전송 암호화: 사이트·API·데이터베이스와 주고받는 모든 통신은 HTTPS(TLS)로 암호화해요. ② 저장 암호화: 데이터베이스와 파일 저장소(Supabase), 백업(Cloudflare)은 저장된 데이터를 암호화해 보관해요. ③ 접근 제어: 모든 데이터베이스 표에 행 단위 보안(RLS)을 켜서 로그인한 본인 데이터만 읽고 고칠 수 있고, 서류함 파일은 비공개 저장소에 두어 본인만 열 수 있어요. 운영자 기능은 등록된 관리자 계정만 쓸 수 있어요. ④ 비밀 키 관리: 서버 키와 외부 API 키는 서버 비밀값으로만 두고 웹 화면 코드에는 넣지 않아요. ⑤ 최소 수집·최소 전송: 필요한 정보만 받고, 이름·학번·연락처·서류함 파일은 외부 AI로 보내지 않으며 로그에도 남기지 않아요. 시간표 캡처는 표 바깥에 찍힌 이름이 빠지도록 브라우저에서 먼저 잘라요. ⑥ 구글 데이터: 구글 캘린더 액세스 토큰은 지금 연 브라우저 탭의 임시 저장소에만 두고 서버·데이터베이스·로그에 저장하지 않으며, 사람이 열람하거나 다른 곳에 주지 않아요. ⑦ 삭제: 회원 탈퇴나 삭제 요청 시 바로 지워요(백업에 남은 것은 최대 14일 안에 지워져요).",
     },
     {
       heading: "11. 쿠키와 방문 통계(Google Analytics 4)",
@@ -72,8 +72,8 @@ export const PRIVACY: LegalDoc = {
       body: "대학생zip (Daehaksaeng zip, Kyonggi University student manager) requests the Google Calendar scope https://www.googleapis.com/auth/calendar.events only when a user clicks 'Connect Google Calendar', and uses it only to create, update, and delete the scholarship deadlines and memos the user selects in the user's primary calendar. We do not read other calendar data, and we do not sell, share, or transfer Google user data, use it for advertising, or use it to train AI/ML models. Our use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. Data protection: all traffic is encrypted in transit with HTTPS/TLS; the database and file storage (Supabase) encrypt data at rest; row-level security limits every record to its owner, and admin functions are restricted to registered admin accounts; server keys are kept only as server-side secrets. The Google OAuth access token is held only in the session storage of the current browser tab, is removed when the user closes the tab, disconnects, or signs out, and is never stored on our servers, in our database, or in logs, and no person reads it. The basic profile Google returns on connection (email, name, profile photo URL) is kept as an account record by our sign-in provider (Supabase) and is deleted when the user deletes that account or asks us to. Users can revoke access at any time at myaccount.google.com/permissions and can delete their account and stored data from the login page.",
     },
     {
-      heading: "13. 문의처",
-      body: `개인정보 문의: ${LEGAL_CONTACT}`,
+      heading: "13. 내 정보에 대한 권리와 문의처",
+      body: `내 정보는 언제든 내 정보(/info) 화면에서 보고 고칠 수 있고, 서류함(/vault)에서 파일로 내려받을 수 있어요. 모두 지우려면 회원 탈퇴를 하면 돼요. 장애인 등록 여부 동의, 마감 알림, 구글 캘린더 연결은 켠 자리에서 바로 끌 수 있어요. 직접 하기 어렵거나 열람·정정·삭제·처리 정지를 요청하고 싶으면 아래로 연락해 주세요. 법정대리인도 같은 방법으로 요청할 수 있어요. 개인정보 문의: ${LEGAL_CONTACT}`,
     },
   ],
 };

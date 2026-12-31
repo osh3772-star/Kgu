@@ -29,11 +29,26 @@ pnpm --filter @kgu/api exec wrangler deploy --dry-run
 pnpm dev:api                    # GET http://127.0.0.1:8787/health
 ```
 
-- 배포 시 `wrangler.jsonc`의 cron `0 22 * * *`(다음 날 07:00 KST)이 함께 등록됩니다.
+- 배포 시 `wrangler.jsonc`의 cron 네 개(04:00 백업, 07:00 공지, 07:30 청년정책, 09:00~10:55 마감 알림, 모두 한국 시간)가 함께 등록됩니다. 뜻은 `workers/api/src/crons.ts`에 있습니다.
 - 시크릿은 `pnpm --filter @kgu/api exec wrangler secret put "<이름>"`으로 넣습니다. 이름은 루트 `.env.example`의 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `FIRECRAWL_API_KEY`, `META_ACCESS_TOKEN`, `META_APP_SECRET`, `INSTAGRAM_BUSINESS_ACCOUNT_ID`, `AI_API_KEY`, `AI_MODEL_ID`, `AI_FALLBACK_MODEL_ID`, `ADMIN_API_TOKEN`, `DATA_GO_KR_KEY`(공공데이터포털 일반 인증키, `GET /api/kosaf`용), `JEV_API_KEY`(TypeSafe Jev 판정형 AI, 추출 초안 재확인용), `JEV_MODEL_ID`(선택, 기본 `jev-1.16.0`)입니다.
 - TODO(확인 필요): Cloudflare 계정 로그인, 실제 배포, 커스텀 도메인, Workers 유료 플랜 한도는 이 환경에서 확인하지 못했습니다.
 
+### 백업 저장소와 마감 알림 열쇠 (처음 한 번)
+
+1. 저장소: `pnpm --filter @kgu/api exec wrangler kv namespace create KV`로 만들고, 나온 id를 `wrangler.jsonc`의 `kv_namespaces`에 적는다. 없으면 백업과 오류 메일이 돌지 않는다.
+2. 열쇠: `node workers/api/scripts/make-push-keys.mts`가 공개 열쇠를 보여 주고 개인 열쇠를 파일로 만든다. 공개 열쇠는 `wrangler.jsonc`의 `VAPID_PUBLIC_KEY`에 적고, 개인 열쇠는 안내대로 `wrangler secret put VAPID_PRIVATE_KEY`에 넣은 뒤 파일을 지운다. **바꾸면 이미 켠 학생의 알림이 모두 끊긴다.** 다시 켜야 온다.
+3. 표: `supabase/migrations/20261231000000_push_reminders.sql`. API보다 먼저 적용한다.
+
+### 서버가 도는 곳
+
+`wrangler.jsonc`의 `placement`로 서울(`aws:ap-northeast-2`)에 둔다. 학생, DB(Supabase), 공공기관 자료, AI(Upstage)가 모두 한국에 있다. 2026-12-31까지는 미국에 있었고, 옮긴 뒤 공고를 받는 시간이 0.30초에서 0.10초로 줄었다. 자리를 정하지 않으면 한국 접속이 홍콩으로 가기도 하고, 거기서는 Gemini가 막힌다. 응답의 `cf-placement`가 `ICN`이면 서울이다. 자리를 옮긴 직후에는 저장해 둔 목록이 비어 채용 공고가 한 번 느리다.
+
+**바깥에서 받아 오는 자료는 Cloudflare의 캐시(`cf.cacheTtl`)에 맡기지 않는다.** 원본에 못 닿으면 옛 사본을 오류 없이 계속 내준다. 받은 때를 직접 적는다(`kosaf.ts`, `job-alio.ts`).
+
 ### 공고 추출 AI(Gemini) 키 넣기
+
+> **지금 쓰는 AI는 Upstage `solar-mini-4-5`다**(`wrangler.jsonc`의 `AI_MODEL_ID`, 키는 `AI_API_KEY`). 아래 순서는 Gemini로 되돌릴 때만 쓴다.
+
 
 1. [Google AI Studio](https://aistudio.google.com/)에서 Gemini API 키를 직접 발급합니다(계정·약관 동의는 본인이 합니다).
 2. 배포용: `pnpm --filter @kgu/api exec wrangler secret put AI_API_KEY` 를 실행하고 키를 붙여 넣습니다.

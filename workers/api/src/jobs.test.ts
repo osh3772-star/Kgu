@@ -1501,6 +1501,37 @@ test("잡알리오 목록이 6시간을 넘었으면 새로 받을 때까지 기
   assert.deepEqual([seen, later], [[2], []]);
 });
 
+test("처음 받는 날 잡알리오가 느리면 8초만 기다리고, 받던 것은 끝까지 받아 다음 사람에게 바로 준다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let answer = (): void => undefined;
+  const waiting = new Promise<void>((resolve) => void (answer = resolve));
+  const slow = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    await waiting;
+    return alioFetch(ALIO_PAGES)(input, init);
+  }) as typeof fetch;
+  const later: Promise<unknown>[] = [];
+  const first = alioSecondPage(slow, ALIO_NOW, later);
+  for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+  t.mock.timers.tick(8_000);
+  assert.equal(await first, "unavailable");
+  assert.equal(later.length, 1);
+  answer();
+  await Promise.all(later);
+  const unused = alioFetch({ 2: () => assert.fail("받아 둔 것을 쓴다") });
+  assert.deepEqual(await alioSecondPage(unused, ALIO_NOW + 1000, later), { ids: ["alio-200"], stale: false });
+});
+
+test("공고를 못 받은 답은 저장하지 않아, 다시 받을 수 있게 되면 바로 나온다", async () => {
+  const visit = async (upstream: typeof fetch): Promise<readonly [number, string | null]> => {
+    globalThis.fetch = upstream;
+    const response = await worker.fetch(new Request("https://api.test/api/jobs?page=2"), { DATA_GO_KR_KEY: "key" }, { waitUntil: () => undefined } as unknown as ExecutionContext);
+    return [((await response.json()) as { jobs: unknown[] }).jobs.length, response.headers.get("cache-control")];
+  };
+  assert.deepEqual(await visit(alioFetch({ 2: () => new Response("error", { status: 500 }) })), [0, "no-store"]);
+  const [count, cache] = await visit(alioFetch(ALIO_PAGES));
+  assert.ok(count > 0 && cache?.includes("max-age"));
+});
+
 const ALIO_FAILURES: Readonly<Record<string, () => Response>> = {
   "HTTP 오류": () => new Response("error", { status: 500 }),
   "200이지만 오류 문서": () => new Response("<OpenAPI_ServiceResponse/>", { status: 200 }),

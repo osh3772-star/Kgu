@@ -1,7 +1,7 @@
-import { useRouter, type Href } from "expo-router";
 import type { AnchorHTMLAttributes } from "react";
 
 import type { ShapeKind } from "@/content/screens";
+import { useGo } from "@/state/app-host";
 
 type NavLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { readonly href: string };
 
@@ -10,7 +10,7 @@ type NavLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { readonly href: s
  * 앱이 뜬 뒤에는 새로고침 없이 화면만 바꾼다. 새 탭 열기(Ctrl·⌘ 클릭)는 그대로 둔다.
  */
 export function NavLink({ href, onClick, ...rest }: NavLinkProps) {
-  const router = useRouter();
+  const go = useGo();
   return (
     <a
       {...rest}
@@ -28,7 +28,7 @@ export function NavLink({ href, onClick, ...rest }: NavLinkProps) {
           return;
         }
         event.preventDefault();
-        router.push(href as Href);
+        go(href);
       }}
     />
   );

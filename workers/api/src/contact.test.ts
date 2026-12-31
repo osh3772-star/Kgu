@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import { inquirySubject } from "./contact.ts";
 import worker, { resetRateLimitsForTests, type Env } from "./index.ts";
 
-const ctx = {} as ExecutionContext;
+const ctx = { waitUntil: () => undefined } as unknown as ExecutionContext;
 const realFetch = globalThis.fetch;
 const SUPABASE_URL = "https://proj.supabase.test";
 const INQUIRY_ID = "33333333-3333-4333-8333-333333333333";

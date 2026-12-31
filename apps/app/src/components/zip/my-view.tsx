@@ -1,3 +1,4 @@
+import { kosafTitle } from "@kgu/shared/kosaf-match";
 import {
   findMajorGraduation,
   generalEducationFor,
@@ -8,6 +9,7 @@ import {
   KGU_GRAD_CERT_AREAS,
   resolveCreditRule,
   uncountedGeneralEducation,
+  courseKey,
 } from "@kgu/scholarship-data/graduation";
 import {
   computeSkillImpact,
@@ -41,6 +43,7 @@ import {
   type TopicKey,
 } from "@/content/zip";
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
+import { usePublicScholarships } from "@/hooks/use-public-scholarships";
 import { useScreenTitle } from "@/hooks/use-screen-title";
 import { useYouthPolicies } from "@/hooks/use-youth-policies";
 import {
@@ -62,6 +65,7 @@ import {
   leftCredits,
   hasCareerInfo,
   infoHref,
+  monthDay,
   knowsEarned,
   leftText,
   myResultStates,
@@ -89,6 +93,7 @@ import {
   jobLimitGroups,
   type JobsFeedResult,
 } from "@/lib/jobs-client";
+import { myFoundations } from "@/lib/kosaf-student";
 import {
   ageRangeFromBirthYear,
   analyze,
@@ -109,7 +114,9 @@ import {
   REQUIRED_NAME_MAX,
   type StudentPlan,
 } from "@/lib/student-plan";
+import { youthCodesOf } from "@/lib/youth-student";
 import { useAppStore } from "@/state/app-store";
+import { useDeadlineAlerts } from "@/state/deadline-alerts";
 import { useManager, type ProfilePatch } from "@/state/manager-store";
 
 type Tab = "todo" | "credits" | "plan" | "money" | "jobs" | "days";
@@ -642,9 +649,15 @@ function TodoPane({
     { key: "soon", title: "곧 시작해요", items: todos.soon },
     { key: "prep", title: "틈날 때 준비해요", items: todos.prep },
   ];
+  const alerts = useDeadlineAlerts();
   return (
     <>
       <h2>할 일</h2>
+      {process.env.EXPO_PUBLIC_API_URL && !alerts?.here ? (
+        <p className="z-sub">
+          마감이 다가오면 휴대폰으로 알려 드려요. <NavLink href="/calendar#alerts">알림 받기</NavLink>
+        </p>
+      ) : null}
       {groups.map(({ key, title, items }) =>
         items.length > 0 ? (
           <div key={key}>
@@ -671,7 +684,7 @@ type PlanPaneProps = {
 
 const ADMISSION_YEAR_COUNT = 13;
 
-function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
+export function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
   const { plan } = profile;
   const earned = earnedCredits(profile);
   const left = leftCredits(profile);
@@ -978,11 +991,16 @@ function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
 }
 
 /** 공식 학과 필수과목(학부·전공) + 필수·핵심교양 + 지정 전공선택 풀 + 학생이 직접 적은 남은 과목을 함께 관리한다. */
-function CoursesPane({ profile, setPlan }: PlanPaneProps) {
+export function CoursesPane({ profile, setPlan }: PlanPaneProps) {
   const { plan } = profile;
   const [name, setName] = useState("");
   const spec = findMajorGraduation(profile.major);
   const takenSet = new Set(plan.takenCourses);
+  /** 직접 적은 과목을 들었다. 학교 목록에도 있으면 그 이름으로 적어, 위의 필수과목에서도 같이 끝나게 한다 */
+  const heardOwn = (course: string): void => {
+    const official = remainingRequiredCourses({ ...profile, plan: { ...plan, required: [] } }).find((item) => courseKey(item.name) === courseKey(course));
+    setPlan({ required: plan.required.filter((item) => item !== course), takenCourses: [...takenSet, official?.name ?? course] });
+  };
   const reqCourses = remainingRequiredCourses(profile);
   const terms = splitTerms(leftCredits(profile), plan.load, reqCourses);
   const termOf = (course: string): string =>
@@ -1301,7 +1319,7 @@ function CoursesPane({ profile, setPlan }: PlanPaneProps) {
             <button
               type="button"
               aria-label={`${course} 들었어요`}
-              onClick={() => setPlan({ required: plan.required.filter((item) => item !== course) })}
+              onClick={() => heardOwn(course)}
             >
               들었어요
             </button>
@@ -1330,9 +1348,13 @@ function MoneyPane({
       campus: profile.campus,
       ageRange: ageRangeFromBirthYear(profile.birthYear),
       hideOtherRegions: true,
+      codes: youthCodesOf(profile, Date.now()),
       today,
     }).slice(0, 4);
-  }, [youthState, profile.region, profile.campus, profile.birthYear, today]);
+  }, [youthState, profile, today]);
+
+  const foundations = usePublicScholarships();
+  const mine = foundations.status === "ready" ? myFoundations(foundations.list.items, profile, Date.now()) : [];
 
   if (!groups) return <h2>장학·지원금</h2>;
   const bracket = effectiveBracket(profile);
@@ -1346,7 +1368,7 @@ function MoneyPane({
       <p className="z-sub">
         {gaps.length > 0
           ? `${gapsText}${objectParticle(gapsLast)} 넣으면 나에게 맞는 것만 남겨요. 바로 아래에서 넣을 수 있어요.`
-          : screenText("조건에 안 맞는 장학금은 뺐어요. 아래에서 온통청년 청년정책·지원금도 함께 볼 수 있어요.")}
+          : screenText(`조건에 안 맞는 장학금은 뺐어요. 아래에 ${mine.length > 0 ? `재단·기업 장학금 ${mine.length}건과 ` : ""}온통청년 청년정책·지원금도 있어요.`)}
       </p>
       <div className="z-quick">
         <h3>
@@ -1395,6 +1417,29 @@ function MoneyPane({
       <FitBoard groups={groups} linked={["mj1", "mj2"]}>
         <CertPath profile={profile} setProfile={setProfile} />
       </FitBoard>
+      {mine.length > 0 ? (
+        <section className="z-grad-card" aria-label="재단·기업 장학금">
+          <div className="z-grad-head">
+            <h3>재단·기업 장학금</h3>
+            <span className="z-grad-basis">내 학년·계열에 맞는 {mine.length}건</span>
+          </div>
+          <ul className="z-mini">
+            {mine.slice(0, 4).map((item) => (
+              <li key={`${item.name}|${item.org ?? ""}|${item.end}`}>
+                <div>
+                  <strong>{screenText(kosafTitle(item))}</strong>
+                  <em>
+                    {monthDay(item.end)}까지{item.support ? ` · ${screenText(item.support)}` : ""}
+                  </em>
+                </div>
+                <NavLink className="z-src" href="/recommend#public" aria-label={`${kosafTitle(item)} 대상 보기`}>
+                  대상 보기
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {youthTop.length > 0 ? (
         <section className="z-grad-card" aria-label="온통청년 맞춤 청년정책">
           <div className="z-grad-head">

@@ -20,6 +20,7 @@ import { googleCalendarLink, normalizeReminderDays } from "@kgu/shared/ics";
 import { formatKstPeriod, type CalendarScheduleItem } from "./calendar-engine.ts";
 import { findCertificate } from "./certificates.ts";
 import { estimateType2, type1Check } from "./mirae-jobkki.ts";
+import { fieldFor } from "./info-fields.ts";
 import { secondMajorOf, settleProfile } from "./profile-rules.ts";
 import { applyTerm, termName } from "./school-term.ts";
 import { DEFAULT_PLAN, parsePlan, type StudentPlan } from "./student-plan.ts";
@@ -1174,15 +1175,21 @@ export function analyze(
     .map((item) => item.evaluation);
 }
 
-export type FitSummary = { 상: number; 중: number; 하: number; 유형: number; 준비: number; 제외: number };
+/** 걸리는 조건은 없는데 판정에 쓸 내 정보가 비어 있는 것. 채우면 등급이 달라지므로 아직 "적합도 중·하"라고 하지 않는다 */
+export function needsInfo({ fit, gaps }: Evaluation): boolean {
+  return fit !== null && fit !== "상" && gaps.some((gap) => fieldFor(gap.text) !== null);
+}
 
-/** 상·중·하는 아직 신청할 수 있는 것만 센다. 마감된 것은 준비로 센다. */
+export type FitSummary = { 상: number; 중: number; 하: number; 정보: number; 유형: number; 준비: number; 제외: number };
+
+/** 상·중·하는 아직 신청할 수 있는 것만 센다. 마감된 것은 준비로, 내 정보가 비어 모르는 것은 정보로 센다. */
 export function summarize(evaluations: readonly Evaluation[], nowMs: number): FitSummary {
-  const summary: FitSummary = { 상: 0, 중: 0, 하: 0, 유형: 0, 준비: 0, 제외: 0 };
+  const summary: FitSummary = { 상: 0, 중: 0, 하: 0, 정보: 0, 유형: 0, 준비: 0, 제외: 0 };
   for (const evaluation of evaluations) {
     const place = placeOf(evaluation, nowMs);
     if (place === "no") summary.제외 += 1;
     else if (place === "next") summary.준비 += 1;
+    else if (needsInfo(evaluation)) summary.정보 += 1;
     else if (evaluation.fit) summary[evaluation.fit] += 1;
     else summary.유형 += 1;
   }
@@ -1226,7 +1233,25 @@ export function sectionMissing(profile: ManagerProfile, section: InfoSection): s
   return missing;
 }
 
-/** 학기 반복 장학금은 마감일(또는 현재 학기 말)까지, 연간 반복은 연말까지, 1회성은 영구 키를 만든다. */
+/**
+ * 지금 받았다고 말하면 어느 학기 것인지. 마감이 남았으면 그 신청의 학기, 지났으면 오늘 신청한다면 낼 학기다.
+ * 마감일로만 적으면, 2월에 "받았어요"를 누른 국가장학금이 6월의 새 신청까지 숨기거나 같은 학기 2차에 다시 재촉한다.
+ */
+function receivedRound(scholarship: Pick<Scholarship, "deadline">, nowMs: number): string {
+  const today = kstDateStr(nowMs);
+  if (scholarship.deadline) return applyTerm(scholarship.deadline >= today ? scholarship.deadline : today);
+  return `${today.slice(0, 4)}-${today.slice(5) <= "06-30" ? 1 : 2}`;
+}
+
+/** 예전에는 언제까지 숨길지를 날짜로 적었다. 학기 말(6월 30일·12월 31일)이면 그 학기, 아니면 그날 마감한 신청의 학기다 */
+function roundOfReceived(suffix: string): string | null {
+  if (/^\d{4}-[12]$/.test(suffix)) return suffix;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(suffix)) return null;
+  if (suffix.endsWith("-06-30")) return `${suffix.slice(0, 4)}-1`;
+  return suffix.endsWith("-12-31") ? `${suffix.slice(0, 4)}-2` : applyTerm(suffix);
+}
+
+/** 학기 반복 장학금은 받은 학기, 연간 반복은 연말, 1회성은 영구 키를 만든다. */
 export function receivedKey(
   scholarship: Pick<Scholarship, "id" | "recurring" | "deadline" | "oncePerStudent">,
   nowMs: number,
@@ -1234,11 +1259,10 @@ export function receivedKey(
   if (scholarship.oncePerStudent) return scholarship.id;
   if (scholarship.recurring === "semester") {
     const today = kstDateStr(nowMs);
-    const year = Number(today.slice(0, 4));
-    const month = Number(today.slice(5, 7));
-    const termEnd = month <= 6 ? `${year}-06-30` : `${year}-12-31`;
-    const expiry = scholarship.deadline && scholarship.deadline >= today ? scholarship.deadline : termEnd;
-    return `${scholarship.id}__${expiry}`;
+    const round = receivedRound(scholarship, nowMs);
+    // 지난 신청과 다음 신청 사이에 누른 "받았어요"는 지난 것을 말한다. 다음 학기로 적으면 아직 하지 않은 신청이 숨는다. 학기 말까지만 숨긴다
+    const between = scholarship.deadline !== null && round !== applyTerm(scholarship.deadline);
+    return `${scholarship.id}__${between ? `${today.slice(0, 4)}-${today.slice(5) <= "06-30" ? "06-30" : "12-31"}` : round}`;
   }
   if (scholarship.recurring === "annual") {
     const year = kstDateStr(nowMs).slice(0, 4);
@@ -1257,7 +1281,18 @@ export function isReceivedActive(
   if (received.includes(scholarship.id)) return true;
   const prefix = `${scholarship.id}__`;
   if (scholarship.oncePerStudent) return received.some((entry) => entry.startsWith(prefix));
-  if (scholarship.recurring === "semester" || scholarship.recurring === "annual") {
+  if (scholarship.recurring === "semester") {
+    const today = kstDateStr(nowMs);
+    const round = receivedRound(scholarship, nowMs);
+    const open = scholarship.deadline !== null && scholarship.deadline >= today;
+    return received.some((entry) => {
+      if (!entry.startsWith(prefix)) return false;
+      const suffix = entry.slice(prefix.length);
+      // 받고 있는 신청이 없으면 날짜로 적은 것은 그날까지 숨긴다. 새 신청이 열리면 학기만 견준다
+      return roundOfReceived(suffix) === round || (!open && suffix.length === 10 && roundOfReceived(suffix) !== null && today <= suffix);
+    });
+  }
+  if (scholarship.recurring === "annual") {
     const today = kstDateStr(nowMs);
     return received.some((entry) => {
       if (!entry.startsWith(prefix)) return false;
@@ -1469,7 +1504,7 @@ export function parseReceived(raw: unknown): string[] {
  * 캘린더에 직접 넣은 일정이나 메모. 장학금 카드의 "캘린더에 넣기", 달력 날짜의 "메모 추가"로 만든다.
  * ref는 무엇에서 왔는지 적어 같은 장학금을 두 번 넣지 않게 한다(예: sch:nat1, sched:<일정 id>).
  */
-export type GoogleSyncState = "synced" | "pending_upsert" | "pending_delete";
+export type GoogleSyncState = "synced" | "pending_upsert" | "pending_delete" | "off";
 
 export type CalendarEntry = {
   readonly id: string;
@@ -1485,7 +1520,7 @@ export type CalendarEntry = {
   readonly reminderDays?: readonly number[];
   /** 연동된 Google Calendar 이벤트 id */
   readonly googleEventId?: string | null;
-  /** Google Calendar 동기화 상태 */
+  /** Google Calendar 동기화 상태. off는 학생이 구글에는 넣지 않겠다고 한 것이라 한꺼번에 보낼 때도 뺀다 */
   readonly googleSync?: GoogleSyncState | null;
   /** 구글 삭제 동기화 대기 중인 논리 삭제 항목 */
   readonly deleted?: boolean;
@@ -1497,7 +1532,7 @@ export const ENTRY_MEMO_MAX = 500;
 const ENTRY_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const ENTRY_REF_PATTERN = /^[a-z]+:[A-Za-z0-9_.:-]{1,80}$/;
 const ENTRY_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const SYNC_STATES: readonly GoogleSyncState[] = ["synced", "pending_upsert", "pending_delete"];
+const SYNC_STATES: readonly GoogleSyncState[] = ["synced", "pending_upsert", "pending_delete", "off"];
 
 function validDate(value: unknown): value is string {
   return typeof value === "string" && ENTRY_DATE_PATTERN.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
@@ -1904,22 +1939,44 @@ export function urgentDeadlines(options: {
   const within = options.withinDays ?? 7;
   const boxes = new Map(options.prepared.map((item) => [item.sid, item]));
   const out: UrgentDeadline[] = [];
-  /** 달력에 넣어 두었어도 따로 올리지 않을 이름표: 위에 이미 올렸거나, 냈거나, 받았거나, 마감 시각이 지났다 */
-  const settled = new Set<string>();
-  const settle = (card: Scholarship): void => linkedRefs(`sch:${card.id}`, options.catalog).forEach((ref) => settled.add(ref));
+  /** 달력에 넣어 두었어도 따로 올리지 않을 날: 위에 이미 올린 마감과 같은 날이거나, 이미 냈거나 받았거나 지난 신청의 것이다 */
+  const settled = new Map<string, (day: string) => boolean>();
+  const settle = (card: Scholarship, covers: (day: string) => boolean): void => linkedRefs(`sch:${card.id}`, options.catalog).forEach((ref) => settled.set(ref, covers));
+  /** 끝난 신청. 마감 뒤로 넣어 둔 "다음 공고 확인"은 다음 신청의 일이라 그대로 알린다 */
+  const over = (card: Scholarship) => (day: string): boolean => !card.deadline || day <= card.deadline;
   const listed = new Set(options.evaluations.map((ev) => ev.scholarship.id));
-  options.catalog.filter((card) => !listed.has(card.id)).forEach(settle);
+  options.catalog.filter((card) => !listed.has(card.id)).forEach((card) => settle(card, over(card)));
 
   for (const ev of options.evaluations) {
     const item = ev.scholarship;
     const days = daysUntil(item.deadline, options.nowMs, item.deadlineTime);
-    if (isSubmitted(boxes.get(item.id), item) || (days !== null && days < 0)) {
-      settle(item);
+    const box = boxes.get(item.id);
+    if (isSubmitted(box, item)) {
+      settle(item, over(item));
       continue;
     }
-    if (!ev.eligible && !boxes.has(item.id)) continue;
+    // 마감일이 없는 장학금에 학생이 적은 마감일과, 공고와 다르게 고친 마감일. 할 일에도 따로 나온다
+    // 공고보다 늦은 날은 공고가 당겨진 것일 수 있다. 이미 끝난 신청을 남았다고 알리지 않게 뺀다
+    const boxDays = box && (!item.deadline || box.deadline < item.deadline) ? daysUntil(box.deadline || null, options.nowMs) : null;
+    if (box && boxDays !== null && boxDays >= 0 && boxDays <= within) {
+      out.push({
+        key: `prep:${box.id}`,
+        title: item.name,
+        deadline: box.deadline,
+        deadlineTime: null,
+        daysLeft: boxDays,
+        label: boxDays === 0 ? "오늘 마감" : `${boxDays}일 남음`,
+        source: "scholarship",
+        scholarship: item,
+      });
+    }
+    if (days !== null && days < 0) {
+      settle(item, over(item));
+      continue;
+    }
+    if (!ev.eligible && !box) continue;
     if (days === null || days > within || !item.deadline) continue;
-    settle(item);
+    settle(item, (day) => day === item.deadline);
     out.push({
       key: `sch:${item.id}`,
       title: item.name,
@@ -1934,7 +1991,7 @@ export function urgentDeadlines(options: {
 
   for (const entry of activeEntries(options.entries)) {
     const targetDate = entry.end ?? entry.date;
-    if (entry.ref && settled.has(entry.ref)) continue;
+    if (entry.ref && settled.get(entry.ref)?.(targetDate)) continue;
     const days = daysUntil(targetDate, options.nowMs);
     if (days === null || days < 0 || days > within) continue;
     out.push({
@@ -2206,6 +2263,12 @@ function parsePrepared(raw: unknown): Prepared | null {
   };
 }
 
+/** 번호가 같은 것이 둘이면 앞의 것만 둔다. 하나를 고치거나 지울 때 둘 다 바뀌고, 화면에도 두 번 나온다 */
+function uniqueById<T extends { readonly id: string }>(items: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter(({ id }) => !seen.has(id) && seen.add(id));
+}
+
 /** localStorage·백업 파일에서 읽은 값을 검사해 안전한 상태로 만든다. 모르는 값은 버린다. */
 export function parseManagerState(raw: unknown): ManagerState {
   if (!isRecord(raw)) {
@@ -2222,18 +2285,8 @@ export function parseManagerState(raw: unknown): ManagerState {
   return {
     profile: parseProfile(raw["profile"]),
     cats: [...DEFAULT_CATEGORIES, ...extraCats],
-    custom: Array.isArray(raw["custom"])
-      ? raw["custom"].flatMap((item) => {
-          const parsed = parseCustom(item);
-          return parsed ? [parsed] : [];
-        })
-      : [],
-    prepared: Array.isArray(raw["prepared"])
-      ? raw["prepared"].flatMap((item) => {
-          const parsed = parsePrepared(item);
-          return parsed ? [parsed] : [];
-        })
-      : [],
+    custom: Array.isArray(raw["custom"]) ? uniqueById(raw["custom"].flatMap((item) => parseCustom(item) ?? [])) : [],
+    prepared: Array.isArray(raw["prepared"]) ? uniqueById(raw["prepared"].flatMap((item) => parsePrepared(item) ?? [])) : [],
     received: parseReceived(raw["received"]),
     entries: parseEntries(raw["entries"]),
   };

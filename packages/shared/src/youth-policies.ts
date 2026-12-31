@@ -694,6 +694,8 @@ export type YouthPolicyFilter = {
   readonly onlyMyRegion?: boolean;
   /** 사는 곳을 알 때 다른 시·도 정책을 뺀다. 내 시·도의 시·군 정책은 "사는 시·군 확인"을 붙여 남긴다 */
   readonly hideOtherRegions?: boolean;
+  /** 내 학력·취업 상태·전공 코드. 주면 그 칸이 하나도 겹치지 않는 정책(재직자·석박사 전용 등)을 뺀다 */
+  readonly codes?: YouthStudentCodes | null;
   /** 14일 이내 신청 마감 임박만 보기(사업기간 종료일은 제외) */
   readonly onlyUrgent?: boolean;
   /** 한국 시간 오늘 날짜(YYYY-MM-DD) */
@@ -845,6 +847,26 @@ export function studentSido(region?: string, campus?: string): string | null {
 }
 
 /** 온통청년 정책을 거르고, 신청할 수 있는 지역 → 지역·관심 분야·마감 임박 점수 순으로 정렬한다. */
+/**
+ * 온통청년 요건 코드 가운데 학생에게 맞는 것. 비어 있으면 그 칸은 보지 않는다.
+ * 코드의 뜻은 2026-12-31에 정책 1,022건의 자격 글과 견주어 확인했다(석·박사 9건 중 9건, 대학 재학 34건 중 32건 등).
+ * 공식 코드표는 온통청년 오픈API 안내의 "API코드정보.xlsx"다.
+ */
+export type YouthStudentCodes = { readonly schools: readonly string[]; readonly jobs: readonly string[]; readonly majors: readonly string[] };
+export const YOUTH_CODES = {
+  school: { highGraduating: "0049003", highGraduate: "0049004", college: "0049005", graduating: "0049006", other: "0049009", any: "0049010" },
+  job: { jobless: "0013003", daily: "0013005", founder: "0013006", shortTerm: "0013007", other: "0013009", any: "0013010" },
+  major: { humanities: "0011001", social: "0011002", business: "0011003", science: "0011004", engineering: "0011005", arts: "0011006", other: "0011008", any: "0011009" },
+} as const;
+
+/** 칸이 비었거나, "기타"·"제한없음"이거나, 내 코드가 하나라도 들어 있으면 맞는 것으로 본다 */
+function fitsCodes(policy: YouthPolicy, { schools, jobs, majors }: YouthStudentCodes): boolean {
+  const { school, job, major } = YOUTH_CODES;
+  const fits = (value: string | null, mine: readonly string[], open: readonly string[]): boolean =>
+    !value?.trim() || mine.length === 0 || value.split(",").some((code) => mine.includes(code.trim()) || open.includes(code.trim()));
+  return fits(policy.schoolCd, schools, [school.other, school.any]) && fits(policy.jobCd, jobs, [job.other, job.any]) && fits(policy.majorCd, majors, [major.other, major.any]);
+}
+
 export function rankYouthPolicies(
   items: readonly YouthPolicy[],
   filter: YouthPolicyFilter,
@@ -931,6 +953,9 @@ export function rankYouthPolicies(
       continue;
     }
     if (filter.hideOtherRegions && regionTier === 2) {
+      continue;
+    }
+    if (filter.codes && !fitsCodes(policy, filter.codes)) {
       continue;
     }
 

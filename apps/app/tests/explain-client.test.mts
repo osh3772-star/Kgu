@@ -13,6 +13,9 @@ import {
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
 import { DEFAULT_PROFILE, evaluateScholarship, type Evaluation, type ManagerProfile } from "../src/lib/manager-engine.ts";
 
+/** 공공데이터의 대상 칸이 비어 있는 것 */
+const NO_TARGET = { schools: null, years: null, majors: null, region: null, need: null, recommend: null } as const;
+
 test("buildExplainRequestFromEvaluation은 스키마를 통과하고 긴 텍스트를 안전하게 자른다", () => {
   const evaluation: Evaluation = {
     scholarship: {
@@ -75,6 +78,7 @@ test("buildExplainRequestFromPublic은 이름·학번·연락처·캠퍼스 같�
       income: "8구간 이하",
       grade: "3.0 이상",
       link: "https://www.gg.go.kr/scholarship",
+      ...NO_TARGET,
     },
     profile,
   );
@@ -102,7 +106,7 @@ test("장애·보훈·기초·차상위를 알 수 있는 말은 AI로 보내지
     );
     const mine = buildExplainRequestFromEvaluation(evaluateScholarship(nat1, profile));
     for (const line of [...mine.checks, ...mine.gaps]) assert.doesNotMatch(line.text, secrets);
-    const open = buildExplainRequestFromPublic({ name: "a", org: null, orgType: null, kind: null, start: null, end: "2027-01-01", support: null, income: null, grade: null, link: null }, profile);
+    const open = buildExplainRequestFromPublic({ name: "a", org: null, orgType: null, kind: null, start: null, end: "2027-01-01", support: null, income: null, grade: null, link: null, ...NO_TARGET }, profile);
     assert.doesNotMatch(JSON.stringify(open.checks), secrets);
   }
 });
@@ -119,6 +123,7 @@ test("requestAiExplanation은 Gemini 설명과 Jev 판정을 파싱하고 오류
     income: null,
     grade: null,
     link: null,
+    ...NO_TARGET,
   });
 
   const ok = await requestAiExplanation(

@@ -136,6 +136,12 @@ const pub = (over: Partial<PublicScholarship>): PublicScholarship => ({
   income: null,
   grade: null,
   link: null,
+  schools: null,
+  years: null,
+  majors: null,
+  region: null,
+  need: null,
+  recommend: null,
   ...over,
 });
 
@@ -230,6 +236,8 @@ test("entriesToSync는 구글에 아직 맞추지 않은 일정만 고른다", (
     entry({ id: "gone", googleEventId: "g3", googleSync: "pending_delete", deleted: true }),
   ]);
   assert.deepEqual(entriesToSync(parsed).map((item) => item.id).sort(), ["edited", "gone", "new"]);
+  // 구글에는 넣지 않겠다고 한 일정은 저장했다 읽어도 한꺼번에 보내지 않는다
+  assert.deepEqual(entriesToSync(parseEntries(JSON.parse(JSON.stringify(parseEntries([entry({ id: "mine", googleSync: "off" })]))))), []);
 });
 
 test("entryToExport는 reminderDays를 전달하고 entriesOn은 삭제 대기 일정을 숨긴다", () => {

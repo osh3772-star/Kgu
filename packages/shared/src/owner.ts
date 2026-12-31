@@ -47,6 +47,7 @@ export const SERVER_KEYS = [
   "DATA_GO_KR_KEY",
   "YOUTH_POLICY_API_KEY",
   "RESEND_API_KEY",
+  "VAPID_PRIVATE_KEY",
   "GA4_SERVICE_ACCOUNT_KEY",
   "FIRECRAWL_API_KEY",
   "SARAMIN_API_KEY",
@@ -125,6 +126,29 @@ export const youthSyncSchema = z.object({
 });
 export type YouthSync = z.infer<typeof youthSyncSchema>;
 
+// ── 백업 ─────────────────────────────────────────────────────────────────────
+
+export const backupInfoSchema = z.object({
+  /** 백업을 시작한 시각 */
+  at: z.string(),
+  /** 표마다 몇 줄을 담았는지 */
+  rows: z.record(z.string(), z.number()),
+  /** 줄을 담은 자리. 같은 날 다시 백업하면 새 자리에 담는다(예전 것에는 없다) */
+  run: z.string().optional(),
+});
+export const backupDaySchema = backupInfoSchema.extend({ day: z.iso.date() });
+export type BackupDay = z.infer<typeof backupDaySchema>;
+export const backupListSchema = z.object({ backups: z.array(backupDaySchema) });
+
+/** 비우면 사라진 학생 정보만 되살리고, 적으면 그 학생 한 명을 그날로 되돌린다 */
+export const restoreRequestSchema = z.object({ userId: z.uuid().nullable() }).strict();
+export const restoreResultSchema = z.object({
+  restored: z.number(),
+  /** 이미 있거나 탈퇴해서 그대로 둔 수 */
+  left: z.number(),
+});
+export type RestoreResult = z.infer<typeof restoreResultSchema>;
+
 // ── 문의함 ───────────────────────────────────────────────────────────────────
 
 export const inquiryStatusSchema = z.enum(["new", "answered", "closed"]);
@@ -161,6 +185,10 @@ export const inquiryRowsSchema = z.array(
 export const aiUsageRowsSchema = z.array(
   z.object({ usage_date: z.string(), scope: z.string(), bucket_key: z.string(), count: z.number() }),
 );
+
+/** 백업에 담긴 학생 정보. 다른 열은 이름을 몰라도 그대로 들고 간다 */
+export const studentRowsSchema = z.array(z.looseObject({ user_id: z.uuid() }));
+export const authUserPageSchema = z.object({ users: z.array(z.object({ id: z.uuid() })) });
 
 export const syncedAtRowsSchema = z.array(z.object({ synced_at: z.string() }));
 

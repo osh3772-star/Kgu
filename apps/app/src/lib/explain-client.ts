@@ -7,6 +7,8 @@ import {
   type StudentJevCheck,
 } from "@kgu/shared";
 
+import { kosafTitle } from "@kgu/shared/kosaf-match";
+
 import type { PublicScholarship } from "./live-data.ts";
 import { effectiveBracket, type Evaluation, type ManagerProfile } from "./manager-engine.ts";
 
@@ -81,6 +83,9 @@ export function buildExplainRequestFromPublic(
   const descParts = [
     item.orgType ? `기관 유형: ${item.orgType}` : "",
     item.kind ? `분류: ${item.kind}` : "",
+    item.need ? `대상: ${item.need}` : "",
+    item.region ? `사는 곳 조건: ${item.region}` : "",
+    item.recommend ? `추천: ${item.recommend}` : "",
     item.income ? `소득 기준: ${item.income}` : "",
     item.grade ? `성적 기준: ${item.grade}` : "",
   ].filter(Boolean);
@@ -102,6 +107,12 @@ export function buildExplainRequestFromPublic(
       checks.push({ tone: "info", text: clip(`내 조건(비식별): ${summary.join(", ")}`, 300) });
     }
   }
+  if (item.need) {
+    gaps.push({ tone: "need", text: clip(`공고 대상 확인: ${item.need}`, 300) });
+  }
+  if (item.region) {
+    gaps.push({ tone: "need", text: clip(`사는 곳 조건 확인: ${item.region}`, 300) });
+  }
   if (item.income) {
     gaps.push({ tone: "need", text: clip(`공고 소득 기준 확인: ${item.income}`, 300) });
   }
@@ -114,7 +125,7 @@ export function buildExplainRequestFromPublic(
 
   return {
     scholarship: {
-      name: clip(item.name, 120) || "공공데이터 장학금",
+      name: clip(kosafTitle(item), 120) || "공공데이터 장학금",
       org: clip(item.org, 80),
       kind: "교외",
       amount: clip(item.support, 200),
@@ -217,7 +228,7 @@ export async function requestAiExplanation(
       return {
         ok: false,
         reason: "unavailable",
-        message: "AI 응답 형식을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+        message: "AI의 답을 읽지 못했어요. 잠시 뒤 다시 눌러 주세요.",
       };
     }
     const parsedExp = aiExplanationSchema.safeParse(raw["explanation"]);
@@ -225,7 +236,7 @@ export async function requestAiExplanation(
       return {
         ok: false,
         reason: "unavailable",
-        message: "AI 설명 형식이 올바르지 않아요. 잠시 뒤 다시 시도해 주세요.",
+        message: "AI의 답을 읽지 못했어요. 잠시 뒤 다시 눌러 주세요.",
       };
     }
     const model = typeof raw["model"] === "string" ? raw["model"] : "gemini";
@@ -241,7 +252,7 @@ export async function requestAiExplanation(
     return {
       ok: false,
       reason: "unavailable",
-      message: "네트워크 오류로 AI 설명을 불러오지 못했어요.",
+      message: "인터넷이 끊겨서 설명을 받지 못했어요. 연결한 뒤 다시 눌러 주세요.",
     };
   }
 }

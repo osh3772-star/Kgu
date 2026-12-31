@@ -17,8 +17,9 @@
 
 | 층 | 쓰는 것 |
 |---|---|
-| 앱 | Expo + Expo Router, TypeScript, **웹 전용**(정적 웹 export → Cloudflare Pages). 안드로이드·iOS 앱 없음 |
-| 로그인 | Supabase Auth, 구글 + 카카오. 애플 로그인 없음 |
+| 웹 | Expo + Expo Router, TypeScript, 정적 웹 export → Cloudflare Pages |
+| 앱 | 아이폰·안드로이드, Expo(`apps/mobile`). 2026-12-31에 만들기로 했다. 설계는 `docs/app-plan.md` |
+| 로그인 | Supabase Auth, 구글 + 카카오. 아이폰 앱은 출시 전에 애플 로그인도 더한다(심사 지침 4.8) |
 | DB | Supabase Postgres, 모든 테이블 RLS 켬 |
 | API | Cloudflare Workers, TypeScript |
 | 수집 | Workers Cron Trigger (`0 22 * * *` = 한국 시간 07:00) + Firecrawl `/scrape` |
@@ -32,7 +33,8 @@
 ## 3. 폴더 구조
 
 ```
-apps/app/              Expo Router 웹 사이트 (웹 전용)
+apps/app/              Expo Router 웹 사이트
+apps/mobile/           아이폰·안드로이드 앱. 계산은 apps/app/src/lib의 것을 그대로 부른다
 workers/api/           Cloudflare Workers (API + cron)
 supabase/migrations/   SQL 마이그레이션 (테이블, RLS 정책)
 packages/shared/       공유 타입, zod 스키마, 졸업요건 계산 로직
@@ -81,7 +83,6 @@ docs/                  (선택) 문서
 
 ## 8. 하지 않는 것
 
-- 안드로이드·iOS 앱 빌드, 애플 로그인
 - 로컬 LLM
 - 학교 포털 로그인, 자동 신청
 - robots.txt 우회, 인스타 스크래핑
@@ -114,18 +115,19 @@ docs/                  (선택) 문서
 
 ### 한눈에 보기
 
-화면은 Expo Router로 만든 웹 사이트 하나이고(모바일 앱은 만들지 않음), 데이터와 로그인은 Supabase, API와 하루 한 번 공지 수집은 Cloudflare Workers, 웹 수집은 Firecrawl이 맡는다. 코드는 전부 TypeScript로 쓰고 타입을 앱과 서버가 같이 쓴다. 1번 아이디어(AI 통화 에이전트) 서버와는 연동하지 않는 새 시스템이다. 기획 내용은 [장학금·세금 통합 앱 기획안](https://claude.ai/artifact/9YcowVjkXMWiS3HoaYEe2C)에 있다.
+화면은 Expo Router로 만든 웹 사이트와 휴대폰 앱이고(앱 설계는 `docs/app-plan.md`), 데이터와 로그인은 Supabase, API와 하루 한 번 공지 수집은 Cloudflare Workers, 웹 수집은 Firecrawl이 맡는다. 코드는 전부 TypeScript로 쓰고 타입을 앱과 서버가 같이 쓴다. 1번 아이디어(AI 통화 에이전트) 서버와는 연동하지 않는 새 시스템이다. 기획 내용은 [장학금·세금 통합 앱 기획안](https://claude.ai/artifact/9YcowVjkXMWiS3HoaYEe2C)에 있다.
 
 | 층 | 쓰는 것 | 맡는 일 |
 | --- | --- | --- |
-| 웹 | Expo + Expo Router (TypeScript, 정적 웹 export) | 웹 화면. 안드로이드·iOS 앱은 만들지 않음 |
+| 웹 | Expo + Expo Router (TypeScript, 정적 웹 export) | 웹 화면 |
+| 앱 | Expo (`apps/mobile`) | 아이폰·안드로이드. 자주 여는 화면은 앱 화면, 나머지는 웹 화면을 안에 넣는다 |
 | 로그인 | Supabase Auth (구글, 카카오) | 회원가입·로그인, 사용자별 데이터 접근 제어 |
 | 데이터 | Supabase Postgres | 공지, 장학금 규칙, 일정, 사용자 관심 항목 |
 | API | Cloudflare Workers (TypeScript) | 앱이 부르는 API, 관리자 검수 API |
 | 수집 | Workers Cron Trigger + Firecrawl | 하루 한 번 공지 목록 확인, 새 공지만 읽기 |
 | 추출 | Firecrawl JSON 추출 또는 저렴한 API 모델 | 공지에서 대상·기간·금액을 뽑아 초안으로 저장 |
 
-- **정해진 것:** 로컬 LLM은 쓰지 않는다. 모바일 앱을 만들지 않으므로 애플 로그인과 앱 딥링크는 필요 없다.
+- **정해진 것:** 로컬 LLM은 쓰지 않는다.
 - **지금 안 하는 것:** 경진대회 요강 확인과 학생 설문은 뒤로 미뤘다.
 - **2026-12-17 추가:** 남은 학점 확인(성적표 업로드)과 학생회 인스타그램 공지 수집. 흐름은 아래 두 섹션에 있고, 구성도에는 Workers가 맡는 일로 들어간다.
 
@@ -143,7 +145,7 @@ docs/                  (선택) 문서
 4. **초안 저장:** 추출 결과를 원문 링크, 수집 시각, 원문 해시와 함께 `schedules`에 `status = 'draft'`로 저장한다.
 5. **사람 검수:** 관리자 화면에서 초안과 원문을 나란히 보고 고치거나 승인한다. 승인하면 `status = 'verified'`가 된다.
 6. **학생 화면:** 앱은 `verified` 일정만 캘린더에 보여주고, 학생의 학년·관심에 맞는 것을 위로 올린다.
-7. **알림:** 마감 며칠 전에 메일 등으로 알린다(데모 이후, 앱 푸시는 없음).
+7. **알림:** 마감 며칠 전에 알린다. 웹은 웹 알림, 앱은 서버를 거치지 않고 휴대폰에 예약하는 알림이다.
 
 - **경기대 사이트 주의:** Firecrawl 크롤은 기본으로 robots.txt를 따르고, 무시 옵션은 Enterprise 전용이다([Firecrawl Crawl 문서](https://docs.firecrawl.dev/features/crawl)). 경기대 안내 페이지는 다른 수집 도구가 robots.txt를 이유로 거절했다. 그래서 Firecrawl이 경기대 공지를 못 가져올 수 있다. 단일 페이지 스크레이프에도 같은지는 확인하지 못했다.
 - **대안:** 막히면 관리자가 공지 주소를 붙여넣거나 내용을 직접 입력하는 수동 등록으로 간다. 파이프라인의 4\~6단계는 그대로 쓴다. 한국장학재단 공공데이터 CSV는 크롤링 없이 월 1회 내려받아 넣는다.

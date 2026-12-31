@@ -5,7 +5,7 @@ import { DEMO_JOB_AI } from "../src/content/demo-job-ai.ts";
 import { EASY_EXPLANATIONS } from "../src/content/easy-explanations.ts";
 import { PRIVACY, TERMS } from "../src/content/legal.ts";
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
-import { cellText, courseText, plainNumerals, screenText, splitSentences, splitUnits } from "../src/lib/sentences.ts";
+import { cellText, courseText, periodText, plainNumerals, screenText, splitSentences, splitUnits } from "../src/lib/sentences.ts";
 
 test("여러 문장으로 된 AI 요약을 문장마다 나눈다", () => {
   const parts = splitSentences(DEMO_JOB_AI.recommendation.overallSummary);
@@ -111,4 +111,10 @@ test("cellText는 다섯~여덟 글자 한글 이름을 가운데에서 나눌 �
   assert.equal(cellText("데이터베이스").replaceAll("\u200B", ""), "데이터베이스");
   assert.deepEqual(courseText("지역문제의창의적해결").split("\u200B"), ["지역문제의", "창의적해결"]);
   assert.equal(courseText("데이터베이스"), "데이터베이스");
+});
+
+test("공고의 기간을 읽기 쉬운 날짜로 바꾼다", () => {
+  assert.equal(periodText("2026년 2학기 2026-11-30 00:00 ~ 2026-12-04 23:59"), "2026년 2학기 11월 30일 ~ 12월 4일");
+  assert.equal(periodText("2027년 1학기 1차 2026-11-24 09:00 ~ 2027-01-07 18:00"), "2027년 1학기 1차 11월 24일 9시 ~ 1월 7일 18시");
+  assert.equal(periodText("매 학기 초"), "매 학기 초");
 });

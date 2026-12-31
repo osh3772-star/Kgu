@@ -1,3 +1,4 @@
+import { RARE_HANGUL } from "./rare-hangul.ts";
 import { colors, fonts, layout } from "./tokens.ts";
 
 /**
@@ -29,6 +30,14 @@ export const SITE_CSS = `
   font-weight: 400 1000;
   font-style: normal;
   font-display: swap;
+}
+@font-face {
+  font-family: 'Wanted Sans Variable';
+  src: url('${fonts.bodyRareFile}') format('woff2');
+  font-weight: 400 1000;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: ${RARE_HANGUL};
 }
 :root {
   --font: ${fonts.family};
@@ -246,16 +255,16 @@ html body .tmenu a, html body .tmenu .tmenu-btn { font-family: 'BRR', "Wanted Sa
 }
 
 /* 추천 */
-.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px; }
+.stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 16px; }
 .stat { background: var(--card); border: 2px solid var(--brand); border-radius: 18px; padding: 12px 14px; }
 .stat b { display: block; font-weight: 700; font-size: 30px; line-height: 1.1; }
 .stat span { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
 .stat.fit-상 b { color: var(--ok); }
 .stat.fit-중 b, .stat.fit-하 b { color: var(--warn); }
-.stat.fit-준비 b { color: var(--brand); }
+.stat.fit-준비 b, .stat.fit-정보 b { color: var(--brand); }
 .stat.fit-제외 b { color: var(--no); }
 @media (max-width: 640px) {
-  .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .stats { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .stat { padding: 10px 10px; border-radius: 14px; }
   .stat b { font-size: 24px; }
   .stat span { font-size: 13px; }
@@ -583,7 +592,7 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .mcal-day-btn.has-end { border-color: var(--no); }
 .mcal-day-btn:hover { border-color: var(--brand); }
 .mcal-day-btn.out { background: transparent; border-color: transparent; color: var(--muted); }
-.mcal-day-btn.out .num { opacity: .55; }
+.mcal-day-btn.out .num { opacity: .8; }
 .mcal-day-btn[aria-pressed=true] { border-color: var(--brand); box-shadow: inset 0 0 0 2px var(--brand); }
 .mcal-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .mcal-day-btn .num { margin-right: auto; font-size: 20px; font-weight: 700; line-height: 34px; font-variant-numeric: tabular-nums; }
@@ -698,6 +707,8 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .cs { margin-top: 16px; padding: 20px; border-radius: 16px; background: var(--card2); border: 2px solid var(--line); scroll-margin-top: 16px; }
 .cs h3 { font-size: 20px; }
 .cs-lead { margin-top: 4px; color: var(--muted); }
+.cs-alert { display: grid; justify-items: start; gap: 10px; margin-top: 14px; }
+.cs-alert .cs-note { margin-top: 0; }
 .cs-apps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; max-width: 560px; }
 .cs-app { display: grid; align-content: start; justify-items: center; gap: 2px; padding: 12px 6px; border-radius: 14px; border: 2px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
 .cs-app:hover { border-color: var(--brand); }
@@ -710,6 +721,9 @@ details.ai-box > .ai-body { margin-top: 12px; }
 .cs-msg.ok { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
 .cs-msg.err { background: var(--no-bg); border-color: var(--no); color: var(--no); overflow-wrap: anywhere; }
 .cs-note { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--warn-bg); color: var(--warn); font-weight: 600; }
+/* 카카오톡 같은 앱 안에서 열었을 때만 보이는 안내 */
+.cs-note.out { display: grid; justify-items: start; gap: 10px; text-align: left; }
+.lg .cs-note.out { margin-top: 0; }
 .cs-steps { display: grid; gap: 12px; margin-top: 14px; padding: 0; list-style: none; }
 .cs-steps > li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px; border-radius: 14px; background: #fff; }
 .cs-steps > li.now { box-shadow: 0 0 0 3px #F2A136; }

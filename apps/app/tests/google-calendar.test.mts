@@ -342,3 +342,25 @@ test("목록 버튼 바로 저장: 같은 일정을 다시 누르면 jangakUid�
     ["GET", "PATCH"],
   );
 });
+
+test("한꺼번에 보내는 사이 고친 일정은 고친 대로 보내고, 지운 일정은 보내지 않는다", async () => {
+  const titles: string[] = [];
+  const items = ["a", "b", "c"].map((id) => ({ id, event: { ...sampleEvent, uid: `${id}@jangak-mine`, title: id }, googleEventId: null }));
+  const now = new Map(items.map((item) => [item.id, item]));
+  const result = await syncGoogleCalendarEntries(
+    "tok",
+    items,
+    async (_input, init) => {
+      if (init?.method !== "POST") return new Response(JSON.stringify({ items: [] }));
+      titles.push((JSON.parse(String(init.body)) as { summary: string }).summary);
+      // 첫 일정을 보내는 동안 b를 고치고 c를 지웠다
+      const b = now.get("b");
+      if (b) now.set("b", { ...b, event: { ...b.event, title: "고친 b" } });
+      now.delete("c");
+      return new Response(JSON.stringify({ id: `g-${titles.length}` }));
+    },
+    (item) => now.get(item.id) ?? null,
+  );
+  assert.deepEqual(titles, ["a", "고친 b"]);
+  assert.deepEqual(Object.keys(result.syncedIds), ["a", "b"]);
+});

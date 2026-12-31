@@ -119,6 +119,7 @@ export function DevSystem({
   onRefreshYouth,
   onCrawl,
   onManage,
+  children,
 }: {
   readonly overview: OwnerOverview | null;
   readonly feeds: readonly FeedStatus[] | null;
@@ -126,6 +127,7 @@ export function DevSystem({
   readonly onRefreshYouth: () => void;
   readonly onCrawl: () => void;
   readonly onManage: () => void;
+  readonly children: ReactNode;
 }) {
   const feedOf = (id: FeedId) => feeds?.find((feed) => feed.id === id);
   const notices = feedOf("notices");
@@ -208,6 +210,7 @@ export function DevSystem({
         </table>
       </section>
 
+      {children}
       {overview?.aiUsage ? <AiUsageCard usage={overview.aiUsage} /> : null}
       {overview ? <KeysCard configured={overview.configuredKeys} /> : null}
     </section>

@@ -126,6 +126,16 @@ export function rowToState(row: unknown): ManagerState {
 /** 계정에 저장된 상태와, 그것이 언제 것인지(updated_at). 다른 기기가 그사이 저장했는지 알아내는 데 쓴다 */
 export type SavedState = { readonly state: ManagerState; readonly version: string };
 
+/**
+ * 이 버전이 모르는 내 정보의 칸. 웹에 새 칸을 더하면, 업데이트하지 않은 앱이나 오래 열어 둔 탭은 그 칸을 모른다.
+ * 읽을 때 적어 두었다가 저장할 때 그대로 돌려보낸다. 버리면 옛 버전이 저장하는 순간 새 칸이 지워진다.
+ */
+const newerFields = new Map<string, { readonly profile: Record<string, unknown>; readonly plan: Record<string, unknown> }>();
+
+function without(raw: unknown, known: object): Record<string, unknown> {
+  return isRecord(raw) ? Object.fromEntries(Object.entries(raw).filter(([key]) => !Object.hasOwn(known, key))) : {};
+}
+
 /** 저장된 상태가 없으면 null(처음 로그인). */
 export async function loadRemoteState(client: SupabaseClient, userId: string): Promise<SavedState | null> {
   const { data, error } = await client
@@ -136,8 +146,12 @@ export async function loadRemoteState(client: SupabaseClient, userId: string): P
   if (error) {
     throw new RemoteStoreError("상태를 불러오지 못했어요");
   }
+  newerFields.delete(userId);
   if (!data) return null;
-  return { state: rowToState(data), version: versionOf(data) };
+  const state = rowToState(data);
+  const profile: unknown = isRecord(data) ? data["profile"] : null;
+  newerFields.set(userId, { profile: without(profile, state.profile), plan: without(isRecord(profile) ? profile["plan"] : null, state.profile.plan) });
+  return { state, version: versionOf(data) };
 }
 
 function versionOf(row: unknown): string {
@@ -159,7 +173,8 @@ export async function saveRemoteState(
   state: ManagerState,
   version: string | null,
 ): Promise<string | null> {
-  const row = stateToRow(state, userId);
+  const newer = newerFields.get(userId);
+  const row = stateToRow(newer ? { ...state, profile: { ...newer.profile, ...state.profile, plan: { ...newer.plan, ...state.profile.plan } } } : state, userId);
   const table = client.from("manager_states");
   const { data, error } =
     version === null
@@ -172,8 +187,11 @@ export async function saveRemoteState(
   return data ? versionOf(data) : null;
 }
 
+/** 휴대폰 앱은 Blob을 올리면 빈 파일이 되어, 내용(ArrayBuffer)을 그대로 넘긴다 */
+export type RemoteFileStore = Omit<FileStore, "put"> & { readonly put: (meta: VaultFileMeta, body: Blob | ArrayBuffer) => Promise<void> };
+
 /** 내 계정의 서류함. 모든 요청은 로그인 세션으로 보내고, RLS가 본인 것만 허용한다. */
-export function remoteFileStore(client: SupabaseClient, userId: string): FileStore {
+export function remoteFileStore(client: SupabaseClient, userId: string): RemoteFileStore {
   const bucket = () => client.storage.from(VAULT_BUCKET);
 
   return {
@@ -191,12 +209,12 @@ export function remoteFileStore(client: SupabaseClient, userId: string): FileSto
         return meta ? [meta] : [];
       });
     },
-    put: async (meta, blob) => {
+    put: async (meta, body) => {
       if (!isRemoteFileId(meta.id)) {
         throw new RemoteStoreError("파일 이름표가 올바르지 않아요");
       }
       const path = storagePath(userId, meta.id);
-      const upload = await bucket().upload(path, blob, {
+      const upload = await bucket().upload(path, body, {
         contentType: bucketType(meta.type),
         upsert: true,
       });

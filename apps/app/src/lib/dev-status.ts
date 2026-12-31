@@ -1,4 +1,4 @@
-import { SERVER_KEYS, type CrawlSummary, type FeedId, type FeedStatus, type OwnerOverview, type ServerKey } from "@kgu/shared";
+import { SERVER_KEYS, type BackupDay, type CrawlSummary, type FeedId, type FeedStatus, type OwnerOverview, type ServerKey } from "@kgu/shared";
 
 import { FIXED_DATES } from "../content/zip.ts";
 import { kstIsoToParts } from "./admin-api.ts";
@@ -24,7 +24,7 @@ export const FEED_STATES: Readonly<Record<FeedStatus["state"], { readonly label:
 };
 
 /** 2026-12-22T22:00:00Z → 12월 23일 07:00 (한국 시간) */
-function moment(iso: string): string {
+export function moment(iso: string): string {
   const { date, time } = kstIsoToParts(iso);
   return `${monthDay(date)} ${time}`;
 }
@@ -57,9 +57,10 @@ export const KEY_INFO: Readonly<
   },
   YOUTH_POLICY_API_KEY: { use: "청년정책", missing: { tone: "warn", detail: "청년정책을 새로 받지 못해요." } },
   RESEND_API_KEY: {
-    use: "문의가 오면 메일로 알림",
-    missing: { tone: "warn", detail: "문의가 와도 메일이 오지 않아요. 문의함에서 직접 확인해 주세요." },
+    use: "문의·오류가 있으면 메일로 알림",
+    missing: { tone: "warn", detail: "문의가 오거나 오류가 나도 메일이 오지 않아요. 이 화면에서 직접 확인해 주세요." },
   },
+  VAPID_PRIVATE_KEY: { use: "마감 알림 보내기", missing: { tone: "warn", detail: "학생이 마감 알림을 켤 수 없고, 켜 둔 학생에게도 알림이 가지 않아요." } },
   GA4_SERVICE_ACCOUNT_KEY: { use: "방문 통계 읽기", missing: null },
   FIRECRAWL_API_KEY: { use: "공지 자동 수집", missing: null },
   SARAMIN_API_KEY: { use: "민간 채용 (사람인)", missing: null },
@@ -131,6 +132,28 @@ function overviewTodos(overview: OwnerOverview): DevTodo[] {
   return todos;
 }
 
+/** 백업 한 줄 설명. 되살릴 때 가장 궁금한 학생 수를 앞에 둔다 */
+export function backupLine({ rows }: BackupDay): string {
+  const all = Object.values(rows).reduce((sum, count) => sum + count, 0);
+  return `학생 ${rows["manager_states"] ?? 0}명 · 모두 ${all}줄`;
+}
+
+/** 매일 새벽에 도니 두 시간 늦는 것까지는 괜찮다 */
+const BACKUP_LATE_MS = 26 * 3_600_000;
+
+function backupTodos(backups: readonly BackupDay[], nowMs: number): DevTodo[] {
+  const [last] = backups;
+  if (last && nowMs - Date.parse(last.at) < BACKUP_LATE_MS) return [];
+  return [
+    {
+      id: "backup",
+      tone: "no",
+      title: last ? "백업이 멈췄어요" : "아직 백업이 없어요",
+      detail: `${last ? `마지막 백업은 ${moment(last.at)}이에요. ` : ""}시스템 탭에서 "지금 백업하기"를 눌러 보세요.`,
+    },
+  ];
+}
+
 /** 학사일정이 끝나기 이만큼 전부터 알린다 */
 const ACADEMIC_NOTICE_DAYS = 30;
 
@@ -149,8 +172,14 @@ function dateTodos(nowMs: number): DevTodo[] {
 }
 
 /** 지금 확인할 것. 학생이 못 쓰는 것을 먼저 보여 준다. 아직 불러오지 않은 쪽은 null로 준다. */
-export function buildDevTodos(overview: OwnerOverview | null, feeds: readonly FeedStatus[] | null, nowMs: number = Date.now()): DevTodo[] {
+export function buildDevTodos(
+  overview: OwnerOverview | null,
+  feeds: readonly FeedStatus[] | null,
+  nowMs: number = Date.now(),
+  backups: readonly BackupDay[] | null = null,
+): DevTodo[] {
   const todos = [
+    ...(backups ? backupTodos(backups, nowMs) : []),
     ...(feeds ? feedTodos(feeds) : []),
     ...(overview ? overviewTodos(overview) : []),
     ...dateTodos(nowMs),

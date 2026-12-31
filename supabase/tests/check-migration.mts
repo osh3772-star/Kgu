@@ -423,6 +423,9 @@ const expectedTables = [
   "notices",
   "notifications",
   "profiles",
+  // 20261231000000_push_reminders.sql: 마감 알림을 켠 브라우저와 알릴 목록
+  "push_devices",
+  "push_reminders",
   // 20261221000000_admin_rbac_and_reports.sql: 익명 학생 오류신고·공고 제보(service_role 전용)
   "schedule_reports",
   "schedules",
@@ -1432,6 +1435,38 @@ await expectDenied("모두 합쳐 200MB면 더 올리지 못한다", () => putOb
 await as("service_role", null, () => runQuery("delete from storage.objects where name like '%/quota_%'"));
 check("지우면 다시 올릴 수 있다", (await putObject(USERS.alice, "after_quota")).rows.length === 1);
 await as("service_role", null, () => runQuery("delete from storage.objects where name like '%/after_quota'"));
+
+console.log("\n[7-5] 마감 알림");
+const DAY = "2027-01-04";
+const deviceKeys = ["B".repeat(87), "a".repeat(22)] as const;
+const addDevice = (userId: string, name: string): Promise<QueryResult> =>
+  as("authenticated", userId, () =>
+    runQuery("insert into public.push_devices (endpoint, p256dh, auth) values ($1, $2, $3) returning id", [`https://fcm.googleapis.com/fcm/send/${name}`, ...deviceKeys]),
+  );
+const setReminders = (userId: string, items: unknown): Promise<QueryResult> =>
+  as("authenticated", userId, () =>
+    runQuery("insert into public.push_reminders (items) values ($1::jsonb) on conflict (user_id) do update set items = excluded.items returning user_id", [JSON.stringify(items)]),
+  );
+const due = () => as("service_role", null, () => runQuery<{ endpoint: string; items: unknown[] }>("select endpoint, items from public.push_due($1, 20)", [DAY]));
+const reminder = (day: string) => ({ day, end: "2027-01-07", title: "국가장학금 2차 신청" });
+
+await addDevice(USERS.alice, "alice");
+await setReminders(USERS.alice, [reminder(DAY), reminder("2027-01-06")]);
+await addDevice(USERS.bob, "bob");
+await setReminders(USERS.bob, [reminder("2027-01-06")]);
+const firstDue = await due();
+check("그날 알릴 것이 있는 기기와 그날 것만 고른다", firstDue.rows.length === 1 && firstDue.rows[0]?.endpoint.endsWith("/alice") === true && firstDue.rows[0].items.length === 1);
+await as("service_role", null, () => runQuery("update public.push_devices set last_sent_on = $1", [DAY]));
+check("보낸 기기는 그날 다시 고르지 않는다", (await due()).rows.length === 0);
+check("다른 학생의 기기와 알림 목록은 보이지 않는다", (await as("authenticated", USERS.bob, () => runQuery("select user_id from public.push_devices union all select user_id from public.push_reminders"))).rows.every((row) => row["user_id"] === USERS.bob));
+await expectDenied("학생은 보낼 기기를 고르는 함수를 부르지 못한다", () => as("authenticated", USERS.bob, () => runQuery("select * from public.push_due($1, 20)", [DAY])));
+await expectDenied("학생은 보낸 날짜를 고치지 못한다", () => as("authenticated", USERS.alice, () => runQuery("update public.push_devices set last_sent_on = null")));
+await expectDenied("로그인하지 않으면 기기를 올리지 못한다", () => as("anon", null, () => runQuery("insert into public.push_devices (endpoint, p256dh, auth) values ('https://fcm.googleapis.com/x', $1, $2)", [...deviceKeys])));
+for (const name of ["a2", "a3", "a4", "a5"]) await addDevice(USERS.alice, name);
+await expectDenied("기기는 한 사람당 5대까지다", () => addDevice(USERS.alice, "a6"));
+await expectDenied("알림 목록은 배열이어야 한다", () => setReminders(USERS.bob, { day: DAY }));
+await as("service_role", null, () => runQuery("delete from public.push_devices"));
+await as("service_role", null, () => runQuery("delete from public.push_reminders"));
 
 // ── 8. 민감정보 컬럼 부재 ────────────────────────────────────────────────────
 console.log("\n[8] 민감정보 컬럼 부재");

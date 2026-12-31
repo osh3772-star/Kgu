@@ -5,6 +5,7 @@ import { Dialog } from "@/components/site/dialog";
 import { Dropdown } from "@/components/site/dropdown";
 import { CERTIFICATE_SOURCE_URL, findCertificate } from "@/lib/certificates";
 import { DOC_SUGGESTIONS, formatSize, type VaultFileMeta } from "@/lib/manager-engine";
+import { saveBlob, savedMessage } from "@/lib/save-blob";
 import { MAX_FILE_BYTES } from "@/lib/vault-db";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { useManager } from "@/state/manager-store";
@@ -36,17 +37,6 @@ function CertBadge({ name }: { readonly name: string }) {
   ) : (
     <span className="tag gray">미래잡끼 목록표에 없는 이름</span>
   );
-}
-
-function saveBlob(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
 const BLOCKED_PREVIEW_MIMES = new Set(["image/svg+xml", "text/html", "application/xhtml+xml"]);
@@ -528,7 +518,7 @@ export function VaultView() {
                     const backup = await downloadBackup();
                     if (!backup) return;
                     saveBlob(backup, `대학생zip-백업-${todayKst()}.json`);
-                    notify("백업 파일을 내려받았어요");
+                    notify(savedMessage("백업 파일을 내려받았어요"));
                   }}
                 >
                   백업 내려받기
@@ -599,7 +589,9 @@ export function VaultView() {
                           className="btn sm"
                           onClick={async () => {
                             const blob = await readFile(file.id);
-                            if (blob) saveBlob(blob, file.name);
+                            if (!blob) return;
+                            saveBlob(blob, file.name);
+                            notify(savedMessage(`'${file.name}' 파일을 내려받았어요`));
                           }}
                         >
                           받기

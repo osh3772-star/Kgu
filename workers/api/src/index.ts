@@ -18,6 +18,7 @@ import {
   ownerAddAdminSchema,
   ownerSourceCreateSchema,
   ownerSourcePatchSchema,
+  restoreRequestSchema,
   parseStudentJevCheck,
   rankJobPostings,
   resolveReportSchema,
@@ -90,6 +91,10 @@ import { logError, logInfo, reasonOf } from "./log.ts";
 import { rulesCopy, writeNoticeCopyWithAi } from "./notice-copy.ts";
 import { getFeedStatuses, getSystemStatus, listInquiries, setInquiryStatus } from "./owner-ops.ts";
 import { readTimetable, readTimetableAiConfig } from "./timetable-ai.ts";
+import { alertOperator } from "./alert.ts";
+import { backupFile, listBackups, restoreStudents, runBackup } from "./backup.ts";
+import { CRONS } from "./crons.ts";
+import { sendDueReminders } from "./reminders.ts";
 import { deleteOldRecords } from "./retention.ts";
 import { fetchVisitStats } from "./visits.ts";
 import {
@@ -160,6 +165,13 @@ export interface Env {
   SARAMIN_API_KEY?: string;
   /** 온통청년 청년정책API 키(wrangler secret). 없으면 청년정책 동기화를 건너뛴다. */
   YOUTH_POLICY_API_KEY?: string;
+  /** 매일 백업과 오류 메일을 언제 보냈는지. wrangler.jsonc의 kv_namespaces */
+  KV?: KVNamespace;
+  /** 웹 알림(마감 알림) 서명 열쇠. 개인 열쇠는 wrangler secret으로만 넣는다. 없으면 알림을 켤 수 없다 */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  /** 이보다 낮은 번호의 휴대폰 앱에는 "업데이트해 주세요"만 띄운다(예: "1.2.0"). 비워 두면 막지 않는다 */
+  MIN_APP_VERSION?: string;
   /** 방문 통계(Google Analytics 4) 속성 번호. 비밀이 아니라 wrangler.jsonc에 적는다. */
   GA4_PROPERTY_ID?: string;
   /** 방문 통계를 읽는 서비스 계정 키(JSON 전체). wrangler secret으로만 넣는다. 없으면 /dev에 통계가 안 나온다. */
@@ -293,7 +305,8 @@ async function readVerifiedFeed(
   try {
     // 검수한 관리자의 계정 번호는 넣지 않는다
     const schedules = (await storeCheck.store.list("verified")).map((item) => ({ ...item, verifiedBy: undefined, updatedBy: undefined }));
-    const body = JSON.stringify({ schedules, count: schedules.length });
+    const minApp = env.MIN_APP_VERSION?.trim();
+    const body = JSON.stringify({ schedules, count: schedules.length, ...(minApp ? { minApp } : {}) });
     await writeEdgeCache(SCHEDULES_CACHE_KEY, body, SCHEDULES_CACHE_TTL_SEC);
     await writeEdgeCache(SCHEDULES_LAST_KEY, body, SCHEDULES_LAST_TTL_SEC);
     return { ok: true, body, cache: "MISS" };
@@ -1265,13 +1278,15 @@ const app = {
         count: pool.jobs.length,
         sources: pool.sources,
       });
-      await writeEdgeCache(cacheKey, bodyText, JOBS_CACHE_TTL_SEC);
+      // 못 받은 답을 저장하면 다시 받을 수 있는데도 모두가 "0건"을 본다
+      const missing = pool.sources.alio.status === "unavailable" || pool.sources.saramin.status === "unavailable";
+      if (!missing) await writeEdgeCache(cacheKey, bodyText, JOBS_CACHE_TTL_SEC);
       return new Response(bodyText, {
         status: 200,
         headers: {
           ...JSON_HEADERS,
           ...cors,
-          "cache-control": `public, max-age=${JOBS_CACHE_TTL_SEC}, stale-while-revalidate=300`,
+          "cache-control": missing ? "no-store" : `public, max-age=${JOBS_CACHE_TTL_SEC}, stale-while-revalidate=300`,
           "x-cache": "MISS",
         },
       });
@@ -1602,6 +1617,9 @@ const app = {
           502,
           cors,
         );
+      }
+      if (outcome.late) {
+        ctx.waitUntil(alertOperator(env, "data", { 이름: "한국장학재단 장학금 목록", 기준일: outcome.list.dataDate, 건수: `${outcome.list.items.length}` }, fetch, Date.now()));
       }
       return jsonResponse(outcome.list, 200, {
         ...cors,
@@ -2130,6 +2148,50 @@ const app = {
       return jsonResponse({ error: `visits_${visits.status}`, message }, 502, cors);
     }
 
+    if (pathname === "/api/owner/backups") {
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+      if (!env.KV) return jsonResponse({ error: "not_configured", message: "백업을 둘 곳이 연결되지 않았어요." }, 503, cors);
+      if (request.method === "GET") return jsonResponse({ backups: await listBackups(env.KV) }, 200, cors);
+      if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "GET, POST" });
+      const limit = checkRateLimit("owner-backup", 3, 600_000);
+      if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec, cors);
+      try {
+        const made = await runBackup(env, fetch, Date.now());
+        const others = (await listBackups(env.KV)).filter(({ day }) => day !== made?.day);
+        // KV 목록에는 방금 넣은 것이 늦게 보일 수 있다
+        return jsonResponse({ backups: made ? [made, ...others] : others }, 200, cors);
+      } catch (error) {
+        logError("backup_failed", { reason: reasonOf(error) });
+        return jsonResponse({ error: "backup_failed", message: "백업하지 못했어요. 잠시 뒤 다시 해 주세요." }, 502, cors);
+      }
+    }
+
+    const backupMatch = /^\/api\/owner\/backups\/(\d{4}-\d{2}-\d{2})(\/restore)?$/.exec(pathname);
+    if (backupMatch) {
+      const [, day = "", restoring] = backupMatch;
+      const allow = restoring ? "POST" : "GET";
+      if (request.method !== allow) return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow });
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+      const missing = () => jsonResponse({ error: "not_found", message: "그날 백업이 없어요." }, 404, cors);
+      if (!restoring) {
+        const file = env.KV ? await backupFile(env.KV, day) : null;
+        return file ? new Response(file, { headers: { ...JSON_HEADERS, ...cors, "cache-control": "no-store" } }) : missing();
+      }
+      const input = restoreRequestSchema.safeParse(await request.json().catch(() => null));
+      if (!input.success) return jsonResponse({ error: "invalid_request", message: "학생 번호가 올바르지 않아요." }, 400, cors);
+      try {
+        const result = await restoreStudents(env, day, input.data.userId, fetch);
+        if (!result) return missing();
+        logInfo("backup_restore", { day, one: input.data.userId !== null, ...result });
+        return jsonResponse(result, 200, cors);
+      } catch (error) {
+        logError("restore_failed", { reason: reasonOf(error) });
+        return jsonResponse({ error: "restore_failed", message: "되살리지 못했어요. 잠시 뒤 다시 해 주세요." }, 502, cors);
+      }
+    }
+
     if (pathname === "/api/owner/crawl") {
       if (request.method !== "POST") {
         return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "POST" });
@@ -2548,6 +2610,13 @@ const app = {
       return jsonResponse({ status: "ok", deleted: true }, 200, cors);
     }
 
+    if (pathname === "/api/push/key") {
+      if (request.method !== "GET") return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "GET" });
+      // 개인 열쇠가 없으면 보내지 못하니, 켤 수 있다고 하지 않는다
+      const key = env.VAPID_PRIVATE_KEY?.trim() ? (env.VAPID_PUBLIC_KEY?.trim() ?? "") : "";
+      return jsonResponse({ key: key || null }, 200, { ...cors, "cache-control": "public, max-age=300" });
+    }
+
     if (pathname === "/api/client-error") {
       if (request.method !== "POST") {
         return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "POST" });
@@ -2557,42 +2626,49 @@ const app = {
       const report = readClientError(await request.text().catch(() => ""));
       if (!report) return jsonResponse({ error: "invalid_request" }, 400, cors);
       logError("client_error", report);
+      ctx.waitUntil(alertOperator(env, "screen", report, fetch, Date.now()));
       return new Response(null, { status: 204, headers: { ...JSON_HEADERS, ...cors } });
     }
 
     return jsonResponse({ error: "not_found" }, 404, cors);
   },
 
-  async scheduled(
-    _controller: ScheduledController,
-    env: Env,
-    _ctx: ExecutionContext,
-  ): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
     const nowMs = Date.now();
-    // 하나가 실패해도 나머지는 돌린다. 실패는 로그에 남긴다
+    // 하나가 실패해도 나머지는 돌린다. 실패는 로그에 남기고 운영자에게 메일로 알린다
     const run = async (name: string, job: () => Promise<unknown>): Promise<void> => {
       try {
         logInfo("cron", { name, result: await job() });
       } catch (error) {
         logError("cron_failed", { name, reason: reasonOf(error) });
+        await alertOperator(env, "cron", { 이름: name, 까닭: reasonOf(error) }, fetch, nowMs);
       }
     };
+    if (controller.cron === CRONS.backup) return run("backup", () => runBackup(env, fetch, nowMs));
+    if (controller.cron === CRONS.reminders) return run("reminders", () => sendDueReminders(env, fetch, nowMs));
+    if (controller.cron === CRONS.policies) {
+      if (!env.YOUTH_POLICY_API_KEY?.trim()) return;
+      // 무료 플랜 서브요청 한도를 지키려고 하루에 20쪽씩, 날마다 다음 묶음을 받는다
+      return run("youth_policies", () => syncYouthPolicies(env, fetch, { rotate: Math.floor(nowMs / 86_400_000), maxPages: 20, nowMs }));
+    }
     await run("notices", () => runScheduledCrawl(env, fetch, nowMs));
     await run("cleanup", () => deleteOldRecords(env, fetch, nowMs));
-    if (env.YOUTH_POLICY_API_KEY?.trim()) {
-      // 무료 플랜 서브요청 한도를 지키려고 하루에 20쪽씩, 날마다 다음 묶음을 받는다
-      await run("youth_policies", () => syncYouthPolicies(env, fetch, { rotate: Math.floor(nowMs / 86_400_000), maxPages: 20, nowMs }));
-    }
   },
 } satisfies ExportedHandler<Env>;
 
 export default {
   /** 예상하지 못한 오류도 까닭을 담아 답한다. 그냥 두면 학생 화면에는 이유 없는 연결 오류로만 보이고 로그도 남지 않는다 */
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const path = new URL(request.url).pathname;
+    const alert = (reason: string): void => ctx.waitUntil(alertOperator(env, "server", { 주소: path, 까닭: reason }, fetch, Date.now()));
     try {
-      return await app.fetch(request, env, ctx);
+      const response = await app.fetch(request, env, ctx);
+      // DB나 바깥 서비스가 멈춰 스스로 오류로 답한 것도 알린다. 503은 키를 넣지 않아 꺼 둔 기능이라 뺀다
+      if (response.status >= 500 && response.status !== 503) alert(`${response.status}`);
+      return response;
     } catch (error) {
-      logError("unhandled", { method: request.method, path: new URL(request.url).pathname, reason: reasonOf(error) });
+      logError("unhandled", { method: request.method, path, reason: reasonOf(error) });
+      alert(reasonOf(error));
       return jsonResponse(
         { status: "error", error: "internal", message: "서버에 문제가 생겼어요. 잠시 뒤 다시 해 주세요." },
         500,

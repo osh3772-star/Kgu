@@ -238,7 +238,7 @@ async function kosafFeed(env: OwnerOpsEnv, fetchFn: typeof fetch, nowMs: number)
   const outcome = await fetchKosaf(env.DATA_GO_KR_KEY, fetchFn, nowMs);
   if (outcome.status !== "ok") return feed("kosaf", outcome.status === "not_configured" ? "off" : "failed");
   const { items, dataDate, stale } = outcome.list;
-  return feed("kosaf", stale ? "late" : "ok", items.length, dataDate.replaceAll(".", "-"));
+  return feed("kosaf", stale || outcome.late ? "late" : "ok", items.length, dataDate.replaceAll(".", "-"));
 }
 
 async function saraminFeed(env: OwnerOpsEnv, fetchFn: typeof fetch, nowMs: number): Promise<FeedStatus> {

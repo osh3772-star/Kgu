@@ -149,7 +149,7 @@ test("buildStudentJevRequest와 summarizeStudentJev는 학생용 판정 요약�
   assert.match(req.state, /신규 재단 장학금/);
   assert.equal(req.questions["worth_applying"]?.type, "noul");
   assert.equal(req.questions["needs_extra_check"]?.type, "noul");
-  assert.match(req.state, /규칙 판정: 신청 가능\(적합도 중\)/);
+  assert.match(req.state, /규칙 판정: 걸리는 조건은 없지만 아직 확인하지 못한 조건이 있음/);
   // 판정하지 않은 공고를 신청 가능하다고 넘기지 않는다
   assert.match(buildStudentJevRequest({ ...explainInput, fit: null }).state, /규칙 판정: 앱이 대상 여부를 판정하지 못함/);
   const priorityQ = req.questions["priority"];

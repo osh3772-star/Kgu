@@ -505,3 +505,12 @@ test("공고의 어학 기준을 내 점수와 견주고, 못 읽으면 판단�
   assert.equal(judgeLanguage("영어 능통자", toeic("900")), null);
   assert.equal(judgeLanguage("TOEIC 700점", []), null);
 });
+
+test("재학생(휴학생 제외)은 재학생이 지원할 수 있는 공고다", () => {
+  const limit = (evidenceQuote: string) => studentLimit({ title: "인턴", requirements: [], evidenceQuote });
+  assert.deepEqual(limit("4년제 대학 재학생(휴학생 제외)"), { enrolled: false, onLeave: true, graduating: false });
+  assert.deepEqual(limit("재학생, 졸업예정자(대학원생 제외)"), { enrolled: false, onLeave: false, graduating: false });
+  assert.equal(limit("재학생 및 휴학생 지원 불가").enrolled, true);
+  assert.equal(limit("재학생(지원 불가)").enrolled, true);
+  assert.equal(limit("재학생(졸업예정자 포함) 제외").enrolled, true);
+});

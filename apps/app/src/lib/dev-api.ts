@@ -1,13 +1,16 @@
 import {
   adminSummarySchema,
+  backupListSchema,
   crawlSourceSummarySchema,
   crawlSummarySchema,
   feedStatusListSchema,
   inquirySchema,
   ownerOverviewSchema,
+  restoreResultSchema,
   visitResponseSchema,
   youthSyncSchema,
   type AdminSummary,
+  type BackupDay,
   type CrawlSourceSummary,
   type CrawlSummary,
   type FeedStatus,
@@ -16,6 +19,7 @@ import {
   type OwnerOverview,
   type OwnerSourceCreateInput,
   type OwnerSourcePatchInput,
+  type RestoreResult,
   type VisitStats,
 } from "@kgu/shared";
 
@@ -65,6 +69,14 @@ export function createDevApi(
     visits: (): Promise<AdminResult<VisitStats | null>> =>
       callIn("stats", visitResponseSchema.shape.stats, "GET", "/api/owner/visits"),
     crawlNow: (): Promise<AdminResult<CrawlSummary>> => call(crawlSummarySchema, "POST", "/api/owner/crawl", {}),
+
+    backups: (): Promise<AdminResult<BackupDay[]>> => callIn("backups", backupListSchema.shape.backups, "GET", "/api/owner/backups"),
+    makeBackup: (): Promise<AdminResult<BackupDay[]>> => callIn("backups", backupListSchema.shape.backups, "POST", "/api/owner/backups", {}),
+    /** 하루치 백업 내용 그대로 */
+    backupFile: (day: string): Promise<AdminResult<unknown>> => send("GET", idPath("/api/owner/backups", day)),
+    /** 사라진 학생 정보만 되살린다. userId를 주면 그 학생만 그날로 되돌린다 */
+    restoreBackup: (day: string, userId: string | null): Promise<AdminResult<RestoreResult>> =>
+      call(restoreResultSchema, "POST", `${idPath("/api/owner/backups", day)}/restore`, { userId }),
 
     inquiries: (filter: "new" | "all"): Promise<AdminResult<Inquiry[]>> =>
       callIn("inquiries", inquirySchema.array(), "GET", `/api/owner/inquiries?status=${filter}`),

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import { NavLink } from "@/components/site/nav-link";
 import { DocFrame } from "@/components/site/site-frame";
-import { getSupabase } from "@/lib/supabase";
+import { readAccessToken } from "@/lib/supabase";
 
 const MESSAGE_MIN = 5;
 const MESSAGE_MAX = 2000;
@@ -34,8 +34,7 @@ export function ContactView() {
     setSent("sending");
     setError(null);
     // 로그인했으면 같이 보내 답장할 때 참고한다(안 해도 보낼 수 있다)
-    const session = await getSupabase()?.auth.getSession().catch(() => null);
-    const token = session?.data.session?.access_token?.trim();
+    const token = await readAccessToken();
     const from = typeof document !== "undefined" && document.referrer ? new URL(document.referrer).pathname : "";
     try {
       const res = await fetch(`${apiBase}/api/contact`, {

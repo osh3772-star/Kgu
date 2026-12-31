@@ -1,5 +1,6 @@
+import { kosafTitle } from "@kgu/shared/kosaf-match";
 import { useLocalSearchParams } from "expo-router";
-import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { PublicScholarshipsCard } from "@/components/public-scholarships-card";
 import { AiExplainPanel, ExplainBody } from "@/components/site/ai-explain-panel";
@@ -21,7 +22,9 @@ import {
   publicToEntryDraft,
   youthPolicyToEntryDraft,
 } from "@/lib/calendar-mine";
-import { myAmount } from "@/lib/campus";
+import { infoHref, myAmount } from "@/lib/campus";
+import { fieldFor } from "@/lib/info-fields";
+import { kosafStudentOf, myFoundations } from "@/lib/kosaf-student";
 import {
   buildExplainRequestFromEvaluation,
   buildExplainRequestFromPublic,
@@ -42,6 +45,7 @@ import {
   isReceivedActive,
   isSubmitted,
   missingFields,
+  needsInfo,
   nextCycleGuidance,
   placeOf,
   summarize,
@@ -49,6 +53,7 @@ import {
   type Check,
   type Evaluation,
   type Fit,
+  type ManagerProfile,
   type Place,
   type Scholarship,
   type ScholarshipKind,
@@ -56,8 +61,10 @@ import {
   withoutReceived,
 } from "@/lib/manager-engine";
 import { withObject } from "@/lib/particle";
-import { screenText } from "@/lib/sentences";
+import { periodText, screenText } from "@/lib/sentences";
+import { shareLinkOf, type ShareLink } from "@/lib/share-link";
 import { sourceLinkText } from "@/lib/source-link";
+import { useAppStore } from "@/state/app-store";
 import { makeId, useManager } from "@/state/manager-store";
 import { layout } from "@/theme/tokens";
 
@@ -88,28 +95,40 @@ const LEFT_LABEL: Readonly<Record<Place, string>> = {
 const TONE_SHAPE = { pass: "c", need: "t", fail: "s", info: "c" } as const;
 const TONE_LABEL = { pass: "충족", need: "확인 필요", fail: "미충족", info: "참고" } as const;
 
-function CheckList({ checks }: { readonly checks: readonly Check[] }) {
+/** 내 정보가 비어 모르는 조건에는 그 칸으로 바로 가는 "넣기"를 붙인다. onFill은 떠나기 직전에 부른다 */
+function CheckList({ checks, onFill }: { readonly checks: readonly Check[]; readonly onFill?: () => void }) {
   return (
     <ul className="checks-list">
-      {checks.map((check, index) => (
-        <li key={`${check.tone}-${index}`}>
-          <span className={check.tone}>
-            <Shape kind={TONE_SHAPE[check.tone]} />
-            <span className="sr-only">{TONE_LABEL[check.tone]}: </span>
-          </span>
-          <span>
-            {check.text}
-            {check.link ? (
-              <>
-                {" · "}
-                <ExternalLink href={check.link.href} label={`${check.link.label} (새 탭)`}>
-                  {check.link.label}
-                </ExternalLink>
-              </>
-            ) : null}
-          </span>
-        </li>
-      ))}
+      {checks.map((check, index) => {
+        const field = check.tone === "need" ? fieldFor(check.text) : null;
+        return (
+          <li key={`${check.tone}-${index}`}>
+            <span className={check.tone}>
+              <Shape kind={TONE_SHAPE[check.tone]} />
+              <span className="sr-only">{TONE_LABEL[check.tone]}: </span>
+            </span>
+            <span>
+              {check.text}
+              {field ? (
+                <>
+                  {" "}
+                  <NavLink href={infoHref(field)} aria-label={`${check.text}. 지금 넣기`} onClick={onFill}>
+                    넣기
+                  </NavLink>
+                </>
+              ) : null}
+              {check.link ? (
+                <>
+                  {" · "}
+                  <ExternalLink href={check.link.href} label={`${check.link.label} (새 탭)`}>
+                    {check.link.label}
+                  </ExternalLink>
+                </>
+              ) : null}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -123,6 +142,9 @@ function fitTag(evaluation: Evaluation, nowMs: number) {
   if (place === "next" && evaluation.eligible) {
     const open = evaluation.gaps.some((gap) => gap.tone === "need");
     return <span className="tag gray">{open ? "확인할 조건이 있어요" : "조건은 맞아요"}</span>;
+  }
+  if (needsInfo(evaluation)) {
+    return <span className="tag warn">내 정보 더 필요</span>;
   }
   if (evaluation.fit) {
     const tone: Record<Fit, string> = { 상: "ok", 중: "warn", 하: "warn" };
@@ -190,7 +212,7 @@ function PublicMatches({
     );
   }
   const today = kstDate(new Date());
-  const matches = publicMatchesFor(scholarshipId, data.list.items, state.profile.region);
+  const matches = publicMatchesFor(scholarshipId, data.list.items, state.profile.region, 3, kosafStudentOf(state.profile, Date.now()));
   return (
     <div className="pub-matches">
       <h4>지금 모집 중인 실제 공고 {matches.length}개</h4>
@@ -209,6 +231,7 @@ function PublicMatches({
                   <b>{screenText(item.name)}</b>
                   {item.org ? <span className="meta small"> · {item.org}</span> : null}
                 </p>
+                {item.need ? <p className="small">대상: {item.need}</p> : null}
                 <Amount text={item.support ?? "운영 기관 공고 확인"} />
                 <p className="meta small">
                   <Units
@@ -281,6 +304,17 @@ function Evidence({ evaluation, place }: { readonly evaluation: Evaluation; read
   );
 }
 
+/** 재단·기업 장학금(공공데이터)은 화면 맨 아래에 있어 못 보고 지나친다. 맞는 것이 있으면 목록 위에서 한 줄로 알려 준다 */
+function PublicJump({ profile, nowMs }: { readonly profile: ManagerProfile; readonly nowMs: number }) {
+  const data = usePublicScholarships();
+  const count = data.status === "ready" ? myFoundations(data.list.items, profile, nowMs).length : 0;
+  return count > 0 ? (
+    <p className="meta" style={{ margin: "4px 0 12px" }}>
+      지금 모집 중인 재단·기업 장학금도 {count}건이 내 학년과 계열에 맞아요. <a href="#public">바로 보기</a>
+    </p>
+  ) : null;
+}
+
 /** 이미 끝난 신청은 지난 마감일이 아니라 다음 공고를 확인할 날을 넣는다(entryDraftFor) */
 function calendarLabel(saved: boolean, dday: string | null): string {
   return saved ? "일정 수정" : dday === "마감 지남" ? "다음 공고 알림 넣기" : "일정 등록";
@@ -340,7 +374,7 @@ function ScholarshipCard({
       </div>
       <h3 id={titleId}>{screenText(item.name)}</h3>
       <p className="meta">
-        <Units text={`${item.org} · ${item.period || "기간 공고 확인"}`} />
+        <Units text={`${item.org} · ${periodText(item.period) || "기간 공고 확인"}`} />
       </p>
       {mine ? (
         <Amount text={mine.amount} note={mine.note} />
@@ -424,6 +458,18 @@ function ScholarshipDetailDialog({
     );
   }
   const item = evaluation.scholarship;
+  const link = shareLinkOf(item, nowMs);
+  /** 휴대폰에서는 카카오톡 같은 앱을 고르는 창을 열고, 컴퓨터에서는 링크를 복사한다 */
+  const sendLink = async (share: ShareLink): Promise<void> => {
+    if (typeof navigator.share === "function" && window.matchMedia("(pointer: coarse)").matches) {
+      await navigator.share(share).catch(() => undefined);
+      return;
+    }
+    await navigator.clipboard.writeText(`${share.text}\n${share.url}`).then(
+      () => notify("링크를 복사했어요. 친구에게 붙여 넣어 보내 주세요"),
+      () => notify(`복사하지 못했어요. 이 주소를 보내 주세요: ${share.url}`),
+    );
+  };
   const dday = ddayLabel(item.deadline, nowMs, item.deadlineTime);
   const nextCycle = nextCycleGuidance(item, nowMs);
   const preparedItem = state.prepared.find((prepared) => prepared.sid === item.id);
@@ -446,7 +492,7 @@ function ScholarshipDetailDialog({
         {item.verifiedNotice ? <span className="tag ok">검수 공고</span> : null}
       </div>
       <p className="meta">
-        <Units text={`${item.org} · ${item.period || "기간 공고 확인"}`} />
+        <Units text={`${item.org} · ${periodText(item.period) || "기간 공고 확인"}`} />
       </p>
       {item.amount ? <Amount text={item.amount} /> : null}
       {item.desc ? <Sentences className="desc" text={item.desc} /> : null}
@@ -472,7 +518,7 @@ function ScholarshipDetailDialog({
       {evaluation.gaps.length > 0 ? (
         <div style={{ marginTop: 14 }}>
           <h3 style={{ fontSize: 16, marginBottom: 6 }}>확인·보완할 점</h3>
-          <CheckList checks={evaluation.gaps} />
+          <CheckList checks={evaluation.gaps} onFill={() => window.history.replaceState(window.history.state, "", `${window.location.pathname}?open=${item.id}`)} />
         </div>
       ) : null}
       {passes.length > 0 ? (
@@ -552,6 +598,11 @@ function ScholarshipDetailDialog({
         ) : (
           <span className="meta small">{item.sourceLabel}</span>
         )}
+        {link ? (
+          <button type="button" className="btn sm" onClick={() => void sendLink(link)}>
+            친구에게 보내기
+          </button>
+        ) : null}
         {/* 유형Ⅱ는 등급마다 한 번씩 받으므로 통째로 "받았어요" 하지 않고, 위에서 받은 등급을 고른다 */}
         {item.id === "mj2" ? null : (
         <button
@@ -778,6 +829,7 @@ function ReceivedSummary({ catalog, nowMs }: { readonly catalog: readonly Schola
 
 export function RecommendView() {
   const { ready, state, catalog, files, notify, isDemoPreset } = useManager();
+  const { scheduleSource } = useAppStore();
   const width = useViewportWidth();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>("전체");
@@ -792,6 +844,7 @@ export function RecommendView() {
   // 저장된 정보를 불러오기 전에도 처음 온 사람의 화면을 그대로 그린다(정적 HTML과 첫 그림이 같아 화면이 밀리지 않는다).
   // 불러오기 전에는 누르지 못하게만 막는다.
   const missing = missingFields(state.profile);
+  const firstBlank = missing[0] ? fieldFor(`${missing[0]} 입력`) : null;
   const nowMs = Date.now();
   const evaluations = analyze(withoutReceived(catalog, state.received, nowMs), state.profile, nowMs);
   const summary = summarize(evaluations, nowMs);
@@ -816,6 +869,23 @@ export function RecommendView() {
     setDetailId(open);
     window.history.replaceState(window.history.state, "", window.location.pathname);
   }, [ready, open]);
+
+  // "내 대학생활"의 재단 장학금에서 왔으면 그 목록부터 보여 준다. 위의 목록이 다 그려진 뒤에 가야 자리가 맞는다
+  const foundations = usePublicScholarships().status;
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current || window.location.hash !== "#public" || !ready || scheduleSource === "loading" || foundations === "loading") return;
+    arrived.current = true;
+    document.getElementById("public")?.scrollIntoView({ block: "start" });
+  }, [foundations, ready, scheduleSource]);
+
+  // 친구가 보낸 링크의 장학금이 그사이 내려갔을 수 있다. 공고를 다 받기 전에는 아직 모른다
+  const lost = ready && detailId !== null && !detailEval && scheduleSource !== "loading";
+  useEffect(() => {
+    if (!lost) return;
+    setDetailId(null);
+    notify("그 장학금은 지금 목록에 없어요");
+  }, [lost, notify]);
 
   const needle = query.trim().toLowerCase();
   const existingRefs = new Set(
@@ -853,16 +923,16 @@ export function RecommendView() {
       {missing.length > 0 ? (
         <div className="warnbar" role="note">
           아직 비어 있는 항목: {missing.join(", ")}. 지금 정보로 먼저 보여 드리고, 채우면 더 정확해져요.{" "}
-          <NavLink href="/info">내 정보 채우기</NavLink>
+          <NavLink href={firstBlank ? infoHref(firstBlank) : "/info"}>내 정보 채우기</NavLink>
         </div>
       ) : null}
 
       <div className="stats" role="list" aria-label="적합도별 장학금 수">
-        {(["상", "중", "하", "준비", "제외"] as const).map((key) => (
+        {(["상", "중", "하", ...(summary.정보 > 0 ? (["정보"] as const) : []), "준비", "제외"] as const).map((key) => (
           <div key={key} role="listitem" className={`stat fit-${key}`}>
             <b>{summary[key]}</b>
             <span>
-              {key === "제외" ? "조건 미달" : key === "준비" ? "준비하면 가능" : `적합도 ${key}`}
+              {key === "제외" ? "조건 미달" : key === "준비" ? "준비하면 가능" : key === "정보" ? "내 정보 더 필요" : `적합도 ${key}`}
             </span>
           </div>
         ))}
@@ -996,6 +1066,8 @@ export function RecommendView() {
         </button>
       </div>
 
+      <PublicJump profile={state.profile} nowMs={nowMs} />
+
       <div className="filters">
         {(["전체", "교내", "교외"] as const).map((option) => (
           <button
@@ -1082,20 +1154,7 @@ export function RecommendView() {
         })
       )}
 
-      <div style={{ marginTop: 28 }}>
-        <YouthPoliciesSection
-          ready={ready}
-          profile={state.profile}
-          existingRefs={existingRefs}
-          onAddToCalendar={(policy, today) => {
-            const draft = youthPolicyToEntryDraft(policy, today);
-            const existing = findLinkedEntry(state.entries, draft.ref, catalog);
-            setEntryDraft(existing ? entryToDraft(existing) : draft);
-          }}
-        />
-      </div>
-
-      <section aria-label="한국장학재단 공고" style={{ marginTop: 28 }}>
+      <section id="public" aria-label="한국장학재단 공고" style={{ marginTop: 28, scrollMarginTop: 16 }}>
         <PublicScholarshipsCard
           compact={width < layout.compactBreakpoint}
           existingRefs={existingRefs}
@@ -1108,6 +1167,19 @@ export function RecommendView() {
           {...(isDemoPreset ? {} : { onExplain: setExplainPublic })}
         />
       </section>
+
+      <div style={{ marginTop: 28 }}>
+        <YouthPoliciesSection
+          ready={ready}
+          profile={state.profile}
+          existingRefs={existingRefs}
+          onAddToCalendar={(policy, today) => {
+            const draft = youthPolicyToEntryDraft(policy, today);
+            const existing = findLinkedEntry(state.entries, draft.ref, catalog);
+            setEntryDraft(existing ? entryToDraft(existing) : draft);
+          }}
+        />
+      </div>
 
       <ScholarshipDetailDialog
         evaluation={detailEval}
@@ -1124,7 +1196,7 @@ export function RecommendView() {
       />
       <Dialog
         open={explainPublic !== null}
-        title={explainPublic?.name ?? "공고 AI 쉽게 보기"}
+        title={explainPublic ? kosafTitle(explainPublic) : "공고 AI 쉽게 보기"}
         onClose={() => setExplainPublic(null)}
         wide
       >

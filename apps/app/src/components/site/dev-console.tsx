@@ -1,7 +1,8 @@
-import type { FeedStatus, OwnerOverview } from "@kgu/shared";
+import type { BackupDay, FeedStatus, OwnerOverview } from "@kgu/shared";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AdminNotice, type Notice } from "@/components/site/admin-parts";
+import { DevBackup } from "@/components/site/dev-backup";
 import { DevInquiries } from "@/components/site/dev-inquiries";
 import { DevManage } from "@/components/site/dev-manage";
 import { DevSystem, type Working } from "@/components/site/dev-system";
@@ -65,6 +66,7 @@ export function DevConsole() {
   const [tab, setTab] = useState<DevTab>("home");
   const [overview, setOverview] = useState<OwnerOverview | null>(null);
   const [feeds, setFeeds] = useState<FeedStatus[] | null>(null);
+  const [backups, setBackups] = useState<BackupDay[] | null>(null);
   const [visits, setVisits] = useState<VisitsState>({ kind: "loading" });
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -93,12 +95,18 @@ export function DevConsole() {
     else setVisits(result.value ? { kind: "ok", stats: result.value } : { kind: "off" });
   }, [api]);
 
+  const loadBackups = useCallback(async () => {
+    const result = await api.backups();
+    if (result.ok) setBackups(result.value);
+    else fail(result);
+  }, [api, fail]);
+
   const reload = useCallback(async () => {
     setLoading(true);
     void loadVisits();
-    await Promise.all([loadOverview(), loadFeeds()]);
+    await Promise.all([loadOverview(), loadFeeds(), loadBackups()]);
     setLoading(false);
-  }, [loadFeeds, loadOverview, loadVisits]);
+  }, [loadBackups, loadFeeds, loadOverview, loadVisits]);
 
   useEffect(() => {
     void reload();
@@ -152,8 +160,8 @@ export function DevConsole() {
           </div>
           <div>
             <TodoCard
-              todos={buildDevTodos(overview, feeds)}
-              state={loading ? "loading" : overview && feeds ? "ready" : "unknown"}
+              todos={buildDevTodos(overview, feeds, Date.now(), backups)}
+              state={loading ? "loading" : overview && feeds && backups ? "ready" : "unknown"}
               onReload={() => void reload()}
               onInquiries={() => setTab("inquiries")}
             />
@@ -170,7 +178,9 @@ export function DevConsole() {
           onRefreshYouth={() => void refreshYouth()}
           onCrawl={() => void crawlNow()}
           onManage={() => setTab("manage")}
-        />
+        >
+          <DevBackup api={api} backups={backups} onChanged={setBackups} onNotice={setNotice} />
+        </DevSystem>
       ) : null}
 
       {tab === "inquiries" ? <DevInquiries api={api} onNotice={setNotice} onChanged={() => void loadOverview()} /> : null}

@@ -36,6 +36,12 @@ export function termName(term: string): string {
   return `${year}년 ${half}학기`;
 }
 
+/** 12~2월이면 곧 시작하는 1학기의 해, 아니면 null. 합격했지만 아직 입학하지 않은 학생을 알아볼 때 쓴다 */
+export function comingYear(nowMs: number): number | null {
+  const { year, month } = kstParts(nowMs);
+  return month === 12 ? year + 1 : month <= 2 ? year : null;
+}
+
 /** 고를 수 있는 입학년도(최근 것부터). 12월에 합격한 새내기도 고를 수 있게 이듬해까지 넣는다 */
 export function admissionYears(nowMs: number, count: number): string[] {
   const { year, month } = kstParts(nowMs);

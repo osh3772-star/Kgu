@@ -18,8 +18,9 @@ import {
 } from "@/lib/manager-engine";
 import { todayKst } from "@/lib/month-grid";
 import { withObject } from "@/lib/particle";
-import { plainNumerals, screenText } from "@/lib/sentences";
+import { periodText, plainNumerals, screenText } from "@/lib/sentences";
 import { useAppStore } from "@/state/app-store";
+import { useAppHost } from "@/state/app-host";
 import { useManager } from "@/state/manager-store";
 
 const REMINDER_OPTIONS: readonly { readonly day: number; readonly label: string }[] = [
@@ -57,6 +58,8 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
   const { googleCalendarToken, clearGoogleCalendarToken, askGoogleCalendar } = useAppStore();
   const router = useRouter();
   const pathname = usePathname();
+  /** 앱에는 휴대폰 캘린더가 있어 구글 연결을 두지 않는다 */
+  const inApp = useAppHost() !== null;
   /** 창이 닫힌 뒤 구글 캘린더를 연결하러 갈 일정 이름 */
   const connectFor = useRef<string | null>(null);
   const [title, setTitle] = useState("");
@@ -76,7 +79,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
     setEnd(draft.end ?? "");
     setMemo(draft.memo);
     setReminderDays(normalizeReminderDays(draft.reminderDays ?? DEFAULT_REMINDER_DAYS));
-    setSyncGoogle(Boolean(googleCalendarToken));
+    setSyncGoogle(Boolean(googleCalendarToken) && draft.googleSync !== "off");
     setError("");
   }, [draft, googleCalendarToken]);
 
@@ -147,7 +150,8 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
       ref: draft.ref,
       reminderDays,
       googleEventId: editingGoogleEventId,
-      googleSync: (waitForGoogle ? "pending_upsert" : existingByRef?.googleSync ?? draft.googleSync ?? null) as GoogleSyncState | null,
+      // 연결해 둔 채 체크를 풀었으면 구글에는 넣지 않겠다는 뜻이다. 적어 두지 않으면 다음에 한꺼번에 보낼 때 들어간다
+      googleSync: (waitForGoogle ? "pending_upsert" : googleCalendarToken && editingGoogleEventId === null ? "off" : existingByRef?.googleSync ?? draft.googleSync ?? null) as GoogleSyncState | null,
     };
 
     let savedEntry: CalendarEntry | null = null;
@@ -246,7 +250,7 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
         </div>
 
         <fieldset className="reminder-group">
-          <legend>마감 알림 (내보낸 캘린더에도 들어가요)</legend>
+          <legend>{inApp ? "마감 알림" : "마감 알림 (내보낸 캘린더에도 들어가요)"}</legend>
           <div className="reminder-chips">
             {REMINDER_OPTIONS.map((opt) => {
               const active = reminderDays.includes(opt.day);
@@ -265,14 +269,16 @@ export function EntryDialog({ draft, onClose }: { readonly draft: EntryDraft | n
           </div>
         </fieldset>
 
-        <label className="chk" style={{ marginTop: 12 }}>
-          <input
-            type="checkbox"
-            checked={syncGoogle}
-            onChange={(event) => setSyncGoogle(event.target.checked)}
-          />
-          구글 캘린더에도 함께 {editing ? "수정" : "등록"}
-        </label>
+        {inApp ? null : (
+          <label className="chk" style={{ marginTop: 12 }}>
+            <input
+              type="checkbox"
+              checked={syncGoogle}
+              onChange={(event) => setSyncGoogle(event.target.checked)}
+            />
+            구글 캘린더에도 함께 {editing ? "수정" : "등록"}
+          </label>
+        )}
 
         <label className="field" style={{ marginTop: 14 }}>
           <span>메모</span>
@@ -373,7 +379,7 @@ export function ScholarshipPicker({
                   <b>{screenText(item.name)}</b>
                   <span className="meta small">
                     {" "}
-                    · {item.deadline ? `마감 ${item.deadline}${dday ? ` (${dday})` : ""}` : item.period || "기간 공고 확인"}
+                    · {item.deadline ? `마감 ${item.deadline}${dday ? ` (${dday})` : ""}` : periodText(item.period) || "기간 공고 확인"}
                   </span>
                 </span>
                 <button type="button" className="btn sm" onClick={() => pick(item)}>

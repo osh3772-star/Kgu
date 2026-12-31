@@ -1,5 +1,5 @@
 import { findKguDepartment } from "@kgu/scholarship-data/departments";
-import { useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import { CertLangEditor } from "@/components/site/cert-lang-editor";
@@ -41,6 +41,7 @@ import {
   type CareerPlan,
   type StudentPlan,
 } from "@/lib/student-plan";
+import { useAppHost, useGo } from "@/state/app-host";
 import { useManager } from "@/state/manager-store";
 
 type TextKey = {
@@ -160,9 +161,19 @@ function ReceivedList({ catalog }: { readonly catalog: readonly Scholarship[] })
   );
 }
 
-export function InfoView() {
-  const router = useRouter();
-  const params = useLocalSearchParams<{ tab?: string; field?: string }>();
+/** 앱 안에 넣었을 때는 주소가 없어, 열어 줄 탭과 칸을 앱이 넘겨 준다 */
+/** "제출 서류용 정보" 안의 칸. 그 칸을 찾아오면 접힌 것을 펼친다 */
+const SUBMIT_FIELDS: ReadonlySet<string> = new Set(["realName", "studentId", "phone", "campus"]);
+
+export type InfoViewOpen = { readonly tab: string; readonly field: string };
+
+export function InfoView({ open }: { readonly open?: InfoViewOpen }) {
+  const go = useGo();
+  /** 앱에서는 할 일이 첫 탭이라 이름이 다르고, 체험용 단추는 두지 않는다 */
+  const inApp = useAppHost() !== null;
+  const home = inApp ? "할 일" : "내 대학생활";
+  const address = useLocalSearchParams<{ tab?: string; field?: string }>();
+  const params = open ?? address;
   const { ready, state, catalog, setProfile, signedIn, notify, isDemoPreset, hasUserData, loadDemoStudent } = useManager();
   const profile = state.profile;
   const percent = completeness(profile);
@@ -250,7 +261,7 @@ export function InfoView() {
     if (next) {
       select(next.key, true);
     } else {
-      router.push("/my" as Href);
+      go("/my");
     }
   };
 
@@ -293,14 +304,14 @@ export function InfoView() {
           )}
         </div>
         <NavLink className="btn sm" href="/my">
-          내 대학생활 보기
+          {home} 보기
         </NavLink>
       </div>
       <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
         <span className="meta">
           입력 {percent}% · 탭마다 따로 저장돼요. <span aria-hidden="true">*</span> 표시는 채우면 추천이 더 정확해져요
         </span>
-        {signedIn || isDemoPreset ? null : confirmDemo ? (
+        {signedIn || isDemoPreset || inApp ? null : confirmDemo ? (
           <span className="row" style={{ gap: 6 }}>
             <span className="meta small">입력한 내용을 데모 예시로 바꿀까요?</span>
             <button
@@ -489,7 +500,7 @@ export function InfoView() {
                   ]}
                 />
               </Field>
-              <Field label="재학 학기 수" warn={hints.semesters} hint="이번 학기까지 등록한 정규학기(휴학한 학기는 빼요)">
+              <Field name="semesters" label="재학 학기 수" warn={hints.semesters} hint="이번 학기까지 등록한 정규학기(휴학한 학기는 빼요)">
                 <input type="number" inputMode="numeric" min={1} max={16} placeholder="예: 5" {...text("semesters")} />
               </Field>
               <Field label="학적 상태">
@@ -502,17 +513,17 @@ export function InfoView() {
                 입학 후 첫 학기예요(성적 없음)
               </label>
             </div>
-            <details className="id-box" open={Boolean(profile.realName || profile.studentId)}>
+            <details className="id-box" open={Boolean(profile.realName || profile.studentId || SUBMIT_FIELDS.has(params.field ?? ""))}>
               <summary>제출 서류용 정보 (선택)</summary>
               <p className="meta small">
                 미래잡끼처럼 메일 제목·본문에 이름·학번을 꼭 적어야 하는 장학금의 제출 문구를 채울 때만 써요. 본인만 볼 수
                 있고, 비워 둬도 돼요.
               </p>
               <div className="grid">
-                <Field label="이름">
+                <Field name="realName" label="이름">
                   <input type="text" autoComplete="name" maxLength={30} placeholder="예: 홍길동" {...text("realName")} />
                 </Field>
-                <Field label="학번">
+                <Field name="studentId" label="학번">
                   <input
                     type="text"
                     inputMode="numeric"
@@ -522,7 +533,7 @@ export function InfoView() {
                     onChange={(event) => setProfile({ studentId: event.target.value.replace(/\D/g, "") })}
                   />
                 </Field>
-                <Field label="연락처">
+                <Field name="phone" label="연락처">
                   <input
                     type="tel"
                     autoComplete="tel"
@@ -532,7 +543,7 @@ export function InfoView() {
                     onChange={(event) => setProfile({ phone: event.target.value.replace(/[^0-9-]/g, "") })}
                   />
                 </Field>
-                <Field label="캠퍼스">
+                <Field name="campus" label="캠퍼스">
                   <Dropdown
                     value={profile.campus}
                     onChange={(value) => setProfile({ campus: value === "수원" || value === "서울" ? value : "" })}
@@ -597,7 +608,7 @@ export function InfoView() {
               <Field name="credits" label="직전학기 이수학점" important={needsGrades}>
                 <input type="number" inputMode="numeric" min={0} max={30} placeholder="예: 18" {...text("credits")} />
               </Field>
-              <Field label="누적 봉사활동 시간">
+              <Field name="volunteer" label="누적 봉사활동 시간">
                 <input type="number" inputMode="numeric" min={0} placeholder="예: 40" {...text("volunteer")} />
               </Field>
             </div>
@@ -760,10 +771,10 @@ export function InfoView() {
                   options={[{ value: "", label: "선택" }, ...REGIONS.map((region) => ({ value: region, label: region }))]}
                 />
               </Field>
-              <Field label="가구 내 자녀 수" hint="본인 포함">
+              <Field name="children" label="가구 내 자녀 수" hint="본인 포함">
                 <input type="number" inputMode="numeric" min={1} max={12} placeholder="예: 2" {...text("children")} />
               </Field>
-              <Field label="아르바이트 등 근로소득" hint="근로장려금을 받을 수 있는지 볼 때 써요">
+              <Field name="partTime" label="아르바이트 등 근로소득" hint="근로장려금을 받을 수 있는지 볼 때 써요">
                 <Dropdown
                   {...choose("partTime")}
                   options={[
@@ -774,7 +785,7 @@ export function InfoView() {
                 />
               </Field>
             </div>
-            <div className="checks" style={{ marginTop: 14 }}>
+            <div className="checks" style={{ marginTop: 14 }} data-field="flags">
               {FLAG_KEYS.filter((key) => key !== "disabled").map((key) => (
                 <label key={key} className="chk">
                   <input type="checkbox" {...check(key)} />
@@ -810,16 +821,16 @@ export function InfoView() {
                 ? `채우면 좋은 항목: ${missingHere.join(", ")}. 비워 둬도 저장돼요.`
                 : "이 탭은 다 채웠어요."}
             {" "}
-            {signedIn ? "내 계정에 저장돼요." : "로그인 전에는 이 브라우저에만 저장돼요."}
+            {signedIn ? "내 계정에 저장돼요." : `로그인 전에는 이 ${inApp ? "휴대폰" : "브라우저"}에만 저장돼요.`}
           </p>
           <div className="row">
             {next ? (
-              <button type="button" className="btn" onClick={() => router.push("/my" as Href)}>
-                내 대학생활 보기
+              <button type="button" className="btn" onClick={() => go("/my")}>
+                {home} 보기
               </button>
             ) : null}
             <button type="button" className="btn primary" onClick={saveAndContinue}>
-              {next ? `다음: ${next.label}` : "다 넣었어요, 내 대학생활 보기"}
+              {next ? `다음: ${next.label}` : `다 넣었어요, ${home} 보기`}
             </button>
           </div>
         </div>

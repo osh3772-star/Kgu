@@ -22,9 +22,11 @@ const HELPERS = `
   const field = (label) => [...document.querySelectorAll('.field, label.chk')].find((e) => T(e).startsWith(label));
   const button = (text) => [...document.querySelectorAll('button')].find((e) => T(e) === text);
   const shown = (label) => { const i = field(label).querySelector('input'); return !i ? T(field(label).querySelector('button')) : i.type === 'checkbox' ? i.checked : i.value; };
-  const tick = async (label) => { field(label).querySelector('input').click(); await wait(); };
-  const put = async (label, value) => { const i = field(label).querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, value); i.dispatchEvent(new Event('input', { bubbles: true })); await wait(); };
-  const pick = async (label, option) => { field(label).querySelector('button').click(); await wait(); [...document.querySelectorAll('.dd-panel > *')].find((e) => T(e).startsWith(option)).click(); await wait(); };
+  // 주소에 적힌 탭은 화면이 뜬 뒤에 열린다. 칸이 나올 때까지 기다린다
+  const come = async (label) => { for (let tries = 0; tries < 60 && !field(label); tries += 1) await wait(); return field(label); };
+  const tick = async (label) => { (await come(label)).querySelector('input').click(); await wait(); };
+  const put = async (label, value) => { const i = (await come(label)).querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, value); i.dispatchEvent(new Event('input', { bubbles: true })); await wait(); };
+  const pick = async (label, option) => { (await come(label)).querySelector('button').click(); await wait(); [...document.querySelectorAll('.dd-panel > *')].find((e) => T(e).startsWith(option)).click(); await wait(); };
 `;
 
 export type Page = {
@@ -35,9 +37,32 @@ export type Page = {
   readonly pressEscape: () => Promise<void>;
   readonly close: () => Promise<void>;
 };
+/**
+ * 시험용 창에서는 크롬이 웹 알림 주소를 내주지 않아 그 부분만 흉내 낸다. 허용 창은 늘 허용한 것으로 친다.
+ * 주소는 새로고침해도 남게 이 기기의 저장소에 둔다.
+ */
+const FAKE_PUSH = `{
+  const KEY = 'e2e-push';
+  const wrap = ({ endpoint, key }) => ({
+    endpoint,
+    options: { applicationServerKey: Uint8Array.from(key).buffer },
+    toJSON: () => ({ endpoint, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } }),
+    unsubscribe: async () => { localStorage.removeItem(KEY); return true; },
+  });
+  PushManager.prototype.getSubscription = async () => { const saved = localStorage.getItem(KEY); return saved ? wrap(JSON.parse(saved)) : null; };
+  PushManager.prototype.subscribe = async ({ applicationServerKey }) => {
+    const made = { endpoint: 'https://fcm.googleapis.com/fcm/send/' + crypto.randomUUID(), key: [...applicationServerKey] };
+    localStorage.setItem(KEY, JSON.stringify(made));
+    return wrap(made);
+  };
+  Notification.requestPermission = async () => 'granted';
+  Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+}`;
+
 /** 저장소를 따로 쓰는 기기 한 대. signedInAs를 주면 그 사람으로 로그인된 채 연다 */
 export type Device = { readonly open: (path: string, signedInAs?: string) => Promise<Page> };
-export type Browser = { readonly device: () => Promise<Device>; readonly close: () => Promise<void> };
+/** userAgent를 주면 그 브라우저인 척한다(카카오톡 안에서 연 화면 등) */
+export type Browser = { readonly device: (userAgent?: string) => Promise<Device>; readonly close: () => Promise<void> };
 
 function sessionScript(userId: string): string {
   const payload = Buffer.from(JSON.stringify({ sub: userId })).toString("base64url");
@@ -74,10 +99,12 @@ export async function launchBrowser(): Promise<Browser> {
       socket.send(JSON.stringify({ id, method, params, sessionId }));
     });
 
-  const open = async (browserContextId: string, path: string, signedInAs?: string): Promise<Page> => {
+  const open = async (browserContextId: string, path: string, signedInAs?: string, userAgent?: string): Promise<Page> => {
     const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank", browserContextId, newWindow: true });
     const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
     await send("Page.enable", {}, sessionId);
+    if (userAgent) await send("Emulation.setUserAgentOverride", { userAgent }, sessionId);
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: FAKE_PUSH }, sessionId);
     if (signedInAs) await send("Page.addScriptToEvaluateOnNewDocument", { source: sessionScript(signedInAs) }, sessionId);
     const page: Page = {
       run: async <T,>(code: string) => {
@@ -113,9 +140,9 @@ export async function launchBrowser(): Promise<Browser> {
   };
 
   return {
-    device: async () => {
+    device: async (userAgent) => {
       const { browserContextId } = await send<{ browserContextId: string }>("Target.createBrowserContext");
-      return { open: (path, signedInAs) => open(browserContextId, path, signedInAs) };
+      return { open: (path, signedInAs) => open(browserContextId, path, signedInAs, userAgent) };
     },
     close: async () => {
       await send("Browser.close").catch(() => undefined);

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Dropdown } from "@/components/site/dropdown";
 import { NavLink } from "@/components/site/nav-link";
+import { infoHref } from "@/lib/campus";
 import type { ManagerProfile, VaultFileMeta } from "@/lib/manager-engine";
 import {
   defaultPart,
@@ -15,6 +16,7 @@ import {
   type SubmitPart,
 } from "@/lib/mirae-submit";
 import { mergeToPdf, type MergeInput } from "@/lib/pdf-merge";
+import { saveBlob, savedMessage } from "@/lib/save-blob";
 import { useManager } from "@/state/manager-store";
 
 type Picked = {
@@ -29,17 +31,6 @@ const PART_OPTIONS = (["form", "copy", "bank"] as const).map((part) => ({
   value: part,
   label: SUBMIT_PART_LABEL[part],
 }));
-
-function saveBlob(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
 
 function CopyRow({ label, value }: { readonly label: string; readonly value: string }) {
   const { notify } = useManager();
@@ -141,7 +132,7 @@ export function MiraeSubmitHelper({
       return;
     }
     saveBlob(result.blob, text.fileName);
-    notify(`${result.pages}쪽짜리 PDF를 '${text.fileName}'로 받았어요`);
+    notify(savedMessage(`${result.pages}쪽짜리 PDF를 '${text.fileName}'로 받았어요`));
   };
 
   return (
@@ -156,7 +147,7 @@ export function MiraeSubmitHelper({
       {text.missing.length > 0 ? (
         <p className="warnbar small">
           비어 있는 항목: {text.missing.join(", ")} — 하나라도 빠지면 접수가 안 돼요.{" "}
-          <NavLink href="/info">내 정보에서 채우기</NavLink>
+          <NavLink href={text.field ? infoHref(text.field) : "/info"}>내 정보에서 채우기</NavLink>
         </p>
       ) : null}
       <CopyRow label="받는 사람" value={SUBMIT_EMAIL} />

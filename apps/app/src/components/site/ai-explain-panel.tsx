@@ -37,6 +37,8 @@ export function ExplainBody({ explanation }: { readonly explanation: EasyExplana
 
 /** 같은 브라우저 세션에서 이미 분석한 공고는 다시 부르지 않는다(비용 절감). */
 const sessionExplainCache = new Map<string, ExplainSuccess>();
+/** 위의 것을 받은 사람. 로그아웃해도 화면이 새로 열리지 않아, 바뀌면 비운다 */
+let cacheOwner: string | null = null;
 
 /**
  * 신규 DB 공고 · 직접 추가 장학금 · 한국장학재단 공공데이터 공고용
@@ -64,8 +66,9 @@ export function AiExplainPanel({
   const [loading, setLoading] = useState(false);
   const [includeProfile, setIncludeProfile] = useState<boolean>(() => savedConsent !== "notice_only");
   const [confirmed, setConfirmed] = useState<boolean>(() => savedConsent !== "");
-  const effectiveMode = includeProfile ? "profile" : "notice";
-  const effectiveCacheKey = `${cacheKey}:${effectiveMode}`;
+  /** 보낼 내용까지 넣은 이름. 평점을 고친 뒤 옛 평점으로 쓴 설명을 다시 보여 주지 않는다 */
+  const keyOf = (withProfile: boolean): string => `${cacheKey}:${JSON.stringify(withProfile ? payload : (noticeOnlyPayload ?? payload))}`;
+  const effectiveCacheKey = keyOf(includeProfile);
   const [result, setResult] = useState<ExplainSuccess | null>(
     () => sessionExplainCache.get(effectiveCacheKey) ?? null,
   );
@@ -79,11 +82,11 @@ export function AiExplainPanel({
   }, [cacheKey, savedConsent]);
 
   useEffect(() => {
-    const cached = sessionExplainCache.get(`${cacheKey}:${includeProfile ? "profile" : "notice"}`) ?? null;
+    const cached = sessionExplainCache.get(effectiveCacheKey) ?? null;
     setResult(cached);
     setResultUsedProfile(includeProfile);
     setError(null);
-  }, [cacheKey, includeProfile]);
+  }, [effectiveCacheKey, includeProfile]);
 
   useEffect(() => {
     const client = getSupabase();
@@ -94,7 +97,14 @@ export function AiExplainPanel({
     let cancelled = false;
     void client.auth.getSession().then(
       ({ data }) => {
-        if (!cancelled) setSignedIn(Boolean(data.session?.access_token));
+        if (cancelled) return;
+        const owner = data.session?.user.id ?? "";
+        if (cacheOwner !== owner) {
+          cacheOwner = owner;
+          sessionExplainCache.clear();
+          setResult(null);
+        }
+        setSignedIn(Boolean(data.session?.access_token));
       },
       () => {
         if (!cancelled) setSignedIn(false);
@@ -117,7 +127,7 @@ export function AiExplainPanel({
       setError("먼저 외부 AI 전송 안내를 확인해 주세요.");
       return;
     }
-    const modeKey = `${cacheKey}:${includeProfile ? "profile" : "notice"}`;
+    const modeKey = effectiveCacheKey;
     const cached = sessionExplainCache.get(modeKey);
     if (cached) {
       setProfile({ aiExplainConsent: includeProfile ? "with_profile" : "notice_only" });

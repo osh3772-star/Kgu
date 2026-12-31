@@ -1,6 +1,6 @@
 import { parseAiCheck } from "@kgu/shared/ai-check";
 import { scheduleSourceUrl } from "@kgu/shared/ics";
-import type { TargetGpaScale, TargetNeedKey } from "@kgu/shared";
+import type { KosafItem, TargetGpaScale, TargetNeedKey } from "@kgu/shared";
 import type {
   CalendarScheduleItem,
   ScheduleKind,
@@ -508,20 +508,8 @@ export async function rejectServerDraft(
   return result.ok ? { ok: true, value: true } : result;
 }
 
-export type PublicScholarship = {
-  readonly name: string;
-  readonly org: string | null;
-  readonly orgType: string | null;
-  readonly kind: string | null;
-  /** YYYY-MM-DD (모르면 null) */
-  readonly start: string | null;
-  /** YYYY-MM-DD */
-  readonly end: string;
-  readonly support: string | null;
-  readonly income: string | null;
-  readonly grade: string | null;
-  readonly link: string | null;
-};
+/** 날짜는 YYYY-MM-DD이고, 자료에 없는 칸은 null이다 */
+export type PublicScholarship = KosafItem;
 
 export type PublicScholarshipList = {
   readonly items: readonly PublicScholarship[];
@@ -559,6 +547,12 @@ export function parsePublicScholarships(
       income: text(raw["income"]),
       grade: text(raw["grade"]),
       link: link ? repairKosafUrl(link) : null,
+      schools: text(raw["schools"]),
+      years: text(raw["years"]),
+      majors: text(raw["majors"]),
+      region: text(raw["region"]),
+      need: text(raw["need"]),
+      recommend: text(raw["recommend"]),
     });
   }
   return {

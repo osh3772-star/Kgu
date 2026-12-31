@@ -2,6 +2,7 @@ import { appleSubscribeLink, buildIcs, googleSubscribeLink, type ExportEvent } f
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ExternalLink } from "@/components/site/nav-link";
+import { OpenOutside, useEmbeddedBrowser } from "@/components/site/open-outside";
 import {
   AccountListFrame,
   AccountSyncFrame,
@@ -16,8 +17,8 @@ import {
 import { usePageRestored } from "@/hooks/use-page-restored";
 import { CALENDAR_FILES, guessCalendarApp, phoneEvents, type CalendarApp } from "@/lib/calendar-file";
 import { entriesToSync, entryToExport, marksToExport } from "@/lib/calendar-mine";
-import { googleSyncMessage, syncGoogleCalendarEntries, type SyncEntryInput } from "@/lib/google-calendar";
-import { isAppleDevice, isEmbeddedBrowser } from "@/lib/google-calendar-connect";
+import { deleteGoogleCalendarEvent, googleSyncMessage, syncGoogleCalendarEntries, type SyncEntryInput } from "@/lib/google-calendar";
+import { isAppleDevice } from "@/lib/google-calendar-connect";
 import { connectGoogleCalendar, keepWantedEvent, takeWantedEvent } from "@/lib/kakao-auth";
 import { activeEntries, linkedRefs, type CalendarEntry } from "@/lib/manager-engine";
 import type { CalendarEvent } from "@/lib/month-grid";
@@ -65,8 +66,8 @@ const APPS: readonly { readonly id: CalendarApp; readonly name: string; readonly
 ];
 
 /** 지금 쓰는 기기. 화면이 뜬 뒤에 알 수 있어서 처음에는 모두 모른다고 둔다(정적 HTML과 첫 그림이 같아야 한다) */
-type Place = { readonly app: CalendarApp | null; readonly apple: boolean; readonly samsungBrowser: boolean; readonly embedded: boolean };
-const UNKNOWN_PLACE: Place = { app: null, apple: false, samsungBrowser: false, embedded: false };
+type Place = { readonly app: CalendarApp | null; readonly apple: boolean; readonly samsungBrowser: boolean };
+const UNKNOWN_PLACE: Place = { app: null, apple: false, samsungBrowser: false };
 
 function Step({
   n,
@@ -111,6 +112,7 @@ export function CalendarSync({
     useAppStore();
   const [app, setApp] = useState<CalendarApp | null>(null);
   const [place, setPlace] = useState<Place>(UNKNOWN_PLACE);
+  const embedded = useEmbeddedBrowser();
   const [syncing, setSyncing] = useState(false);
   const [connecting, setConnecting] = useState(false);
   // 알림(토스트)은 3초 뒤 사라져 놓치기 쉬우므로 결과는 이 칸 안에 남겨 둔다.
@@ -120,6 +122,8 @@ export function CalendarSync({
   // 연결하지 않은 채 "구글 캘린더"를 누른 일정. 내 일정이면 이름만, 내 목록에 없는 공식 일정이면 일정까지 들고 있다
   const [wanted, setWanted] = useState<{ readonly name: string; readonly event: ExportEvent | null } | null>(null);
   const box = useRef<HTMLElement>(null);
+  const entriesNow = useRef(entries);
+  entriesNow.current = entries;
   const feed = feedUrl();
   const active = activeEntries(entries);
   const waiting = entriesToSync(entries);
@@ -133,7 +137,7 @@ export function CalendarSync({
   useEffect(() => {
     const agent = window.navigator.userAgent;
     const found = guessCalendarApp(agent);
-    setPlace({ app: found, apple: isAppleDevice(agent), samsungBrowser: /SamsungBrowser/.test(agent), embedded: isEmbeddedBrowser(agent) });
+    setPlace({ app: found, apple: isAppleDevice(agent), samsungBrowser: /SamsungBrowser/.test(agent) });
     setApp((prev) => prev ?? found);
     // QR을 찍고 온 휴대폰은 이 안내부터 보여 준다
     if (window.location.hash === "#phone") box.current?.scrollIntoView({ block: "start" });
@@ -189,9 +193,26 @@ export function CalendarSync({
     if (!googleCalendarToken) return;
     setResult(null);
     setSyncing(true);
-    const done = await syncGoogleCalendarEntries(googleCalendarToken, items);
+    /** 실제로 보낸 내용. 보내는 사이 또 고쳤는지 견준다 */
+    const sent = new Map<string, string>();
+    const mineIds = new Set(entries.map((entry) => entry.id));
+    const now = (id: string) => entriesNow.current.find((entry) => entry.id === id);
+    const done = await syncGoogleCalendarEntries(googleCalendarToken, items, fetch, (item) => {
+      // 내 목록에 없는 공식 일정은 바뀌지 않는다
+      if (!mineIds.has(item.id)) return item;
+      const entry = now(item.id);
+      if (!entry) return null;
+      sent.set(item.id, JSON.stringify(entryToExport(entry)));
+      return toSyncInput(entry);
+    });
     for (const [id, googleEventId] of Object.entries(done.syncedIds)) {
-      markEntrySynced(id, googleEventId, "synced");
+      if (!mineIds.has(id)) continue;
+      const entry = now(id);
+      // 보내는 사이 지웠으면 구글에 막 생긴 것도 지운다
+      if (!entry) await deleteGoogleCalendarEvent(googleCalendarToken, googleEventId);
+      // 지우기를 기다리는 것은 번호만 적어 다음에 지우고, 그사이 고친 것은 다시 보낼 것으로 남긴다
+      else if (entry.deleted) markEntrySynced(id, googleEventId, "pending_delete");
+      else markEntrySynced(id, googleEventId, sent.get(id) === JSON.stringify(entryToExport(entry)) ? "synced" : "pending_upsert");
     }
     for (const id of done.removedIds) {
       removeEntry(id);
@@ -243,9 +264,7 @@ export function CalendarSync({
       <p>이 안내가 휴대폰에서 열려요.{active.length > 0 ? " 담은 일정까지 옮기려면 휴대폰에서도 로그인해 주세요." : ""}</p>
     </Step>
   );
-  const inApp = place.embedded ? (
-    <p className="cs-note">카카오톡 같은 앱 안에서는 안 열려요. 메뉴에서 "다른 브라우저로 열기"를 누르고 다시 해 주세요.</p>
-  ) : null;
+  const inApp = embedded ? <OpenOutside>카카오톡 같은 앱 안에서는 안 열려요.</OpenOutside> : null;
 
   const galaxy = (
     <>
@@ -347,7 +366,7 @@ export function CalendarSync({
             type="button"
             className={waiting.length > 0 ? "btn primary" : "btn"}
             disabled={syncing}
-            onClick={() => void send((waiting.length > 0 ? waiting : entries).map(toSyncInput))}
+            onClick={() => void send((waiting.length > 0 ? waiting : entries.filter((entry) => entry.googleSync !== "off")).map(toSyncInput))}
           >
             {syncing ? "보내는 중…" : waiting.length > 0 ? `${waiting.length}개 보내기` : "다시 맞추기"}
           </button>

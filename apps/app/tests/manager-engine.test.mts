@@ -24,6 +24,7 @@ import {
   isReceivedActive,
   mergeCatalogWithSchedules,
   missingFields,
+  needsInfo,
   nextCycleGuidance,
   parseEntries,
   parseManagerState,
@@ -207,6 +208,19 @@ test("추천 순서: 지금 신청 → 공고 대기 → 유형 → 다음 준�
   assert.equal(Object.values(summary).reduce((sum, count) => sum + count, 0), SCHOLARSHIP_CATALOG.length);
 });
 
+test("내 정보가 비어 모르는 장학금은 적합도 하가 아니라 정보가 더 필요하다고 한다", () => {
+  const blank = evaluateScholarship(byId("nat1"), DEFAULT_PROFILE);
+  assert.equal(needsInfo(blank), true);
+  assert.equal(needsInfo(evaluateScholarship(byId("nat1"), student())), false, "다 넣었으면 판정한다");
+  // 내 정보를 다 넣었는데도 남는 것은 공고를 봐야 아는 조건이다. 그때만 중·하라고 한다
+  const work = evaluateScholarship(byId("cwork"), student());
+  assert.deepEqual([needsInfo(work), work.fit], [false, "중"]);
+  assert.equal(needsInfo(evaluateScholarship(byId("cwork"), student({ bracket: "" }))), true);
+  const summary = summarize(analyze(SCHOLARSHIP_CATALOG, DEFAULT_PROFILE, NOW), NOW);
+  assert.ok(summary.정보 > 0);
+  assert.equal(Object.values(summary).reduce((sum, count) => sum + count, 0), SCHOLARSHIP_CATALOG.length);
+});
+
 test("마감이 지난 장학금은 조건이 맞아도 상·중·하로 세지 않고 다음 준비로 보낸다", () => {
   const holder = student({ hasCert: true, certs: ["정보처리기사"] });
   const mj1 = evaluateScholarship(byId("mj1"), holder);
@@ -350,12 +364,28 @@ test("학년별 최소 이수학점(1~3학년 17 / 4학년 11)과 학과·계열
 test("학기·연간 반복 장학금의 '이미 받았어요'는 다음 주기에 자동으로 다시 추천된다", () => {
   const nat1 = byId("nat1");
   const key = receivedKey(nat1, NOW);
-  assert.equal(key, "nat1__2027-01-07");
+  assert.equal(key, "nat1__2027-1");
   assert.equal(isReceivedActive(nat1, [key], NOW), true);
   assert.equal(withoutReceived([nat1], [key], NOW).length, 0);
   const afterDeadline = Date.parse("2027-01-08T12:00:00+09:00");
-  assert.equal(isReceivedActive(nat1, [key], afterDeadline), false);
-  assert.equal(withoutReceived([nat1], [key], afterDeadline).length, 1);
+  assert.equal(isReceivedActive(nat1, [key], afterDeadline), true, "같은 학기에 다시 재촉하지 않는다");
+  // 같은 학기의 2차는 이미 받은 것이고, 다음 학기의 신청은 새것이다
+  const at = (day: string): number => Date.parse(`${day}T12:00:00+09:00`);
+  assert.equal(isReceivedActive({ ...nat1, deadline: "2027-02-25" }, [key], at("2027-02-05")), true);
+  assert.equal(isReceivedActive({ ...nat1, deadline: "2027-06-20" }, [key], at("2027-05-25")), false);
+  assert.equal(isReceivedActive(nat1, [key], at("2027-04-02")), false, "다음 신청을 준비할 때가 되면 다시 보인다");
+  const late = receivedKey(nat1, at("2027-02-10"));
+  assert.equal(late, "nat1__2027-1", "마감 뒤에 눌러도 이번 학기 것이다");
+  // 신청과 신청 사이에 누른 것은 지난 것이다. 바로 숨지만, 새 신청이 열리면 다시 보인다
+  const gap = receivedKey(nat1, at("2027-04-10"));
+  assert.deepEqual([isReceivedActive(nat1, [gap], at("2027-04-10")), isReceivedActive({ ...nat1, deadline: "2027-06-20" }, [gap], at("2027-05-25"))], [true, false]);
+  const autumn = receivedKey({ ...nat1, deadline: "2026-06-20" }, at("2026-10-10"));
+  assert.equal(isReceivedActive(nat1, [autumn], at("2026-12-10")), false);
+  // 예전에 날짜로 적은 것도 알아본다
+  for (const old of ["nat1__2027-01-07", "nat1__2027-06-30"]) {
+    assert.equal(isReceivedActive(nat1, [old], at("2027-02-10")), true, old);
+    assert.equal(isReceivedActive({ ...nat1, deadline: "2027-06-20" }, [old], at("2027-05-25")), false, old);
+  }
 
   const annual = { id: "ann1", recurring: "annual" as const, deadline: null };
   const annKey = receivedKey(annual, NOW);
@@ -802,7 +832,7 @@ test("createDemoStudentProfile은 PII와 AI 동의를 비운 채 parseManagerSta
   // 마감 16일 전인 국가장학금이 맨 위, 공고를 봐야 하는 교내 장학금은 그 아래
   assert.deepEqual(evaluations.slice(0, 2).map((item) => [item.scholarship.id, item.fit]), [["nat1", "상"], ["natwork", "상"]]);
   assert.equal(summary.상, 2);
-  assert.ok(summary.중 >= 1 && summary.하 >= 1 && summary.유형 >= 1, JSON.stringify(summary));
+  assert.ok(summary.중 >= 1 && summary.정보 >= 1 && summary.유형 >= 1, JSON.stringify(summary));
 });
 
 test("짧은 학과명(법학·화학·사학), 약칭(국문·통계·디자인), 묶음 표기(경영·회계·세무 계열)를 정확히 판정한다", () => {

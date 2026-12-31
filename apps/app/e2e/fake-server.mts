@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join } from "node:path";
 
 /**
- * 화면 시험용 서버: 정적 화면과 가짜 계정 저장소(Supabase의 manager_states 흉내). 바깥으로는 아무것도 보내지 않는다.
+ * 화면 시험용 서버: 정적 화면과 가짜 계정 저장소(Supabase의 manager_states와 마감 알림 표 흉내). 바깥으로는 아무것도 보내지 않는다.
  * 저장할 때마다 updated_at이 바뀌고, 옛 updated_at으로 고치려 하면 0줄이 돌아온다. 진짜 저장소와 같은 점은 이것뿐이다.
  */
 
@@ -11,13 +11,28 @@ export const PORT = 8123;
 export const BASE = `http://127.0.0.1:${PORT}`;
 
 type Row = Record<string, unknown> & { updated_at: string };
+type Reminder = { readonly day: string; readonly end: string; readonly title: string; readonly event: boolean };
+/** 알림을 보낼 서버의 공개 열쇠 모양(내용은 아무 뜻이 없다) */
+export const PUSH_KEY = "B".repeat(87);
+
+/** 재단 장학금 셋: 3학년 이공계에게 맞는 것, 사는 곳 조건이 있는 것, 신입생만 받는 것 */
+const foundation = (name: string, org: string, more: object): object => ({ name, org, orgType: "기타", kind: "장학금", start: "2026-12-01", end: "2099-12-31", schools: "4년제(5~6년제포함)", years: "대학5학기대학6학기", majors: "제한없음", ...more });
+const FOUNDATIONS = [
+  foundation("장학생", "가나재단", { need: "3학년 재학생" }),
+  foundation("장학생", "다라장학회", { region: "영천시에 주소를 두고 있는 자" }),
+  foundation("장학생", "마바재단", { years: "대학신입생" }),
+];
 
 export type FakeServer = {
   /** 참이면 계정 저장소가 503을 준다 */
   down: boolean;
-  /** 화면이 부른 Workers API 주소. 답은 모두 404다 */
+  /** 화면이 부른 Workers API 주소. 공고(빈 목록), 재단 장학금, 알림 열쇠만 답하고 나머지는 404다 */
   readonly asked: string[];
   readonly profileOf: (userId: string) => Record<string, unknown> | null;
+  /** 다른 기기에서 고친 것처럼 계정의 줄을 바꾼다 */
+  readonly put: (userId: string, patch: Record<string, unknown>) => void;
+  /** 알림을 켠 기기 주소와 적어 둔 알림 목록(없으면 null) */
+  readonly alertsOf: (userId: string) => { readonly devices: readonly string[]; readonly items: readonly Reminder[] | null };
   readonly close: () => void;
 };
 
@@ -34,12 +49,16 @@ function userOf(request: IncomingMessage): string {
 
 export async function startFakeServer(dist: string): Promise<FakeServer> {
   const rows = new Map<string, Row>();
+  const devices: { user: string; endpoint: string }[] = [];
+  const reminders = new Map<string, readonly Reminder[]>();
   let saves = 0;
   const stamp = (): string => new Date(Date.UTC(2026, 11, 30) + (saves += 1) * 1000).toISOString().replace("Z", "456+00:00");
   const fake: FakeServer = {
     down: false,
     asked: [],
     profileOf: (userId) => (rows.get(userId)?.["profile"] as Record<string, unknown> | undefined) ?? null,
+    put: (userId, patch) => void rows.set(userId, { ...rows.get(userId), ...patch, updated_at: stamp() }),
+    alertsOf: (userId) => ({ devices: devices.filter((item) => item.user === userId).map((item) => item.endpoint), items: reminders.get(userId) ?? null }),
     close: () => server.close(),
   };
 
@@ -58,15 +77,38 @@ export async function startFakeServer(dist: string): Promise<FakeServer> {
     return json(response, 200, [{ updated_at: next.updated_at }]);
   };
 
+  const alerts = (request: IncomingMessage, url: URL, body: string, response: ServerResponse): void => {
+    const user = userOf(request);
+    if (url.pathname.endsWith("/push_reminders")) {
+      if (request.method === "POST") reminders.set(user, (JSON.parse(body) as { items: Reminder[] }).items);
+      if (request.method === "DELETE") reminders.delete(user);
+      return json(response, 200, reminders.has(user) ? [{ items: reminders.get(user) }] : []);
+    }
+    const wanted = url.searchParams.get("endpoint")?.slice("eq.".length);
+    const mine = () => devices.filter((item) => item.user === user && (wanted === undefined || item.endpoint === wanted));
+    if (request.method === "POST") {
+      const { endpoint } = JSON.parse(body) as { endpoint: string };
+      if (devices.some((item) => item.endpoint === endpoint)) return json(response, 409, { code: "23505", message: "duplicate key" });
+      devices.push({ user, endpoint });
+    }
+    if (request.method === "DELETE") mine().forEach((item) => devices.splice(devices.indexOf(item), 1));
+    response.setHeader("content-range", `*/${mine().length}`);
+    return json(response, 200, mine().map((item) => ({ id: item.endpoint })));
+  };
+
   const server: Server = createServer((request, response) => {
     void (async () => {
       const url = new URL(request.url ?? "/", BASE);
       let body = "";
       for await (const chunk of request) body += String(chunk);
       if (url.pathname.startsWith("/api/")) fake.asked.push(decodeURIComponent(url.pathname + url.search));
+      if (url.pathname === "/api/schedules") return json(response, 200, { schedules: [] });
+      if (url.pathname === "/api/kosaf") return json(response, 200, { items: FOUNDATIONS, dataDate: "2026.12.15", truncated: false });
+      if (url.pathname === "/api/push/key") return json(response, 200, { key: PUSH_KEY });
       if (url.pathname.startsWith("/auth/v1/logout")) return response.writeHead(204).end();
       if (url.pathname.startsWith("/rest/v1/") && fake.down) return json(response, 503, { message: "down" });
       if (url.pathname === "/rest/v1/manager_states") return states(request, url, body, response);
+      if (url.pathname.startsWith("/rest/v1/push_")) return alerts(request, url, body, response);
       if (url.pathname.startsWith("/rest/v1/")) return json(response, 200, []);
       const file = [url.pathname, `${url.pathname}.html`, `${url.pathname}/index.html`].map((path) => join(dist, path)).find((path) => existsSync(path) && statSync(path).isFile());
       if (!file) return json(response, 404, { error: "not_found" });

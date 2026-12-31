@@ -1,3 +1,4 @@
+import type { InfoTarget } from "./campus.ts";
 import type { ManagerProfile, VaultFileMeta } from "./manager-engine.ts";
 
 /**
@@ -23,6 +24,8 @@ export type SubmitText = {
   readonly body: string;
   /** 비어 있어 채워야 하는 항목 이름 */
   readonly missing: readonly string[];
+  /** 처음으로 비어 있는 칸(내 정보의 어디인지). 다 찼으면 null */
+  readonly field: InfoTarget | null;
 };
 
 export function submitText(profile: ManagerProfile, nowMs: number): SubmitText {
@@ -32,14 +35,17 @@ export function submitText(profile: ManagerProfile, nowMs: number): SubmitText {
   const phone = profile.phone.trim();
   const year = profile.year.trim();
   const semester = currentTermSemester(nowMs);
-  const missing = [
-    profile.campus ? "" : "캠퍼스",
-    name ? "" : "이름",
-    id ? "" : "학번",
-    major ? "" : "학과·전공",
-    phone ? "" : "연락처",
-    year ? "" : "현재 학년",
-  ].filter(Boolean);
+  const empty = (
+    [
+      [profile.campus, "캠퍼스", "campus"],
+      [name, "이름", "realName"],
+      [id, "학번", "studentId"],
+      [major, "학과·전공", "major"],
+      [phone, "연락처", "phone"],
+      [year, "현재 학년", "year"],
+    ] as const
+  ).filter(([value]) => !value);
+  const field = empty[0] ? ({ tab: "academic", field: empty[0][2] } as const) : null;
   const blank = (value: string, label: string) => value || `[${label}]`;
   const subject = `${blank(name, "이름")}_${blank(id, "학번")}_${TITLE_SUFFIX}`;
   const body = [
@@ -50,7 +56,7 @@ export function submitText(profile: ManagerProfile, nowMs: number): SubmitText {
     blank(phone, "연락처"),
     `${year ? `${year}학년` : "[학년]"},${semester}학기`,
   ].join("/");
-  return { subject, fileName: `${subject}.pdf`, body, missing };
+  return { subject, fileName: `${subject}.pdf`, body, missing: empty.map(([, label]) => label), field };
 }
 
 /** 메일 앱을 여는 주소(첨부는 학생이 직접 붙인다) */

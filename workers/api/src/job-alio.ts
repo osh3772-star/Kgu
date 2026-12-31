@@ -61,10 +61,8 @@ async function refreshPage(
   timeoutMs: number,
 ): Promise<readonly JobPosting[] | null> {
   try {
-    const response = await fetchFn(jobAlioUrl(key, page, JOB_ALIO_PAGE_SIZE), {
-      cf: { cacheTtl: JOB_ALIO_FRESH_MS / 1000, cacheEverything: true },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    // Cloudflare의 캐시에 맡기지 않는다. 원본에 못 닿으면 옛 사본을 새것처럼 준다(kosaf.ts)
+    const response = await fetchFn(jobAlioUrl(key, page, JOB_ALIO_PAGE_SIZE), { signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) return null;
     const json: unknown = await response.json();
     const parsedItems = parseJobAlioResponse(json, todayKst(nowMs));
@@ -76,6 +74,19 @@ async function refreshPage(
     return items;
   } catch {
     return null;
+  }
+}
+
+/** 정한 시간 안에 끝나지 않으면 "late". 하던 일은 멈추지 않는다 */
+async function within<T>(work: Promise<T>, ms: number): Promise<T | "late"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), ms);
+  });
+  try {
+    return await Promise.race([work, limit]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -104,7 +115,11 @@ export async function fetchJobAlio(
     }
   }
 
-  const items = await refreshPage(key, page, fetchFn, nowMs, jev, JOB_ALIO_TIMEOUT_MS);
+  // 화면은 8초까지만 기다리지만, 받던 것은 뒤에서 끝까지 받는다. 그래야 느린 날에도 다음 사람은 바로 본다
+  const work = refreshPage(key, page, fetchFn, nowMs, jev, runLater ? JOB_ALIO_BACKGROUND_TIMEOUT_MS : JOB_ALIO_TIMEOUT_MS);
+  const done = runLater ? await within(work, JOB_ALIO_TIMEOUT_MS) : await work;
+  if (done === "late") runLater?.(work);
+  const items = done === "late" ? null : done;
   if (items) return { status: "ok", items, fetchedAt: nowMs };
   return stored ? { status: "ok", ...stored, stale: true } : { status: "unavailable" };
 }

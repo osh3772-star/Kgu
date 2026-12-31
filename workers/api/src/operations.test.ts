@@ -207,3 +207,12 @@ test("화면 오류 신고는 메일과 긴 숫자를 가려 로그에만 남기
   assert.equal((await send({ message: "x", path: "/my?code=secret", where: "screen" })).status, 400);
   assert.equal(mask("학번 202312345"), "학번 (숫자)");
 });
+
+test("가장 낮은 앱 번호를 정해 두면 공고와 함께 알려 준다", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW + 30 * 86_400_000 });
+  globalThis.fetch = fakeFetch(() => Response.json([ROW])).fetchFn;
+  assert.equal("minApp" in ((await (await get("/api/schedules")).json()) as object), false, "정하지 않으면 아무도 막지 않는다");
+  t.mock.timers.tick(10 * 60_000);
+  const response = await worker.fetch(new Request("https://api.example.test/api/schedules", { headers: { origin: ORIGIN } }), { ...ENV, MIN_APP_VERSION: "1.2.0" }, ctx);
+  assert.equal(((await response.json()) as { minApp?: string }).minApp, "1.2.0");
+});

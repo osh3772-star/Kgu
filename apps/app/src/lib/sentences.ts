@@ -100,3 +100,11 @@ export function splitUnits(text: string): string[] {
     .map((unit) => unit.trim())
     .filter(Boolean);
 }
+
+/** 공고의 기간을 읽기 쉽게: "2026-11-30 00:00 ~ 2026-12-04 23:59" → "11월 30일 ~ 12월 4일". 하루의 처음과 끝은 시각을 뺀다 */
+export function periodText(period: string): string {
+  return period.replace(/\d{4}-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?/g, (_, month: string, day: string, hour?: string, minute?: string) => {
+    const time = !hour || `${hour}:${minute}` === "00:00" || `${hour}:${minute}` === "23:59" ? "" : ` ${Number(hour)}시${minute === "00" ? "" : ` ${Number(minute)}분`}`;
+    return `${Number(month)}월 ${Number(day)}일${time}`;
+  });
+}
