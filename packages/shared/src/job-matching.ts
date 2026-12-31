@@ -267,6 +267,16 @@ export function evaluateJobForStudent(
     checkItems.push("재학생을 받지 않는 공고예요. 지원할 수 있는지 확인");
   }
 
+  // 공공기관 공고의 학력 칸. "학력무관"이 하나라도 있으면 보지 않는다
+  const education = job.education?.includes("학력무관") ? [] : (job.education ?? []);
+  if (education.length > 0 && education.every((level) => /석사|박사/.test(level))) {
+    ineligibleReasons.push(`${education.join("·")} 학위가 있어야 지원할 수 있는 공고예요`);
+  } else if (education.length > 0 && education.every((level) => /고졸|중졸/.test(level))) {
+    checkItems.push("고졸 채용이에요. 대학생도 지원할 수 있는지 확인");
+  } else if (education.some((level) => level.startsWith("대졸")) && !education.includes("고졸") && status !== "졸업예정" && (profile.year ?? 4) < 4) {
+    checkItems.push("대학을 졸업했거나 곧 졸업하는 사람을 뽑아요. 졸업 시기 확인");
+  }
+
   if (job.minGpa !== null) {
     if (profile.gpa === null) {
       checkItems.push(`최소 평점 ${job.minGpa} 확인 필요`);

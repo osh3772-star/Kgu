@@ -224,6 +224,7 @@ export function parseJobAlioResponse(raw: unknown, todayKst: string): JobPosting
     const summaryParts = [
       row.hireTypeNmLst ? `${row.hireTypeNmLst.trim()}` : "",
       row.workRgnNmLst ? `근무지: ${row.workRgnNmLst.trim()}` : "",
+      row.acbgCondNmLst ? `학력: ${row.acbgCondNmLst.trim()}` : "",
       row.ncsCdNmLst ? `분야: ${row.ncsCdNmLst.trim()}` : "",
     ].filter(Boolean);
 
@@ -252,6 +253,7 @@ export function parseJobAlioResponse(raw: unknown, todayKst: string): JobPosting
       summary: summaryParts.join(" · ").slice(0, 1500) || "공공기관 채용공고예요. 세부 내용은 원문에서 확인해요.",
       requirements,
       preferred,
+      education: (row.acbgCondNmLst ?? "").split(",").map((item) => item.trim()).filter(Boolean).slice(0, 8),
       evidenceQuote: (row.aplyQlfcCn ?? summaryParts.join(" · ") ?? title).trim().slice(0, 1000),
       sourceUrl,
       status: "verified",
