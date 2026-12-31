@@ -143,7 +143,7 @@ test("자료가 너무 오래됐으면 학생에게는 그대로 보여 주고 �
   await Promise.all(later);
   assert.equal(response.status, 200);
   assert.equal(((await response.json()) as { items: unknown[] }).items.length, 2);
-  assert.deepEqual(told, ["alert/data/한국장학재단 장학금 목록"]);
+  assert.deepEqual([...new Set(told)], ["alert/data/한국장학재단 장학금 목록"]);
 });
 
 test("GET /api/kosaf는 키가 없으면 503, POST는 405", async () => {

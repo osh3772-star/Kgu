@@ -1,3 +1,4 @@
+import { myFoundations } from "@/lib/kosaf-student";
 import { useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { RefreshControl, SectionList, View } from "react-native";
@@ -15,7 +16,7 @@ import { useRefresh } from "~/lib/refresh";
 import { useStore } from "~/lib/store";
 import { whenText } from "~/lib/today";
 import { useOverview } from "~/overview";
-import { documents, makeId, manager, notices } from "~/state";
+import { documents, foundations, makeId, manager, notices } from "~/state";
 import { c, card } from "~/theme";
 
 const FILTERS = [
@@ -101,6 +102,8 @@ export default function ScholarshipsScreen() {
   const shown = cards.filter(({ id, item }) => filter === "all" || (filter === "box" ? boxed.has(id) : item.kind === filter));
   const sections = PLACES.map(({ place, title }) => ({ title, data: shown.filter((item) => item.place === place) })).filter(({ data }) => data.length > 0);
   const open = cards.filter(({ place }) => place === "now").length;
+  const { items: listed } = useStore(foundations);
+  const more = useMemo(() => myFoundations(listed, state.profile, nowMs).length, [listed, nowMs, state.profile]);
 
   return (
     <SectionList
@@ -141,9 +144,9 @@ export default function ScholarshipsScreen() {
           <Press onPress={() => go("/me", { screen: "more" })} style={[card, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
             <Icon name={{ ios: "magnifyingglass", android: "search", web: "search" }} />
             <View style={{ flex: 1 }}>
-              <Txt bold>더 찾아보기</Txt>
+              <Txt bold>{more > 0 ? `재단·기업 장학금 ${more}건 더 보기` : "더 찾아보기"}</Txt>
               <Txt size="s" color={c.muted}>
-                우리 지역 청년정책과 재단 장학금
+                {more > 0 ? "내 학년과 계열에 맞는 것이에요. 우리 지역 청년정책도 있어요" : "재단·기업 장학금과 우리 지역 청년정책"}
               </Txt>
             </View>
             <Icon name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} size={16} color={c.muted} />

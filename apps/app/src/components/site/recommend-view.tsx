@@ -1,6 +1,6 @@
-import { canJudgeKosaf, judgeKosaf, kosafTitle } from "@kgu/shared/kosaf-match";
+import { kosafTitle } from "@kgu/shared/kosaf-match";
 import { useLocalSearchParams } from "expo-router";
-import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { PublicScholarshipsCard } from "@/components/public-scholarships-card";
 import { AiExplainPanel, ExplainBody } from "@/components/site/ai-explain-panel";
@@ -24,7 +24,7 @@ import {
 } from "@/lib/calendar-mine";
 import { infoHref, myAmount } from "@/lib/campus";
 import { fieldFor } from "@/lib/info-fields";
-import { kosafStudentOf } from "@/lib/kosaf-student";
+import { kosafStudentOf, myFoundations } from "@/lib/kosaf-student";
 import {
   buildExplainRequestFromEvaluation,
   buildExplainRequestFromPublic,
@@ -307,9 +307,7 @@ function Evidence({ evaluation, place }: { readonly evaluation: Evaluation; read
 /** 재단·기업 장학금(공공데이터)은 화면 맨 아래에 있어 못 보고 지나친다. 맞는 것이 있으면 목록 위에서 한 줄로 알려 준다 */
 function PublicJump({ profile, nowMs }: { readonly profile: ManagerProfile; readonly nowMs: number }) {
   const data = usePublicScholarships();
-  const student = kosafStudentOf(profile, nowMs);
-  if (data.status !== "ready" || !canJudgeKosaf(student)) return null;
-  const count = data.list.items.filter((item) => judgeKosaf(item, student).group === "mine").length;
+  const count = data.status === "ready" ? myFoundations(data.list.items, profile, nowMs).length : 0;
   return count > 0 ? (
     <p className="meta" style={{ margin: "4px 0 12px" }}>
       지금 모집 중인 재단·기업 장학금도 {count}건이 내 학년과 계열에 맞아요. <a href="#public">바로 보기</a>
@@ -872,6 +870,15 @@ export function RecommendView() {
     window.history.replaceState(window.history.state, "", window.location.pathname);
   }, [ready, open]);
 
+  // "내 대학생활"의 재단 장학금에서 왔으면 그 목록부터 보여 준다. 위의 목록이 다 그려진 뒤에 가야 자리가 맞는다
+  const foundations = usePublicScholarships().status;
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current || window.location.hash !== "#public" || !ready || scheduleSource === "loading" || foundations === "loading") return;
+    arrived.current = true;
+    document.getElementById("public")?.scrollIntoView({ block: "start" });
+  }, [foundations, ready, scheduleSource]);
+
   // 친구가 보낸 링크의 장학금이 그사이 내려갔을 수 있다. 공고를 다 받기 전에는 아직 모른다
   const lost = ready && detailId !== null && !detailEval && scheduleSource !== "loading";
   useEffect(() => {
@@ -1147,19 +1154,6 @@ export function RecommendView() {
         })
       )}
 
-      <div style={{ marginTop: 28 }}>
-        <YouthPoliciesSection
-          ready={ready}
-          profile={state.profile}
-          existingRefs={existingRefs}
-          onAddToCalendar={(policy, today) => {
-            const draft = youthPolicyToEntryDraft(policy, today);
-            const existing = findLinkedEntry(state.entries, draft.ref, catalog);
-            setEntryDraft(existing ? entryToDraft(existing) : draft);
-          }}
-        />
-      </div>
-
       <section id="public" aria-label="한국장학재단 공고" style={{ marginTop: 28, scrollMarginTop: 16 }}>
         <PublicScholarshipsCard
           compact={width < layout.compactBreakpoint}
@@ -1173,6 +1167,19 @@ export function RecommendView() {
           {...(isDemoPreset ? {} : { onExplain: setExplainPublic })}
         />
       </section>
+
+      <div style={{ marginTop: 28 }}>
+        <YouthPoliciesSection
+          ready={ready}
+          profile={state.profile}
+          existingRefs={existingRefs}
+          onAddToCalendar={(policy, today) => {
+            const draft = youthPolicyToEntryDraft(policy, today);
+            const existing = findLinkedEntry(state.entries, draft.ref, catalog);
+            setEntryDraft(existing ? entryToDraft(existing) : draft);
+          }}
+        />
+      </div>
 
       <ScholarshipDetailDialog
         evaluation={detailEval}

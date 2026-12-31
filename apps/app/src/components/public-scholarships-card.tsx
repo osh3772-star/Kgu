@@ -1,4 +1,4 @@
-import { canJudgeKosaf, judgeKosaf, kosafTitle } from "@kgu/shared/kosaf-match";
+import { canJudgeKosaf, judgeKosaf, kosafPlace, kosafTitle } from "@kgu/shared/kosaf-match";
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -36,7 +36,7 @@ const keyOf = (item: PublicScholarship): string => `${item.name}|${item.org ?? "
 export function PublicScholarshipsCard({ compact, onAddToCalendar, onExplain, existingRefs }: PublicScholarshipsCardProps) {
   const state = usePublicScholarships();
   const { state: mine } = useManager();
-  const [open, setOpen] = useState({ all: false, special: false, no: false });
+  const [open, setOpen] = useState({ all: false, local: false, special: false, no: false });
   const toggle = (key: keyof typeof open): void => setOpen((now) => ({ ...now, [key]: !now[key] }));
 
   if (state.status === "off") {
@@ -51,7 +51,9 @@ export function PublicScholarshipsCard({ compact, onAddToCalendar, onExplain, ex
   const judged = canJudgeKosaf(student);
   const rows = items.map((item) => ({ item, ...(judged ? judgeKosaf(item, student) : { group: "mine" as const, why: null }) }));
   const first = rows.filter(({ group }) => group === "mine");
-  const special = rows.filter(({ group }) => group === "special");
+  const special = rows.filter(({ group, item }) => group === "special" && !item.region);
+  const local = rows.filter(({ group, item }) => group === "special" && item.region);
+  const places = [...new Set(local.flatMap(({ item }) => kosafPlace(item) ?? []))];
   const others = rows.filter(({ group }) => group === "no");
 
   const card = ({ item, why }: (typeof rows)[number]): ReactNode => {
@@ -181,7 +183,14 @@ export function PublicScholarshipsCard({ compact, onAddToCalendar, onExplain, ex
       <View style={styles.list}>{(open.all ? first : first.slice(0, INITIAL_COUNT)).map(card)}</View>
       {first.length > INITIAL_COUNT ? more("all", judged ? `맞는 ${first.length}건 모두 보기` : `전체 ${first.length}건 보기`) : null}
 
-      {special.length > 0 ? more("special", `지역·가족·학과처럼 따로 자격이 있는 ${special.length}건 보기`) : null}
+      {local.length > 0 ? (
+        <View style={styles.notes}>
+          {places.length > 0 ? <Text style={styles.note}>나나 부모님이 {places.join(", ")}에 살면 받을 수 있는 것도 있어요.</Text> : null}
+          {more("local", `사는 곳 조건이 있는 ${local.length}건 보기`)}
+        </View>
+      ) : null}
+      {open.local ? <View style={styles.list}>{local.map(card)}</View> : null}
+      {special.length > 0 ? more("special", `가족·학과처럼 따로 자격이 있는 ${special.length}건 보기`) : null}
       {open.special ? <View style={styles.list}>{special.map(card)}</View> : null}
       {others.length > 0 ? more("no", `대상이 아닌 ${others.length}건과 까닭 보기`) : null}
       {open.no ? (

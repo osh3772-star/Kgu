@@ -39,7 +39,16 @@ pnpm dev:api                    # GET http://127.0.0.1:8787/health
 2. 열쇠: `node workers/api/scripts/make-push-keys.mts`가 공개 열쇠를 보여 주고 개인 열쇠를 파일로 만든다. 공개 열쇠는 `wrangler.jsonc`의 `VAPID_PUBLIC_KEY`에 적고, 개인 열쇠는 안내대로 `wrangler secret put VAPID_PRIVATE_KEY`에 넣은 뒤 파일을 지운다. **바꾸면 이미 켠 학생의 알림이 모두 끊긴다.** 다시 켜야 온다.
 3. 표: `supabase/migrations/20261231000000_push_reminders.sql`. API보다 먼저 적용한다.
 
+### 서버가 도는 곳
+
+`wrangler.jsonc`의 `placement`로 서울(`aws:ap-northeast-2`)에 둔다. 학생, DB(Supabase), 공공기관 자료, AI(Upstage)가 모두 한국에 있다. 2026-12-31까지는 미국에 있었고, 옮긴 뒤 공고를 받는 시간이 0.30초에서 0.10초로 줄었다. 자리를 정하지 않으면 한국 접속이 홍콩으로 가기도 하고, 거기서는 Gemini가 막힌다. 응답의 `cf-placement`가 `ICN`이면 서울이다. 자리를 옮긴 직후에는 저장해 둔 목록이 비어 채용 공고가 한 번 느리다.
+
+**바깥에서 받아 오는 자료는 Cloudflare의 캐시(`cf.cacheTtl`)에 맡기지 않는다.** 원본에 못 닿으면 옛 사본을 오류 없이 계속 내준다. 받은 때를 직접 적는다(`kosaf.ts`, `job-alio.ts`).
+
 ### 공고 추출 AI(Gemini) 키 넣기
+
+> **지금 쓰는 AI는 Upstage `solar-mini-4-5`다**(`wrangler.jsonc`의 `AI_MODEL_ID`, 키는 `AI_API_KEY`). 아래 순서는 Gemini로 되돌릴 때만 쓴다.
+
 
 1. [Google AI Studio](https://aistudio.google.com/)에서 Gemini API 키를 직접 발급합니다(계정·약관 동의는 본인이 합니다).
 2. 배포용: `pnpm --filter @kgu/api exec wrangler secret put AI_API_KEY` 를 실행하고 키를 붙여 넣습니다.

@@ -1,11 +1,15 @@
 import { easyExplanationFor } from "@/content/easy-explanations";
-import { untilText, withDate } from "@/lib/campus";
+import { hasPublicMatching, publicMatchesFor } from "@/lib/calendar-mine";
+import { monthDay, untilText, withDate } from "@/lib/campus";
 import { fieldFor } from "@/lib/info-fields";
+import { kosafStudentOf } from "@/lib/kosaf-student";
 import { evaluateScholarship, fileMatchesDoc } from "@/lib/manager-engine";
+import { todayKst } from "@/lib/month-grid";
 import { withReceived } from "@/lib/received-state";
 import { periodText } from "@/lib/sentences";
 import { shareLinkOf } from "@/lib/share-link";
 import { sourceLinkText } from "@/lib/source-link";
+import { kosafTitle } from "@kgu/shared/kosaf-match";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
@@ -20,7 +24,7 @@ import { useGo } from "~/lib/open";
 import { addToPhoneCalendar, buzz, openLink, shareText } from "~/lib/phone";
 import { useStore } from "~/lib/store";
 import { useOverview } from "~/overview";
-import { documents, makeId, manager } from "~/state";
+import { documents, foundations, makeId, manager } from "~/state";
 import { c, card } from "~/theme";
 
 function Part({ title, children }: { readonly title: string; readonly children: ReactNode }) {
@@ -98,6 +102,32 @@ function Docs({ docs }: { readonly docs: Card["item"]["docs"] }) {
         );
       })}
     </View>
+  );
+}
+
+/** 재단·지역 장학금은 공고마다 조건과 금액이 다르다. 지금 모집 중인 진짜 공고를 보여 준다 */
+function Openings({ id }: { readonly id: string }) {
+  const { state, nowMs } = useOverview();
+  const { items } = useStore(foundations);
+  const go = useGo();
+  const today = todayKst(nowMs);
+  const matches = publicMatchesFor(id, items.filter(({ end }) => end >= today), state.profile.region, 3, kosafStudentOf(state.profile, nowMs));
+  return (
+    <Part title="지금 모집 중인 공고">
+      {matches.map((entry) => (
+        <Press key={`${entry.name}|${entry.org ?? ""}|${entry.end}`} label={`${kosafTitle(entry)}, 홈페이지 열기`} onPress={() => (entry.link ? void openLink(entry.link) : go("/me", { screen: "more" }))} style={[card, { gap: 5 }]}>
+          <Txt bold>{kosafTitle(entry)}</Txt>
+          <Txt size="s" color={c.muted}>
+            {[`${monthDay(entry.end)}까지`, entry.support].filter(Boolean).join(" · ")}
+          </Txt>
+          {entry.need ? <Txt size="s">{`대상: ${entry.need}`}</Txt> : null}
+        </Press>
+      ))}
+      {matches.length === 0 ? <Txt color={c.muted}>지금은 이 유형에 맞는 공고를 찾지 못했어요</Txt> : null}
+      <Button tone="quiet" onPress={() => go("/me", { screen: "more" })}>
+        모집 중인 장학금 모두 보기
+      </Button>
+    </Part>
   );
 }
 
@@ -233,6 +263,8 @@ export default function ScholarshipSheet() {
             )}
           </View>
         </Part>
+
+        {hasPublicMatching(item.id) ? <Openings id={item.id} /> : null}
 
         <View style={{ flexDirection: "row", gap: 9 }}>
           {item.sourceUrl ? (

@@ -32,7 +32,7 @@ export async function alertOperator(
     if (await env.KV.get(key)) return false;
     await env.KV.put(key, "1", { expirationTtl: QUIET_SEC[kind] });
     const when = new Date(nowMs).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "long", timeStyle: "short" });
-    return await mailOperator(
+    const sent = await mailOperator(
       env,
       {
         subject: `[대학생zip 경고] ${TITLES[kind]}`,
@@ -48,6 +48,9 @@ export async function alertOperator(
       },
       fetchFn,
     );
+    // 메일이 안 갔는데 하루를 조용히 있으면 아무도 모른다. 10분 뒤에 다시 보낼 수 있게 한다
+    if (!sent) await env.KV.put(key, "1", { expirationTtl: 600 });
+    return sent;
   } catch {
     return false;
   }

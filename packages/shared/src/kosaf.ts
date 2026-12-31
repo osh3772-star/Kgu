@@ -8,7 +8,8 @@ import { z } from "zod";
 
 export const KOSAF_SPEC_URL = "https://infuser.odcloud.kr/oas/docs?namespace=15028252/v1";
 export const KOSAF_API_BASE = "https://api.odcloud.kr/api";
-export const KOSAF_PER_PAGE = 300;
+/** 학기 초에는 모집이 몰린다. 넘치면 파일에 적힌 순서대로 잘려 무엇이 빠졌는지 알 수 없으므로 넉넉히 받는다 */
+export const KOSAF_PER_PAGE = 1000;
 
 const KOSAF_PATH = /^\/15028252\/v1\/uddi:[0-9a-f-]+$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { canJudgeKosaf, judgeKosaf, kosafTitle, type KosafStudent } from "./kosaf-match.ts";
+import { canJudgeKosaf, judgeKosaf, kosafPlace, kosafTitle, type KosafStudent } from "./kosaf-match.ts";
 import type { KosafItem } from "./kosaf.ts";
 
 /** 칸의 모양은 2026-12-15 자료에서 그대로 가져왔다. 값 사이에 띄어쓰기도 쉼표도 없다 */
@@ -68,6 +68,19 @@ test("글로 적힌 자격은 판정하지 않고, 무엇을 읽어 봐야 하�
   const poor = { need: "수급자/차상위계층/한부모가정 대학생" };
   assert.equal(judge(poor), "special: 형편 조건이 있어요");
   assert.equal(judge(poor, student({ traits: ["lowIncome"] })), "mine");
+});
+
+test("사는 곳 조건에서 지역 이름을 읽고, 못 읽으면 지어내지 않는다", () => {
+  const at = (region: string | null, org: string | null = null): string | null => kosafPlace({ region, org });
+  assert.equal(at("장학생 선발계획 공고일 현재 1년 이상 영천시에 주소를 두고 있는 자(본인 또는 보호자)"), "영천");
+  assert.equal(at("농업경영을 목적으로 가족이 영주시 농촌지역에 함께 이주하여"), "영주");
+  assert.equal(at("수상 기준일 본인 또는 보호자가 남원시에 3년 이상 주민등록상 주소지를 두고"), "남원");
+  assert.equal(at("신청일 현재 학부모 또는 학생이 부산광역시 중구에 3년 이상 주소가 되어 있으며"), "부산");
+  assert.equal(at("신청일 현재 학부모 또는 학생이 중구에 3년 이상 주소가 되어 있으며", "부산중구장학회"), "부산");
+  assert.equal(at("선발 공지 기준일 현재 주민등록 주소지가 인천 거주자"), "인천");
+  assert.equal(at("전라남도 영암군에 주소를 둔 학생"), "영암");
+  assert.equal(at("관내에 거주하는 자", "어느장학회"), null);
+  assert.equal(at(null, "영천시장학회"), null);
 });
 
 test("학년이나 계열을 모르면 나누지 않는다", () => {

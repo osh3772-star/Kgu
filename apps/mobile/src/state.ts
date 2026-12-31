@@ -1,5 +1,5 @@
 import { DEFAULT_STATE, parseFileMeta, parseManagerState, type ManagerState, type VaultFileMeta } from "@/lib/manager-engine";
-import { parseLiveSchedules } from "@/lib/live-data";
+import { parseLiveSchedules, parsePublicScholarships, type PublicScholarship } from "@/lib/live-data";
 
 import { API } from "~/lib/api";
 import { createStore } from "~/lib/store";
@@ -35,8 +35,29 @@ export const notices = createStore<Notices>("notices-v1", (raw) =>
   isRecord(raw) && typeof raw["at"] === "number" && parseLiveSchedules(raw["raw"]) ? { at: raw["at"], raw: raw["raw"] } : { at: null, raw: { schedules: [] } },
 );
 
+/** 재단·기업 장학금(한국장학재단 공공데이터). 장학금 탭에서 몇 건이 맞는지 알려 줄 때 쓴다 */
+export type Foundations = { readonly at: number; readonly items: readonly PublicScholarship[] };
+export const foundations = createStore<Foundations>("foundations-v1", (raw) => ({
+  at: isRecord(raw) && typeof raw["at"] === "number" ? raw["at"] : 0,
+  items: parsePublicScholarships(raw)?.items ?? [],
+}));
+/** 자료는 한 달에 한 번 바뀐다. 자주 묻지 않는다 */
+const FOUNDATIONS_OLD_MS = 6 * 3_600_000;
+
+export async function refreshFoundations(): Promise<void> {
+  if (Date.now() - foundations.get().at < FOUNDATIONS_OLD_MS) return;
+  try {
+    const response = await fetch(`${API}/api/kosaf`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
+    const list = response.ok ? parsePublicScholarships(await response.json()) : null;
+    if (list) foundations.set(() => ({ at: Date.now(), items: list.items }));
+  } catch {
+    // 지난 것을 그대로 둔다
+  }
+}
+
 /** 새 공고를 받는다. 받지 못하면 지난 것을 그대로 두고 false */
 export async function refreshNotices(): Promise<boolean> {
+  void refreshFoundations();
   try {
     const response = await fetch(`${API}/api/schedules`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
     const raw: unknown = response.ok ? await response.json() : null;

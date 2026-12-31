@@ -129,6 +129,24 @@ export function judgeKosaf(item: KosafItem, student: KosafStudent): KosafVerdict
   return found ? special(found.why) : { group: "mine", why: null };
 }
 
+const SIDO = /서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주/;
+const LONG_SIDO: Readonly<Record<string, string>> = { 충청북도: "충북", 충청남도: "충남", 전라북도: "전북", 전라남도: "전남", 경상북도: "경북", 경상남도: "경남" };
+
+/**
+ * 사는 곳 조건이 말하는 곳: "영천시에 주소를 두고 있는 자(본인 또는 보호자)" → 영천. 못 읽으면 null.
+ * 부모님 집이 그곳이어도 되는 장학금이 많아, 이름을 보여 줘야 해당하는 학생이 알아본다
+ */
+export function kosafPlace({ region, org }: Pick<KosafItem, "region" | "org">): string | null {
+  if (!region) return null;
+  for (const text of [region, org ?? ""]) {
+    const short = Object.entries(LONG_SIDO).reduce((now, [long, name]) => now.replace(long, name), text);
+    const town = /([가-힣]{2,4}?)(?:시|군)(?:청|에|의|\s|,|·|\(|농|$)/.exec(short.replace(/광역시|특별시|특별자치시/g, " "))?.[1];
+    const place = town ?? SIDO.exec(short)?.[0];
+    if (place) return place;
+  }
+  return null;
+}
+
 /** 학년과 계열을 알아야 맞춰 볼 수 있다. 모르면 나누지 않고 전체를 보여 준다 */
 export const canJudgeKosaf = (student: KosafStudent): boolean => myTerms(student) !== null && student.fields.length > 0;
 

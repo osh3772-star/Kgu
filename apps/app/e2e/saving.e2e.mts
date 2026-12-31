@@ -83,8 +83,16 @@ test("재단 장학금은 학과와 학년을 넣으면 맞는 것부터 나오�
   await page.go("/recommend");
   await page.until(`${list}.includes('학년과 계열이 맞는 1건')`);
   assert.deepEqual(await page.run(`const t = ${list}; return ['가나재단 장학생', '다라장학회', '마바재단'].map((name) => t.includes(name))`), [true, false, false]);
+  assert.equal(await page.run(`return ${list}.includes('나나 부모님이 영천에 살면')`), true);
   await page.run("[...document.querySelectorAll('#public [role=button]')].find((e) => T(e).startsWith('대상이 아닌 1건')).click()");
   await page.until(`${list}.includes('마바재단 장학생 신입생만 받아요')`);
+  // 날마다 여는 "내 대학생활"에도 나오고, 누르면 그 목록으로 간다
+  const profile = server.profileOf(me) ?? {};
+  server.put(me, { profile: { ...profile, plan: { ...(profile["plan"] as object), answered: true } } });
+  await page.go("/my#money");
+  await page.until("[...document.querySelectorAll('a')].some((e) => e.getAttribute('aria-label') === '가나재단 장학생 대상 보기')");
+  await page.run("[...document.querySelectorAll('a')].find((e) => e.getAttribute('aria-label') === '가나재단 장학생 대상 보기').click()");
+  await page.until("location.pathname === '/recommend' && Math.abs(document.querySelector('#public')?.getBoundingClientRect().top ?? 999) < 60");
 });
 
 test("친구에게 보낸 링크는 그 장학금을 바로 열고, 내려간 장학금이면 그렇다고 말한다", async () => {

@@ -1,3 +1,4 @@
+import { kosafTitle } from "@kgu/shared/kosaf-match";
 import {
   findMajorGraduation,
   generalEducationFor,
@@ -42,6 +43,7 @@ import {
   type TopicKey,
 } from "@/content/zip";
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
+import { usePublicScholarships } from "@/hooks/use-public-scholarships";
 import { useScreenTitle } from "@/hooks/use-screen-title";
 import { useYouthPolicies } from "@/hooks/use-youth-policies";
 import {
@@ -63,6 +65,7 @@ import {
   leftCredits,
   hasCareerInfo,
   infoHref,
+  monthDay,
   knowsEarned,
   leftText,
   myResultStates,
@@ -90,6 +93,7 @@ import {
   jobLimitGroups,
   type JobsFeedResult,
 } from "@/lib/jobs-client";
+import { myFoundations } from "@/lib/kosaf-student";
 import {
   ageRangeFromBirthYear,
   analyze,
@@ -1347,6 +1351,9 @@ function MoneyPane({
     }).slice(0, 4);
   }, [youthState, profile.region, profile.campus, profile.birthYear, today]);
 
+  const foundations = usePublicScholarships();
+  const mine = foundations.status === "ready" ? myFoundations(foundations.list.items, profile, Date.now()) : [];
+
   if (!groups) return <h2>장학·지원금</h2>;
   const bracket = effectiveBracket(profile);
   const quick = quickNeeds(groups);
@@ -1359,7 +1366,7 @@ function MoneyPane({
       <p className="z-sub">
         {gaps.length > 0
           ? `${gapsText}${objectParticle(gapsLast)} 넣으면 나에게 맞는 것만 남겨요. 바로 아래에서 넣을 수 있어요.`
-          : screenText("조건에 안 맞는 장학금은 뺐어요. 아래에서 온통청년 청년정책·지원금도 함께 볼 수 있어요.")}
+          : screenText(`조건에 안 맞는 장학금은 뺐어요. 아래에 ${mine.length > 0 ? `재단·기업 장학금 ${mine.length}건과 ` : ""}온통청년 청년정책·지원금도 있어요.`)}
       </p>
       <div className="z-quick">
         <h3>
@@ -1408,6 +1415,29 @@ function MoneyPane({
       <FitBoard groups={groups} linked={["mj1", "mj2"]}>
         <CertPath profile={profile} setProfile={setProfile} />
       </FitBoard>
+      {mine.length > 0 ? (
+        <section className="z-grad-card" aria-label="재단·기업 장학금">
+          <div className="z-grad-head">
+            <h3>재단·기업 장학금</h3>
+            <span className="z-grad-basis">내 학년·계열에 맞는 {mine.length}건</span>
+          </div>
+          <ul className="z-mini">
+            {mine.slice(0, 4).map((item) => (
+              <li key={`${item.name}|${item.org ?? ""}|${item.end}`}>
+                <div>
+                  <strong>{screenText(kosafTitle(item))}</strong>
+                  <em>
+                    {monthDay(item.end)}까지{item.support ? ` · ${screenText(item.support)}` : ""}
+                  </em>
+                </div>
+                <NavLink className="z-src" href="/recommend#public" aria-label={`${kosafTitle(item)} 대상 보기`}>
+                  대상 보기
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {youthTop.length > 0 ? (
         <section className="z-grad-card" aria-label="온통청년 맞춤 청년정책">
           <div className="z-grad-head">

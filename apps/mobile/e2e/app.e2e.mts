@@ -37,6 +37,18 @@ const saved = <T,>(phone: Phone, key: string): Promise<T> => phone.run(`return J
 const alarms = (phone: Phone): Promise<readonly Alarm[]> => phone.run("await new Promise((done) => setTimeout(done, 600)); return globalThis.alarmBox.alarms");
 
 describe("매일 쓰는 흐름", { concurrency: 3 }, () => {
+  it("재단 장학금은 받아 둔 공고에서 내 학년과 계열에 맞는 것만 세고, 유형을 열면 진짜 공고가 나온다", async (t) => {
+    const foundation = (name: string, more: object): object => ({ name, org: "가나재단", start: "2026-12-01", end: "2099-12-31", schools: "4년제(5~6년제포함)", years: "대학5학기대학6학기", majors: "제한없음", support: "300만원", link: "https://example.org/a", ...more });
+    const items = [foundation("장학생", { need: "3학년 재학생" }), foundation("신입 장학생", { years: "대학신입생" })];
+    const mine = { "manager-state-v1": { profile: { ...student["manager-state-v1"].profile, field: "이공·자연" } } };
+    const phone = await open(t, "/scholarships", { saved: { ...student, ...mine }, answers: { ...answers, "/api/kosaf": { items, dataDate: "2026.12.15" } } });
+    await phone.until("text().includes('재단·기업 장학금 1건 더 보기')");
+    await phone.go("/scholarship/corp");
+    await phone.until("text().includes('가나재단 장학생') && text().includes('대상: 3학년 재학생')");
+    assert.equal(await phone.run("return text().includes('신입 장학생')"), false);
+    assert.deepEqual(phone.problems(), []);
+  });
+
   it("처음 켠 학생: 네 가지에 답하면 장학금이 나오고, 알림을 켜면 마감마다 예약된다", async (t) => {
     const phone = await open(t, "/", { saved: {} });
     assert.equal(await phone.run("return globalThis.alarmBox.badge"), 0);

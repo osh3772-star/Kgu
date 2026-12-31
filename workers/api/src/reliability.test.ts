@@ -135,6 +135,10 @@ test("오류 메일은 종류마다 한 시간에 한 번만 보내고, 메일 �
   assert.equal(await tell("data", { 이름: "한국장학재단 장학금 목록", 기준일: "2026.11.10" }), true);
   assert.match(mails[3]?.text ?? "", /기준일: 2026\.11\.10[\s\S]*하루에 한 번만/);
   assert.equal(items.get("alert/data/한국장학재단 장학금 목록")?.ttl, 86_400);
+  // 메일이 안 갔으면 하루를 기다리지 않는다
+  const broken = (async () => new Response("no", { status: 500 })) as typeof fetch;
+  assert.equal(await alertOperator(mailEnv, "data", { 이름: "다른 자료" }, broken, NOW), false);
+  assert.equal(items.get("alert/data/다른 자료")?.ttl, 600);
   // 막아 둘 곳이 없으면 메일이 쏟아질 수 있어 보내지 않는다
   assert.equal(await alertOperator({ RESEND_API_KEY: "key", CONTACT_TO: "dev@example.com" }, "server", {}, fetchFn, NOW), false);
 });
