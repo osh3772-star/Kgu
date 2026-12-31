@@ -4,7 +4,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { Stack } from "expo-router/stack";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform, useWindowDimensions } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { AlarmKeeper } from "~/components/alarm-keeper";
@@ -16,6 +16,7 @@ import { sweepLeftovers } from "~/lib/documents";
 import { useStore } from "~/lib/store";
 import { needsUpdate } from "~/lib/update";
 import { OverviewProvider } from "~/overview";
+import { isBigScreen } from "~/size";
 import { notices, refreshNotices } from "~/state";
 import { c, DISPLAY } from "~/theme";
 
@@ -47,27 +48,31 @@ export default function Layout() {
     });
     return () => listener.remove();
   }, []);
+  // 접는 폰을 펴거나 접으면 다시 정한다
+  useWindowDimensions();
   if (!ready) return null;
   if (old) return <UpdateFirst />;
+  // app.json의 세로 고정은 휴대폰을 위한 것이다. 안드로이드 태블릿은 여기서 풀고, 아이패드는 supportsTablet이 저절로 푼다
+  const turning = Platform.OS === "android" ? { orientation: isBigScreen() ? "default" : "portrait_up" } as const : {};
   const sheet = { presentation: "formSheet", sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: c.paper } } as const;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.paper }}>
       <StatusBar style="dark" />
       <OverviewProvider>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.paper } }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="scholarship/[id]" options={{ ...sheet, sheetAllowedDetents: [0.75, 1] }} />
-        <Stack.Screen name="alerts" options={{ ...sheet, sheetAllowedDetents: [0.7, 1] }} />
-        <Stack.Screen name="entry" options={{ ...sheet, sheetAllowedDetents: [0.92] }} />
-        <Stack.Screen name="login" options={{ ...sheet, sheetAllowedDetents: [0.8, 1] }} />
-        <Stack.Screen name="account" options={{ ...sheet, sheetAllowedDetents: [0.7, 1] }} />
-        <Stack.Screen name="submit" options={{ ...sheet, sheetAllowedDetents: [0.92] }} />
-        <Stack.Screen name="scan" options={{ presentation: "fullScreenModal" }} />
-        <Stack.Screen name="[web]" options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }} />
-        <Stack.Screen name="start" options={{ presentation: "fullScreenModal" }} />
-      </Stack>
-      <AlarmKeeper />
-      <ToastHost />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.paper }, ...turning }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="scholarship/[id]" options={{ ...sheet, sheetAllowedDetents: [0.75, 1] }} />
+          <Stack.Screen name="alerts" options={{ ...sheet, sheetAllowedDetents: [0.7, 1] }} />
+          <Stack.Screen name="entry" options={{ ...sheet, sheetAllowedDetents: [0.92] }} />
+          <Stack.Screen name="login" options={{ ...sheet, sheetAllowedDetents: [0.8, 1] }} />
+          <Stack.Screen name="account" options={{ ...sheet, sheetAllowedDetents: [0.7, 1] }} />
+          <Stack.Screen name="submit" options={{ ...sheet, sheetAllowedDetents: [0.92] }} />
+          <Stack.Screen name="scan" options={{ presentation: "fullScreenModal" }} />
+          <Stack.Screen name="[web]" options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }} />
+          <Stack.Screen name="start" options={{ presentation: "fullScreenModal" }} />
+        </Stack>
+        <AlarmKeeper />
+        <ToastHost />
       </OverviewProvider>
     </GestureHandlerRootView>
   );

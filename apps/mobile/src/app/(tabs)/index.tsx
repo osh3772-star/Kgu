@@ -7,7 +7,7 @@ import { View } from "react-native";
 import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 
 import { allowed } from "~/components/alarm-keeper";
-import { Screen } from "~/components/screen";
+import { Columns, Screen } from "~/components/screen";
 import { say } from "~/components/toast";
 import { Button, Icon, Pill, Press, Txt, type IconName } from "~/components/ui";
 import { finishTodo } from "~/lib/actions";
@@ -20,6 +20,7 @@ import { useRefresh } from "~/lib/refresh";
 import { useStore } from "~/lib/store";
 import { dayTitle, nextDays, weekdayOf, whenText } from "~/lib/today";
 import { useOverview } from "~/overview";
+import { DEVICE, useSize } from "~/size";
 import { documents, manager, settings } from "~/state";
 import { c, card } from "~/theme";
 
@@ -111,7 +112,7 @@ function AlarmLine({ overview }: { readonly overview: Overview }) {
     <Press onPress={() => router.push("/alerts")} style={[card, { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 }]}>
       <Icon name={{ ios: "bell.fill", android: "notifications", web: "notifications" }} color={alerts ? c.accentBorder : c.muted} />
       <View style={{ flex: 1 }}>
-        <Txt bold>{blocked ? "휴대폰에서 알림이 꺼져 있어요" : alerts ? (next ? `다음 알림 · ${whenText(next.at, overview.nowMs)}` : "알릴 마감이 없어요") : "마감 전에 알려 드릴까요?"}</Txt>
+        <Txt bold>{blocked ? `${DEVICE}에서 알림이 꺼져 있어요` : alerts ? (next ? `다음 알림 · ${whenText(next.at, overview.nowMs)}` : "알릴 마감이 없어요") : "마감 전에 알려 드릴까요?"}</Txt>
         <Txt size="s" color={c.muted} numberOfLines={1}>
           {blocked ? "켜야 마감을 알려 드릴 수 있어요" : alerts ? (next?.title ?? "장학금을 담으면 알려 드려요") : "앱을 열지 않아도 7일·3일·1일 전에 알려요"}
         </Txt>
@@ -193,7 +194,7 @@ function TodoRow({ todo, amount, onAct, onDone }: { readonly todo: Todo; readonl
       rightThreshold={70}
       onSwipeableOpen={() => onDone(true)}
       renderRightActions={() => (
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 110, marginLeft: 8, alignItems: "center", justifyContent: "center", borderRadius: 20, backgroundColor: c.ok }}>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 110, margin: 1, marginLeft: 8, alignItems: "center", justifyContent: "center", borderRadius: 20, backgroundColor: c.ok }}>
           <Txt bold color="#FFFFFF">
             다 했어요
           </Txt>
@@ -224,45 +225,50 @@ function TodoRow({ todo, amount, onAct, onDone }: { readonly todo: Todo; readonl
 const PROMISES: readonly { readonly icon: IconName; readonly title: string; readonly text: string }[] = [
   { icon: { ios: "bell.fill", android: "notifications", web: "notifications" }, title: "마감 전에 먼저 알려요", text: "앱을 열지 않아도, 인터넷이 없어도" },
   { icon: { ios: "camera.fill", android: "photo_camera", web: "photo_camera" }, title: "서류는 찍으면 PDF로", text: "주민등록번호는 문질러 지워요" },
-  { icon: { ios: "lock.fill", android: "lock", web: "lock" }, title: "내 정보는 내 휴대폰에", text: "로그인하면 PC와도 이어져요" },
+  { icon: { ios: "lock.fill", android: "lock", web: "lock" }, title: `내 정보는 내 ${DEVICE}에`, text: "로그인하면 PC와도 이어져요" },
 ];
 
 function Welcome() {
   const router = useRouter();
+  const { side } = useSize();
   return (
-    <Screen title="대학생zip" sub="경기대 학생의 장학금과 일정">
-      <View style={[card, { alignItems: "center", gap: 14, padding: 26, backgroundColor: c.primary }]}>
-        <Image source={ART.purse} contentFit="contain" style={{ width: 150, height: 150 }} />
-        <Txt size="xl" title color={c.inverse} style={{ textAlign: "center" }}>
-          네 가지만 고르면{"\n"}받을 장학금이 보여요
-        </Txt>
-        <View style={{ alignSelf: "stretch", marginTop: 4 }}>
-          <Button tone="light" onPress={() => router.push("/start")}>
-            시작하기
-          </Button>
-        </View>
-        <Press onPress={() => router.push("/login")} style={{ minHeight: 36, justifyContent: "center" }}>
-          <Txt bold color={c.sky}>
-            웹에서 쓰던 계정이 있어요
+    <Screen narrow={!side} title="대학생zip" sub="경기대 학생의 장학금과 일정">
+      <Columns on={side}>
+        <View style={[card, { alignItems: "center", gap: 14, padding: 26, backgroundColor: c.primary }]}>
+          <Image source={ART.purse} contentFit="contain" style={{ width: 150, height: 150 }} />
+          <Txt size="xl" title color={c.inverse} style={{ textAlign: "center" }}>
+            네 가지만 고르면{"\n"}받을 장학금이 보여요
           </Txt>
-        </Press>
-      </View>
-      {PROMISES.map(({ icon, title, text }) => (
-        <View key={title} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 6, paddingVertical: 4 }}>
-          <View style={{ width: 46, height: 46, alignItems: "center", justifyContent: "center", borderRadius: 16, backgroundColor: c.surface }}>
-            <Icon name={icon} color={c.accentBorder} />
+          <View style={{ alignSelf: "stretch", marginTop: 4 }}>
+            <Button tone="light" onPress={() => router.push("/start")}>
+              시작하기
+            </Button>
           </View>
-          <View style={{ flex: 1 }}>
-            <Txt bold>{title}</Txt>
-            <Txt size="s" color={c.muted}>
-              {text}
+          <Press onPress={() => router.push("/login")} style={{ minHeight: 36, justifyContent: "center" }}>
+            <Txt bold color={c.sky}>
+              웹에서 쓰던 계정이 있어요
             </Txt>
-          </View>
+          </Press>
         </View>
-      ))}
-      <Txt size="s" color={c.muted} style={{ textAlign: "center", marginTop: 4 }}>
-        경기대학교가 만든 공식 앱이 아니에요
-      </Txt>
+        <>
+          {PROMISES.map(({ icon, title, text }) => (
+            <View key={title} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 6, paddingVertical: 4 }}>
+              <View style={{ width: 46, height: 46, alignItems: "center", justifyContent: "center", borderRadius: 16, backgroundColor: c.surface }}>
+                <Icon name={icon} color={c.accentBorder} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt bold>{title}</Txt>
+                <Txt size="s" color={c.muted}>
+                  {text}
+                </Txt>
+              </View>
+            </View>
+          ))}
+          <Txt size="s" color={c.muted} style={{ textAlign: "center", marginTop: 4 }}>
+            경기대학교가 만든 공식 앱이 아니에요
+          </Txt>
+        </>
+      </Columns>
     </Screen>
   );
 }
@@ -271,6 +277,7 @@ export default function TodoScreen() {
   const overview = useOverview();
   const { finish, act } = useTodo(overview);
   const { refreshing, refresh } = useRefresh();
+  const { two } = useSize();
   const [showDone, setShowDone] = useState(false);
   const { todos, state, nowMs } = overview;
   const cards = useMemo(() => cardsOf(overview), [overview]);
@@ -290,29 +297,35 @@ export default function TodoScreen() {
 
   return (
     <Screen title={todos.now.length > 0 ? `지금 할 일 ${todos.now.length}개` : "급한 일이 없어요"} sub={dayTitle(today)} refreshing={refreshing} onRefresh={refresh}>
-      {first ? <Hero todo={first} amount={amounts.get(first.id)} onAct={() => act(first)} onDone={() => finish(first, true)} /> : null}
-      <AlarmLine overview={overview} />
-      <Tiles open={cards.filter(({ place }) => place === "now").length} left={leftText(state.profile)} />
-      <Week overview={overview} />
-      {groups.map(({ title, items }) =>
-        items.length > 0 ? (
-          <View key={title} style={{ gap: 9 }}>
-            <Txt size="l" title style={{ marginTop: 8 }}>
-              {title}
-            </Txt>
-            {items.map((todo) => (
-              <TodoRow key={`${todo.id}${todo.group}`} todo={todo} amount={amounts.get(todo.id)} onAct={() => act(todo)} onDone={(done) => finish(todo, done)} />
-            ))}
-          </View>
-        ) : null,
-      )}
-      {todos.done.length > 0 ? (
-        <Press onPress={() => setShowDone((now) => !now)} style={{ alignSelf: "center", padding: 12 }}>
-          <Txt bold color={c.muted}>
-            {showDone ? "다 한 일 접기" : `다 한 일 ${todos.done.length}개 보기`}
-          </Txt>
-        </Press>
-      ) : null}
+      <Columns on={two}>
+        <>
+          {first ? <Hero todo={first} amount={amounts.get(first.id)} onAct={() => act(first)} onDone={() => finish(first, true)} /> : null}
+          <AlarmLine overview={overview} />
+          <Tiles open={cards.filter(({ place }) => place === "now").length} left={leftText(state.profile)} />
+          <Week overview={overview} />
+        </>
+        <>
+          {groups.map(({ title, items }) =>
+            items.length > 0 ? (
+              <View key={title} style={{ gap: 9 }}>
+                <Txt size="l" title style={{ marginTop: two ? 0 : 8 }}>
+                  {title}
+                </Txt>
+                {items.map((todo) => (
+                  <TodoRow key={`${todo.id}${todo.group}`} todo={todo} amount={amounts.get(todo.id)} onAct={() => act(todo)} onDone={(done) => finish(todo, done)} />
+                ))}
+              </View>
+            ) : null,
+          )}
+          {todos.done.length > 0 ? (
+            <Press onPress={() => setShowDone((now) => !now)} style={{ alignSelf: "center", padding: 12 }}>
+              <Txt bold color={c.muted}>
+                {showDone ? "다 한 일 접기" : `다 한 일 ${todos.done.length}개 보기`}
+              </Txt>
+            </Press>
+          ) : null}
+        </>
+      </Columns>
     </Screen>
   );
 }

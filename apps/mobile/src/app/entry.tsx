@@ -12,7 +12,7 @@ import { buzz } from "~/lib/phone";
 import { dayTitle } from "~/lib/today";
 import { useOverview } from "~/overview";
 import { makeId, manager } from "~/state";
-import { c, card } from "~/theme";
+import { c, card, sheet } from "~/theme";
 
 const REMIND = [
   { day: 7, label: "7일 전" },
@@ -55,7 +55,7 @@ export default function EntrySheet() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: c.paper }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 20, paddingTop: 30, paddingBottom: 40, gap: 14 }}>
+    <ScrollView style={{ backgroundColor: c.paper }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[sheet, { gap: 14 }]}>
       <Txt size="xl" title>
         {before ? "일정 고치기" : "내 일정 넣기"}
       </Txt>

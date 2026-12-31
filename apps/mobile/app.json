@@ -17,7 +17,7 @@
     ],
     "ios": {
       "bundleIdentifier": "com.daehaksaengzip.app",
-      "supportsTablet": false,
+      "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
       },
@@ -128,7 +128,7 @@
       [
         "expo-calendar",
         {
-          "calendarPermission": "장학금 마감일을 휴대폰 캘린더에 넣을 때 써요.",
+          "calendarPermission": "장학금 마감일을 캘린더 앱에 넣을 때 써요.",
           "remindersPermission": false
         }
       ]

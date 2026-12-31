@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { MonthArrows, MonthGrid } from "~/components/month";
-import { Screen } from "~/components/screen";
+import { Columns, Screen } from "~/components/screen";
 import { say } from "~/components/toast";
 import { Button, Icon, Pill, Press, Txt } from "~/components/ui";
 import { dayItems, itemsOn, upcoming, type DayItem } from "~/lib/cards";
@@ -12,9 +12,12 @@ import { addToPhoneCalendar, openLink } from "~/lib/phone";
 import { useRefresh } from "~/lib/refresh";
 import { dayTitle } from "~/lib/today";
 import { useOverview } from "~/overview";
+import { DEVICE, useSize } from "~/size";
 import { c, card } from "~/theme";
 
 const COLOR: Readonly<Record<DayItem["kind"], string>> = { deadline: c.accent, academic: c.primary, mine: c.ok };
+/** 위의 색 위에 적는 글자 */
+const INK: Readonly<Record<DayItem["kind"], string>> = { deadline: c.ink, academic: c.inverse, mine: c.inverse };
 const NAME: Readonly<Record<DayItem["kind"], string>> = { deadline: "장학금 마감", academic: "학사 일정", mine: "내 일정" };
 
 function ItemRow({ item, right }: { readonly item: DayItem; readonly right: string }) {
@@ -25,7 +28,7 @@ function ItemRow({ item, right }: { readonly item: DayItem; readonly right: stri
     else if (item.url) void openLink(item.url);
   };
   const keep = async (): Promise<void> => {
-    if (await addToPhoneCalendar({ title: item.title, day: item.to, url: item.url, notes: item.when })) say("휴대폰 캘린더에 넣었어요");
+    if (await addToPhoneCalendar({ title: item.title, day: item.to, url: item.url, notes: item.when })) say(`${DEVICE} 캘린더에 넣었어요`);
   };
   return (
     <View style={[card, { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingRight: 6, borderRadius: 18 }]}>
@@ -37,7 +40,7 @@ function ItemRow({ item, right }: { readonly item: DayItem; readonly right: stri
         </Txt>
       </Press>
       <Pill tone={item.kind === "deadline" ? "soft" : "info"}>{right}</Pill>
-      <Press label={`${item.title} 휴대폰 캘린더에 넣기`} onPress={() => void keep()} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+      <Press label={`${item.title} ${DEVICE} 캘린더에 넣기`} onPress={() => void keep()} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
         <Icon name={{ ios: "calendar.badge.plus", android: "calendar_add_on", web: "calendar_add_on" }} />
       </Press>
     </View>
@@ -58,6 +61,7 @@ export default function CalendarScreen() {
   const [month, setMonth] = useState(monthOf(day ?? today));
   const items = useMemo(() => dayItems(overview), [overview]);
   const { refresh, refreshing } = useRefresh();
+  const { two, side } = useSize();
   const go = (date: string): void => {
     setPicked(date);
     setMonth(monthOf(date));
@@ -99,45 +103,53 @@ export default function CalendarScreen() {
         </View>
       }
     >
-      <View style={[card, { paddingHorizontal: 8, paddingVertical: 14, gap: 8 }]}>
-        <MonthGrid
-          month={month}
-          picked={picked}
-          today={today}
-          onPick={setPicked}
-          onMonth={setMonth}
-          marksOn={(date) => itemsOn(items, date).map((item) => ({ id: item.id, name: `${item.title} ${roleOn(item, date)}`, color: COLOR[item.kind], filled: item.to === date }))}
-        />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 14 }}>
-          {(["deadline", "academic", "mine"] as const).map((kind) => (
-            <View key={kind} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: COLOR[kind] }} />
-              <Txt size="s" color={c.muted}>
-                {NAME[kind]}
-              </Txt>
-            </View>
-          ))}
+      <Columns on={side} first={1.7}>
+        <View style={[card, { paddingHorizontal: 8, paddingVertical: 14, gap: 8 }]}>
+          <MonthGrid
+            wide={two}
+            month={month}
+            picked={picked}
+            today={today}
+            onPick={setPicked}
+            onMonth={setMonth}
+            marksOn={(date) => itemsOn(items, date).map((item) => ({ id: item.id, name: `${item.title} ${roleOn(item, date)}`, role: roleOn(item, date), color: COLOR[item.kind], ink: INK[item.kind], filled: item.to === date }))}
+          />
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 14 }}>
+            {(["deadline", "academic", "mine"] as const).map((kind) => (
+              <View key={kind} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: COLOR[kind] }} />
+                <Txt size="s" color={c.muted}>
+                  {NAME[kind]}
+                </Txt>
+              </View>
+            ))}
+          </View>
         </View>
-      </View>
 
-      <Txt size="l" title style={{ marginTop: 6 }}>
-        {dayTitle(picked)}
-      </Txt>
-      {onDay.map((item) => (
-        <ItemRow key={item.id} item={item} right={roleOn(item, picked)} />
-      ))}
-      <Button tone="quiet" icon={{ ios: "plus", android: "add", web: "add" }} onPress={() => router.push({ pathname: "/entry", params: { day: picked } })}>
-        이날에 내 일정 넣기
-      </Button>
-
-      {next.length > 0 ? (
-        <Txt size="l" title style={{ marginTop: 10 }}>
-          다가오는 날
-        </Txt>
-      ) : null}
-      {next.map(({ item, days }) => (
-        <ItemRow key={item.id} item={item} right={days === 0 ? "오늘" : item.kind === "deadline" ? `${days}일 남음` : `${days}일 뒤`} />
-      ))}
+        <Columns on={two && !side}>
+          <>
+            <Txt size="l" title style={{ marginTop: side ? 0 : 6 }}>
+              {dayTitle(picked)}
+            </Txt>
+            {onDay.map((item) => (
+              <ItemRow key={item.id} item={item} right={roleOn(item, picked)} />
+            ))}
+            <Button tone="quiet" icon={{ ios: "plus", android: "add", web: "add" }} onPress={() => router.push({ pathname: "/entry", params: { day: picked } })}>
+              이날에 내 일정 넣기
+            </Button>
+          </>
+          <>
+            {next.length > 0 ? (
+              <Txt size="l" title style={{ marginTop: two && !side ? 6 : 10 }}>
+                다가오는 날
+              </Txt>
+            ) : null}
+            {next.map(({ item, days }) => (
+              <ItemRow key={item.id} item={item} right={days === 0 ? "오늘" : item.kind === "deadline" ? `${days}일 남음` : `${days}일 뒤`} />
+            ))}
+          </>
+        </Columns>
+      </Columns>
     </Screen>
   );
 }

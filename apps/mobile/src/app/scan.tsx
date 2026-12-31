@@ -16,6 +16,7 @@ import type { Box } from "~/lib/mask";
 import type { Page } from "~/lib/pdf";
 import { buzz } from "~/lib/phone";
 import { useOverview } from "~/overview";
+import { DEVICE, useSize } from "~/size";
 import { documents, manager } from "~/state";
 import { c, card } from "~/theme";
 
@@ -65,6 +66,8 @@ function Paper({ page, onHide }: { readonly page: Page; readonly onHide: (box: B
 export default function ScanScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  /** 가로로 들면 높이가 모자라 서류가 작아진다. 주민등록번호를 정확히 가리려면 커야 해서 단추를 옆으로 옮긴다 */
+  const { landscape } = useSize();
   const { doc = "" } = useLocalSearchParams<{ doc?: string }>();
   const [docType, setDocType] = useState(doc);
   const [pages, setPages] = useState<readonly Page[]>([]);
@@ -148,58 +151,60 @@ export default function ScanScreen() {
       </View>
 
       {denied ? (
-        <View style={{ flex: 1, justifyContent: "center", gap: 14, padding: 28 }}>
+        <View style={{ flex: 1, width: "100%", maxWidth: 520, alignSelf: "center", justifyContent: "center", gap: 14, padding: 28 }}>
           <Txt size="l" bold color={c.inverse} style={{ textAlign: "center" }}>
             카메라를 쓸 수 없어요
           </Txt>
           <Txt color={c.sky} style={{ textAlign: "center" }}>
-            휴대폰 설정에서 카메라를 허용하면 서류를 찍을 수 있어요
+            {DEVICE} 설정에서 카메라를 허용하면 서류를 찍을 수 있어요
           </Txt>
           <Button tone="light" onPress={() => void Linking.openSettings()}>
             설정 열기
           </Button>
         </View>
       ) : page ? (
-        <>
+        <View style={{ flex: 1, gap: 14, flexDirection: landscape ? "row" : "column" }}>
           <View style={{ flex: 1, paddingHorizontal: 18 }}>
             <Paper key={at} page={page} onHide={(box) => change((now) => [...now, box])} />
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 18 }}>
-            <Txt bold color={c.sky} style={{ flex: 1 }}>
-              {page.hidden.length > 0 ? "가린 곳은 파일에서 아예 지워져요" : "주민등록번호 뒷자리는 손가락으로 문질러 가려요"}
-            </Txt>
-            {page.hidden.length > 0 ? (
-              <Press label="가린 것 하나 되돌리기" onPress={() => change((now) => now.slice(0, -1))} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-                <Icon name={{ ios: "arrow.uturn.backward", android: "undo", web: "undo" }} color={c.inverse} />
+          <View style={[{ gap: 14 }, landscape ? { width: 380, paddingRight: 14, justifyContent: "center" } : { width: "100%", maxWidth: 640, alignSelf: "center" }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 18 }}>
+              <Txt bold color={c.sky} style={{ flex: 1 }}>
+                {page.hidden.length > 0 ? "가린 곳은 파일에서 아예 지워져요" : "주민등록번호 뒷자리는 손가락으로 문질러 가려요"}
+              </Txt>
+              {page.hidden.length > 0 ? (
+                <Press label="가린 것 하나 되돌리기" onPress={() => change((now) => now.slice(0, -1))} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name={{ ios: "arrow.uturn.backward", android: "undo", web: "undo" }} color={c.inverse} />
+                </Press>
+              ) : null}
+            </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 9, paddingHorizontal: 18 }}>
+              {pages.map((item, index) => (
+                <Press key={item.photo.uri.slice(-40) + index} label={`${index + 1}번째 장`} selected={index === at} onPress={() => setAt(index)} style={{ width: 46, height: 60, overflow: "hidden", borderRadius: 8, borderWidth: 2, borderColor: index === at ? c.accent : "transparent" }}>
+                  <Image source={item.photo.uri} cachePolicy="none" contentFit="cover" style={{ flex: 1 }} />
+                </Press>
+              ))}
+              <Press label="한 장 더 찍기" onPress={() => void shoot(false)} style={{ width: 46, height: 60, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "rgba(255, 255, 255, 0.14)" }}>
+                <Icon name={{ ios: "plus", android: "add", web: "add" }} color={c.inverse} />
               </Press>
-            ) : null}
+            </View>
+            <View style={[card, { marginHorizontal: 14, gap: 12 }]}>
+              {doc ? null : (
+                <View style={{ gap: 8 }}>
+                  <Txt bold>무슨 서류예요?</Txt>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -18 }} contentContainerStyle={{ paddingHorizontal: 18 }}>
+                    <Chips options={choices} value={docType} onChange={setDocType} wrap={false} />
+                  </ScrollView>
+                </View>
+              )}
+              {warned && page.hidden.length === 0 ? <Txt bold color={c.no}>주민등록번호나 계좌번호가 보이면 문질러 가려 주세요. 없으면 그대로 저장해요</Txt> : null}
+              {failed ? <Txt bold color={c.no}>저장하지 못했어요. 저장 공간을 확인하고 다시 눌러 주세요</Txt> : null}
+              <Button disabled={!docType || busy} onPress={() => void save()}>
+                {busy ? "저장하는 중" : warned && page.hidden.length === 0 ? "가릴 곳 없어요, 저장" : pages.length > 1 ? `${pages.length}장을 PDF로 저장` : "PDF로 저장"}
+              </Button>
+            </View>
           </View>
-          <View style={{ flexDirection: "row", gap: 9, paddingHorizontal: 18 }}>
-            {pages.map((item, index) => (
-              <Press key={item.photo.uri.slice(-40) + index} label={`${index + 1}번째 장`} selected={index === at} onPress={() => setAt(index)} style={{ width: 46, height: 60, overflow: "hidden", borderRadius: 8, borderWidth: 2, borderColor: index === at ? c.accent : "transparent" }}>
-                <Image source={item.photo.uri} cachePolicy="none" contentFit="cover" style={{ flex: 1 }} />
-              </Press>
-            ))}
-            <Press label="한 장 더 찍기" onPress={() => void shoot(false)} style={{ width: 46, height: 60, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "rgba(255, 255, 255, 0.14)" }}>
-              <Icon name={{ ios: "plus", android: "add", web: "add" }} color={c.inverse} />
-            </Press>
-          </View>
-          <View style={[card, { marginHorizontal: 14, gap: 12 }]}>
-            {doc ? null : (
-              <View style={{ gap: 8 }}>
-                <Txt bold>무슨 서류예요?</Txt>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -18 }} contentContainerStyle={{ paddingHorizontal: 18 }}>
-                  <Chips options={choices} value={docType} onChange={setDocType} wrap={false} />
-                </ScrollView>
-              </View>
-            )}
-            {warned && page.hidden.length === 0 ? <Txt bold color={c.no}>주민등록번호나 계좌번호가 보이면 문질러 가려 주세요. 없으면 그대로 저장해요</Txt> : null}
-            {failed ? <Txt bold color={c.no}>저장하지 못했어요. 저장 공간을 확인하고 다시 눌러 주세요</Txt> : null}
-            <Button disabled={!docType || busy} onPress={() => void save()}>
-              {busy ? "저장하는 중" : warned && page.hidden.length === 0 ? "가릴 곳 없어요, 저장" : pages.length > 1 ? `${pages.length}장을 PDF로 저장` : "PDF로 저장"}
-            </Button>
-          </View>
-        </>
+        </View>
       ) : null}
       <Cover />
     </View>

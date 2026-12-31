@@ -821,7 +821,7 @@ export function InfoView({ open }: { readonly open?: InfoViewOpen }) {
                 ? `채우면 좋은 항목: ${missingHere.join(", ")}. 비워 둬도 저장돼요.`
                 : "이 탭은 다 채웠어요."}
             {" "}
-            {signedIn ? "내 계정에 저장돼요." : `로그인 전에는 이 ${inApp ? "휴대폰" : "브라우저"}에만 저장돼요.`}
+            {signedIn ? "내 계정에 저장돼요." : `로그인 전에는 이 ${inApp ? "기기" : "브라우저"}에만 저장돼요.`}
           </p>
           <div className="row">
             {next ? (
