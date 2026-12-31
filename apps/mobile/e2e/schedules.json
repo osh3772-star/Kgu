@@ -1,0 +1,103 @@
+{
+ "schedules": [
+  {
+   "id": "e9c2f106-5862-4939-8d5b-5ed25438d881",
+   "kind": "national_scholarship",
+   "title": "국가장학금 1차 신청 (2027년 1학기)",
+   "startsAt": "2026-11-24T09:00:00+09:00",
+   "endsAt": "2027-01-07T18:00:00+09:00",
+   "amount": "소득구간별 등록금 지원 (기초·차상위~9구간)",
+   "summary": "재학생은 원칙적으로 1차 신청이 필수예요. 1차를 놓치면 재학 중 구제신청을 최대 2회까지만 쓸 수 있어요.",
+   "evidenceQuote": "2027년 1학기 국가장학금 1차 신청기간: 2026. 11. 24.(화) 09:00 ~ 2027. 1. 7.(목) 18:00",
+   "sourceUrl": "https://www.kosaf.go.kr/ko/notice.do",
+   "sourceLabel": "관리자 검수 완료",
+   "status": "verified",
+   "target": {
+    "note": "기초·차상위~9구간 재학생",
+    "maxIncomeBand": 9
+   },
+   "confidenceNote": "",
+   "aiCheck": null,
+   "verifiedAt": null,
+   "catalogKey": null,
+   "rejectReason": null,
+   "rejectedAt": null,
+   "updatedAt": "2026-12-18T20:50:08+09:00"
+  },
+  {
+   "id": "219f75c5-25ae-4d37-a6b1-610eb0d150bd",
+   "kind": "national_scholarship",
+   "title": "2027년 1학기 농림축산식품부 청년창업농장학금 신청",
+   "startsAt": "2026-12-01T09:00:00+09:00",
+   "endsAt": "2027-01-05T17:00:00+09:00",
+   "amount": "매 학기 등록금 전액과 학업장려금 250만 원",
+   "summary": "2026년 12월 1일부터 2027년 1월 5일 17시까지 한국농어촌희망재단 홈페이지에서 신청할 수 있습니다. 대한민국 국적의 국내 대학 재학생 중 일반대는 3~4학년이고 만 40세 미만이며, 직전 학기 백분위 70점과 12학점 이상 이수 조건을 충족해야 하고, 매 학기 등록금 전액과 학업장려금 250만 원을 지원받습니다.",
+   "evidenceQuote": "신청 기간: 2026. 12. 1.(화) ~ 2027. 1. 5.(화) 17시까지",
+   "sourceUrl": "https://www.kyonggi.ac.kr/scholarship/selectBbsNttView.do?key=8862&bbsNo=1073&nttNo=627389",
+   "sourceLabel": "관리자 검수 완료",
+   "status": "verified",
+   "target": {
+    "note": "일반대 3~4학년, 만 40세 미만",
+    "minCredits": 12
+   },
+   "eligibility": [
+    "대한민국 국적의 국내 대학 재학생",
+    "일반대는 전공과 관계없이 3학년~4학년",
+    "만 40세 미만",
+    "직전 학기 백분위 70점",
+    "12학점 이상 이수",
+    "졸업 후 장학금을 받은 기간만큼 농림축산식품산업 분야에서 취업하거나 창업"
+   ],
+   "howToApply": "한국농어촌희망재단 홈페이지(www.rhof.or.kr)에서 신청",
+   "confidenceNote": "",
+   "aiCheck": null,
+   "verifiedAt": null,
+   "catalogKey": null,
+   "rejectReason": null,
+   "rejectedAt": null,
+   "updatedAt": "2026-12-23T14:43:55+09:00"
+  },
+  {
+   "id": "200365cc-f610-42e7-a4ef-f85f351c0eb0",
+   "kind": "scholarship",
+   "title": "2027 에몬스 장학생 19기 모집",
+   "startsAt": "2026-12-14T09:00:00+09:00",
+   "endsAt": "2027-01-08T23:59:00+09:00",
+   "amount": "1명당 500만 원 (총 20명 선발)",
+   "summary": "2027 에몬스 장학생 19기를 2026년 12월 14일부터 2027년 1월 8일까지 모집합니다. 국내 대학에서 한 학기 이상 수료하고 2027년 1학기에 재학 예정인 학생 중 학과장 또는 지도교수의 추천을 받은 자에게 1명당 500만 원을 총 20명 선발합니다.",
+   "evidenceQuote": "접수 기간: 2026. 12. 14.(월) ~ 2027. 1. 8.(금)",
+   "sourceUrl": "https://www.kyonggi.ac.kr/scholarship/selectBbsNttView.do?key=8862&bbsNo=1073&nttNo=627387",
+   "sourceLabel": "관리자 검수 완료",
+   "status": "verified",
+   "target": {
+    "note": "한 학기 이상 수료하고 2027년 1학기에 재학 예정인 학생. 교수 추천 필요",
+    "minGpa": 3.5,
+    "gpaScale": "4.5"
+   },
+   "requiredDocuments": [
+    "장학생 지원서",
+    "성장계획서",
+    "장학생 추천서",
+    "성적증명서",
+    "재학증명서 또는 휴학증명서",
+    "가족관계증명서",
+    "학자금 지원구간 통지서"
+   ],
+   "eligibility": [
+    "대한민국 국적",
+    "국내 대학에서 한 학기 이상 수료하고 2027년 1학기에 재학 예정",
+    "직전 정규학기 평점 3.5/4.5(3.3/4.3) 이상 또는 백분위 87점 이상",
+    "학과장 또는 지도교수 추천",
+    "2027년 2월 졸업 예정자, 신규 입학자, 대학원생 제외"
+   ],
+   "howToApply": "에몬스 홈페이지에서 온라인 지원 https://www.emons.co.kr/introduce/introduce07.php",
+   "confidenceNote": "",
+   "aiCheck": null,
+   "verifiedAt": null,
+   "catalogKey": null,
+   "rejectReason": null,
+   "rejectedAt": null,
+   "updatedAt": "2026-12-23T14:25:43+09:00"
+  }
+ ]
+}

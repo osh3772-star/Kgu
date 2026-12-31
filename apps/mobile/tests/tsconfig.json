@@ -1,0 +1,22 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@/*": [
+        "../../app/src/*"
+      ],
+      "~/*": [
+        "../src/*"
+      ]
+    }
+  },
+  "include": [
+    "*.mts",
+    "../e2e/*.mts",
+    "../scripts/*.mts",
+    "../../app/src/types/*.d.ts"
+  ]
+}

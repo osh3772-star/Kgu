@@ -1,0 +1,9 @@
+# scripts/copy-web-assets.mts가 웹 폴더에서 가져온다
+public/
+dist/
+dist-preview/
+.expo/
+expo-env.d.ts
+# expo prebuild가 만드는 폴더. 설정은 app.json에만 적는다
+/android/
+/ios/
