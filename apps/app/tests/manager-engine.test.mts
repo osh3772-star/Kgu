@@ -114,6 +114,9 @@ test("국가장학금은 백분위 80점(기초·차상위 70점) 기준이고, 
   const nat1 = (patch: Partial<ManagerProfile>) => evaluateScholarship(byId("nat1"), student({ bracket: "5", ...patch }));
   assert.equal(nat1({ gpa: "3.0" }).fit, "상");
   assert.equal(nat1({ gpa: "4.0", gpaMax: "4.0" }).fit, "상");
+  // 경기대 국가장학금 안내: 평균평점 2.71이 80점이다. 예전에는 3.0부터만 확실하다고 봤다
+  assert.equal(nat1({ gpa: "2.71" }).fit, "상");
+  assert.match(nat1({ gpa: "2.7" }).gaps[0]?.text ?? "", /2\.71부터 80점/);
   // 예전에는 2.1도 "C학점 수준"이라며 상을 줬다
   const between = nat1({ gpa: "2.6" });
   assert.equal(between.fit, "중");
@@ -298,7 +301,7 @@ test("받은 장학금 목록은 형식이 맞는 id만, 중복 없이, 최대 �
 test("준비함에 담으면 서류함에서 가장 최근에 올린 맞는 파일을 고른다", () => {
   let next = 0;
   const prepared = createPrepared(
-    byId("cmerit"),
+    byId("natbest"),
     [
       file({ id: "old", cat: "transcript", added: 1 }),
       file({ id: "new", cat: "transcript", added: 5 }),

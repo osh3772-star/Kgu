@@ -824,12 +824,12 @@ export function evaluateScholarship(
       const on45 = (gpa / max) * 4.5;
       if (on45 < GPA_AT_70) {
         add("fail", `직전학기 백분위 ${target}점 이상 필요 (평점 ${gpa}/${max}은 70점이 안 돼요)`, undefined, false, `성적 기준에 못 미쳐요 (평점 ${gpa}/${max})`);
-      } else if (target <= 70 || on45 >= GPA_SURELY_80) {
+      } else if (target <= 70 || on45 >= GPA_AT_80 - 1e-9) {
         // 70점은 기초·차상위에게만 적용하는 기준이라 점수를 적으면 그 사실이 드러난다
         add("pass", `성적 ${gpa}/${max} (기준 백분위 ${target}점 이상)`, undefined, false, `성적 기준 충족 (평점 ${gpa}/${max})`);
       } else {
         const warned = bracket !== null && bracket <= 3 ? " · 1~3구간은 70점대여도 2회까지 받을 수 있어요" : "";
-        add("need", `직전학기 백분위 ${target}점 이상인지 성적증명서에서 확인해 주세요 (평점 ${gpa}/${max})${warned}`);
+        add("need", `직전학기 백분위 ${target}점 이상인지 성적증명서에서 확인해 주세요 (평점 ${gpa}/${max}, 경기대는 ${GPA_AT_80}부터 80점)${warned}`);
       }
     }
   }
@@ -1020,8 +1020,11 @@ export function evaluateScholarship(
 
 /** 경기대 교내장학금 안내에 적힌 환산: 백분율 70점 = 평균평점 1.81(4.5 만점) */
 const GPA_AT_70 = 1.81;
-/** 평균 B0(3.0)이면 80점대라 백분위 80점을 넘는다. 그 아래는 환산표마다 달라서 학생이 확인하게 한다 */
-const GPA_SURELY_80 = 3;
+/**
+ * 경기대 국가장학금 안내에 적힌 환산: 백분위 80점 = 평균평점 2.71(docs/sources.md 14절).
+ * 학교는 KUTIS 확인용 성적(처음 성적)으로 센다. 학생이 넣은 평점이 그것과 다를 수 있어, 모자라면 탈락이 아니라 확인으로 남긴다.
+ */
+const GPA_AT_80 = 2.71;
 
 const FIT_ORDER: Readonly<Record<Fit, number>> = { 상: 0, 중: 1, 하: 2 };
 
