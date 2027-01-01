@@ -81,8 +81,8 @@ describe("태블릿", { concurrency: 3 }, () => {
     // 돌려도 고른 날과 보던 달이 그대로다
     await phone.resize(SIDEWAYS);
     await phone.until("text().includes('1월 7일 (목)') && [...all('1월 7일')[0].querySelectorAll('*')].some((e) => T(e) === '7' && getComputedStyle(e).backgroundColor === 'rgb(22, 59, 99)')");
-    const [grid, list] = [await boxOf(phone, "1월 9일"), await boxOf(phone, "이날에 내 일정 넣기")];
-    assert.ok(grid.right < list.left, "가로에서는 그날의 일정이 달력 옆에 있다");
+    // 가로에서는 그날의 일정과 캘린더 스위치가 달력 옆에 있다. 돌린 뒤 새로 놓일 때까지 기다린다
+    for (const beside of ["이날에 내 일정 넣기", "캘린더 앱에 저절로 넣기"]) await phone.until(`all('1월 9일')[0].getBoundingClientRect().right < all(${JSON.stringify(beside)})[0]?.getBoundingClientRect().left`);
   });
 
   it("가린 곳은 기기를 돌려도 그 자리에 있고, 가로에서는 단추가 서류 옆으로 간다", async (t) => {
