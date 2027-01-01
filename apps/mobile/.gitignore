@@ -2,6 +2,7 @@
 public/
 dist/
 dist-preview/
+dist-update/
 .expo/
 expo-env.d.ts
 # expo prebuild가 만드는 폴더. 설정은 app.json에만 적는다

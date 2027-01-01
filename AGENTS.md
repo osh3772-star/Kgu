@@ -36,6 +36,7 @@
 apps/app/              Expo Router 웹 사이트
 apps/mobile/           아이폰·안드로이드 앱. 계산은 apps/app/src/lib의 것을 그대로 부른다
 workers/api/           Cloudflare Workers (API + cron)
+workers/updates/       깔린 앱에 새 버전을 내려주는 곳. 올리는 법은 docs/app-plan.md
 supabase/migrations/   SQL 마이그레이션 (테이블, RLS 정책)
 packages/shared/       공유 타입, zod 스키마, 졸업요건 계산 로직
 docs/                  (선택) 문서

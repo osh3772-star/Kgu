@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // 앱(apps/mobile)의 새 버전을 내려주는 곳. 이 이름이 주소가 되고 깔린 앱이 그 주소를 기억하므로 바꾸지 않는다
+  "name": "daehaksaeng-zip-updates",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  // site/는 apps/mobile/scripts/publish-update.mts가 만든다. 파일은 그대로 내주고, 새 버전이 있는지 묻는 주소만 코드가 답한다
+  "assets": { "directory": "site", "binding": "FILES", "run_worker_first": ["/manifest"] },
+  "observability": { "enabled": true }
+}

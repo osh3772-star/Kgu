@@ -51,3 +51,6 @@ apps/mobile/android/
 apps/mobile/ios/
 /made/
 /shots/
+
+# 앱 업데이트로 올릴 묶음(publish-update.mts가 만든다)
+workers/updates/site/

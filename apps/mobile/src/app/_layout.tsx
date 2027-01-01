@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AlarmKeeper } from "~/components/alarm-keeper";
 import { ToastHost } from "~/components/toast";
 import { UpdateFirst } from "~/components/update";
+import { UpdateKeeper } from "~/components/update-keeper";
 import { startAccount, stopAccount } from "~/lib/account";
 import { watchCrashes } from "~/lib/crash";
 import { sweepLeftovers } from "~/lib/documents";
@@ -75,6 +76,7 @@ export default function Layout() {
           <Stack.Screen name="start" options={{ presentation: "fullScreenModal" }} />
         </Stack>
         <AlarmKeeper />
+        <UpdateKeeper />
         <ToastHost />
       </OverviewProvider>
     </GestureHandlerRootView>

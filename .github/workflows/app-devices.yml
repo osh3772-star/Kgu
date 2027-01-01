@@ -4,6 +4,10 @@ name: App on devices
 
 on:
   workflow_dispatch:
+    inputs:
+      update:
+        description: "올려 둔 업데이트로 바뀌는지만 본다 (1)"
+        default: ""
   push:
     branches: ["feat/app-*"]
     paths: ["apps/mobile/**", "apps/app/src/**", "packages/**", "pnpm-lock.yaml", ".github/workflows/app-devices.yml"]
@@ -18,6 +22,7 @@ concurrency:
 env:
   CI: "1"
   EXPO_NO_TELEMETRY: "1"
+  UPDATE_ONLY: ${{ inputs.update }}
   MAESTRO_CLI_NO_ANALYTICS: "1"
   MAESTRO_VERSION: 2.14.0
   MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500

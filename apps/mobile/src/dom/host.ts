@@ -1,3 +1,4 @@
+import FILE_NAMES from "~/dom/web-files.json";
 import { API } from "~/lib/api";
 import type { ApiAnswer, ApiRequest, PickedImage } from "~/lib/web-bridge";
 
@@ -14,12 +15,16 @@ export const setHost = (next: Host): void => {
 
 /** 웹에서는 사이트 맨 위 폴더에 있는 글꼴과 그림이, 앱에서는 앱 파일 안에 있다 */
 const FILES = process.env.EXPO_BASE_URL ?? "/";
+/** 저절로 업데이트된 앱이면 이 화면도 내려받은 폴더에서 열린다. 글꼴과 그림도 그 폴더에 지문 이름으로 있다(scripts/publish-update.mts) */
+const updated = typeof location !== "undefined" && location.pathname.includes("/.expo-internal/");
+const names: Readonly<Record<string, string>> = FILE_NAMES;
+const fileUrl = (path: string): string => (updated && names[path] ? `./${names[path]}` : `${FILES}${path}`);
 /** 한 번에 고를 수 있는 그림 수. 시간표는 학기마다 한 장이다 */
 const PICK_MAX = 8;
 /** 본문이 있으면 안 되는 답 */
 const EMPTY = new Set([204, 205, 304]);
 
-export const fileUrls = (css: string): string => css.replaceAll("url('/", `url('${FILES}`);
+export const fileUrls = (css: string): string => css.replace(/url\('\/([^']+)/g, (_, path: string) => `url('${fileUrl(path)}`);
 
 /** 안드로이드와 아이폰의 웹뷰 안인지. PC 미리보기에서는 보통 브라우저라 고칠 것이 없다 */
 const inWebView = typeof window !== "undefined" && "ReactNativeWebView" in window;
@@ -78,7 +83,7 @@ if (inWebView) {
 
   // React는 그림 주소를 속성으로 한 번, 값으로 한 번 넣는다. 둘 다 앱 파일의 자리로 바꾼다
   const image = HTMLImageElement.prototype;
-  const inApp = (url: string): string => (url.startsWith("/") ? `${FILES}${url.slice(1)}` : url);
+  const inApp = (url: string): string => (url.startsWith("/") ? fileUrl(url.slice(1)) : url);
   const setAttribute = image.setAttribute;
   image.setAttribute = function setSource(name, value) {
     setAttribute.call(this, name, name === "src" ? inApp(value) : value);

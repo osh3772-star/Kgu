@@ -1,0 +1,22 @@
+{
+  "fonts/baskinrobbins-r.otf": "web-bece188f25cc852db434e992e1b4fc9d.otf",
+  "fonts/wanted-sans-common.woff2": "web-25c36e614e775d9a51bb2dfa381a897d.woff2",
+  "fonts/wanted-sans-rare.woff2": "web-16091835a7cbac85910bbfb6a3ab4f06.woff2",
+  "zip/app-apple.webp": "web-1cb2d0035f736678755f3cf41d83f954.webp",
+  "zip/app-google.webp": "web-8ed6debae22a57f87371e11f07bbcf19.webp",
+  "zip/app-samsung.webp": "web-cda673fd12d714df6b5a9596e24a07b9.webp",
+  "zip/books.webp": "web-871b270266a308484b9b88844c3602fc.webp",
+  "zip/calendar.webp": "web-8b8e67d1d9bde11cf5a364ca6f32da30.webp",
+  "zip/career.webp": "web-b6f4373fb4dfe27d9e9d35c82172535e.webp",
+  "zip/coins.webp": "web-26bfdeb2c9bb8da2be6de2c06c44b12f.webp",
+  "zip/credits.webp": "web-1d53d1b350fdc4cd32f464fc2795bb41.webp",
+  "zip/idcard.webp": "web-93e353d885343042ae76943ab6e10cb9.webp",
+  "zip/login.webp": "web-e51830c76709f228450a9ade001c9d0e.webp",
+  "zip/logo.webp": "web-6b7ede660a57f4e0dbfee290612ec37c.webp",
+  "zip/mark.webp": "web-4029c2feaf40aa617ec7950b52a027b5.webp",
+  "zip/phone.webp": "web-8d3d4ae04d1ee35e8c76a8b084512088.webp",
+  "zip/purse-closed.webp": "web-e37ebf9fcce7c022e7ce0530d5fe74d5.webp",
+  "zip/purse-half.webp": "web-f667111302356bab5126c8e6567c4db9.webp",
+  "zip/purse-open.webp": "web-ff12da07e4bc8826fdc1c0cf779b59fa.webp",
+  "zip/timetable-sample.webp": "web-342e29f5c92f444d2fcad97dd5f2b763.webp"
+}

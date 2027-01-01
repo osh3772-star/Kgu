@@ -4,6 +4,14 @@
     "slug": "daehaksaeng-zip-mobile",
     "description": "장학금 마감과 필요한 서류를 챙겨 주는 앱. 경기대학교가 만든 앱이 아니에요.",
     "version": "0.1.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://daehaksaeng-zip-updates.team03click.workers.dev/manifest",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "scheme": "daehaksaengzip",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
