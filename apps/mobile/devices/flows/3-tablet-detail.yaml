@@ -1,4 +1,4 @@
-# 목록에서 고르면 옆이나 위에 펼쳐지고, 담으면 표시가 바뀐다
+# 목록에서 고르면 옆이나 위에 펼쳐진다
 appId: com.daehaksaengzip.app
 ---
 - pressKey: home
@@ -8,6 +8,6 @@ appId: com.daehaksaengzip.app
 - extendedWaitUntil: { visible: "국가장학금 1유형.*", timeout: 30000 }
 - tapOn: "국가장학금 1유형.*"
 - extendedWaitUntil: { visible: "내 조건과 맞춰 봤어요", timeout: 20000 }
-- tapOn: "담기"
-- extendedWaitUntil: { visible: "담았어요", timeout: 10000 }
+# 이 장학금의 상세에만 있는 글. "담기"는 카드 뒤에 숨은 것과 헷갈려 누르지 않는다
+- extendedWaitUntil: { visible: ".*내 5구간 금액이에요.*", timeout: 10000 }
 - takeScreenshot: 32-상세

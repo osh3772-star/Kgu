@@ -16,7 +16,14 @@ appId: com.daehaksaengzip.app
 - repeat: { times: 4, commands: [scroll] }
 - takeScreenshot: 25-캘린더-끝
 - tapOn: "서류함"
-- extendedWaitUntil: { visible: "서류 찍기", timeout: 20000 }
+- extendedWaitUntil: { visible: "서류 찍기|서류함이 잠겨 있어요|Enter iPhone Passcode.*", timeout: 20000 }
+# 아이폰 시뮬레이터는 암호를 묻는다. 아무 글이나 통한다
+- runFlow:
+    when: { visible: "Enter iPhone Passcode.*" }
+    commands:
+      - inputText: "1"
+      - pressKey: Enter
+      - extendedWaitUntil: { visible: "서류 찍기", timeout: 15000 }
 - takeScreenshot: 26-서류함
 - tapOn: "나"
 - extendedWaitUntil: { visible: "내 정보 고치기.*", timeout: 20000 }

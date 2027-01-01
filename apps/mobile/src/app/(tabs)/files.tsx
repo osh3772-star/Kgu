@@ -7,6 +7,7 @@ import { Image } from "expo-image";
 
 import { Cover } from "~/components/cover";
 import { Columns, Screen } from "~/components/screen";
+import { useSwipeGuard } from "~/components/swipe-guard";
 import { say } from "~/components/toast";
 import { Button, Icon, Press, Toggle, Txt } from "~/components/ui";
 import { missingDocs } from "~/lib/cards";
@@ -57,6 +58,42 @@ function useLock(): { readonly open: boolean; readonly ask: () => void } {
     }, [ask, open]),
   );
   return { open, ask };
+}
+
+/** 모은 서류 한 줄. 누르면 보내고, 밀면 지운다 */
+function FileRow({ file, uploading, onRemove }: { readonly file: VaultFileMeta; readonly uploading: boolean; readonly onRemove: () => void }) {
+  const { swiping, press } = useSwipeGuard();
+  return (
+    <Swipeable
+      {...swiping}
+      friction={1.6}
+      renderRightActions={() => (
+        <Press label={`${file.name} 지우기`} onPress={onRemove} style={{ width: 92, margin: 1, marginLeft: 8, alignItems: "center", justifyContent: "center", borderRadius: 20, backgroundColor: c.no }}>
+          <Txt bold color="#FFFFFF">
+            지우기
+          </Txt>
+        </Press>
+      )}
+    >
+      <Press label={`${file.docType || file.name} 보내기`} more={[{ label: "지우기", run: onRemove }]} onPress={press(() => void sendDocument(file))} style={[card, { flexDirection: "row", alignItems: "center", gap: 14, padding: 14, borderRadius: 20 }]}>
+        <View style={{ width: 44, height: 52, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: c.primarySoft }}>
+          <Txt size="s" bold color={c.primary}>
+            {file.type === "application/pdf" ? "PDF" : "사진"}
+          </Txt>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Txt bold numberOfLines={1}>
+            {file.docType || file.name}
+          </Txt>
+          <Txt size="s" color={c.muted}>
+            {new Date(file.added + 9 * 3_600_000).toISOString().slice(0, 10).replaceAll("-", ".")} · {formatSize(file.size)}
+            {uploading ? " · 계정에 올리는 중" : ""}
+          </Txt>
+        </View>
+        <Icon name={{ ios: "square.and.arrow.up", android: "share", web: "share" }} size={20} />
+      </Press>
+    </Swipeable>
+  );
 }
 
 export default function FilesScreen() {
@@ -171,35 +208,7 @@ export default function FilesScreen() {
             ) : null}
             {full ? <Txt bold color={c.no}>계정의 서류함이 가득 찼어요. 안 쓰는 서류를 지우면 다시 올려요</Txt> : null}
             {files.map((file) => (
-              <Swipeable
-                key={file.id}
-                friction={1.6}
-                renderRightActions={() => (
-                  <Press label={`${file.name} 지우기`} onPress={() => remove(file)} style={{ width: 92, margin: 1, marginLeft: 8, alignItems: "center", justifyContent: "center", borderRadius: 20, backgroundColor: c.no }}>
-                    <Txt bold color="#FFFFFF">
-                      지우기
-                    </Txt>
-                  </Press>
-                )}
-              >
-                <Press label={`${file.docType || file.name} 보내기`} more={[{ label: "지우기", run: () => remove(file) }]} onPress={() => void sendDocument(file)} style={[card, { flexDirection: "row", alignItems: "center", gap: 14, padding: 14, borderRadius: 20 }]}>
-                  <View style={{ width: 44, height: 52, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: c.primarySoft }}>
-                    <Txt size="s" bold color={c.primary}>
-                      {file.type === "application/pdf" ? "PDF" : "사진"}
-                    </Txt>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Txt bold numberOfLines={1}>
-                      {file.docType || file.name}
-                    </Txt>
-                    <Txt size="s" color={c.muted}>
-                      {new Date(file.added + 9 * 3_600_000).toISOString().slice(0, 10).replaceAll("-", ".")} · {formatSize(file.size)}
-                      {waiting.includes(file.id) ? " · 계정에 올리는 중" : ""}
-                    </Txt>
-                  </View>
-                  <Icon name={{ ios: "square.and.arrow.up", android: "share", web: "share" }} size={20} />
-                </Press>
-              </Swipeable>
+              <FileRow key={file.id} file={file} uploading={waiting.includes(file.id)} onRemove={() => remove(file)} />
             ))}
 
             <View style={[card, { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 6 }]}>

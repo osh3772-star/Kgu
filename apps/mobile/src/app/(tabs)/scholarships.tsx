@@ -6,6 +6,7 @@ import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/R
 
 import { ScholarshipDetail } from "~/components/scholarship-detail";
 import { Header, StatusShade, useTabScroll } from "~/components/screen";
+import { useSwipeGuard } from "~/components/swipe-guard";
 import { say } from "~/components/toast";
 import { Chips, Icon, Pill, Press, Txt } from "~/components/ui";
 import { hasApplied, togglePrepared } from "~/lib/actions";
@@ -30,6 +31,7 @@ type Filter = (typeof FILTERS)[number]["value"];
 
 function Row({ item, boxed, applied, open, onOpen }: { readonly item: Card; readonly boxed: boolean; readonly applied: boolean; /** 옆에 펼쳐 둔 것인지 */ readonly open: boolean; readonly onOpen: () => void }) {
   const swipe = useRef<SwipeableMethods>(null);
+  const { swiping, press } = useSwipeGuard();
   const toggle = (): void => {
     const before = manager.get();
     manager.set((now) => togglePrepared(now, item.item, makeId, documents.get()));
@@ -40,6 +42,7 @@ function Row({ item, boxed, applied, open, onOpen }: { readonly item: Card; read
   return (
     <Swipeable
       ref={swipe}
+      {...swiping}
       // 두 줄로 놓았을 때 옆 칸과 높이를 맞춘다
       containerStyle={{ flex: 1 }}
       childrenContainerStyle={{ flex: 1 }}
@@ -55,7 +58,7 @@ function Row({ item, boxed, applied, open, onOpen }: { readonly item: Card; read
         </View>
       )}
     >
-      <Press label={`${item.name}, ${item.amount}${item.dday ? `, ${item.dday}` : ""}`} more={[{ label: boxed ? "준비함에서 빼기" : "준비함에 담기", run: toggle }]} onPress={onOpen} {...(open ? { selected: true } : {})} style={[card, { flex: 1, gap: 8, padding: 16, borderWidth: 2, borderColor: open ? c.primary : c.surface }]}>
+      <Press label={`${item.name}, ${item.amount}${item.dday ? `, ${item.dday}` : ""}`} more={[{ label: boxed ? "준비함에서 빼기" : "준비함에 담기", run: toggle }]} onPress={press(onOpen)} {...(open ? { selected: true } : {})} style={[card, { flex: 1, gap: 8, padding: 16, borderWidth: 2, borderColor: open ? c.primary : c.surface }]}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
           {applied ? <Pill tone="ok">신청했어요</Pill> : item.dday ? <Pill tone={item.hot ? "hot" : "soft"}>{item.dday}</Pill> : null}
           {boxed && !applied ? <Pill tone="info">담았어요</Pill> : null}

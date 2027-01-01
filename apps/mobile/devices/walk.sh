@@ -24,6 +24,7 @@ for FLOW in "$ROOT"/apps/mobile/devices/flows/*.yaml; do
     *tablet*) [[ "$2" == *tablet ]] || continue ;;
     *phone*) [[ "$2" == *phone ]] || continue ;;
     *android*) [ "$1" = android ] || continue ;;
+    *ios*) [ "$1" = ios ] || continue ;;
   esac
   PICKED+=("$FLOW")
 done
