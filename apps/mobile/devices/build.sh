@@ -16,8 +16,9 @@ else
   cd ios
   pod install
   WORKSPACE=$(ls -d ./*.xcworkspace | head -1)
+  # 서명을 아주 끄면 열쇠 저장소를 못 써서 로그인이 남는지 볼 수 없다. "-"는 계정 없이 이 컴퓨터에서만 통하는 서명이다
   xcodebuild -workspace "$WORKSPACE" -scheme "$(basename "$WORKSPACE" .xcworkspace)" -configuration Release -sdk iphonesimulator \
-    -destination "generic/platform=iOS Simulator" -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+    -destination "generic/platform=iOS Simulator" -derivedDataPath build ARCHS=arm64 CODE_SIGN_IDENTITY=- -quiet
   # 묶음째로 올리면 실행 권한이 사라져서 하나로 싼다
   tar -czf "$MADE/app.tar.gz" -C "$(dirname "$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)")" "$(basename "$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)")"
 fi

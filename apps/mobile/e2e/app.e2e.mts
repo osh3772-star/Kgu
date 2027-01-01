@@ -171,6 +171,27 @@ describe("매일 쓰는 흐름", { concurrency: 3 }, () => {
     assert.deepEqual(phone.problems(), []);
   });
 
+  it("캘린더 앱에 저절로 넣기를 켜면 마감이 들어가고, 신청을 마치면 빠지고, 끄면 모두 지워진다", async (t) => {
+    const phone = await open(t, "/calendar");
+    const titles = (): Promise<string[]> => phone.run("await new Promise((done) => setTimeout(done, 900)); return Object.values(globalThis.calendarBox.events).map(({ title, day }) => `${day} ${title}`)");
+    await phone.tap("캘린더 앱에 저절로 넣기");
+    await phone.until("text().includes('개를 넣었어요')");
+    const first = await titles();
+    assert.ok(first.some((line) => /^2027-01-07 국가장학금.* 마감 18시$/.test(line)), JSON.stringify(first));
+    assert.equal(new Set(first).size, first.length, "두 번 들어간 것이 없다");
+    await phone.tab("장학금");
+    await phone.tap("국가장학금 1유형");
+    await phone.until("text().includes('들어 있어요')");
+    await phone.tap("신청했어요");
+    assert.equal((await titles()).length, first.length - 1);
+    await phone.run("history.back(); await new Promise((done) => setTimeout(done, 500));");
+    await phone.tab("캘린더");
+    await phone.tap("캘린더 앱에 저절로 넣기");
+    await phone.until("text().includes('캘린더 앱에서 지웠어요')");
+    assert.deepEqual(await titles(), []);
+    assert.deepEqual(phone.problems(), []);
+  });
+
   it("내 일정을 넣고, 고치고, 지웠다가 되돌린다", async (t) => {
     const phone = await open(t, "/calendar?day=2027-01-15");
     await phone.tap("이날에 내 일정 넣기");

@@ -2,6 +2,7 @@ import { DEFAULT_STATE, parseFileMeta, parseManagerState, type ManagerState, typ
 import { parseLiveSchedules, parsePublicScholarships, type PublicScholarship } from "@/lib/live-data";
 
 import { API } from "~/lib/api";
+import type { PhoneCalendar } from "~/lib/calendar-plan";
 import { createStore } from "~/lib/store";
 
 /** 앱이 들고 있는 단 한 벌의 정보. 앱 화면, 안에 넣은 웹 화면, 알림의 단추가 모두 이것을 보고 고친다 */
@@ -22,6 +23,17 @@ export const settings = createStore<Settings>("settings-v1", (raw) => {
   const saved = isRecord(raw) ? raw : {};
   const hour = Number(saved["hour"]);
   return { alerts: saved["alerts"] === true, hour: Number.isInteger(hour) && hour >= 6 && hour <= 22 ? hour : 9, lock: saved["lock"] !== false };
+});
+
+/** 캘린더 앱에 저절로 넣기를 켰는지와, 넣어 둔 일정의 번호 */
+export const phoneCalendar = createStore<PhoneCalendar>("phone-calendar-v1", (raw) => {
+  const saved = isRecord(raw) ? raw : {};
+  const made = isRecord(saved["made"]) ? saved["made"] : {};
+  return {
+    on: saved["on"] === true,
+    calendarId: typeof saved["calendarId"] === "string" ? saved["calendarId"] : null,
+    made: Object.fromEntries(Object.entries(made).flatMap(([key, item]) => (isRecord(item) && typeof item["id"] === "string" && typeof item["print"] === "string" ? [[key, { id: item["id"], print: item["print"] }]] : []))),
+  };
 });
 
 /** 휴대폰에 넣은 서류의 목록. 파일은 lib/documents가 둔다 */

@@ -55,17 +55,19 @@ export default function Layout() {
   // app.json의 세로 고정은 휴대폰을 위한 것이다. 안드로이드 태블릿은 여기서 풀고, 아이패드는 supportsTablet이 저절로 푼다
   const turning = Platform.OS === "android" ? { orientation: isBigScreen() ? "default" : "portrait_up" } as const : {};
   const sheet = { presentation: "formSheet", sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: c.paper } } as const;
+  // 아이패드의 창은 가운데에 작게 떠서, 일부만 펴면 내용이 거의 안 보인다. 처음부터 다 편다
+  const open = (part: number): number[] => (Platform.OS === "ios" && isBigScreen() ? [1] : [part, 1]);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.paper }}>
       <StatusBar style="dark" />
       <OverviewProvider>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.paper }, ...turning }}>
           <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="scholarship/[id]" options={{ ...sheet, sheetAllowedDetents: [0.75, 1] }} />
-          <Stack.Screen name="alerts" options={{ ...sheet, sheetAllowedDetents: [0.7, 1] }} />
+          <Stack.Screen name="scholarship/[id]" options={{ ...sheet, sheetAllowedDetents: open(0.75) }} />
+          <Stack.Screen name="alerts" options={{ ...sheet, sheetAllowedDetents: open(0.7) }} />
           <Stack.Screen name="entry" options={{ ...sheet, sheetAllowedDetents: [0.92] }} />
           <Stack.Screen name="login" options={{ ...sheet, sheetAllowedDetents: [0.8, 1] }} />
-          <Stack.Screen name="account" options={{ ...sheet, sheetAllowedDetents: [0.7, 1] }} />
+          <Stack.Screen name="account" options={{ ...sheet, sheetAllowedDetents: open(0.7) }} />
           <Stack.Screen name="submit" options={{ ...sheet, sheetAllowedDetents: [0.92] }} />
           <Stack.Screen name="scan" options={{ presentation: "fullScreenModal" }} />
           <Stack.Screen name="[web]" options={{ presentation: "transparentModal", animation: "none", contentStyle: { backgroundColor: "transparent" } }} />

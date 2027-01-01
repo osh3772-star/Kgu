@@ -1,4 +1,4 @@
-import { plainNumerals } from "@/lib/sentences";
+import { MONEY_GAP, plainNumerals } from "@/lib/sentences";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import type { ReactNode } from "react";
 import { Platform, Pressable, Switch, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from "react-native";
@@ -30,7 +30,9 @@ function wordsOf(children: ReactNode, copied: boolean): { readonly children: Rea
   const parts = [children].flat().filter((part) => part !== null && part !== undefined && typeof part !== "boolean");
   if (!parts.every((part) => typeof part === "string" || typeof part === "number")) return { children };
   const text = plainNumerals(parts.join(""));
-  return Platform.OS === "android" && !copied && /[가-힣]/.test(text) ? { children: keepWords(text), accessibilityLabel: text } : { children: text };
+  if (copied) return { children: text };
+  const shown = text.replace(MONEY_GAP, "$1\u00a0");
+  return Platform.OS === "android" && /[가-힣]/.test(text) ? { children: keepWords(shown), accessibilityLabel: text } : { children: shown };
 }
 
 /** 글자. title은 브랜드 글꼴이라 제목과 숫자에만 쓴다 */

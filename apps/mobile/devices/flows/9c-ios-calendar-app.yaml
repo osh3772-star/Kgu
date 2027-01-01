@@ -1,0 +1,9 @@
+# 아이폰의 진짜 캘린더 앱을 열어 본다
+appId: com.apple.mobilecal
+---
+- launchApp
+- tapOn: { text: "Continue|계속", optional: true }
+- tapOn: { text: "Not Now|나중에", optional: true }
+- takeScreenshot: 93-캘린더앱
+- tapOn: { text: ".*January 7.*|.*7 January.*|.*1월 7일.*", optional: true }
+- takeScreenshot: 94-캘린더앱-7일

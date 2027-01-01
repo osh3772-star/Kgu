@@ -1,18 +1,23 @@
 import { monthOf, todayKst } from "@/lib/month-grid";
+import { reminderTitle } from "@kgu/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 
+import { CalendarSwitch } from "~/components/calendar-switch";
 import { MonthArrows, MonthGrid } from "~/components/month";
 import { Columns, Screen } from "~/components/screen";
 import { say } from "~/components/toast";
 import { Button, Icon, Pill, Press, Txt } from "~/components/ui";
+import { keyOf } from "~/lib/calendar-plan";
 import { dayItems, itemsOn, upcoming, type DayItem } from "~/lib/cards";
 import { addToPhoneCalendar, openLink } from "~/lib/phone";
 import { useRefresh } from "~/lib/refresh";
+import { useStore } from "~/lib/store";
 import { dayTitle } from "~/lib/today";
 import { useOverview } from "~/overview";
 import { DEVICE, useSize } from "~/size";
+import { phoneCalendar } from "~/state";
 import { c, card } from "~/theme";
 
 const COLOR: Readonly<Record<DayItem["kind"], string>> = { deadline: c.accent, academic: c.primary, mine: c.ok };
@@ -22,6 +27,8 @@ const NAME: Readonly<Record<DayItem["kind"], string>> = { deadline: "장학금 �
 
 function ItemRow({ item, right }: { readonly item: DayItem; readonly right: string }) {
   const router = useRouter();
+  /** 저절로 들어가 있는 일정. 또 넣으면 두 번 보인다 */
+  const inApp = useStore(phoneCalendar).made[keyOf(item.sid, reminderTitle(item.title), item.to)] !== undefined;
   const open = (): void => {
     if (item.kind === "mine") router.push({ pathname: "/entry", params: { id: item.id } });
     else if (item.sid) router.push({ pathname: "/scholarship/[id]", params: { id: item.sid } });
@@ -40,9 +47,13 @@ function ItemRow({ item, right }: { readonly item: DayItem; readonly right: stri
         </Txt>
       </Press>
       <Pill tone={item.kind === "deadline" ? "soft" : "info"}>{right}</Pill>
-      <Press label={`${item.title} ${DEVICE} 캘린더에 넣기`} onPress={() => void keep()} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={{ ios: "calendar.badge.plus", android: "calendar_add_on", web: "calendar_add_on" }} />
-      </Press>
+      {inApp ? (
+        <View style={{ width: 10 }} />
+      ) : (
+        <Press label={`${item.title} ${DEVICE} 캘린더에 넣기`} onPress={() => void keep()} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+          <Icon name={{ ios: "calendar.badge.plus", android: "calendar_add_on", web: "calendar_add_on" }} />
+        </Press>
+      )}
     </View>
   );
 }
@@ -137,6 +148,7 @@ export default function CalendarScreen() {
             <Button tone="quiet" icon={{ ios: "plus", android: "add", web: "add" }} onPress={() => router.push({ pathname: "/entry", params: { day: picked } })}>
               이날에 내 일정 넣기
             </Button>
+            <CalendarSwitch />
           </>
           <>
             {next.length > 0 ? (

@@ -76,6 +76,7 @@ test("screenText는 붙여 쓴 가운뎃점을 앞 글자와 묶어 줄이 점�
   assert.equal(screenText("상·중·하"), "상\u2060·중\u2060·하");
   // 띄어 쓴 구분점은 앞쪽 빈칸에서만 줄이 바뀌지 않게 한다
   assert.equal(screenText("금액 · 기간"), "금액\u00a0· 기간");
+  assert.equal(screenText("매 학기 50만 원"), "매 학기 50만\u00a0원");
 });
 
 test("screenText는 한 덩어리로 읽는 말을 두 줄로 가르지 않는다", () => {

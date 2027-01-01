@@ -4,6 +4,7 @@ import { hasApplied, markApplied } from "~/lib/actions";
 import { laterAlarm, planAlarms } from "~/lib/alarms";
 import { buildOverview, type Overview } from "~/lib/build-overview";
 import { formOf } from "~/lib/cards";
+import { fitCalendar } from "~/lib/phone-calendar";
 import { remindLater, syncAlarms, type Answer } from "~/lib/notify";
 import { hotCount } from "~/lib/today";
 import { manager, notices, settings } from "~/state";
@@ -36,6 +37,8 @@ export async function answerAlarm({ choice, alarm }: Answer): Promise<{ readonly
     const { main, ids } = formOf(card, catalog);
     manager.set((now) => markApplied(now, main, true, Date.now(), ids));
     await bookAlarms();
+    // 캘린더를 못 고쳐도 신청했다는 것은 이미 적혔다. 앱을 열 때 다시 맞춘다
+    await fitCalendar().catch(() => undefined);
     return null;
   }
   return { open: card?.id ?? null };
