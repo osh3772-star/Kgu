@@ -38,10 +38,10 @@ export function useTabScroll(): Pick<ScrollViewProps, "contentInsetAdjustmentBeh
   };
 }
 
-/** 안드로이드는 상태 표시줄이 투명해서, 올라간 글자가 시계와 겹쳐 보인다. 그 자리만 바탕색으로 덮는다. 스크롤 칸 뒤에 둔다 */
+/** 상태 표시줄(아이패드는 위의 탭까지)이 투명해서, 올라간 글자가 시계와 겹쳐 보인다. 그 자리만 바탕색으로 덮는다. 스크롤 칸 뒤에 둔다 */
 export function StatusShade() {
   const { top } = useSafeAreaInsets();
-  return Platform.OS === "android" ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: top, backgroundColor: c.paper }} /> : null;
+  return <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: top, backgroundColor: c.paper }} />;
 }
 
 /** 탭 화면의 틀. 당기면 새 공고를 받는다. narrow는 넣을 것이 적은 화면을 가운데에 모은다 */
@@ -69,10 +69,13 @@ export function Screen({
   );
 }
 
-/** 휴대폰에서는 위아래로, 넓은 화면에서는 나란히 놓는 두 묶음. 돌려도 안의 것이 처음부터 다시 그려지지 않게 틀은 늘 같다 */
+/**
+ * 휴대폰에서는 위아래로, 넓은 화면에서는 나란히 놓는 두 묶음.
+ * 돌려서 놓는 법이 바뀌면 새로 그린다(key). 그대로 두면 아이패드가 나누는 비율(flex)을 적용하지 않아 오른쪽이 화면 밖으로 잘린다.
+ */
 export function Columns({ on, first = 1, children }: { readonly on: boolean; /** 왼쪽이 오른쪽의 몇 배인지 */ readonly first?: number; readonly children: readonly [ReactNode, ReactNode] }) {
   return (
-    <View style={on ? { flexDirection: "row", alignItems: "flex-start", gap: 20 } : { gap: 14 }}>
+    <View key={on ? "나란히" : "위아래"} style={on ? { flexDirection: "row", alignItems: "flex-start", gap: 20 } : { gap: 14 }}>
       {children.map((part, at) => (
         <View key={at} style={[{ gap: 14 }, on ? { flex: at === 0 ? first : 1 } : null]}>
           {part}

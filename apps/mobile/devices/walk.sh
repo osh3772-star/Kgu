@@ -18,17 +18,34 @@ else
   xcrun simctl spawn "$ID" log stream --level error --predicate "process CONTAINS[c] 'zip'" > app.log 2>&1 & LOG=$!
 fi
 
-FAILED=()
+PICKED=()
 for FLOW in "$ROOT"/apps/mobile/devices/flows/*.yaml; do
-  NAME=$(basename "$FLOW" .yaml)
-  case "$NAME" in
+  case "$(basename "$FLOW")" in
     *tablet*) [[ "$2" == *tablet ]] || continue ;;
+    *phone*) [[ "$2" == *phone ]] || continue ;;
     *android*) [ "$1" = android ] || continue ;;
   esac
-  echo "== $NAME"
-  maestro test --no-ansi --debug-output "$SHOTS/debug-$NAME" --flatten-debug-output "$FLOW" > "$NAME.txt" 2>&1 || FAILED+=("$NAME")
-  grep -vE "^\s+at |^$" "$NAME.txt" | tail -25
-  [ "$1" = android ] && adb exec-out screencap -p > "$NAME-끝.png" || xcrun simctl io "$ID" screenshot "$NAME-끝.png" > /dev/null 2>&1
+  PICKED+=("$FLOW")
 done
+
+FAILED=()
+# run <이름> <파일이나 폴더>
+run() {
+  echo "== $1"
+  maestro test --no-ansi --debug-output "$SHOTS/debug-$1" --flatten-debug-output "$2" > "$1.txt" 2>&1 || FAILED+=("$1")
+  grep -vE "^\s+at |^$" "$1.txt" | tail -40
+}
+if [ "$1" = android ]; then
+  for FLOW in "${PICKED[@]}"; do
+    NAME=$(basename "$FLOW" .yaml)
+    [[ "$NAME" == *shade* ]] && adb shell cmd statusbar expand-notifications
+    run "$NAME" "$FLOW"
+  done
+else
+  # 도구를 띄우는 데 몇 분이 걸려서, 한 번만 띄우고 차례로 이어 누른다
+  mkdir -p flows && cp "${PICKED[@]}" flows/
+  { echo "flows: ['*.yaml']"; echo "executionOrder:"; echo "  continueOnFailure: true"; echo "  flowsOrder:"; for FLOW in "${PICKED[@]}"; do echo "    - $(basename "$FLOW" .yaml)"; done; } > flows/config.yaml
+  run all flows
+fi
 kill "$LOG" 2>/dev/null
 [ ${#FAILED[@]} -eq 0 ] && echo "모두 통과" || { echo "막힌 것: ${FAILED[*]}"; exit 1; }

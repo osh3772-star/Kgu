@@ -9,7 +9,7 @@ import { c } from "~/theme";
 export default function TabLayout() {
   const hot = hotCount(useOverview());
   return (
-    <NativeTabs tintColor={c.primary} backgroundColor={c.surface} indicatorColor={c.accentSoft} minimizeBehavior="onScrollDown" labelVisibilityMode="labeled">
+    <NativeTabs tintColor={c.primary} backgroundColor={c.surface} indicatorColor={c.accentSoft} minimizeBehavior="never" labelVisibilityMode="labeled">
       {TABS.map(({ name, label, sf, md }) => (
         <NativeTabs.Trigger key={name} name={name}>
           <NativeTabs.Trigger.Icon sf={sf} md={md} />

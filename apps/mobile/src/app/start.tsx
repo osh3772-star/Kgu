@@ -5,9 +5,9 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { ScrollView, TextInput, View } from "react-native";
-import Animated, { FadeInRight } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Appear } from "~/components/appear";
 import { Button, Icon, Press, Txt } from "~/components/ui";
 import { cardsOf } from "~/lib/cards";
 import { allowAlarms } from "~/lib/notify";
@@ -143,7 +143,7 @@ export default function StartScreen() {
         </View>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[sheet, { paddingTop: 20, paddingBottom: insets.bottom + 28 }]}>
-        <Animated.View key={at} entering={FadeInRight.duration(200)} style={{ gap: 10 }}>
+        <Appear key={at} x={28} style={{ gap: 10 }}>
           {step ? (
             <>
               <Txt size="xxl" title>
@@ -199,7 +199,7 @@ export default function StartScreen() {
               </View>
             </>
           )}
-        </Animated.View>
+        </Appear>
       </ScrollView>
     </View>
   );

@@ -184,6 +184,8 @@ export function ScholarshipDetail({ id, onClose, inTab = false }: { readonly id:
 
   return (
     <View style={{ flex: 1, backgroundColor: c.paper }}>
+      {/* 아이폰의 시트는 맨 앞에서 찾은 스크롤 칸을 제 크기로 억지로 맞춘다. 아래에 단추가 있는 이 화면에서는 내용이 엉뚱한 자리로 밀려 텅 비어 보인다. 빈 칸을 앞에 두어 찾지 못하게 한다 */}
+      <View collapsable={false} style={{ height: 0 }} />
       <ScrollView {...(inTab ? { contentInsetAdjustmentBehavior: "automatic" } : {})} contentContainerStyle={[sheet, { paddingTop: inTab && Platform.OS !== "ios" ? insets.top + 28 : 28, paddingBottom: 28, gap: 20 }]}>
         <View style={{ gap: 6 }}>
           <Txt bold color={c.muted}>

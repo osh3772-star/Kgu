@@ -52,9 +52,13 @@ export function Txt({
 
 export type IconName = Extract<SymbolViewProps["name"], object>;
 
-/** 아이폰은 애플 아이콘, 안드로이드는 구글 아이콘으로 나온다 */
+/** 아이폰은 애플 아이콘, 안드로이드는 구글 아이콘으로 나온다. 화면을 읽어 주는 기능이 "벨"처럼 그림 이름까지 읽지 않게 숨긴다 */
 export function Icon({ name, size = 22, color = c.primary }: { readonly name: IconName; readonly size?: number; readonly color?: string }) {
-  return <SymbolView name={name} size={size} tintColor={color} style={{ width: size, height: size }} />;
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <SymbolView name={name} size={size} tintColor={color} style={{ width: size, height: size }} />
+    </View>
+  );
 }
 
 /** 누를 수 있는 것. 누르면 살짝 줄고 짧게 떨린다 */

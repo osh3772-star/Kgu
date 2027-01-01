@@ -1,6 +1,7 @@
 import { categoryForDocName } from "@/lib/manager-engine";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, ScrollView, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
@@ -140,6 +141,7 @@ export default function ScanScreen() {
 
   return (
     <View style={{ flex: 1, gap: 14, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 14, backgroundColor: c.night }}>
+      <StatusBar style="light" />
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12 }}>
         <Press label="닫기" onPress={() => router.back()} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
           <Icon name={{ ios: "xmark", android: "close", web: "close" }} color={c.inverse} />
@@ -163,7 +165,7 @@ export default function ScanScreen() {
           </Button>
         </View>
       ) : page ? (
-        <View style={{ flex: 1, gap: 14, flexDirection: landscape ? "row" : "column" }}>
+        <View key={landscape ? "가로" : "세로"} style={{ flex: 1, gap: 14, flexDirection: landscape ? "row" : "column" }}>
           <View style={{ flex: 1, paddingHorizontal: 18 }}>
             <Paper key={at} page={page} onHide={(box) => change((now) => [...now, box])} />
           </View>

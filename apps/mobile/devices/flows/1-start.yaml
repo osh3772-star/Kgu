@@ -19,5 +19,7 @@ appId: com.daehaksaengzip.app
 - takeScreenshot: 13-결과
 - scrollUntilVisible: { element: "마감 전에 알림 받기", timeout: 20000 }
 - tapOn: "마감 전에 알림 받기"
+# 아이폰이 묻는 창
+- tapOn: { text: "Allow|허용", optional: true }
 - extendedWaitUntil: { visible: "지금 할 일.*", timeout: 20000 }
 - takeScreenshot: 14-할일

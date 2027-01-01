@@ -1,13 +1,13 @@
-# 장학금을 밀어서 담고, 열어서 본다
+# 목록에서 고르면 옆이나 위에 펼쳐지고, 담으면 표시가 바뀐다
 appId: com.daehaksaengzip.app
 ---
+- pressKey: home
 - launchApp
 - extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
 - tapOn: "장학금"
 - extendedWaitUntil: { visible: "국가장학금 1유형.*", timeout: 30000 }
-- swipe: { from: { text: "국가장학금 1유형.*" }, direction: LEFT, duration: 500 }
-- extendedWaitUntil: { visible: ".*준비함에 담았어요.*", timeout: 10000 }
-- takeScreenshot: 31-담기
 - tapOn: "국가장학금 1유형.*"
 - extendedWaitUntil: { visible: "내 조건과 맞춰 봤어요", timeout: 20000 }
+- tapOn: "담기"
+- extendedWaitUntil: { visible: "담았어요", timeout: 10000 }
 - takeScreenshot: 32-상세

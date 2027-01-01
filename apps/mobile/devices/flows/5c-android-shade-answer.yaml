@@ -1,0 +1,12 @@
+# 앱이 꺼진 채 온 알림의 "신청했어요"를 누르면 그 장학금이 할 일에서 빠진다
+appId: com.daehaksaengzip.app
+---
+- takeScreenshot: 54-꺼진채-알림
+- tapOn: "신청했어요"
+- extendedWaitUntil: { visible: "없는 글", timeout: 6000, optional: true }
+- takeScreenshot: 55-누른뒤
+- pressKey: home
+- launchApp
+- extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
+- takeScreenshot: 56-할일
+- assertNotVisible: ".*국가근로장학금 신청하기.*"

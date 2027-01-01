@@ -13,5 +13,5 @@ export const APP_CSS = `
 .in-app .app-seg button[aria-pressed="true"] { background: var(--navy, #163B63); color: #fff; }
 .in-app .app-more { display: grid; gap: 18px; }
 .in-app .app-failed { min-height: 60vh; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; }
-.in-app { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+.in-app { word-break: keep-all; overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 `;

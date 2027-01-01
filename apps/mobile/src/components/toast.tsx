@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { AccessibilityInfo, View } from "react-native";
-import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Appear } from "~/components/appear";
 import { Press, Txt } from "~/components/ui";
 import { createSignal, useStore } from "~/lib/store";
 import { c } from "~/theme";
@@ -28,9 +28,9 @@ export function ToastHost() {
   const { run, label } = now;
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 16, right: 16, bottom: bottom + 78, alignItems: "center" }}>
-      <Animated.View
-        entering={FadeInDown.duration(180)}
-        exiting={FadeOutDown.duration(140)}
+      <Appear
+        key={now.text}
+        y={16}
         style={{ width: "100%", maxWidth: 520, minHeight: 52, flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 18, paddingRight: 8, borderRadius: 18, borderCurve: "continuous", backgroundColor: c.night, boxShadow: "0 8px 24px rgba(15, 43, 73, 0.28)" }}
       >
         <Txt bold color={c.inverse} style={{ flex: 1, paddingVertical: 12 }}>
@@ -49,7 +49,7 @@ export function ToastHost() {
             </Txt>
           </Press>
         ) : null}
-      </Animated.View>
+      </Appear>
     </View>
   );
 }
