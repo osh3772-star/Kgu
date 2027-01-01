@@ -1,0 +1,23 @@
+# 처음 켠 학생: 네 가지에 답하고 알림을 켠다
+appId: com.daehaksaengzip.app
+---
+- launchApp: { clearState: true, permissions: { all: allow } }
+- extendedWaitUntil: { visible: "시작하기", timeout: 120000 }
+- takeScreenshot: 11-처음
+- tapOn: "시작하기"
+- extendedWaitUntil: { visible: "전공이 뭐예요.*", timeout: 20000 }
+- tapOn: { text: "전공" }
+- inputText: "AI"
+- tapOn: "AI컴퓨터공학부.*"
+- tapOn: "3학년"
+- tapOn: "지난 학기 평점"
+- inputText: "3.7"
+- takeScreenshot: 12-평점
+- tapOn: "다음"
+- tapOn: "5구간"
+- extendedWaitUntil: { visible: ".*찾았어요.*", timeout: 20000 }
+- takeScreenshot: 13-결과
+- scrollUntilVisible: { element: "마감 전에 알림 받기", timeout: 20000 }
+- tapOn: "마감 전에 알림 받기"
+- extendedWaitUntil: { visible: "지금 할 일.*", timeout: 20000 }
+- takeScreenshot: 14-할일

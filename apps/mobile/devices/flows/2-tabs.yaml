@@ -1,0 +1,25 @@
+# 다섯 탭의 맨 위와 맨 아래. 상태 표시줄이나 탭에 가리거나 두 번 비는 곳이 없는지 그림으로 본다
+appId: com.daehaksaengzip.app
+---
+- launchApp
+- extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
+- repeat: { times: 6, commands: [scroll] }
+- takeScreenshot: 21-할일-끝
+- tapOn: "장학금"
+- extendedWaitUntil: { visible: "국가장학금 1유형.*", timeout: 30000 }
+- takeScreenshot: 22-장학금
+- repeat: { times: 12, commands: [scroll] }
+- takeScreenshot: 23-장학금-끝
+- tapOn: "캘린더"
+- extendedWaitUntil: { visible: "이날에 내 일정 넣기", timeout: 20000 }
+- takeScreenshot: 24-캘린더
+- repeat: { times: 4, commands: [scroll] }
+- takeScreenshot: 25-캘린더-끝
+- tapOn: "서류함"
+- extendedWaitUntil: { visible: "서류 찍기", timeout: 20000 }
+- takeScreenshot: 26-서류함
+- tapOn: "나"
+- extendedWaitUntil: { visible: "내 정보 고치기.*", timeout: 20000 }
+- takeScreenshot: 27-나
+- repeat: { times: 3, commands: [scroll] }
+- takeScreenshot: 28-나-끝

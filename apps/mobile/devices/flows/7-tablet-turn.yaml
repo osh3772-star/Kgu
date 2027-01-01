@@ -1,0 +1,18 @@
+# 태블릿을 가로로 돌린다
+appId: com.daehaksaengzip.app
+---
+- launchApp
+- extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd: { timeout: 6000 }
+- takeScreenshot: 71-할일-가로
+- tapOn: "장학금"
+- extendedWaitUntil: { visible: "내 조건과 맞춰 봤어요", timeout: 30000 }
+- takeScreenshot: 72-장학금-가로
+- tapOn: "캘린더"
+- extendedWaitUntil: { visible: "이날에 내 일정 넣기", timeout: 20000 }
+- takeScreenshot: 73-캘린더-가로
+- tapOn: "나"
+- extendedWaitUntil: { visible: "내 정보 고치기.*", timeout: 20000 }
+- takeScreenshot: 74-나-가로
+- setOrientation: PORTRAIT

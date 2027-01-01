@@ -45,3 +45,9 @@ Thumbs.db
 *.log
 npm-debug.log*
 pnpm-debug.log*
+
+# 앱을 기기용으로 만들 때 생기는 폴더. app.json에서 다시 만들 수 있다
+apps/mobile/android/
+apps/mobile/ios/
+/made/
+/shots/
