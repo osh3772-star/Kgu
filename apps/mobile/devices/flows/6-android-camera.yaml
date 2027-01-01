@@ -1,6 +1,7 @@
 # 가상 카메라로 찍어 PDF로 저장한다
 appId: com.daehaksaengzip.app
 ---
+- pressKey: home
 - launchApp
 - extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
 - tapOn: "서류함"

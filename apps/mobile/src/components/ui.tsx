@@ -1,8 +1,9 @@
 import { plainNumerals } from "@/lib/sentences";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import type { ReactNode } from "react";
-import { Pressable, Switch, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from "react-native";
+import { Platform, Pressable, Switch, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from "react-native";
 
+import { keepWords } from "~/lib/keep-words";
 import { buzz } from "~/lib/phone";
 import { useSize } from "~/size";
 import { c, DISPLAY } from "~/theme";
@@ -24,6 +25,14 @@ const BIGGER: Readonly<Record<Size, TextStyle>> = {
   xxl: { fontSize: 34, lineHeight: 43 },
 };
 
+/** 이어 붙인 글자는 화면을 읽어 주는 기능이 더듬을 수 있어, 읽을 말은 원래 글로 따로 준다. 복사하는 글(copied)에는 섞이면 안 된다 */
+function wordsOf(children: ReactNode, copied: boolean): { readonly children: ReactNode; readonly accessibilityLabel?: string } {
+  const parts = [children].flat().filter((part) => part !== null && part !== undefined && typeof part !== "boolean");
+  if (!parts.every((part) => typeof part === "string" || typeof part === "number")) return { children };
+  const text = plainNumerals(parts.join(""));
+  return Platform.OS === "android" && !copied && /[가-힣]/.test(text) ? { children: keepWords(text), accessibilityLabel: text } : { children: text };
+}
+
 /** 글자. title은 브랜드 글꼴이라 제목과 숫자에만 쓴다 */
 export function Txt({
   size = "m",
@@ -37,9 +46,7 @@ export function Txt({
   const { two } = useSize();
   const weight: TextStyle = title ? { fontFamily: DISPLAY } : { fontWeight: bold ? "700" : "500" };
   return (
-    <Text accessibilityRole={title ? "header" : undefined} lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.5} {...rest} style={[(two ? BIGGER : SIZE)[size], weight, { color }, style]}>
-      {typeof children === "string" ? plainNumerals(children) : children}
-    </Text>
+    <Text accessibilityRole={title ? "header" : undefined} lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.5} {...wordsOf(children, rest.selectable === true)} {...rest} style={[(two ? BIGGER : SIZE)[size], weight, { color }, style]} />
   );
 }
 

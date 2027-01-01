@@ -1,6 +1,7 @@
 # 태블릿을 가로로 돌린다
 appId: com.daehaksaengzip.app
 ---
+- pressKey: home
 - launchApp
 - extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
 - setOrientation: LANDSCAPE_LEFT

@@ -3,7 +3,8 @@
 # 하나가 막혀도 나머지는 계속 본다. 그림과 기록은 shots에 남는다.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"; SHOTS="$ROOT/shots"; mkdir -p "$SHOTS"; cd "$SHOTS"
-APP=com.daehaksaengzip.app
+# 아이폰 쪽은 눌러 주는 도구를 그 자리에서 만들어 띄우느라 오래 걸린다
+export MAESTRO_DRIVER_STARTUP_TIMEOUT=300000
 
 if [ "$1" = android ]; then
   adb install -r "$ROOT/made/daehaksaeng-zip.apk"
@@ -26,7 +27,7 @@ for FLOW in "$ROOT"/apps/mobile/devices/flows/*.yaml; do
   esac
   echo "== $NAME"
   maestro test --no-ansi --debug-output "$SHOTS/debug-$NAME" --flatten-debug-output "$FLOW" > "$NAME.txt" 2>&1 || FAILED+=("$NAME")
-  tail -25 "$NAME.txt"
+  grep -vE "^\s+at |^$" "$NAME.txt" | tail -25
   [ "$1" = android ] && adb exec-out screencap -p > "$NAME-끝.png" || xcrun simctl io "$ID" screenshot "$NAME-끝.png" > /dev/null 2>&1
 done
 kill "$LOG" 2>/dev/null

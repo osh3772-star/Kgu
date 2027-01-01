@@ -5,7 +5,7 @@ import { RefreshControl, SectionList, View } from "react-native";
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 
 import { ScholarshipDetail } from "~/components/scholarship-detail";
-import { Header, useTabScroll } from "~/components/screen";
+import { Header, StatusShade, useTabScroll } from "~/components/screen";
 import { say } from "~/components/toast";
 import { Chips, Icon, Pill, Press, Txt } from "~/components/ui";
 import { hasApplied, togglePrepared } from "~/lib/actions";
@@ -192,6 +192,7 @@ export default function ScholarshipsScreen() {
           <ScholarshipDetail key={beside.id} id={beside.id} inTab onClose={() => setPicked(null)} />
         </View>
       ) : null}
+      <StatusShade />
     </View>
   );
 }

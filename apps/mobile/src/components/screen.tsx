@@ -38,6 +38,12 @@ export function useTabScroll(): Pick<ScrollViewProps, "contentInsetAdjustmentBeh
   };
 }
 
+/** 안드로이드는 상태 표시줄이 투명해서, 올라간 글자가 시계와 겹쳐 보인다. 그 자리만 바탕색으로 덮는다. 스크롤 칸 뒤에 둔다 */
+export function StatusShade() {
+  const { top } = useSafeAreaInsets();
+  return Platform.OS === "android" ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: top, backgroundColor: c.paper }} /> : null;
+}
+
 /** 탭 화면의 틀. 당기면 새 공고를 받는다. narrow는 넣을 것이 적은 화면을 가운데에 모은다 */
 export function Screen({
   children,
@@ -48,15 +54,18 @@ export function Screen({
 }: Parameters<typeof Header>[0] & { readonly children: ReactNode; readonly refreshing?: boolean; readonly onRefresh?: () => void; readonly narrow?: boolean }) {
   const { contentContainerStyle, ...scroll } = useTabScroll();
   return (
-    <ScrollView
-      {...scroll}
-      contentContainerStyle={[contentContainerStyle, { gap: 14 }, narrow ? { maxWidth: 640 } : null]}
-      keyboardShouldPersistTaps="handled"
-      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing ?? false} onRefresh={onRefresh} tintColor={c.primary} /> : undefined}
-    >
-      <Header {...header} />
-      {children}
-    </ScrollView>
+    <>
+      <ScrollView
+        {...scroll}
+        contentContainerStyle={[contentContainerStyle, { gap: 14 }, narrow ? { maxWidth: 640 } : null]}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing ?? false} onRefresh={onRefresh} tintColor={c.primary} /> : undefined}
+      >
+        <Header {...header} />
+        {children}
+      </ScrollView>
+      <StatusShade />
+    </>
   );
 }
 

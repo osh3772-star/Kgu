@@ -1,14 +1,15 @@
-# 알림을 진짜로 받아 본다
+# 알림을 진짜로 받고, 알림의 단추를 눌러 본다
 appId: com.daehaksaengzip.app
 ---
 - launchApp
 - extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
 - tapOn: "다음 알림.*"
-- extendedWaitUntil: { visible: "3초 뒤에 하나 받아 보기", timeout: 20000 }
+- extendedWaitUntil: { visible: "잠시 뒤에 하나 받아 보기", timeout: 20000 }
 - takeScreenshot: 51-알림
-- tapOn: "3초 뒤에 하나 받아 보기"
-- extendedWaitUntil: { visible: ".*(남음|마감).*:.*", timeout: 3000, optional: true }
-- waitForAnimationToEnd: { timeout: 4500 }
+- tapOn: "잠시 뒤에 하나 받아 보기"
+- pressKey: home
+# 나오지 않을 글을 기다려 시간을 보낸다. 안드로이드는 10초 가까이 걸린다
+- extendedWaitUntil: { visible: "없는 글", timeout: 15000, optional: true }
 - takeScreenshot: 52-알림-옴
 - swipe: { start: "30%,0%", end: "30%,75%", duration: 600 }
 - takeScreenshot: 53-알림함

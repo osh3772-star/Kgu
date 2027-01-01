@@ -85,7 +85,7 @@ export const syncAlarms = (alarms: readonly Alarm[], badge: number, waiting: rea
 
 export const remindLater = (alarm: Alarm, at: number): Promise<void> => inTurn(() => put({ ...alarm, id: `${LATER}${alarm.sid ?? alarm.id}`, at }));
 
-/** 3초 뒤에 하나 띄워 모양을 보여 준다 */
+/** 곧 하나 띄워 모양을 보여 준다. 안드로이드는 5초보다 빨리 예약하지 못해 5~10초 걸린다 */
 export async function previewAlarm(alarm: Alarm): Promise<void> {
   await Notifications.scheduleNotificationAsync({
     content: contentOf(alarm),

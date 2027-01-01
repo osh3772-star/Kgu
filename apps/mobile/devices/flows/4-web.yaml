@@ -1,15 +1,16 @@
 # 앱 안에 넣은 웹 화면이 뜨고, 맨 아래가 탭에 가리지 않는지
 appId: com.daehaksaengzip.app
 ---
+- pressKey: home
 - launchApp
 - extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
 - tapOn: "나"
 - tapOn: "내 정보 고치기.*"
-- extendedWaitUntil: { visible: ".*학점.스펙.취업.*", timeout: 60000 }
+- extendedWaitUntil: { visible: ".*경기대 학생용이에요.*", timeout: 60000 }
 - takeScreenshot: 41-내정보
 - repeat: { times: 10, commands: [scroll] }
 - takeScreenshot: 42-내정보-끝
 - tapOn: "뒤로"
 - tapOn: "인턴.취업.*"
-- extendedWaitUntil: { visible: ".*내 커리어 조건.*", timeout: 60000 }
+- extendedWaitUntil: { visible: ".*희망 직무.*", timeout: 60000 }
 - takeScreenshot: 43-채용
