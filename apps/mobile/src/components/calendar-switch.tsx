@@ -35,7 +35,7 @@ export function CalendarSwitch() {
         <View style={{ flex: 1 }}>
           <Txt bold>캘린더 앱에 저절로 넣기</Txt>
           <Txt size="s" color={c.muted}>
-            {busy ? "맞추는 중이에요" : on && count > 0 ? `${count}개가 들어 있어요. 신청을 마치면 저절로 빠져요` : WHERE}
+            {busy ? "맞추는 중이에요" : on ? `${count > 0 ? `${count}개가 들어 있어요. ` : ""}장학금을 담으면 더 들어가고, 신청을 마치면 빠져요` : WHERE}
           </Txt>
         </View>
         <Toggle label="캘린더 앱에 저절로 넣기" on={on} onChange={(next) => void turn(next)} />

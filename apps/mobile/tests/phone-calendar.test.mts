@@ -4,7 +4,7 @@ import { beforeEach, test } from "node:test";
 
 const { SCHOLARSHIP_CATALOG } = await import("../../app/src/content/scholarship-catalog.ts");
 const { DEFAULT_PROFILE, DEFAULT_STATE } = await import("../../app/src/lib/manager-engine.ts");
-const { markApplied } = await import("../src/lib/actions.ts");
+const { markApplied, togglePrepared } = await import("../src/lib/actions.ts");
 const { matchCalendar, clearCalendar, planEvents } = await import("../src/lib/calendar-plan.ts");
 type Port = import("../src/lib/calendar-plan.ts").CalendarPort;
 type Saved = import("../src/lib/calendar-plan.ts").PhoneCalendar;
@@ -106,4 +106,13 @@ test("웹에서 구글 캘린더에 이미 넣은 일정은 구글 달력에 또
   place = { id: "own", google: false };
   await fit(state({ entries }));
   assert.equal(shown().length, 3, "휴대폰 안의 우리 달력에는 넣는다");
+});
+
+test("앱이 자격을 판정하지 못하는 공고는 담았을 때만 들어가고, 담은 것을 빼면 같이 빠진다", () => {
+  const notice = { ...card, id: "notice-1", name: "지역 장학생 선발", rules: { ...card.rules, unverifiedCriteria: true } };
+  const has = (now: State): boolean => planEvents(now, [card, notice], NOW, false).some(({ title }) => title.startsWith("지역 장학생 선발"));
+  assert.equal(has(state()), false);
+  const boxed = togglePrepared(state(), notice, () => "p1", []);
+  assert.equal(has(boxed), true);
+  assert.equal(has(togglePrepared(boxed, notice, () => "p2", [])), false);
 });

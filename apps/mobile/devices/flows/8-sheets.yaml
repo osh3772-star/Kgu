@@ -7,6 +7,7 @@ appId: com.daehaksaengzip.app
 - openLink: daehaksaengzip://scholarship/nat1
 - tapOn: { text: "Open|열기", optional: true }
 - extendedWaitUntil: { visible: "내 조건과 맞춰 봤어요", timeout: 20000 }
+- assertVisible: "신청하러 가기"
 - takeScreenshot: 81-상세
 - pressKey: home
 - launchApp

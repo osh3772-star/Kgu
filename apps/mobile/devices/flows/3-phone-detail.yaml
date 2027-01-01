@@ -11,4 +11,6 @@ appId: com.daehaksaengzip.app
 - takeScreenshot: 31-담기
 - tapOn: "국가장학금 1유형.*"
 - extendedWaitUntil: { visible: "내 조건과 맞춰 봤어요", timeout: 20000 }
+# 가장 중요한 단추는 창을 더 끌어올리지 않아도 보여야 한다
+- assertVisible: "신청하러 가기"
 - takeScreenshot: 32-상세
