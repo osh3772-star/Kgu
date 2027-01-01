@@ -12,8 +12,9 @@ import { doc, type Scholarship } from "../lib/manager-engine.ts";
  * - 경기대 미래잡끼(유형Ⅰ·Ⅱ)는 packages/scholarship-data의 공지 원문 데이터(금액·등급·대상)와
  *   일정 캘린더의 검수 완료 일정(기간)을 그대로 쓴다.
  * - 국가장학금 Ⅰ유형·다자녀·국가근로는 한국장학재단 "지원대상" 화면의 기준을 그대로 옮겼다(2026-12-22 확인).
- * - 교내 장학금은 경기대 장학지원팀 "교내장학금" 화면의 기준이다(2026-12-22 확인). 그 화면이 "2023학년도 지급 기준"이라
- *   올해 공고를 확인해야 해서 generic: true로 둔다. 그러면 적합도 '상'이 되지 않는다.
+ * - 교내 장학금의 조건과 금액은 경기대 장학지원팀 "교내장학금" 화면, 신청 시기와 서류는 2026학년도 공지가 기준이다
+ *   (2027-01-01 확인, docs/sources.md 14절). 그 화면이 "2023학년도 지급 기준"이라 올해 공고를 확인해야 해서
+ *   generic: true로 둔다. 그러면 적합도 '상'이 되지 않는다.
  * - varies: true는 장학금 하나가 아니라 재단·지역마다 조건이 다른 유형이다. 적합도를 매기지 않는다.
  * - 확인한 원문과 날짜는 docs/sources.md 10절에 있다. 원문에 없는 기준(구간·평점)은 넣지 않는다.
  * - 2026-12-19 금액 보강("금액이나 날짜 다 안나오는거야"): 출처가 있는 값만 넣었다. 출처는 각 항목 위 주석.
@@ -29,6 +30,10 @@ const KOSAF_MERIT_URL = "https://www.kosaf.go.kr/ko/scholar.do?pg=scholarship_su
 const KOSAF_WORK_URL = "https://www.kosaf.go.kr/ko/scholar.do?pg=scholarship05_04_01";
 /** 경기대 장학지원팀 교내장학금 안내(선발 기준·지급액 표) */
 const KGU_SCHOLARSHIP_URL = "https://www.kyonggi.ac.kr/scholarship/contents.do?key=3067";
+/** 2026학년도 신청 공지. 신청 시기와 서류가 여기에 있다 */
+const KGU_IMPROVE_NOTICE_URL = "https://www.kyonggi.ac.kr/scholarship/selectBbsNttView.do?key=8862&bbsNo=1073&nttNo=625492";
+const KGU_FAMILY_NOTICE_URL = "https://www.kyonggi.ac.kr/scholarship/selectBbsNttView.do?key=8862&bbsNo=1073&nttNo=626253";
+const KGU_VOLUNTEER_NOTICE_URL = "https://www.kyonggi.ac.kr/www/selectBbsNttView.do?key=7520&bbsNo=1073&nttNo=626367";
 const MPVA_URL = "https://www.mpva.go.kr";
 
 /**
@@ -90,7 +95,6 @@ const TRANSCRIPT = doc("성적증명서");
 const ESSAY = doc("자기소개서·학업계획서", ["essay"]);
 const RECOMMEND = doc("추천서");
 const BANK = doc("통장 사본");
-const APPLICATION = doc("장학금 신청서");
 const VOLUNTEER = doc("봉사활동 확인서");
 
 const CATALOG: readonly Scholarship[] = [
@@ -346,6 +350,8 @@ const CATALOG: readonly Scholarship[] = [
     sourceLabel: "경기대 미래잡끼 안내",
     generic: false,
     kguPlus: true,
+    // 대학일자리플러스센터 안내(2026-12-03 수정): "KGU 포인트 및 교육이수 분야 장학금은 등록금 초과지급 가능"
+    notes: ["등록금을 넘어서도 받을 수 있어요"],
     // 공지 627153: 휴학생·수료생·초과학기생은 안 되고 조기졸업예정자는 문의해야 한다
     rules: { status: ["재학"], askStatus: ["졸업예정"], minSemesters: 7, regularTermsOnly: true, preparable: true },
     docs: [],
@@ -360,35 +366,38 @@ const CATALOG: readonly Scholarship[] = [
     period: "매 학기 성적 확정 후 학과 추천 (신청 없음)",
     deadline: null,
     recurring: "semester",
-    nextCycleHint:
-      "매 학기 반복 모집하는 교내 장학금이에요. 다음 학기 신청 일정은 경기대 장학공지에서 확인해 주세요.",
+    nextCycleHint: "신청하지 않아요. 학기를 마치면 학교가 석차 순으로 뽑아 다음 학기 등록금 고지서에서 깎아 줘요.",
+    prepHint: "낼 서류는 없어요. 직전학기 평점과 이수학점이 기준을 넘는지만 확인해 두세요.",
     desc: "직전학기 평점 3.0 이상, 17학점(4학년은 11학점) 이상 이수한 학생 중에서 단과대학이 석차 순으로 추천해요.",
     sourceUrl: KGU_SCHOLARSHIP_URL,
     sourceLabel: "경기대 장학지원팀",
     generic: true,
     confirm: "기준을 넘은 학생 중 석차 순으로 뽑아요. 올해 기준과 내 석차를 학과에서 확인해 주세요",
-    rules: { status: ["재학"], minGpa: 3.0, minCreditsByGrade: KGU_CREDITS },
-    docs: [TRANSCRIPT],
+    rules: { status: ["재학"], minGpa: 3.0, minCreditsByGrade: KGU_CREDITS, regularTermsOnly: true },
+    // 학교가 뽑으므로 낼 서류가 없다
+    docs: [],
   },
   {
     id: "cimprove",
     kind: "교내",
     org: "경기대 (학교 규정)",
     name: "교내 성적향상 장학금 (A·B·C)",
-    // 경기대 장학지원팀 교내장학금 안내: 성적향상장학금 A 100만·B 70만·C 50만원, 두 학기 모두 17학점(4학년 11학점) 이상, 평점 기준 없음
+    // 2026-2 성적향상장학금 공지(625492): A 100만·B 70만·C 50만원, 두 학기 모두 17학점(4학년 11학점) 이상, 평점 기준 없음.
+    // 1차에 뽑히면 인재개발처 취업 프로그램을 1개 마쳐야 하고, 안 마치면 선발이 취소된다. 낼 서류는 없다
     amount: "A 100만 · B 70만 · C 50만원",
-    period: "매 학기",
+    period: "학기 초 (2026년은 3월 9~20일, 9월 7~18일)",
     deadline: null,
     recurring: "semester",
     nextCycleHint:
-      "매 학기 반복 모집하는 교내 장학금이에요. 다음 학기 신청 일정은 경기대 장학공지에서 확인해 주세요.",
-    desc: "직전학기 성적이 그 앞 학기보다 많이 오른 학생을 예산과 인원 안에서 뽑아요. 두 학기 모두 17학점(4학년은 11학점) 이상 이수해야 하고, 직전학기에 휴학했으면 신청할 수 없어요.",
-    sourceUrl: KGU_SCHOLARSHIP_URL,
-    sourceLabel: "경기대 장학지원팀",
+      "매 학기 초에 받는 교내 장학금이에요. 2026년은 3월 9~20일과 9월 7~18일이었어요. 올해 날짜는 경기대 장학공지에서 확인해 주세요.",
+    prepHint: "낼 서류는 없어요. 재수강으로 고치기 전 성적(KUTIS 확인용 성적)으로 두 학기 평점과 이수학점을 확인해 두세요.",
+    desc: "직전학기 성적이 그 앞 학기보다 많이 오른 학생을 예산 안에서 뽑아요. 두 학기 모두 17학점(4학년은 11학점) 이상 이수해야 해요. 1차에 뽑히면 인재개발처의 취업 프로그램이나 상담을 하나 마쳐야 하고, 안 마치면 취소돼요. 직전학기에 휴학했거나 그 학기 전액 장학금을 받으면 신청할 수 없어요.",
+    sourceUrl: KGU_IMPROVE_NOTICE_URL,
+    sourceLabel: "경기대 장학지원팀 2026년 2학기 공지",
     generic: true,
     confirm: "직전학기 성적이 그 앞 학기보다 얼마나 올랐는지로 뽑아요. 올해 공고에서 점수 기준을 확인해 주세요",
-    rules: { status: ["재학"], minCreditsByGrade: KGU_CREDITS },
-    docs: [TRANSCRIPT, APPLICATION],
+    rules: { status: ["재학"], minCreditsByGrade: KGU_CREDITS, regularTermsOnly: true },
+    docs: [],
   },
   {
     id: "cneed",
@@ -401,9 +410,10 @@ const CATALOG: readonly Scholarship[] = [
     period: "매 학기 (국가장학금 연계 지급)",
     deadline: null,
     recurring: "semester",
-    nextCycleHint:
-      "매 학기 반복 모집하는 교내 장학금이에요. 다음 학기 신청 일정은 경기대 장학공지에서 확인해 주세요.",
-    desc: "국가장학금 Ⅰ·Ⅱ유형에 맞춰 학교가 소득 0~8구간 학생에게 구간별로 다르게 주는 장학금이에요. 성적 기준은 국가장학금과 같아요.",
+    // 장학지원팀 FAQ: 국가장학금을 신청해 확정되면 Ⅰ유형·Ⅱ유형·다솜이 함께 나온다
+    nextCycleHint: "따로 신청하지 않아요. 국가장학금을 신청하면 함께 심사하니 국가장학금 신청 기간을 놓치지 마세요.",
+    prepHint: "낼 서류는 없어요. 국가장학금을 신청해 두면 돼요.",
+    desc: "국가장학금 Ⅰ·Ⅱ유형에 맞춰 학교가 소득 0~8구간 학생에게 구간별로 다르게 주는 장학금이에요. 국가장학금을 신청해 받기로 정해지면 함께 나오고, 성적 기준도 국가장학금과 같아요.",
     sourceUrl: KGU_SCHOLARSHIP_URL,
     sourceLabel: "경기대 장학지원팀",
     generic: true,
@@ -416,64 +426,69 @@ const CATALOG: readonly Scholarship[] = [
     kind: "교내",
     org: "경기대 (학교 규정)",
     name: "교내 행정근로 장학금",
-    // 경기대 장학지원팀 교내장학금 안내: 1학기 기준 120만원 내외, 하루 8시간·주 20시간·학기 520시간
+    // 경기대 장학지원팀 교내장학금 안내: 120만원 내외, 9구간 이하. 부서 공고(625335, 627347): 120시간에 1,250,000원·1,284,000원.
+    // 예전에 적었던 "주 20시간·학기 520시간"은 국가근로장학금의 한도다(교외장학금 안내 표)
     amount: "1학기 기준 120만원 내외 (교내 시급 × 근로시간)",
-    period: "학기 시작 전후 모집",
+    period: "학기와 방학 전에 부서마다 모집",
     deadline: null,
     recurring: "semester",
     nextCycleHint:
-      "매 학기 반복 모집하는 교내 장학금이에요. 다음 학기 신청 일정은 경기대 장학공지에서 확인해 주세요.",
-    desc: "소득 9구간 이하 학생이 단과대학 교학팀·행정부서에서 일하며 받아요. 하루 8시간, 주 20시간까지 일해요.",
+      "부서마다 따로 뽑는 교내 장학금이에요. 경기대 통합 공지에서 '행정근로'를 찾아 모집 기간을 확인해 주세요.",
+    desc: "소득 9구간 이하 학생이 단과대학 교학팀·행정부서에서 일하며 받아요. 하루 8시간까지, 한 학기에 120시간쯤 일해요. 다른 부서 행정근로나 국가근로와 함께 할 수 없어요.",
     sourceUrl: KGU_SCHOLARSHIP_URL,
     sourceLabel: "경기대 장학지원팀",
     generic: true,
-    confirm: "올해 장학공지에서 모집 부서와 기간을 확인해 주세요",
-    rules: { status: ["재학"], maxBracket: 9 },
-    docs: [ENROLLMENT, BANK, APPLICATION],
+    confirm: "경기대 통합 공지에서 모집하는 부서와 기간, 서류를 확인해 주세요",
+    rules: { status: ["재학"], maxBracket: 9, regularTermsOnly: true },
+    // 부서 공고 두 건이 함께 받은 서류. 시간표나 통장 사본을 더 받는 부서도 있다
+    docs: [doc("부서 지원서"), INCOME_NOTICE, doc("서약서")],
   },
   {
     id: "cserve",
     kind: "교내",
     org: "경기대 (학교 규정)",
     name: "교내 사회봉사 장학금",
-    // 경기대 장학지원팀 교내장학금 안내: 사회봉사 장학금, 평점 2.5 이상·17학점 이상, 300만원 이내 차등
-    amount: "300만원 이내 차등 (사회봉사 장학금)",
-    period: "연 1회 (전년 2학기~당해 1학기 봉사 시간 기준)",
+    // 2026학년도 사회봉사장학금 공지(626367): 개인 20명 내외 70만원, 단체 6곳 내외 100만원, 평점 2.5·17학점(4학년 11학점) 이상.
+    // 장학지원팀 안내의 "300만원 이내"는 2023학년도 기준이다
+    amount: "개인 70만원 · 단체 100만원 (2026학년도)",
+    period: "연 1회 (2026년은 10월 31일~11월 14일)",
     deadline: null,
     recurring: "annual",
     // 장학지원팀 안내: 재학 중 1회(docs/sources.md 10절)
     oncePerStudent: true,
     nextCycleHint:
-      "매년 반복 모집하는 교내 장학금이에요. 다음 회차 신청 일정은 경기대 장학공지에서 확인해 주세요.",
+      "해마다 11월 초에 받는 교내 장학금이에요. 2026년은 10월 31일~11월 14일이었어요. 올해 날짜는 사회봉사센터 공지에서 확인해 주세요.",
     prepHint:
-      "봉사활동 확인서를 미리 발급받아 모아 두면 접수 기간에 바로 제출할 수 있어요.",
-    desc: "직전학기 평점 2.5 이상, 17학점(4학년 11학점) 이상이고 봉사 시간을 채운 학생을 뽑아요. 재학 중 한 번만 받을 수 있어요. 시간 기준은 공고에서 확인하세요(2021학년도 공지는 70시간).",
-    sourceUrl: KGU_SCHOLARSHIP_URL,
-    sourceLabel: "경기대 장학지원팀",
+      "1365나 VMS의 봉사활동 확인서를 미리 발급받아 모아 두면 접수 기간에 바로 제출할 수 있어요.",
+    desc: "직전학기 평점 2.5 이상, 17학점(4학년 11학점) 이상이고 전년도 2학기와 올해 1학기 봉사를 합쳐 70시간을 채운 학생을 뽑아요. 재학 중 한 번만 받을 수 있어요.",
+    sourceUrl: KGU_VOLUNTEER_NOTICE_URL,
+    sourceLabel: "경기대 사회봉사센터 2026학년도 공지",
     generic: true,
-    confirm: "봉사 시간 기준은 2021학년도 공지 값이에요. 올해 공고에서 확인해 주세요",
-    rules: { status: ["재학"], minVolunteer: 70, minGpa: 2.5, minCreditsByGrade: KGU_CREDITS },
-    docs: [VOLUNTEER, TRANSCRIPT, ESSAY],
+    confirm: "2026학년도 공고 기준이에요. 올해 공고에서 기간과 봉사 인정 기간을 확인해 주세요",
+    notes: ["등록금을 넘어서도 받을 수 있어요"],
+    rules: { status: ["재학"], minVolunteer: 70, minGpa: 2.5, minCreditsByGrade: KGU_CREDITS, regularTermsOnly: true },
+    docs: [doc("사회봉사장학금 신청서"), doc("봉사 활동내역서와 사진"), VOLUNTEER, TRANSCRIPT, BANK],
   },
   {
     id: "csib",
     kind: "교내",
     org: "경기대 (학교 규정)",
     name: "교내 가족장학금 (가족 2명 이상 동시 재학)",
-    // 경기대 장학지원팀 교내장학금 안내: 가족장학금 100만원, 평점 2.5 이상, 17학점(4학년 11학점) 이상
+    // 경기대 장학지원팀 교내장학금 안내: 가족장학금 100만원, 평점 2.5 이상, 17학점(4학년 11학점) 이상.
+    // 신청 시기와 서류는 2026학년도 공지 세 건(621638, 623594, 626253)
     amount: "100만원",
-    period: "학기별 (한 가족에 1명)",
+    period: "학기별 (2026년 2학기는 10월 26일~11월 13일)",
     deadline: null,
     recurring: "semester",
     nextCycleHint:
-      "매 학기 반복 모집하는 교내 장학금이에요. 다음 학기 신청 일정은 경기대 장학공지에서 확인해 주세요.",
-    desc: "가족(부모·자녀·형제자매·부부)이 경기대에 2명 이상 함께 다니면 학부생 1명에게 줘요. 직전학기 평점 2.5 이상, 17학점(4학년은 11학점) 이상이어야 해요.",
-    sourceUrl: KGU_SCHOLARSHIP_URL,
-    sourceLabel: "경기대 장학지원팀",
+      "2026년은 2월 2일~3월 13일, 5월 7일~6월 4일, 10월 26일~11월 13일에 받았어요. 올해 날짜는 경기대 장학공지에서 확인해 주세요.",
+    desc: "가족(부모·자녀·형제자매·부부)이 경기대에 2명 이상 함께 다니면 학부생 1명에게 줘요. 직전학기 평점 2.5 이상, 17학점(4학년은 11학점) 이상이고, 나와 가족 모두 그 학기 등록을 마쳐야 해요.",
+    sourceUrl: KGU_FAMILY_NOTICE_URL,
+    sourceLabel: "경기대 장학지원팀 2026년 2학기 공지",
     generic: true,
     confirm: KGU_CONFIRM,
-    rules: { status: ["재학"], needAny: ["sibling"], minGpa: 2.5, minCreditsByGrade: KGU_CREDITS },
-    docs: [FAMILY, ENROLLMENT],
+    rules: { status: ["재학"], needAny: ["sibling"], minGpa: 2.5, minCreditsByGrade: KGU_CREDITS, regularTermsOnly: true },
+    docs: [doc("KUTIS에서 출력한 신청서"), TRANSCRIPT, BANK, FAMILY, doc("가족의 재학증명서")],
   },
 ];
 
@@ -491,9 +506,10 @@ const EXCLUSIVE_NOTES: Readonly<Record<string, string>> = {
 /**
  * 등록금을 지원하는 장학금은 국가·교내·교외를 모두 합쳐 그 학기 등록금까지만 받을 수 있다.
  * 근거: 한국장학재단 학자금 중복지원방지 제도 안내(tuition.do?pg=tuition11_01_01, 2026-12-30 확인). 일한 대가로 받는 근로장학금은 빠진다.
+ * 사회봉사(cserve)와 미래잡끼 유형Ⅱ(mj2)는 학교 안내에 "등록금 초과 수혜 가능"이라고 적혀 있어 넣지 않는다.
  */
 const TUITION_CAP = "등록금을 지원하는 장학금은 모두 합쳐 그 학기 등록금까지만 받을 수 있어요. 근로장학금은 빼고 계산해요";
-const COUNTS_TO_TUITION = new Set(["nat1", "nat3", "natbest", "vet", "mj1", "cmerit", "cimprove", "cneed", "cserve", "csib"]);
+const COUNTS_TO_TUITION = new Set(["nat1", "nat3", "natbest", "vet", "mj1", "cmerit", "cimprove", "cneed", "csib"]);
 
 export const SCHOLARSHIP_CATALOG: readonly Scholarship[] = CATALOG.map((item) => {
   const others = EXCLUSIVE_PAIRS.flatMap(([a, b]) => (a === item.id ? [b] : b === item.id ? [a] : []));

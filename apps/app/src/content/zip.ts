@@ -399,7 +399,7 @@ export const SHORT_AMOUNTS: Readonly<Record<string, string>> = {
   cimprove: "50~100만원",
   cneed: "소득구간마다 달라요",
   cwork: "한 학기 120만원쯤",
-  cserve: "최대 300만원",
+  cserve: "70만원",
 };
 
 export type DemoFactKey = "gpa" | "credits" | "bracket" | "cert";
