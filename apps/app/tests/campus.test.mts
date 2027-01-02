@@ -27,6 +27,7 @@ import {
   fitCount,
   fitGroups,
   fixedEvents,
+  withDate,
   gradCertCheck,
   graduationCredits,
   grantResult,
@@ -703,4 +704,13 @@ test("아직 입학 전인 신입생에게는 재학생 일정 대신 신입생 
   assert.deepEqual(todosOf(student({ year: "3" }), "2027-02-22"), ["enroll-2027-1", "adjust-2027-1"]);
   const days = buildDates([], fresh, null, Date.parse("2027-01-02T10:00:00+09:00")).map(({ id }) => id);
   assert.ok(days.includes("register-new-2027-1") && !days.includes("enroll-2027-1") && !days.includes("transfer-2027-1"));
+});
+
+test("전과는 공지의 마감일을 따르고, 수원 기숙사 신청이 달력에 기숙사로 뜬다", () => {
+  const events = fixedEvents(null, null, Date.parse("2027-01-02T12:00:00+09:00"));
+  const transfer = events.find((event) => event.id === "transfer-2027-1");
+  assert.deepEqual([transfer?.start, transfer?.end], ["2027-01-11", "2027-01-19"]);
+  const dorm = events.find((event) => event.id === "dorm-2027-1");
+  assert.deepEqual([dorm?.start, dorm?.end, dorm?.endTime, dorm?.label], ["2027-01-04", "2027-01-10", "23:00", "기숙사"]);
+  assert.equal(withDate("2027-01-19", "까지 신청해요"), "1월 19일까지 신청해요");
 });

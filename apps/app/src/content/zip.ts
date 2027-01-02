@@ -175,6 +175,8 @@ export type FixedDate = {
   /** 아직 시작 전일 때 보여 줄 설명(없으면 기간) */
   readonly before?: string;
   readonly kind: "academic" | "deadline";
+  /** 달력에 붙는 분류 이름. 없으면 "학사 일정" */
+  readonly label?: string;
   readonly sourceUrl: string;
   /** 할 일 목록에 넣는다. 전과 신청처럼 일부만 하는 일은 달력에만 둔다 */
   readonly todo: boolean;
@@ -224,13 +226,28 @@ export const FIXED_DATES: readonly FixedDate[] = [
     only: ["휴학"],
   },
   {
+    // 재학생·복학생 모집. 신입생은 나중에 따로 뽑는다
+    id: "dorm-2027-1",
+    title: "수원 기숙사 신청",
+    label: "기숙사",
+    from: "2027-01-04",
+    to: "2027-01-10",
+    endsAt: "2027-01-10T23:00:00+09:00",
+    until: "23시까지",
+    kind: "academic",
+    sourceUrl: "https://dorm.kyonggi.ac.kr/Khostel/mall_main.php?viewform=B0001_noticeboard_view&board_no=11&no=981",
+    todo: false,
+    only: ["재학", "휴학"],
+  },
+  {
+    // 학사일정표에는 22일까지로 나오지만 공지의 신청 기간은 19일까지다. 그 안에 두 학과장과 상담도 해야 한다
     id: "transfer-2027-1",
     title: "전과 신청",
     from: "2027-01-11",
-    to: "2027-01-22",
-    until: "까지",
+    to: "2027-01-19",
+    until: "까지 신청하고 두 학과장 상담도 마쳐요",
     kind: "academic",
-    sourceUrl: ACADEMIC_URL,
+    sourceUrl: "https://www.kyonggi.ac.kr/www/selectBbsNttView.do?key=7520&bbsNo=1073&nttNo=627790",
     todo: false,
     only: ["재학"],
   },
