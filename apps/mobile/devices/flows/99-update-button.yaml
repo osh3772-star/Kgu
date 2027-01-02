@@ -2,9 +2,10 @@
 appId: com.daehaksaengzip.app
 ---
 - launchApp: { clearState: true, permissions: { all: allow } }
-- extendedWaitUntil: { visible: "새 버전을 받았어요", timeout: 180000 }
+# 안내는 잠깐 뜨고 사라져 느린 가상 기기에서는 놓친다. "나" 탭에 남는 단추로 받았는지 본다
+- extendedWaitUntil: { visible: "시작하기", timeout: 120000 }
 - tapOn: "나"
-- scrollUntilVisible: { element: "새 버전으로 바꾸기", timeout: 40000 }
+- scrollUntilVisible: { element: "새 버전으로 바꾸기", timeout: 120000 }
 - takeScreenshot: 991-단추
 - tapOn: "새 버전으로 바꾸기"
 - extendedWaitUntil: { visible: "시작하기", timeout: 120000 }
