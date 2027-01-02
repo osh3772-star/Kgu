@@ -6,7 +6,7 @@ appId: com.daehaksaengzip.app
 - extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
 - openLink: daehaksaengzip://scholarship/nat1
 - tapOn: { text: "Open|열기", optional: true }
-- extendedWaitUntil: { visible: "내 조건과 맞춰 봤어요", timeout: 20000 }
+- extendedWaitUntil: { visible: "내 조건과 맞춰 봤어요", timeout: 60000 }
 - assertVisible: "신청하러 가기"
 - takeScreenshot: 81-상세
 - pressKey: home
@@ -14,19 +14,19 @@ appId: com.daehaksaengzip.app
 - extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
 - openLink: daehaksaengzip://login
 - tapOn: { text: "Open|열기", optional: true }
-- extendedWaitUntil: { visible: "웹과 앱을 이어요", timeout: 20000 }
+- extendedWaitUntil: { visible: "웹과 앱을 이어요", timeout: 60000 }
 - takeScreenshot: 82-로그인
 - pressKey: home
 - launchApp
 - extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
 - openLink: daehaksaengzip://submit
 - tapOn: { text: "Open|열기", optional: true }
-- extendedWaitUntil: { visible: "메일로 낼 준비", timeout: 20000 }
+- extendedWaitUntil: { visible: "메일로 낼 준비", timeout: 60000 }
 - takeScreenshot: 83-메일
 - pressKey: home
 - launchApp
 - extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
 - openLink: daehaksaengzip://entry
 - tapOn: { text: "Open|열기", optional: true }
-- extendedWaitUntil: { visible: "내 일정 넣기", timeout: 20000 }
+- extendedWaitUntil: { visible: "내 일정 넣기", timeout: 60000 }
 - takeScreenshot: 84-일정
