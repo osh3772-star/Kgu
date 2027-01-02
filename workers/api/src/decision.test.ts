@@ -68,6 +68,33 @@ test("한꺼번에 불러도 하루 한도를 넘지 않고, 날이 바뀌면 �
   assert.equal((await postDecision(REQUEST, config(), fetchFn)).status, 200);
 });
 
+test("적는 것을 기다리지 않아도 한도는 바로 지키고, 잠시 뒤 모두 적는다", async () => {
+  const { kv, saved } = fakeKv();
+  let puts = 0;
+  let refuse = 1;
+  const slowKv = {
+    get: kv.get.bind(kv) as (key: string) => Promise<string | null>,
+    put: async (key: string, value: string) => {
+      puts += 1;
+      if (refuse-- > 0) throw new Error("1초에 한 번만");
+      await kv.put(key, value);
+    },
+  };
+  const work: Promise<unknown>[] = [];
+  let calls = 0;
+  const fetchFn = (async () => {
+    calls += 1;
+    return decisionReply({ q: { type: "noul", noul: 1 } }, 60);
+  }) as typeof fetch;
+  const config = { ...FAKE_DECISION, meter: createKvMeter(slowKv, 1_000, NOON, (one) => void work.push(one), 5) };
+  for (let at = 0; at < 30; at += 1) await postDecision(REQUEST, config, fetchFn);
+  assert.ok(calls * 60 > 500 && calls * 60 <= 1_000, String(calls));
+  await Promise.all(work);
+  // 첫 저장이 거절돼도 다시 적고, 물을 때마다 적지는 않는다
+  assert.equal(Number(saved.get("decision-tokens:2027-01-02")), calls * 60);
+  assert.ok(puts < calls, `${puts} ${calls}`);
+});
+
 test("쓴 양을 적을 곳이 없거나 읽을 수 없으면 보내지 않는다", async () => {
   const fetchFn = (() => assert.fail("부르면 안 된다")) as unknown as typeof fetch;
   const broken = { get: async () => Promise.reject(new Error("down")), put: async () => undefined } as unknown as KVNamespace;

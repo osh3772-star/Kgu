@@ -86,7 +86,7 @@ import {
   sha256Hex,
   writeEdgeCache,
 } from "./guard.ts";
-import { readDecisionConfig } from "./decision.ts";
+import { readDecisionConfig, type Later } from "./decision.ts";
 import { checkDraftWithJev, checkStudentExplainWithJev } from "./jev.ts";
 import { extractJobPostingWithGemini, recommendJobsWithGemini } from "./job-ai.ts";
 import { fetchJobAlio, type RunLater } from "./job-alio.ts";
@@ -957,14 +957,14 @@ let wikiReady: { readonly at: number; readonly topics: NonNullable<Awaited<Retur
  * 기룡이 챗봇(로그인 하루 30번, 비로그인은 주소마다 20번). 브라우저가 낱말로 못 알아들은 질문만 온다.
  * 질문과 답은 저장하지 않고, 로그와 오류 문구에도 남기지 않는다.
  */
-async function handleChat(request: Request, env: Env, cors: Record<string, string>, fetchFn: typeof fetch): Promise<Response> {
+async function handleChat(request: Request, env: Env, cors: Record<string, string>, fetchFn: typeof fetch, later: Later): Promise<Response> {
   const fail = (status: number, error: string, message: string, headers: Record<string, string> = {}) => jsonResponse({ error, message }, status, { ...cors, ...headers });
   if (Number(request.headers.get("content-length") ?? "0") > MAX_CHAT_BODY_BYTES) return fail(413, "too_large", "질문이 너무 길어요.");
   const parsed = chatRequestSchema.safeParse(await readJsonBody(request));
   if (!parsed.success) return fail(400, "invalid_request", parsed.error.issues[0]?.message ?? "질문을 확인해 주세요.");
   const nowMs = Date.now();
   // 예전 화면은 구글 이야기가 없던 문구로 동의를 받았다
-  const tools = { ai: readGeminiConfig(env), jev: parsed.data.google ? readDecisionConfig(env, "chat") : null, nowMs };
+  const tools = { ai: readGeminiConfig(env), jev: parsed.data.google ? readDecisionConfig(env, "chat", later) : null, nowMs };
 
   // 총괄은 검수 전 글까지 읽고, 학생이 나눠 쓰는 횟수에서 빼지 않는다
   if (parsed.data.drafts) {
@@ -985,15 +985,16 @@ async function handleChat(request: Request, env: Env, cors: Record<string, strin
   if (!tools.jev && !tools.ai) return fail(503, "ai_not_configured", "지금은 글로 묻는 질문에 답할 수 없어요.");
 
   const count = { userId: actorId, feature: "chat", nowMs } as const;
-  const budget = await consumeAiDailyBudget(env, { ...count, ...(isGuest ? { isGuest: true, userLimitOverride: DEFAULT_GUEST_LIMIT_CHAT } : {}) }, fetchFn);
+  // 위키를 새로 읽어야 하면 횟수를 확인하는 동안 같이 읽는다. 읽지 못했으면 기억하지 않는다. 위키 없이도 데이터로 답할 수 있다
+  const fresh = wikiReady && nowMs - wikiReady.at <= WIKI_READY_TTL_MS ? wikiReady.topics : null;
+  const [budget, topics] = await Promise.all([
+    consumeAiDailyBudget(env, { ...count, ...(isGuest ? { isGuest: true, userLimitOverride: DEFAULT_GUEST_LIMIT_CHAT } : {}) }, fetchFn),
+    fresh ?? loadWikiReady(env, nowMs, fetchFn),
+  ]);
+  if (!fresh) wikiReady = topics ? { at: nowMs, topics } : null;
   if (!budget.ok) return fail(budget.status, budget.error, budget.message, budget.retryAfterSec ? { "retry-after": String(budget.retryAfterSec) } : {});
 
-  if (!wikiReady || nowMs - wikiReady.at > WIKI_READY_TTL_MS) {
-    // 읽지 못했으면 기억하지 않는다. 위키 없이도 데이터로 답할 수 있다
-    const topics = await loadWikiReady(env, nowMs, fetchFn);
-    wikiReady = topics ? { at: nowMs, topics } : null;
-  }
-  const reply = await answerChat(parsed.data, wikiReady?.topics ?? [], tools, fetchFn);
+  const reply = await answerChat(parsed.data, topics ?? [], tools, fetchFn);
   if (reply) return jsonResponse(reply, 200, cors);
   await refundAiDailyBudget(env, { ...count, userCount: budget.userCount }, fetchFn);
   return fail(502, "ai_failed", "지금 답을 가져오지 못했어요.");
@@ -1377,7 +1378,7 @@ const app = {
       if (request.method !== "POST") {
         return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "POST" });
       }
-      return handleChat(request, env, cors, fetch);
+      return handleChat(request, env, cors, fetch, (work) => ctx.waitUntil(work));
     }
 
     if (pathname === "/api/timetable/read") {
