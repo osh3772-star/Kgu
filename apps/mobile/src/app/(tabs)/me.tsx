@@ -10,12 +10,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Columns, Screen } from "~/components/screen";
 import { Button, Icon, Press, Txt, type IconName } from "~/components/ui";
+import { changeNow } from "~/components/update-keeper";
 import WebDom, { type WebHandle } from "~/dom/web-dom";
 import { account } from "~/lib/account";
 import { createHandoff } from "~/lib/handoff";
 import { useOpen } from "~/lib/open";
 import { useStore } from "~/lib/store";
-import { updatedOn, webScreenUri } from "~/lib/updates";
+import { updatedOn, useNewVersion, webScreenUri } from "~/lib/updates";
 import { askApi, pickImages } from "~/lib/web-bridge";
 import { isWebScreen, WEB_SCREENS, type OpenSpot, type WebScreen, type WebSpot } from "~/lib/web-routes";
 import { useSize } from "~/size";
@@ -95,6 +96,7 @@ function MeList({ show }: { readonly show: (spot: WebSpot) => void }) {
   const { alerts } = useStore(settings);
   const me = useStore(account);
   const { two } = useSize();
+  const fresh = useNewVersion();
   const to = (screen: WebScreen) => () => show({ screen });
   const { timetables, savedJobs } = profile.plan;
   return (
@@ -128,6 +130,11 @@ function MeList({ show }: { readonly show: (spot: WebSpot) => void }) {
               { icon: { ios: "doc.text.fill", android: "description", web: "description" }, name: "이용약관", onPress: to("terms") },
             ]}
           />
+          {fresh ? (
+            <Button icon={{ ios: "arrow.down.circle.fill", android: "system_update", web: "system_update" }} onPress={changeNow}>
+              새 버전으로 바꾸기
+            </Button>
+          ) : null}
           <Txt size="s" color={c.muted} style={{ textAlign: "center" }}>
             {`대학생zip ${[Constants.expoConfig?.version, UPDATED].filter(Boolean).join(" · ")} · 경기대학교가 만든 앱이 아니에요`}
           </Txt>

@@ -6,7 +6,7 @@ let askedAt = Date.now();
 
 /** 새 버전을 받아 두었는지. 다음에 켤 때 저절로 바뀌고, applyUpdate로 바로 바꿀 수도 있다 */
 export const useNewVersion = (): boolean => Updates.useUpdates().isUpdatePending;
-export const applyUpdate = (): void => void Updates.reloadAsync().catch(() => undefined);
+export const applyUpdate = (): Promise<void> => Updates.reloadAsync();
 
 /** 앱을 끄지 않고 며칠씩 쓰는 학생도 새 버전을 받게 한다. 인터넷이 없거나 서버가 답하지 않으면 다음에 다시 묻는다 */
 export async function askForUpdate(): Promise<void> {

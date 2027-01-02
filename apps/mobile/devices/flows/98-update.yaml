@@ -2,25 +2,27 @@
 appId: com.daehaksaengzip.app
 ---
 - launchApp: { clearState: true, permissions: { all: allow } }
-- extendedWaitUntil: { visible: "새 버전을 받았어요", timeout: 180000 }
+# 안내는 잠깐 뜨고 사라져 느린 가상 기기에서는 놓친다. "나" 탭에 남는 단추로 받았는지 본다
+- extendedWaitUntil: { visible: "시작하기", timeout: 120000 }
+- tapOn: "나"
+- scrollUntilVisible: { element: "새 버전으로 바꾸기", timeout: 120000 }
 - takeScreenshot: 981-받음
-- tapOn: "지금 바꾸기"
-- extendedWaitUntil: { visible: "시작하기", timeout: 60000 }
-- tapOn: "나"
-- scrollUntilVisible: { element: ".*월 .*일 업데이트.*", timeout: 30000 }
-- takeScreenshot: 982-바뀜
-# 완전히 껐다 켜도 새 버전이다. 앱 안의 웹 화면도 글꼴과 그림까지 나온다
+# 아무것도 누르지 않아도 다음에 켤 때 바뀐다
 - launchApp
-- extendedWaitUntil: { visible: "시작하기", timeout: 60000 }
+- extendedWaitUntil: { visible: "시작하기", timeout: 120000 }
 - tapOn: "나"
-- scrollUntilVisible: { element: ".*월 .*일 업데이트.*", timeout: 30000 }
-- scrollUntilVisible: { element: "문의하기", timeout: 20000, direction: UP }
+- scrollUntilVisible: { element: ".*월 .*일 업데이트.*", timeout: 40000 }
+- takeScreenshot: 982-바뀜
+# 내려받은 웹 화면이 글꼴과 그림까지 나온다. 아이폰은 여기가 하얗게 나올 수 있었다. 안드로이드는 웹 화면의 글을 도구에 알려 주지 않아 그림으로 본다
 - tapOn: "문의하기"
 - extendedWaitUntil: { visible: "없는 글", timeout: 9000, optional: true }
 - takeScreenshot: 983-문의
+- tapOn: "뒤로"
+- tapOn: "학점과 필수과목.*"
+- extendedWaitUntil: { visible: "없는 글", timeout: 9000, optional: true }
+- takeScreenshot: 984-학점
+# 한 번 더 완전히 껐다 켜도 새 버전이다
 - launchApp
-- extendedWaitUntil: { visible: "시작하기", timeout: 60000 }
-- openLink: daehaksaengzip://my
-- tapOn: { text: "Open|열기", optional: true }
-- extendedWaitUntil: { visible: "없는 글", timeout: 12000, optional: true }
-- takeScreenshot: 984-내대학생활
+- extendedWaitUntil: { visible: "시작하기", timeout: 120000 }
+- tapOn: "나"
+- scrollUntilVisible: { element: ".*월 .*일 업데이트.*", timeout: 40000 }
