@@ -140,7 +140,7 @@ export interface Env {
   AI_DAILY_USER_LIMIT_JOBS?: string;
   AI_DAILY_USER_LIMIT_TIMETABLE?: string;
   AI_DAILY_GLOBAL_LIMIT?: string;
-  /** 선택: 기룡이 챗봇이 AI에 묻는 횟수(비우면 로그인 20번, 전체 100번). 위의 전체 한도와 따로 센다 */
+  /** 선택: 기룡이 챗봇이 AI에 묻는 횟수(비우면 로그인 30번, 전체 500번). 위의 전체 한도와 따로 센다 */
   AI_DAILY_USER_LIMIT_CHAT?: string;
   AI_DAILY_GLOBAL_LIMIT_CHAT?: string;
   /** 시간표 캡처를 읽는 이미지 AI(DeepSeek V4.1 Flash) 키. 없으면 POST /api/timetable/read는 503. wrangler secret으로만 넣는다. */
@@ -946,7 +946,7 @@ const WIKI_READY_TTL_MS = 5 * 60_000;
 let wikiReady: { readonly at: number; readonly topics: NonNullable<Awaited<ReturnType<typeof loadWikiReady>>> } | null = null;
 
 /**
- * 기룡이 챗봇(로그인 하루 20번, 비로그인은 주소마다 5번). 브라우저가 낱말로 못 알아들은 질문만 온다.
+ * 기룡이 챗봇(로그인 하루 30번, 비로그인은 주소마다 20번). 브라우저가 낱말로 못 알아들은 질문만 온다.
  * 질문과 답은 저장하지 않고, 로그와 오류 문구에도 남기지 않는다.
  */
 async function handleChat(request: Request, env: Env, cors: Record<string, string>, fetchFn: typeof fetch): Promise<Response> {
