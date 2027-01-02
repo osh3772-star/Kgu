@@ -23,9 +23,40 @@ const FOUNDATIONS = [
   foundation("장학생", "마바재단", { years: "대학신입생" }),
 ];
 
+/** 챗봇의 답. 표, 굵은 글씨, 링크가 든 글과 아직 원문을 안 열어 본 출처를 하나씩 넣었다 */
+const CHAT_REPLY = {
+  status: "answered",
+  text: "기숙사생만 24시간 쓸 수 있어요.",
+  missing: "세탁기 요금",
+  pieces: [
+    {
+      id: "1",
+      slug: "campus/dorm-life",
+      title: "기숙사 생활",
+      appliesTo: "경기드림타워에 사는 학생",
+      role: "detail",
+      heading: "빨래",
+      body: "각 동 2층에 **코인세탁기**가 있다.\n\n| 무엇 | 언제 |\n| --- | --- |\n| 세탁기 | 24시간 |\n\n- [이용 안내](https://dorm.example/a)\n- [신청](dorm-apply.md)",
+      status: "draft",
+      expiresOn: null,
+      sources: [{ kind: "official", title: "이용 안내", url: "https://dorm.example/a", seen: "search", checkedOn: "2027-01-01" }],
+      quotes: ["세탁기 | 24시간"],
+    },
+  ],
+  screens: [{ path: "/my", label: "내 대학생활" }],
+  trace: { topics: [{ slug: "campus/dorm-life", title: "기숙사 생활", p: 0.98 }], picker: "jev", rejected: [], ms: 1500 },
+};
+
+type ChatAnswer = { readonly status: number; readonly body: object };
+
 export type FakeServer = {
   /** 참이면 계정 저장소가 503을 준다 */
   down: boolean;
+  /** 공개된 공고. 시험마다 바꿀 수 있다 */
+  schedules: readonly object[];
+  /** 기룡이 챗봇이 AI에 보낸 것(글자 그대로)과, 무엇이라고 답할지 */
+  readonly chats: string[];
+  chat: (body: string, userId: string) => ChatAnswer | Promise<ChatAnswer>;
   /** 화면이 부른 Workers API 주소. 공고(빈 목록), 재단 장학금, 알림 열쇠만 답하고 나머지는 404다 */
   readonly asked: string[];
   readonly profileOf: (userId: string) => Record<string, unknown> | null;
@@ -55,6 +86,9 @@ export async function startFakeServer(dist: string): Promise<FakeServer> {
   const stamp = (): string => new Date(Date.UTC(2026, 11, 30) + (saves += 1) * 1000).toISOString().replace("Z", "456+00:00");
   const fake: FakeServer = {
     down: false,
+    schedules: [],
+    chats: [],
+    chat: () => ({ status: 200, body: { kind: "none", near: [], worried: false } }),
     asked: [],
     profileOf: (userId) => (rows.get(userId)?.["profile"] as Record<string, unknown> | undefined) ?? null,
     put: (userId, patch) => void rows.set(userId, { ...rows.get(userId), ...patch, updated_at: stamp() }),
@@ -102,9 +136,17 @@ export async function startFakeServer(dist: string): Promise<FakeServer> {
       let body = "";
       for await (const chunk of request) body += String(chunk);
       if (url.pathname.startsWith("/api/")) fake.asked.push(decodeURIComponent(url.pathname + url.search));
-      if (url.pathname === "/api/schedules") return json(response, 200, { schedules: [] });
+      if (url.pathname === "/api/schedules") return json(response, 200, { schedules: fake.schedules });
       if (url.pathname === "/api/kosaf") return json(response, 200, { items: FOUNDATIONS, dataDate: "2026.12.15", truncated: false });
+      if (url.pathname === "/api/chat") {
+        fake.chats.push(body);
+        const reply = await fake.chat(body, userOf(request));
+        return json(response, reply.status, reply.body);
+      }
       if (url.pathname === "/api/push/key") return json(response, 200, { key: PUSH_KEY });
+      // 이름이 "owner-"로 시작하는 사람은 총괄이다
+      if (url.pathname === "/rest/v1/admins") return json(response, 200, userOf(request).startsWith("owner-") ? [{ user_id: userOf(request), role: "owner" }] : []);
+      if (url.pathname === "/api/owner/chat") return fake.down ? json(response, 502, { error: "wiki_unavailable", message: "위키 자료를 읽지 못했어요." }) : json(response, 200, CHAT_REPLY);
       if (url.pathname.startsWith("/auth/v1/logout")) return response.writeHead(204).end();
       if (url.pathname.startsWith("/rest/v1/") && fake.down) return json(response, 503, { message: "down" });
       if (url.pathname === "/rest/v1/manager_states") return states(request, url, body, response);
@@ -116,6 +158,7 @@ export async function startFakeServer(dist: string): Promise<FakeServer> {
       return response.end(readFileSync(file));
     })();
   });
-  await new Promise<void>((done) => server.listen(PORT, "127.0.0.1", done));
+  // 다른 창에서 시험을 돌리고 있으면 자리가 겹친다. 기다리지 않고 바로 알린다
+  await new Promise<void>((done, fail) => server.once("error", fail).listen(PORT, "127.0.0.1", done));
   return fake;
 }

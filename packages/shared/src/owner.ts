@@ -68,6 +68,8 @@ export const aiUsageSchema = z.object({
   refunded: z.number(),
   /** 오늘부터 거꾸로 7일. 부르지 않은 날은 0 */
   days: z.array(z.object({ date: z.string(), count: z.number() })),
+  /** 기룡이 챗봇이 AI에 물어본 수. 위의 전체 한도와 따로 센다. 이 칸이 없던 서버의 답도 읽는다 */
+  chat: z.object({ today: z.number(), limit: z.number() }).optional(),
 });
 export type AiUsage = z.infer<typeof aiUsageSchema>;
 

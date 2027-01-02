@@ -68,6 +68,7 @@ function AiUsageCard({ usage }: { readonly usage: AiUsage }) {
         style={{ "--v": used } as CSSProperties}
         aria-hidden="true"
       />
+      {usage.chat ? <p className="meta small">기룡이 챗봇은 따로 세요. 오늘 AI에 {usage.chat.today}번 물었고, 하루 한도는 {usage.chat.limit}번이에요.</p> : null}
       <p className="meta small">지난 6일: {usage.days.slice(1).map((day) => `${monthDay(day.date)} ${day.count}번`).join(", ")}</p>
     </section>
   );

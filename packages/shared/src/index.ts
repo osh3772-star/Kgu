@@ -27,3 +27,5 @@ export * from "./youth-policies.ts";
 export * from "./timetable.ts";
 export * from "./owner.ts";
 export * from "./visits.ts";
+export * from "./wiki-chat.ts";
+export * from "./chat.ts";

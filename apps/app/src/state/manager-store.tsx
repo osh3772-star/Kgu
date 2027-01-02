@@ -17,6 +17,7 @@ import {
 } from "@/content/demo-student";
 import { SCHOLARSHIP_CATALOG } from "@/content/scholarship-catalog";
 import { createAccountSync, type AccountSync, type Synced } from "@/lib/account-sync";
+import { writeChatConsent } from "@/lib/chat-client";
 import { mergeManagerStates } from "@/lib/calendar-mine";
 import {
   createPrepared,
@@ -713,6 +714,7 @@ export function ManagerStoreProvider({ children, host }: { children: ReactNode; 
     setSaveError(false);
     setPendingMerge(null);
     clearSavedState();
+    writeChatConsent(false);
     writeDemoPresetFlag(false);
     await clearLocalFiles().catch(() => undefined);
     change(DEFAULT_STATE);

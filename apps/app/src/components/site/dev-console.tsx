@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AdminNotice, type Notice } from "@/components/site/admin-parts";
 import { DevBackup } from "@/components/site/dev-backup";
+import { DevChat } from "@/components/site/dev-chat";
 import { DevInquiries } from "@/components/site/dev-inquiries";
 import { DevManage } from "@/components/site/dev-manage";
 import { DevSystem, type Working } from "@/components/site/dev-system";
@@ -13,7 +14,7 @@ import { buildDevTodos, crawlSummaryText, type DevTodo } from "@/lib/dev-status"
 import { adminFailureMessage, type AdminResult } from "@/lib/live-data";
 import { readAccessToken } from "@/lib/supabase";
 
-type DevTab = "home" | "system" | "inquiries" | "manage";
+type DevTab = "home" | "chat" | "system" | "inquiries" | "manage";
 
 function TodoCard({
   todos,
@@ -134,6 +135,7 @@ export function DevConsole() {
   const stats = visits.kind === "ok" && visits.stats.month.people > 0 ? visits.stats : null;
   const tabs: readonly { readonly key: DevTab; readonly label: string; readonly badge?: number | null }[] = [
     { key: "home", label: "대시보드" },
+    { key: "chat", label: "챗봇" },
     { key: "system", label: "시스템" },
     { key: "inquiries", label: "문의함", badge: overview?.newInquiries },
     { key: "manage", label: "계정·출처" },
@@ -169,6 +171,8 @@ export function DevConsole() {
           </div>
         </section>
       ) : null}
+
+      {tab === "chat" ? <DevChat api={api} /> : null}
 
       {tab === "system" ? (
         <DevSystem

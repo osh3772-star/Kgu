@@ -28,6 +28,8 @@ import {
   TIMETABLE_IMAGE_MAX,
   timetableReadRequestSchema,
   uniqueJobPostings,
+  chatRequestSchema,
+  wikiChatRequestSchema,
   type ExportEvent,
   type JobPosting,
   type JobRecommendStage,
@@ -42,6 +44,7 @@ import { readClientError } from "./client-error.ts";
 import { createInquiry } from "./contact.ts";
 import {
   consumeAiDailyBudget,
+  DEFAULT_GUEST_LIMIT_CHAT,
   DEFAULT_GUEST_LIMIT_TIMETABLE,
   DEFAULT_GUEST_TRIAL_LIMIT_JOBS,
   refundAiDailyBudget,
@@ -97,6 +100,8 @@ import { CRONS } from "./crons.ts";
 import { sendDueReminders } from "./reminders.ts";
 import { deleteOldRecords } from "./retention.ts";
 import { fetchVisitStats } from "./visits.ts";
+import { answerChat } from "./chat.ts";
+import { answerFromWiki, loadWikiDrafts, loadWikiReady } from "./wiki-chat.ts";
 import {
   listYouthPolicies,
   resetDemoYouthPoliciesForTests,
@@ -135,6 +140,9 @@ export interface Env {
   AI_DAILY_USER_LIMIT_JOBS?: string;
   AI_DAILY_USER_LIMIT_TIMETABLE?: string;
   AI_DAILY_GLOBAL_LIMIT?: string;
+  /** 선택: 기룡이 챗봇이 AI에 묻는 횟수(비우면 로그인 30번, 전체 500번). 위의 전체 한도와 따로 센다 */
+  AI_DAILY_USER_LIMIT_CHAT?: string;
+  AI_DAILY_GLOBAL_LIMIT_CHAT?: string;
   /** 시간표 캡처를 읽는 이미지 AI(DeepSeek V4.1 Flash) 키. 없으면 POST /api/timetable/read는 503. wrangler secret으로만 넣는다. */
   TIMETABLE_AI_API_KEY?: string;
   /** 선택: OpenAI 형식 주소와 모델 이름(비우면 timetable-ai.ts의 기본값) */
@@ -192,6 +200,8 @@ const EXPLAIN_CACHE_TTL_SEC = 24 * 60 * 60;
 const EXPLAIN_PROMPT_VERSION = 2;
 const FIRECRAWL_TIMEOUT_MS = 10_000;
 const MAX_EXPLAIN_BODY_BYTES = 32 * 1024;
+/** 질문 하나와, 브라우저가 답할 수 있는 것의 목록 */
+const MAX_CHAT_BODY_BYTES = 64 * 1024;
 /** 표 그림과 확대 칸 그림 두 장, 칸 위치까지 */
 const MAX_TIMETABLE_BODY_BYTES = 2 * TIMETABLE_IMAGE_MAX + 20_000;
 
@@ -931,6 +941,55 @@ async function handleTimetableRead(
   return reply({ ...outcome, model: config.model });
 }
 
+/** 검수한 위키. 질문마다 DB를 읽지 않게 5분 동안 다시 쓴다 */
+const WIKI_READY_TTL_MS = 5 * 60_000;
+let wikiReady: { readonly at: number; readonly topics: NonNullable<Awaited<ReturnType<typeof loadWikiReady>>> } | null = null;
+
+/**
+ * 기룡이 챗봇(로그인 하루 30번, 비로그인은 주소마다 20번). 브라우저가 낱말로 못 알아들은 질문만 온다.
+ * 질문과 답은 저장하지 않고, 로그와 오류 문구에도 남기지 않는다.
+ */
+async function handleChat(request: Request, env: Env, cors: Record<string, string>, fetchFn: typeof fetch): Promise<Response> {
+  const fail = (status: number, error: string, message: string, headers: Record<string, string> = {}) => jsonResponse({ error, message }, status, { ...cors, ...headers });
+  if (Number(request.headers.get("content-length") ?? "0") > MAX_CHAT_BODY_BYTES) return fail(413, "too_large", "질문이 너무 길어요.");
+  const parsed = chatRequestSchema.safeParse(await readJsonBody(request));
+  if (!parsed.success) return fail(400, "invalid_request", parsed.error.issues[0]?.message ?? "질문을 확인해 주세요.");
+  const nowMs = Date.now();
+  const tools = { ai: readGeminiConfig(env), jev: readJevConfig(env), nowMs };
+
+  // 총괄은 검수 전 글까지 읽고, 학생이 나눠 쓰는 횟수에서 빼지 않는다
+  if (parsed.data.drafts) {
+    const owner = await requireOwner(request, env, cors);
+    if (!owner.ok) return owner.response;
+    const limit = checkRateLimit(`chat:owner:${owner.userId ?? "token"}`, 120, 60_000);
+    if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec, cors);
+    const reply = await answerChat(parsed.data, (await loadWikiDrafts(env, nowMs, fetchFn)) ?? [], tools, fetchFn);
+    return reply ? jsonResponse(reply, 200, cors) : fail(502, "ai_failed", "지금 답을 가져오지 못했어요.");
+  }
+
+  const caller = await identifyCaller(request, env, fetchFn);
+  if (!caller.ok) return fail(caller.status, caller.error, caller.message);
+  const { actorId, isGuest } = caller;
+  // 로그인하지 않으면 접속 주소로 센다. 학교 와이파이에서는 여럿이 한 주소를 쓴다
+  const perMin = checkRateLimit(`chat:min:${actorId}`, isGuest ? 30 : 10, 60_000);
+  if (!perMin.ok) return rateLimitedResponse(perMin.retryAfterSec, cors);
+  if (!tools.jev && !tools.ai) return fail(503, "ai_not_configured", "지금은 글로 묻는 질문에 답할 수 없어요.");
+
+  const count = { userId: actorId, feature: "chat", nowMs } as const;
+  const budget = await consumeAiDailyBudget(env, { ...count, ...(isGuest ? { isGuest: true, userLimitOverride: DEFAULT_GUEST_LIMIT_CHAT } : {}) }, fetchFn);
+  if (!budget.ok) return fail(budget.status, budget.error, budget.message, budget.retryAfterSec ? { "retry-after": String(budget.retryAfterSec) } : {});
+
+  if (!wikiReady || nowMs - wikiReady.at > WIKI_READY_TTL_MS) {
+    // 읽지 못했으면 기억하지 않는다. 위키 없이도 데이터로 답할 수 있다
+    const topics = await loadWikiReady(env, nowMs, fetchFn);
+    wikiReady = topics ? { at: nowMs, topics } : null;
+  }
+  const reply = await answerChat(parsed.data, wikiReady?.topics ?? [], tools, fetchFn);
+  if (reply) return jsonResponse(reply, 200, cors);
+  await refundAiDailyBudget(env, { ...count, userCount: budget.userCount }, fetchFn);
+  return fail(502, "ai_failed", "지금 답을 가져오지 못했어요.");
+}
+
 /** 로그인한 학생에게 장학금 하나를 쉬운 말로 설명해 준다(24시간 서버 캐시 + 유저당 레이트 리밋). */
 async function handleExplain(
   request: Request,
@@ -1303,6 +1362,13 @@ const app = {
         return streamJobRecommend((onStage) => handleJobRecommend(request, env, cors, fetch, onStage), cors);
       }
       return handleJobRecommend(request, env, cors, fetch);
+    }
+
+    if (pathname === "/api/chat") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "POST" });
+      }
+      return handleChat(request, env, cors, fetch);
     }
 
     if (pathname === "/api/timetable/read") {
@@ -2146,6 +2212,25 @@ const app = {
         failed: "구글에서 방문 통계를 받지 못했어요. 잠시 뒤 다시 시도해 주세요.",
       }[visits.status];
       return jsonResponse({ error: `visits_${visits.status}`, message }, 502, cors);
+    }
+
+    // 챗봇 시험. 검수 전 자료까지 읽으므로 총괄만 쓴다. 학생이 나눠 쓰는 하루 AI 횟수에서는 빼지 않는다
+    if (pathname === "/api/owner/chat") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "POST" });
+      }
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+      const limit = checkRateLimit(`wiki-chat:${owner.userId ?? "token"}`, 120, 60_000);
+      if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec, cors);
+      const parsed = wikiChatRequestSchema.safeParse(await readJsonBody(request));
+      if (!parsed.success) {
+        return jsonResponse({ error: "invalid_request", message: parsed.error.issues[0]?.message ?? "질문을 확인해 주세요." }, 400, cors);
+      }
+      const nowMs = Date.now();
+      const topics = await loadWikiDrafts(env, nowMs, fetch);
+      if (!topics) return jsonResponse({ error: "wiki_unavailable", message: "위키 자료를 읽지 못했어요. 잠시 뒤 다시 해 주세요." }, 502, cors);
+      return jsonResponse(await answerFromWiki(parsed.data.question, topics, { ai: readGeminiConfig(env), jev: readJevConfig(env), nowMs }, fetch), 200, cors);
     }
 
     if (pathname === "/api/owner/backups") {

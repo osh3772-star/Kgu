@@ -4,7 +4,7 @@ import { Dialog } from "@/components/site/dialog";
 import { NavLink } from "@/components/site/nav-link";
 import { TopMenu } from "@/components/site/top-menu";
 import { SCREENS, SITE_NAME, type ScreenKey } from "@/content/screens";
-import { DEMO_NOTE } from "@/content/zip";
+import { DEMO_NOTE, NOT_OFFICIAL } from "@/content/zip";
 import { useFocusTitleOnNavigate } from "@/hooks/use-focus-title-on-navigate";
 import { useScreenTitle } from "@/hooks/use-screen-title";
 import { animateScreenText, finishMorphIntoPage } from "@/lib/page-motion";
@@ -249,7 +249,8 @@ export function SiteFooter() {
         <span aria-hidden="true"> · </span>
         <NavLink href="/making">만든 과정</NavLink>
       </span>
-      <small className="copy">© 2026 대학생zip · 그림은 AI로 생성됨(Gemini)</small>
+      <small className="copy">{NOT_OFFICIAL}</small>
+      <small className="copy">© 2026 대학생zip · 기룡이를 뺀 그림은 AI로 생성됨(Gemini)</small>
     </footer>
   );
 }

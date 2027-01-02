@@ -11,6 +11,8 @@ import type { AcademicStatus } from "../lib/manager-engine.ts";
 export const ZIP_FABRIC = "#F3E8D2";
 
 export const ZIP_NAME = "대학생zip";
+/** 모든 웹 화면의 꼬리말. 학교 캐릭터를 쓰므로 학교가 운영하는 곳으로 오해하지 않게 적어 둔다 */
+export const NOT_OFFICIAL = "대학생zip은 경기대학교가 만든 공식 사이트가 아니에요. 기룡이는 경기대학교의 캐릭터예요.";
 
 /** 대표 주소. 공유 미리보기(og:image)와 검색 대표 주소(canonical)에 쓴다 */
 export const SITE_ORIGIN = "https://kgu-calendar.pages.dev";

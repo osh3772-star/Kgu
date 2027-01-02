@@ -160,6 +160,22 @@ export function searchCertificates(query: string): readonly CertificateMatch[] {
   return [...found.values()];
 }
 
+/**
+ * 문장 속에 나온 자격증. "정처기 따면 얼마야?" → 정보처리기사, "전산세무 얼마야?" → 전산세무 1급과 2급.
+ * 가장 길게 맞은 이름만 고른다. 그래야 "빅데이터분석기사"를 물었는데 "분석기사"가 같이 나오지 않는다.
+ */
+export function certificatesIn(sentence: string): { readonly found: readonly CertificateMatch[]; readonly word: string } | null {
+  const text = normalize(sentence);
+  for (const shape of [(key: string) => key, stemOf]) {
+    const hits = CHOICES.flatMap((choice) => choice.keys.map((key) => ({ choice, word: shape(key) }))).filter(({ word }) => word.length >= 3 && text.includes(word));
+    const word = hits.reduce((longest, hit) => (hit.word.length > longest.length ? hit.word : longest), "");
+    if (!word) continue;
+    const labels = [...new Set(hits.filter((hit) => hit.word === word).map((hit) => hit.choice.label))];
+    return { found: labels.flatMap((label) => findCertificate(label) ?? []), word };
+  }
+  return null;
+}
+
 /** 목록표에서 바로 못 찾은 이름과 비슷한 것. "전산세무" → 전산세무 1급, 전산세무 2급 */
 export function suggestCertificates(text: string, limit = 5): string[] {
   const key = normalize(text);
