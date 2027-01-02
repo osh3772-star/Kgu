@@ -98,6 +98,19 @@ export function languageGroupsFor(admissionYear: number): readonly string[] | nu
   return table ? table.groups.map((group) => group.departments.join(", ")) : null;
 }
 
+export type LanguageGradeNeed = { readonly grade: LetterGrade; readonly amount: number; /** 표 칸 글자 그대로 */ readonly cell: string; readonly needsCheck: boolean };
+
+/** 그 학번과 계열에서, 이 시험으로 등급마다 몇 점이 필요한지. 표에 없는 시험이면 빈 목록 */
+export function languageGradeNeeds(admissionYear: number | null, groupIndex: number | null, test: string): readonly LanguageGradeNeed[] {
+  const info = languageTestInfo(test);
+  const group = info && admissionYear !== null && groupIndex !== null ? findLanguageTable(admissionYear)?.groups[groupIndex] : undefined;
+  if (!info || !group) return [];
+  return group.rows.flatMap((row) => {
+    const cell = row.scores[info.key];
+    return cell === null ? [] : [{ grade: row.grade, amount: row.amount_krw, cell, needsCheck: row.needs_check }];
+  });
+}
+
 export function matchLanguageScore(
   admissionYear: number | null,
   groupIndex: number | null,

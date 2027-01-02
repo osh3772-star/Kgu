@@ -50,7 +50,7 @@ test("단추와 자주 묻는 말에는 AI를 부르지 않고 답하고, 이어
   const page = await openPanel("/recommend");
   await page.run("[...document.querySelectorAll('.gr-ask')].find((e) => T(e).startsWith('자격증')).click()");
   await page.until("document.querySelectorAll('.gr-q').length === 1");
-  assert.match(await said(page), /자격증 이름을 적으면/);
+  assert.match(await said(page), /이름을 정확히 적으면 금액을 바로 찾아요/);
   await type(page, "국가장학금 언제까지야?");
   assert.match(await said(page), /국가장학금 1유형은 1월\s7일\(목\) 18시까지 신청해요|이번 신청은 1월\s7일\(목\)에 끝났어요/);
   await type(page, "그럼 얼마야?");

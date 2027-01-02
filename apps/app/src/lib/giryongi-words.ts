@@ -25,8 +25,14 @@ export type Heard = {
 type Asked = GrAsk | "rule";
 
 const ASKS: readonly (readonly [Asked, RegExp])[] = [
-  ["when", /언제\s*(?:부터|까지|쯤)?|며칠|몇\s*일|몇\s*월|날짜|기간|마감\s*일?|마감|까지|부터|시작/g],
-  ["amount", /얼마(?:나|씩|정도)?|금액|몇\s*만\s*원|몇\s*원|액수|몇\s*점\s*(?:이면|부터|이상)?/g],
+  // "몇 점부터 줘?"의 부터는 날짜가 아니다
+  ["amount", /몇\s*(?:점|급|등급)\s*(?:이면|부터|이상|까지|이상이면)?/g],
+  ["when", /언제\s*(?:부터|까지|쯤|나\s*와\S*|나옴|나오\S*|떠\S*|뜸|뜨\S*)?|며칠|몇\s*일|몇\s*월|날짜|기간|마감\s*일?|마감|까지|부터|시작/g],
+  // "돈 줘?", "뭐 줘?"도 금액을 묻는 말이다
+  [
+    "amount",
+    /돈\s*(?:(?:을|도|은|이|좀|많이|얼마나?)\s*)*(?:줘|주|줌|준|나와|나오|나옴|나올|받|됨|되|돼|생기|벌)[가-힣]*|(?:뭐|뭘|무엇을?)\s*(?:줘|주|줌|준)[가-힣]*|얼마(?:나|씩|정도)?|금액|몇\s*만\s*원|몇\s*원|액수|시급/g,
+  ],
   ["where", /어디(?:서|에|에서|로)?|링크|주소/g],
   ["how", /어떻게|방법|절차/g],
   ["docs", /(?:필요한\s*|준비할\s*|제출할\s*|낼\s*)?서류|준비물|(?:필요한|준비할)\s*(?:거|것)/g],
@@ -37,7 +43,7 @@ const ASKS: readonly (readonly [Asked, RegExp])[] = [
 
 /** 낱말 하나가 통째로 이것이면 뜻을 바꾸지 않는 말로 본다 */
 const SMALL_WORD =
-  /^(?:나|난|나는|내|내가|나한테|나의|저|저는|제|제가|저의|저한테|혹시|근데|그럼|그리고|그|이|이번|이번에|지금|올해|다음|이제|좀|더|또|아직|진짜|그냥|오늘|학교|경기대|경기대학교|대학생|학생|재학생|신청|신청하|신청해|신청해야|접수|일정|학기|1학기|하고|싶어|싶어요|싶은데|싶은데요|하려고|하려는데|하는데|해야|해야돼|해야해|해요|하나|하나요|있어|있어요|있나|있나요|있음|있지|되나요|되요|되|수|거|건|것|게|줘|주세요|보여줘|찾아줘|궁금해|궁금해요|궁금한데|야|요|인가요|인가|이야|예요|이에요|따면|따|받|받아|받아요|받나요|받을|준대|준다는데|줘요|주나요|주나|주냐|줌|나오나요|나와요|어|어요|을까|을까요|까|까요|내야|내야돼|내야해|내면|필요|필요해|필요해요|필요하나요|필요한가요|필요한지|준비해|준비해야|준비해요|넣어야|넣고|추가|연결|추천|추천해|추천해줘|뽑아|뽑아요|뽑나요|모집|모집해|모집해요|넣어|넣어요|넣나요|봐|봐요|보나요|내|내요|내나요|가|가요|가야|할|한|해|함|하면|하는|되면|끝나|끝나요|열려|열려요)$/;
+  /^(?:나|난|나는|내|내가|나한테|나의|저|저는|제|제가|저의|저한테|혹시|근데|그럼|그리고|그|이|이번|이번에|지금|올해|다음|이제|좀|더|또|아직|진짜|그냥|오늘|학교|경기대|경기대학교|대학생|학생|재학생|신청|신청하|신청해|신청해야|접수|일정|학기|1학기|예|예를|예를들어|예시로|들어|그러면|이거|그거|이것도|그것도|하고|싶어|싶어요|싶은데|싶은데요|하려고|하려는데|하는데|해야|해야돼|해야해|해요|하나|하나요|있어|있어요|있나|있나요|있음|있지|되나요|되요|되|수|거|건|것|게|줘|주세요|보여줘|찾아줘|궁금해|궁금해요|궁금한데|야|요|인가요|인가|이야|예요|이에요|따면|따고|따도|따|딴|땄는데|땄어|땄음|따야|취득|취득하면|붙으면|합격하면|있으면|있는데|되는|되는지|되는거|된대|됨|되냐|되려나|받|받아|받음|받냐|받는거|받는지|좋아|좋아요|좋을까|좋나|좋은|켜|켜요|켜는|끄|꺼|끄는|받아요|받나요|받을|준대|준다는데|줘요|주나요|주나|주냐|줌|나오나요|나와요|어|어요|을까|을까요|까|까요|내야|내야돼|내야해|내면|필요|필요해|필요해요|필요하나요|필요한가요|필요한지|준비해|준비해야|준비해요|넣어야|넣고|추가|연결|추천|추천해|추천해줘|뽑아|뽑아요|뽑나요|모집|모집해|모집해요|넣어|넣어요|넣나요|봐|봐요|보나요|내|내요|내나요|가|가요|가야|할|한|해|함|하면|하는|되면|끝나|끝나요|열려|열려요)$/;
 /** 알아본 낱말 뒤에 붙는 조사와 끝말 */
 const TAIL =
   /(?:하고\s*싶(?:어요?|은데요?|다)|하려(?:면|고요?|는데요?)|하는데요?|해야\s*(?:되|돼|하|해)(?:나요?|요|지)?|하나요|하면|하는|했는데|인가요?|이에요|예요|에요|이야|이란|이랑|인데요?|은요|는요|나요|까요|신청|접수|일정|학기|날|일|은|는|이|가|을|를|의|에|도|만|로|으로|요|야|음|임|함|해|하|돼|되|지|냐|니|면|따면|따)+$/;
@@ -66,18 +72,35 @@ const every = (id: GrId): Topic["answers"] => ({ bare: id, when: id, amount: id,
 const card = (id: string): Topic["answers"] => ({ ...every(`card:${id}`), when: `date:${id}`, docs: `card:${id}` });
 /** 학사일정은 날짜만 안다. 방법이나 조건을 물으면 모른다 */
 const day = (id: string): Topic["answers"] => ({ bare: `day:${id}`, when: `day:${id}`, can: `day:${id}` });
+/** 어학 시험. 점수 없이 물으면 몇 점부터 얼마인지를 답한다. "토익 언제야?"는 시험 날을 묻는 말이라, 장학금이라고 적었을 때만 신청 기간을 답한다 */
+const lang = (names: string, test: string): readonly Topic[] => [
+  { words: new RegExp(`(?:${names})\\s*(?:점수|성적)?\\s*장학금`), answers: { ...card("mj1"), bare: `lang:${test}`, amount: `lang:${test}`, can: `lang:${test}`, rule: `lang:${test}`, what: `lang:${test}` } },
+  { words: new RegExp(`(?:${names})\\s*(?:점수|성적|급수)?`), answers: { bare: `lang:${test}`, amount: `lang:${test}`, can: `lang:${test}`, rule: `lang:${test}`, what: `lang:${test}` } },
+];
+/** 돈 이야기일 때만 장학금으로 알아듣는 말. "봉사시간 얼마나 채워야 해?"는 아니다 */
+const paid = (words: string, id: GrId): Topic => ({ words: new RegExp(`(?:${words})(?=.*(?:돈|장학금|만\\s*원|(?:뭐|얼마나?)\\s*(?:줘|주|줌|준|받)))`), answers: { amount: id, can: id, what: id, bare: id } });
 const page = (id: string): Topic["answers"] => ({ bare: `page:${id}`, where: `page:${id}`, how: `page:${id}`, what: `page:${id}` });
 
 /** 먼저 적은 것이 먼저다. 긴 이름을 앞에 둔다(국가근로 → 국가장학금) */
 const TOPICS: readonly Topic[] = [
-  // 장학금
-  { words: /국가\s*근로\s*(?:장학금)?|국근|교내\s*근로|교외\s*근로/, answers: card("natwork") },
+  // 장학금. 그냥 "근로"는 국가근로다
+  { words: /국가\s*근로\s*(?:장학금)?|국근|교내\s*근로|교외\s*근로|(?<![가-힣])(?<!행정\s*)근로(?!\s*(?:장려|소득|계약|기준|복지|자(?![가-힣])))\s*(?:장학금|장학생)?/, answers: card("natwork") },
   { words: /다자녀\s*(?:국가)?\s*(?:장학금)?/, answers: card("nat3") },
   { words: /국가\s*우수\s*장학금|이공계\s*(?:국가)?\s*장학금|인문\s*100년\s*(?:장학금)?/, answers: card("natbest") },
   // 서류를 내는 날은 신청 마감과 다르다. "서류 뭐 내?"는 날짜가 아니라 서류 이름을 묻는 것이다
   { words: /가구원\s*(?:정보\s*제공\s*)?동의|(?:국가\s*장학금|국장)\s*서류[는은]?\s*(?:제출|(?=.*(?:언제|까지|기간|며칠|마감)))/, answers: day("consent") },
   { words: /국가\s*장학금\s*(?:1\s*차|1\s*유형|Ⅰ\s*유형)?|국장\s*(?:1\s*차)?/, answers: card("nat1") },
-  { words: /미래\s*잡끼\s*(?:장학금)?\s*(?:유형)?\s*(?:Ⅰ|1)\s*(?:유형)?|어학\s*장학금|토익\s*장학금/, answers: card("mj1") },
+  { words: /미래\s*잡끼\s*(?:장학금)?\s*(?:유형)?\s*(?:Ⅰ|1)\s*(?:유형)?|어학\s*장학금/, answers: card("mj1") },
+  // 돈을 보내는 토스와 헷갈리지 않게 "토스로", "토스뱅크"는 뺀다
+  ...lang("토익\\s*스피킹|토스(?=[은는이가도만랑]?(?:$|[^가-힣]))|toeic\\s*speaking", "toeic_speaking_after_2022_06_04"),
+  ...lang("오픽|opic", "opic"),
+  ...lang("토플|toefl", "toefl_ibt"),
+  ...lang("텝스|teps", "new_teps"),
+  ...lang("jlpt|일본어\\s*능력\\s*시험", "jlpt"),
+  ...lang("jpt", "jpt"),
+  ...lang("hsk", "hsk"),
+  ...lang("한자\\s*(?:자격증|급수|시험)", "hanja"),
+  ...lang("토익|toeic", "toeic"),
   { words: /미래\s*잡끼\s*(?:장학금)?\s*(?:유형)?\s*(?:Ⅱ|2)\s*(?:유형)?/, answers: card("mj2") },
   { words: /미래\s*잡끼\s*(?:장학금)?|잡끼/, answers: { ...every("mirae"), docs: "card:mj1" } },
   { words: /성적\s*우수\s*(?:장학금)?|진성애\s*장학금|성적\s*장학금/, answers: card("cmerit") },
@@ -85,6 +108,10 @@ const TOPICS: readonly Topic[] = [
   { words: /다솜\s*(?:장학금)?/, answers: card("cneed") },
   { words: /행정\s*근로\s*(?:장학금)?/, answers: card("cwork") },
   { words: /사회\s*봉사\s*장학금|봉사\s*장학금/, answers: card("cserve") },
+  paid("봉사\\s*(?:활동|시간)?\\s*(?:많이\\s*)?(?:하면|해도)?", "card:cserve"),
+  paid("성적\\s*이?\\s*(?:오르|올리|올라)[가-힣]*", "card:cimprove"),
+  paid("성적\\s*이?\\s*(?:좋|잘\\s*나오)[가-힣]*|과탑[가-힣]*|과\\s*수석[가-힣]*|(?:학과|과)\\s*1\\s*등[가-힣]*", "card:cmerit"),
+  paid("비교과\\s*(?:활동|포인트)?\\s*(?:많이\\s*)?(?:하면|해도)?", "plus"),
   { words: /가족\s*장학금|형제\s*(?:자매)?\s*장학금/, answers: card("csib") },
   { words: /보훈\s*(?:대상자)?\s*(?:자녀)?\s*(?:장학금|교육\s*지원)/, answers: card("vet") },
   { words: /장애\s*(?:인|학생|대학생)?\s*장학금/, answers: card("dis") },
@@ -94,6 +121,7 @@ const TOPICS: readonly Topic[] = [
   { words: /근로\s*장려금|장려금/, answers: { bare: "tax", when: "tax", where: "tax", what: "tax" } },
   // 학사일정
   { words: /성적\s*(?:공시|확인|정정|이의\s*신청)\s*(?:기간)?/, answers: day("grade") },
+  { words: /성적(?!\s*(?:장학|우수|향상|증명))/, answers: { when: "day:grade" } },
   { words: /소망\s*가방|예비\s*수강\s*신청/, answers: day("wish") },
   { words: /수강\s*정정|정정\s*기간/, answers: day("adjust") },
   { words: /수강\s*신청|수신/, answers: day("register") },
@@ -106,14 +134,15 @@ const TOPICS: readonly Topic[] = [
   { words: /기숙사|긱사/, answers: { when: "day:dorm" } },
   { words: /학사\s*일정|학교\s*일정/, answers: every("academic") },
   // 모아 보기
-  { words: /(?:몇\s*학점|학점)\s*(?:이|을|은)?\s*(?:더|나|이나)?\s*(?:남|채워|들어야)\S*|남은\s*학점|졸업\s*까지\s*(?:얼마나|몇\s*학점)?\s*(?:남\S*)?/, answers: every("credits") },
-  { words: /(?:내가|나한테|나에게|제가|저한테)?\s*(?:받을\s*수\s*있는|받을\s*만한|받을|맞는|해당되는|신청할\s*수\s*있는|신청할\s*만한)\s*(?:교내\s*|교외\s*)?(?:장학금|지원금)|장학금\s*(?:추천|찾아|골라)\S*|장학금\s*뭐\s*(?:있|받)\S*/, answers: every("scholarships") },
+  { words: /(?:몇\s*학점|학점)\s*(?:이|을|은)?\s*(?:더|나|이나|몇\s*(?:개|점)?|얼마나?)?\s*(?:남|채워|들어야)\S*|남은\s*학점|졸업\s*까지\s*(?:얼마나|몇\s*학점)?\s*(?:남\S*)?/, answers: every("credits") },
+  { words: /(?:내가|나한테|나에게|제가|저한테)?\s*(?:받을\s*수\s*있는|받을\s*만한|받을|맞는|해당되는|신청할\s*수\s*있는|신청할\s*만한)\s*(?:교내\s*|교외\s*)?(?:장학금|지원금)|장학금\s*(?:추천|찾아|골라)\S*|장학금\s*뭐\s*(?:있|받)\S*|^(?:나|난|내가|저)?\s*뭐\s*(?:받을\s*수\s*(?:있|잇)|받[을아나])\S*|^(?:나|난|나도|내가|저|저는|저도|제가)\s*(?:돈|장학금|지원금)\s*(?:좀|도)?\s*(?:받을\s*수\s*(?:있|잇)|나와|나오|줘|주|줌|줄)\S*/, answers: every("scholarships") },
   {
-    words: /(?:이번\s*주|이번\s*달|오늘|내일|곧|다가오는|임박한?)\s*(?:에|까지)?\s*(?:마감\S*|끝나는\s*\S*|할\s*일|해야\s*할\s*(?:일|거|것)|일정|뭐\s*(?:챙겨|해야|내야|신청해야)\S*(?:\s*(?:돼|되|하|해)\S*)?)\s*(?:장학금|것|거)?|마감\s*(?:임박|되는\s*(?:거|것)|되는\s*장학금)/,
+    words: /(?:이번\s*주|이번\s*달|오늘|내일|곧|다가오는|임박한?)\s*(?:에|까지)?\s*(?:마감\S*|끝나는\s*\S*|할\s*일|해야\s*할\s*(?:일|거|것)|일정|뭐\s*(?:챙겨|해야|내야|신청해야)\S*(?:\s*(?:돼|되|하|해)\S*)?)\s*(?:장학금|것|거)?|마감\s*(?:임박|되는\s*(?:거|것)|되는\s*장학금)|^(?:나|난|저|지금|이제|요즘)?\s*(?:뭐|뭘)\s*(?:해야|챙겨야|신청해야)\S*(?:\s*(?:돼|되|하|해)\S*)?$/,
     answers: every("deadlines"),
   },
   { words: /자격증\s*(?:장학금|추천|따면\s*(?:돈|장학금))?/, answers: every("certs") },
   { words: /(?:kgu|케이지유)\s*(?:\+|플러스)?\s*(?:포인트)?\s*(?:장학금)?|포인트\s*장학금/, answers: every("plus") },
+  { words: /포인트/, answers: { bare: "plus", amount: "plus", can: "plus", rule: "plus", what: "plus" } },
   // 이 사이트
   { words: /시간표/, answers: page("timetable") },
   { words: /신청\s*준비함|준비함/, answers: page("prepare") },
@@ -185,11 +214,14 @@ export function readByWords(question: string, catalog: readonly Scholarship[], b
     const hit = words.exec(text);
     return hit ? [{ id: `score:${test}:${(hit[1] ?? "").replace(/\s/g, "").toUpperCase()}` as GrId, word: hit[0] }] : [];
   })[0];
-  // 졸업인증에도 토익을 쓴다. 장학금이나 돈을 물었을 때만 답한다
-  if (scored && /장학금|얼마|돈|금액|줘|주나|받/.test(text) && !/졸업|인증/.test(text)) return { id: scored.id, ask: "amount", near: [] };
+  // 졸업인증에도 토익을 쓴다. 장학금이나 돈을 물었거나, 점수만 적었을 때 답한다
+  if (scored && !/졸업|인증/.test(text) && (/장학금|얼마|돈|금액|줘|주나|받/.test(text) || leftover(text.replace(scored.word, " ")) === 0)) return { id: scored.id, ask: "amount", near: [] };
+
+  // 자격증 이름부터 떼어 낸다. "AT자격시험"의 자격, "회계관리"의 관리 같은 글자를 묻는 말로 읽지 않게 한다
+  const cert = certificatesIn(text);
 
   const found: { readonly topic: Topic; readonly word: string }[] = [];
-  let rest = text;
+  let rest = cert?.rest ?? text;
   for (const topic of [...noticeTopics(catalog), ...TOPICS]) {
     const word = topic.words.exec(rest)?.[0].trim();
     if (!word) continue;
@@ -200,20 +232,22 @@ export function readByWords(question: string, catalog: readonly Scholarship[], b
   const asks: Asked[] = [];
   for (const [ask, words] of ASKS) {
     const next = rest.replace(words, " ");
-    if (next !== rest) asks.push(ask);
+    if (next !== rest && !asks.includes(ask)) asks.push(ask);
     rest = next;
   }
   const asked = asks[0] ?? "what";
   const ask: GrAsk = asked === "rule" ? "can" : asked;
 
-  // 자격증 이름은 목록표에서 찾는다. "장학금"이나 "얼마"를 묻지 않으면 공부 방법을 묻는 것일 수 있다
-  const cert = found.length === 0 || found.every(({ topic }) => topic.answers.bare === "certs") ? certificatesIn(text) : null;
-  if (cert) {
-    const id: GrId = `cert:${cert.found.slice(0, 5).map(({ label }) => label).join("|")}`;
-    const name = new RegExp(cert.word.split("").map((letter) => letter.replace(/[+]/, "\\+")).join("[\\s().·,_-]*"), "i");
-    const others = leftover(rest.replace(name, " ").replace(/장학금|포인트|등급|돈|있으면|나오\S*|나옴/g, " "));
-    const asksMoney = asks.includes("amount") || /장학금|등급|돈/.test(text);
-    return asksMoney && others === 0 ? { id, ask, near: [] } : { id: null, ask, near: [id] };
+  // 자격증으로 받는 것은 미래잡끼 유형Ⅰ이다. 이름만 적었거나 돈, 되는지를 물었으면 금액으로 답한다
+  const named: GrId | null = cert && `cert:${[...(cert.missing ? [cert.missing] : []), ...cert.found.slice(0, 5).map(({ label }) => label)].join("|")}`;
+  if (named && found.every(({ topic }) => topic.answers.bare === "certs" || topic.answers.bare === "mirae" || topic.answers.bare === "card:mj1")) {
+    const id = named;
+    const others = leftover(rest.replace(/장학금|포인트|등급|돈|나오\S*|나옴/g, " "));
+    const aboutMoney = /장학금|등급|돈|잡끼/.test(text);
+    if (others > 0) return { id: null, ask, near: [id] };
+    if (asks.every((one) => one === "amount" || one === "can" || one === "what")) return { id, ask, near: [] };
+    // "정처기 장학금 언제 신청해?"는 신청을, "정처기 어떻게 따?"는 공부를 묻는 말이다
+    return aboutMoney ? { id: asked === "when" ? "date:mj1" : "card:mj1", ask, near: [id] } : { id: null, ask, near: [id] };
   }
 
   const [first] = found;
@@ -222,10 +256,12 @@ export function readByWords(question: string, catalog: readonly Scholarship[], b
     const id = bare && before ? sameThing(before, asked, asks) : null;
     return { id, ask: id?.startsWith("day:") ? "when" : ask, near: [], vague: bare && id === null };
   }
-  const near = [...new Set(found.flatMap(({ topic }) => topic.answers[asked] ?? topic.answers.bare ?? Object.values(topic.answers)[0] ?? []))].slice(0, 3);
+  const near = [...new Set([...(named ? [named] : []), ...found.flatMap(({ topic }) => topic.answers[asked] ?? topic.answers.bare ?? Object.values(topic.answers)[0] ?? [])])].slice(0, 3);
   // "국가근로 서류 언제까지 내?"에 신청 마감일을 답하면 틀린다
   const mixed = asks.includes("docs") && asks.includes("when");
-  const id = mixed ? null : (first.topic.answers[asks.length > 0 ? asked : "bare"] ?? null);
+  const direct = mixed ? null : (first.topic.answers[asks.length > 0 ? asked : "bare"] ?? null);
+  // "전과 돼?"는 조건을 묻는 말이다. 날짜로 답할 수 있는 것은 "지금 돼?"뿐이다
+  const id = direct?.startsWith("day:") && asked === "can" && !/지금|아직|이번|오늘|벌써/.test(text) ? null : direct;
   // 두 가지를 함께 물었거나(국장이랑 근로 같이 돼?) 못 알아본 말이 남았으면 확실하지 않다
   return { id: found.length === 1 && asks.length <= 2 && leftover(rest) === 0 ? id : null, ask, near };
 }

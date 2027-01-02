@@ -27,17 +27,18 @@ const FOR_ANYONE = ["한국사능력검정시험 1급", "한국사능력검정�
 /** 몇 해씩 준비하는 전문 자격. 장학금 때문에 따는 것이 아니라 뒤에 둔다 */
 const PROFESSIONAL = /공인회계사|세무사|감정평가사|노무사|관세사|손해사정사|경영지도사|가맹거래사/;
 
+const describe = (hit: CertificateMatch, profile: ManagerProfile, graduation: string | null, near: boolean): GuideCert => ({
+  ...hit,
+  points: kguPlusPointRules.certificate_points[hit.grade],
+  graduation,
+  owned: activeCerts(profile).some((mine) => findCertificate(mine)?.label === hit.label),
+  near,
+});
+
 function toGuide(name: string, profile: ManagerProfile, graduation: string | null, near: boolean): GuideCert | null {
   const hit = findCertificate(name);
   // 목록표 글자가 오타로 보이는 칸(승강기가사 등)은 권하지 않는다
-  if (!hit || hit.needsCheck) return null;
-  return {
-    ...hit,
-    points: kguPlusPointRules.certificate_points[hit.grade],
-    graduation,
-    owned: activeCerts(profile).some((mine) => findCertificate(mine)?.label === hit.label),
-    near,
-  };
+  return hit && !hit.needsCheck ? describe(hit, profile, graduation, near) : null;
 }
 
 /** 학과 졸업요건에 적힌 자격증과 그 쓰임. 복수전공 학과도 본다 */
@@ -92,6 +93,12 @@ export function pickCertificates(profile: ManagerProfile, limit: number): GuideC
 export function certificatesForAnyone(profile: ManagerProfile): GuideCert[] {
   const uses = graduationUses(profile);
   return FOR_ANYONE.flatMap((name) => toGuide(name, profile, uses.get(name) ?? null, false) ?? []);
+}
+
+/** 이름을 대고 물은 자격증. 권하는 것이 아니라서 확인이 필요한 칸도 뺀 것 없이 보여 준다 */
+export function certificatesNamed(found: readonly CertificateMatch[], profile: ManagerProfile): GuideCert[] {
+  const uses = graduationUses(profile);
+  return found.map((hit) => describe(hit, profile, uses.get(hit.label) ?? null, false));
 }
 
 /** 내 자격증 중 학과 졸업요건에 쓰이는 것. 예: 전산세무 1급 → 졸업논문 면제 */
