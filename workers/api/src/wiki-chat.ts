@@ -98,6 +98,25 @@ const todayText = (nowMs: number): string => {
   return `${today.slice(0, 4)}년 ${koreanDate(today)}`;
 };
 
+/** Solar는 보통 1초쯤이지만 여섯 번에 한 번은 5초가 걸렸다(2027-01-03) */
+const SLOW_MS = 2_500;
+
+/** 늦으면 똑같이 한 번 더 묻고 먼저 온 답을 쓴다. 늦기 전에 난 실패는 그대로 알린다 */
+export async function askTwiceIfSlow<T>(run: () => Promise<T>, slowMs: number = SLOW_MS): Promise<T> {
+  const first = run();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<"slow">((resolve) => {
+    timer = setTimeout(() => resolve("slow"), slowMs);
+  });
+  try {
+    const early = await Promise.race([first.then((value) => ({ value })), slow]);
+    if (early !== "slow") return early.value;
+  } finally {
+    clearTimeout(timer);
+  }
+  return Promise.any([first, run()]).catch(() => first);
+}
+
 export function buildChatPrompt(
   question: string,
   pieces: readonly WikiPiece[],
@@ -209,10 +228,8 @@ export async function answerFromTopics(
   for (const model of ai && given.length > 0 ? buildGeminiModelPlan(ai) : []) {
     if (!ai || !jev || skipped.has(model)) continue;
     try {
-      const json = await requestGeminiJson(model, ai.apiKey, buildChatPrompt(asked, given, nowMs, feedback), AI_CHAT_ANSWER_JSON_SCHEMA, 0, fetchFn, {
-        timeoutMs: AI_TIMEOUT_MS,
-        reasoningEffort: CHAT_EFFORT,
-      });
+      const prompt = buildChatPrompt(asked, given, nowMs, feedback);
+      const json = await askTwiceIfSlow(() => requestGeminiJson(model, ai.apiKey, prompt, AI_CHAT_ANSWER_JSON_SCHEMA, 0, fetchFn, { timeoutMs: AI_TIMEOUT_MS, reasoningEffort: CHAT_EFFORT }));
       const parsed = aiChatAnswerSchema.safeParse(json);
       if (!parsed.success) throw new AttemptError("schema", summarizeIssues(parsed.error));
       const { answer } = parsed.data;

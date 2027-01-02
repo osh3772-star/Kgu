@@ -6,7 +6,7 @@ import { wikiChatReplySchema, type WikiPiece, type WikiTopic } from "@kgu/shared
 import { resetRateLimitsForTests } from "./guard.ts";
 import worker, { type Env } from "./index.ts";
 import { decisionReply, FAKE_DECISION } from "./decision-fake.ts";
-import { answerFromWiki, buildChatPrompt, loadWikiDrafts } from "./wiki-chat.ts";
+import { askTwiceIfSlow, answerFromWiki, buildChatPrompt, loadWikiDrafts } from "./wiki-chat.ts";
 
 const NOW = Date.parse("2027-01-01T03:00:00Z");
 const TOKEN = "owner-token-for-tests";
@@ -205,4 +205,18 @@ test("자료를 못 읽거나 모양이 다르면 지어내지 않고 오류를 
   assert.equal(await loadWikiDrafts(ENV, NOW, (async () => Response.json([{ slug: "x" }])) as typeof fetch), null);
   t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 500 }));
   assert.equal((await worker.fetch(post({ question: "통금 언제야" }), ENV, ctx)).status, 502);
+});
+
+test("글 쓰는 AI가 늦으면 한 번 더 묻고 먼저 온 답을 쓴다", async () => {
+  const after = (ms: number, value: string, fail = false) => new Promise<string>((resolve, reject) => setTimeout(() => (fail ? reject(new Error(value)) : resolve(value)), ms));
+  const run = async (plans: readonly (() => Promise<string>)[]) => {
+    let calls = 0;
+    const said = await askTwiceIfSlow(() => (plans[calls++] ?? assert.fail)(), 20).catch((error: unknown) => `실패:${(error as Error).message}`);
+    return [said, calls];
+  };
+  assert.deepEqual(await run([() => after(1, "첫째")]), ["첫째", 1]);
+  assert.deepEqual(await run([() => after(1, "거절", true)]), ["실패:거절", 1]);
+  assert.deepEqual(await run([() => after(200, "첫째"), () => after(1, "둘째")]), ["둘째", 2]);
+  assert.deepEqual(await run([() => after(60, "첫째"), () => after(1, "둘째", true)]), ["첫째", 2]);
+  assert.deepEqual(await run([() => after(60, "첫째", true), () => after(1, "둘째", true)]), ["실패:첫째", 2]);
 });
