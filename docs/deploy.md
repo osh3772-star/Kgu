@@ -2,6 +2,17 @@
 
 이 문서는 뼈대 단계에서 **로컬로 확인한 것**과 **실제 계정·기기가 있어야 확인할 수 있는 것**을 구분해 둡니다. 비밀값은 저장소에 넣지 않고, 각 플랫폼의 시크릿 저장소에만 넣습니다.
 
+## 자동 배포
+
+**main에 합치면 저절로 올라간다.** CI가 윈도우와 리눅스에서 통과하면 `.github/workflows/deploy.yml`이 서버(`kgu-api`), 웹(`kgu-calendar`), 웹의 두 번째 주소(`team03-app`)를 차례로 올리고, 학생이 받는 것이 방금 올린 것인지 확인한다. 실패하면 GitHub가 메일을 보낸다.
+
+- **손으로 배포하지 않는다.** 합치지 않은 것을 손으로 올리면 다음에 누가 합칠 때 사라진다. 급하면 GitHub의 Actions → Deploy → Run workflow로 지금 main을 다시 올린다.
+- **DB 구조를 바꿨으면 DB가 먼저다.** `supabase/migrations`에 새 파일이 있는데 `supabase/applied.txt`가 그 이름이 아니면 아무것도 올리지 않고 멈춘다. 운영 DB에 적용한 뒤 `applied.txt`를 고쳐 합친다.
+- **되돌리기:** 잘못된 PR을 GitHub에서 Revert해서 합친다. 그보다 급하면 Cloudflare 화면에서 이전 버전으로 되돌린다(Workers는 Deployments, Pages는 그 배포의 Rollback).
+- **앱은 따로 올린다.** 깔린 앱에 보내는 것은 `pnpm --filter @kgu/mobile update:publish`다(`docs/app-plan.md`).
+- **접근 키:** Cloudflare의 계정 키 `GitHub 자동 배포`. 권한은 Workers Scripts 편집과 Cloudflare Pages 편집 둘뿐이다. GitHub의 `production` 환경에만 있고 main에서만 쓸 수 있다. 새거나 끝날 때가 되면 Cloudflare에서 지우고 새로 만들어 `gh secret set CLOUDFLARE_API_TOKEN --env production`으로 넣는다.
+- 서버를 올릴 수 있는 키는 서버가 가진 권한을 모두 쓸 수 있는 것과 같다. main에 합칠 수 있는 사람을 늘릴 때 이것을 먼저 생각한다.
+
 ## 웹 정적 사이트
 
 로컬에서 확인한 명령:

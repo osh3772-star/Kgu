@@ -1,0 +1,88 @@
+# main에 합치고 CI가 통과하면 서버와 웹을 운영에 올린다. 손으로 돌리면(workflow_dispatch) 지금 main을 다시 올린다.
+# 접근 키는 production 환경에만 있고, 그 환경은 main에서만 쓸 수 있다. 뜻과 되돌리는 법은 docs/deploy.md의 "자동 배포"
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 올리는 도중에 끊기면 서버와 웹이 어긋난다. 하나씩 끝까지 한다
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy
+    # 다른 사람이 연 PR의 CI가 끝났을 때도 이 작업이 불린다. main에 들어간 것(push)만 올린다
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://kgu-calendar.pages.dev
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      CI: "1"
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+
+      # 그새 더 새것이 합쳐졌으면 그것의 차례에 맡긴다. 늦게 끝난 옛것이 새것을 덮지 않게 한다
+      - id: newest
+        run: |
+          LATEST=$(git ls-remote "https://github.com/${{ github.repository }}" refs/heads/main | cut -f1)
+          if [ "$LATEST" = "$SHA" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"; else echo "::notice::더 새것이 있어 올리지 않는다"; fi
+
+      - if: steps.newest.outputs.yes
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: { version: 12.29.0, run_install: false }
+      - if: steps.newest.outputs.yes
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22.19.0, cache: pnpm }
+      - if: steps.newest.outputs.yes
+        run: pnpm install --frozen-lockfile
+
+      # 학생의 브라우저에 그대로 나가는 공개 값이다. 비밀값은 여기에 적지 않는다
+      - if: steps.newest.outputs.yes
+        run: pnpm export:web
+        env:
+          EXPO_PUBLIC_API_URL: https://kgu-api.team03click.workers.dev
+          EXPO_PUBLIC_KOSAF_URL: https://kgu-api.team03click.workers.dev/api/kosaf
+          EXPO_PUBLIC_SUPABASE_URL: https://uhzohngjekjalqamzodv.supabase.co
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_DasXIAs7Y5N9t1gSMFRDug_f4Pdn6pn
+
+      - if: steps.newest.outputs.yes
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON workers/api/scripts/before-deploy.mts
+
+      # 웹이 새 서버의 답을 기다리는 일이 많아 서버를 먼저 올린다. 접근 키는 올리는 단계에만 준다
+      - if: steps.newest.outputs.yes
+        name: Deploy the API
+        working-directory: workers/api
+        run: pnpm exec wrangler deploy --message "$SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - if: steps.newest.outputs.yes
+        name: Deploy the website
+        working-directory: workers/api
+        run: |
+          pnpm exec wrangler pages deploy ../../apps/app/dist-web --project-name kgu-calendar --branch main --commit-hash "$SHA" --commit-message "${SHA:0:7}"
+          pnpm exec wrangler deploy --config ../../apps/app/wrangler.team03.jsonc --message "$SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - if: steps.newest.outputs.yes
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON workers/api/scripts/after-deploy.mts

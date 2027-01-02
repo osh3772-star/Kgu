@@ -1,0 +1,6 @@
+{
+  // 구글 로그인 심사에 적어 낸 홈페이지 주소. kgu-calendar와 같은 웹을 그대로 내준다
+  "name": "team03-app",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "dist-web", "html_handling": "auto-trailing-slash", "not_found_handling": "404-page" }
+}
