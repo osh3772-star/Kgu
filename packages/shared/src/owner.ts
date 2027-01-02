@@ -86,6 +86,8 @@ export const ownerOverviewSchema = z.object({
   recentAudit: z.array(auditEntrySchema),
   /** 아래 셋은 읽지 못하면 null. 하나가 막혀도 나머지 현황은 보여 준다 */
   newInquiries: z.number().nullable(),
+  /** 처리하지 않은 챗봇의 "틀렸어요". 이 칸이 없던 서버의 답도 읽는다 */
+  newChatFlags: z.number().nullable().optional(),
   jobs: z.object({ draft: z.number(), verified: z.number() }).nullable(),
   aiUsage: aiUsageSchema.nullable(),
   configuredKeys: z.array(z.string()),

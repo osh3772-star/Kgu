@@ -7,7 +7,7 @@
  * 날짜·금액·자격·학점은 다른 화면이 쓰는 데이터와 함수에서만 꺼낸다. 그래서 챗봇만 다른 말을 하지 않고,
  * AI는 무엇을 묻는지만 고르므로 숫자를 지어낼 자리가 없다. 설계와 시험 질문은 docs/giryongi.md에 있다.
  */
-import type { ChatChoice } from "@kgu/shared";
+import { CHAT_ANSWER_ID, type ChatChoice, type ChatFlagRequest } from "@kgu/shared";
 
 import { easyExplanationFor } from "../content/easy-explanations.ts";
 import { FIXED_DATES, GRADUATION_SOURCE_URL, HOMETAX_URL, type FixedDate } from "../content/zip.ts";
@@ -719,6 +719,17 @@ export function labelOf(id: GrId, ctx: GrContext): string {
   if (kind === "page") return PAGES[rest as GrPage]?.label ?? "화면 안내";
   if (kind === "score") return "어학 점수 장학금";
   return rest.split("|")[0] ?? "자격증";
+}
+
+/**
+ * "틀렸어요"를 눌렀을 때 보낼 이름. 학생이 적은 것(어학 점수, 직접 더한 장학금)은 빼고, 인사처럼 틀릴 것이 없는 답은 null이다.
+ */
+export function flagTarget(id: GrId, ask: GrAsk, ctx: GrContext): Pick<ChatFlagRequest, "answer" | "ask"> | null {
+  if (id === "hello" || id === "who" || id === "thanks") return null;
+  const [kind = "", rest = ""] = id.split(/:(.*)/s);
+  if (kind === "card" || kind === "date") return ctx.catalog.some((card) => card.id === rest && !card.custom) ? { answer: id, ask: kind === "date" ? "when" : ask } : null;
+  if (kind === "score") return { answer: `score:${rest.split(":")[0]}` };
+  return CHAT_ANSWER_ID.test(id) ? { answer: id } : kind === "cert" ? { answer: "certs" } : null;
 }
 
 /** 첫 화면의 질문 옆에 미리 보여 주는 값. 모르면 빈칸 */

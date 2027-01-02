@@ -20,13 +20,13 @@ function TodoCard({
   todos,
   state,
   onReload,
-  onInquiries,
+  onGo,
 }: {
   readonly todos: readonly DevTodo[];
   /** unknown: 불러오지 못해 괜찮은지 알 수 없다 */
   readonly state: "loading" | "ready" | "unknown";
   readonly onReload: () => void;
-  readonly onInquiries: () => void;
+  readonly onGo: (tab: "inquiries" | "chat") => void;
 }) {
   const quiet = { loading: "확인하는 중이에요", ready: "확인할 것이 없어요", unknown: "상태를 확인하지 못했어요" }[state];
   return (
@@ -44,9 +44,9 @@ function TodoCard({
               <span className={`tag ${todo.tone}`}>{todo.tone === "no" ? "멈춤" : "확인"}</span>
               <b>{todo.title}</b>
               <span className="meta small">{todo.detail}</span>
-              {todo.go === "inquiries" ? (
-                <button type="button" className="btn sm" onClick={onInquiries}>
-                  문의함
+              {todo.go === "inquiries" || todo.go === "chat" ? (
+                <button type="button" className="btn sm" onClick={() => onGo(todo.go === "chat" ? "chat" : "inquiries")}>
+                  {todo.go === "chat" ? "챗봇" : "문의함"}
                 </button>
               ) : todo.go === "admin" ? (
                 <NavLink href="/admin" className="btn sm">
@@ -135,7 +135,7 @@ export function DevConsole() {
   const stats = visits.kind === "ok" && visits.stats.month.people > 0 ? visits.stats : null;
   const tabs: readonly { readonly key: DevTab; readonly label: string; readonly badge?: number | null }[] = [
     { key: "home", label: "대시보드" },
-    { key: "chat", label: "챗봇" },
+    { key: "chat", label: "챗봇", badge: overview?.newChatFlags },
     { key: "system", label: "시스템" },
     { key: "inquiries", label: "문의함", badge: overview?.newInquiries },
     { key: "manage", label: "계정·출처" },
@@ -165,14 +165,14 @@ export function DevConsole() {
               todos={buildDevTodos(overview, feeds, Date.now(), backups)}
               state={loading ? "loading" : overview && feeds && backups ? "ready" : "unknown"}
               onReload={() => void reload()}
-              onInquiries={() => setTab("inquiries")}
+              onGo={setTab}
             />
             {stats ? <PeopleCard stats={stats} /> : null}
           </div>
         </section>
       ) : null}
 
-      {tab === "chat" ? <DevChat api={api} /> : null}
+      {tab === "chat" ? <DevChat api={api} onNotice={setNotice} onChanged={() => void loadOverview()} /> : null}
 
       {tab === "system" ? (
         <DevSystem

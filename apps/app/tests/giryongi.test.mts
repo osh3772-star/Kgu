@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { maskPersonal, soundsUrgent } from "@kgu/shared";
+import { chatFlagRequestSchema, maskPersonal, soundsUrgent } from "@kgu/shared";
 
 import { createDemoStudentProfile } from "../src/content/demo-student.ts";
 import { SCHOLARSHIP_CATALOG } from "../src/content/scholarship-catalog.ts";
@@ -18,6 +18,7 @@ import {
   factsForMe,
   failed,
   FIRST_QUESTIONS,
+  flagTarget,
   grContext,
   labelOf,
   limited,
@@ -203,6 +204,25 @@ test("모두에게 같은 안내로 답한 장학금에는 내 조건과 내 금
   assert.deepEqual(factsForMe("card:nat1", DEMO).map(({ label }) => label), ["내 조건", "내 금액"]);
   assert.match(factsForMe("date:nat1", TOP_BRACKET)[0]?.value ?? "", /조건이 안 맞아요/);
   assert.deepEqual([factsForMe("card:nat1", NEW), factsForMe("day:register", DEMO), factsForMe("card:nope", DEMO)], [[], [], []]);
+});
+
+test("틀렸어요에는 어떤 안내였는지만 담고, 학생이 적은 것은 빼고 보낸다", () => {
+  assert.deepEqual(flagTarget("day:transfer", "when", NEW), { answer: "day:transfer" });
+  assert.deepEqual(flagTarget("card:nat1", "amount", NEW), { answer: "card:nat1", ask: "amount" });
+  assert.deepEqual(flagTarget("date:nat1", "what", NEW), { answer: "date:nat1", ask: "when" });
+  // 어학 점수는 학생의 것이다
+  assert.deepEqual(flagTarget("score:toeic:820", "amount", NEW), { answer: "score:toeic" });
+  for (const id of ["hello", "who", "thanks", "card:my-own"] as const) assert.equal(flagTarget(id, "what", NEW), null, id);
+  const mine = context(createDemoStudentProfile());
+  const custom = { ...mine, catalog: [...mine.catalog, { ...mine.catalog[0]!, id: "custom_1", name: "우리 동네 장학금", custom: true }] };
+  assert.equal(flagTarget("card:custom_1", "what", custom), null);
+  // 답할 수 있는 것은 모두 서버와 DB가 받는 모양이다
+  const ids: GrId[] = [...choicesOf(DEMO).map(({ id }) => id as GrId), ...(ask("정처기 따면 얼마야?")?.id ? [ask("정처기 따면 얼마야?")!.id] : []), ...(ask("컴활 따면 얼마야?")?.id ? [ask("컴활 따면 얼마야?")!.id] : [])];
+  for (const id of ids) {
+    const flag = flagTarget(id, "what", DEMO);
+    if (id === "who") continue;
+    assert.ok(flag && chatFlagRequestSchema.safeParse({ ...flag, reason: "other" }).success, id);
+  }
 });
 
 test("첫 답은 물은 것만 말하고, 나머지는 이어서 묻는 단추로 둔다", () => {

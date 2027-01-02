@@ -17,6 +17,7 @@ import {
 
 import { notConfigured, unavailable, UUID_PATTERN, type OpsResult } from "./admin-ops.ts";
 import { kstDateStr, NOTICE_COPY_BUCKET_PREFIX, readAiBudgetLimits, TIMETABLE_BUCKET_PREFIX, type AiBudgetEnv } from "./ai-budget.ts";
+import { countChatFlags } from "./chat-flags.ts";
 import { readJevConfig } from "./jev.ts";
 import { fetchJobAlio, JOB_ALIO_SHOW_FIRST_MS, type RunLater } from "./job-alio.ts";
 import { fetchSaraminJobs } from "./job-saramin.ts";
@@ -181,15 +182,17 @@ export async function getSystemStatus(
   env: OwnerOpsEnv,
   fetchFn: typeof fetch = fetch,
   nowMs: number = Date.now(),
-): Promise<Pick<OwnerOverview, "newInquiries" | "jobs" | "aiUsage" | "configuredKeys">> {
-  const [inquiries, jobs, aiUsage] = await Promise.all([
+): Promise<Pick<OwnerOverview, "newInquiries" | "newChatFlags" | "jobs" | "aiUsage" | "configuredKeys">> {
+  const [inquiries, newChatFlags, jobs, aiUsage] = await Promise.all([
     // 개수만 필요하니 문의 내용과 메일은 읽지 않는다
     queryRows(env, "inquiries?select=id&status=eq.new&limit=1", idRowsSchema, fetchFn, { prefer: "count=exact" }),
+    countChatFlags(env, fetchFn),
     createJobStore(env, fetchFn)?.list("all").catch(() => null) ?? null,
     readAiUsage(env, fetchFn, nowMs),
   ]);
   return {
     newInquiries: inquiries?.total ?? null,
+    newChatFlags,
     jobs: jobs && {
       draft: jobs.filter((job) => job.status === "draft").length,
       verified: jobs.filter((job) => job.status === "verified").length,

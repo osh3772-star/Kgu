@@ -23,6 +23,8 @@ after(async () => {
 });
 beforeEach(() => {
   server.chats.length = 0;
+  server.flags.length = 0;
+  server.down = false;
   server.chat = () => ({ status: 200, body: { kind: "none", near: [], worried: false } });
 });
 
@@ -115,6 +117,68 @@ test("학교생활은 모두에게 같은 안내로, 장학금은 내 조건과 
   // 이어서 물으면 그 장학금으로 답하고, 내 정보로 본 답이라고 알린다
   await type(page, "그럼 얼마야?");
   assert.match(await said(page), /내 정보에 맞춘 답.*연 440만원/s);
+});
+
+test("틀렸어요를 누르면 어떤 안내였는지와 까닭만 나가고, 질문과 로그인 정보는 나가지 않는다", async () => {
+  const page = await openPanel("/recommend", [1213, 700], "chat-3");
+  const press = (label: string): Promise<void> => page.run(`[...${LAST}.querySelectorAll('button')].find((e) => T(e) === ${JSON.stringify(label)}).click(); await wait()`);
+  const has = (label: string): Promise<boolean> => page.run(`return [...${LAST}.querySelectorAll('button')].some((e) => T(e) === ${JSON.stringify(label)})`);
+
+  await type(page, "전과 신청 언제까지야?");
+  await press("틀렸어요");
+  // 한 번 더 고르기 전에는 나가지 않고, 취소하면 그대로다
+  await press("취소");
+  assert.deepEqual([server.flags.length, await has("틀렸어요")], [0, true]);
+  await press("틀렸어요");
+  await press("날짜나 시간");
+  await page.until(`T(${LAST}).includes('알려 줘서 고마워요')`);
+  assert.deepEqual(server.flags.map(({ body, signed }) => [JSON.parse(body), signed]), [[{ answer: "day:transfer", reason: "date" }, false]]);
+  assert.equal(await has("틀렸어요"), false);
+
+  const id = "11111111-1111-4111-8111-111111111111";
+  server.chat = () => ({
+    status: 200,
+    body: { kind: "wiki", written: true, text: "20시 30분까지예요.", missing: null, choice: null, worried: false, pieces: [{ id, slug: "campus/food", title: "학생식당", appliesTo: "재학생", role: "answer", heading: null, body: "글", status: "verified", expiresOn: null, sources: [{ kind: "official", title: "안내", url: "https://notice.example/food", seen: "original", checkedOn: "2027-01-02" }], quotes: [] }] },
+  });
+  await type(page, "비밀스러운 질문인데 밥 언제까지 줘");
+  await page.run("button('AI에 보내기').click()");
+  await page.until(`T(${LAST}).includes('20시 30분까지')`);
+  server.down = true;
+  await press("틀렸어요");
+  await press("물은 것과 달라요");
+  await page.until(`T(${LAST}).includes('보내지 못했어요')`);
+  server.down = false;
+  await press("물은 것과 달라요");
+  await page.until(`T(${LAST}).includes('알려 줘서 고마워요')`);
+  assert.deepEqual(JSON.parse(server.flags.at(-1)?.body ?? "{}"), { blocks: [id], written: true, reason: "off" });
+  assert.ok(!server.flags.some(({ body, signed }) => signed || body.includes("비밀")));
+
+  // 모른다고 한 답, 인사, 위급할 때의 안내에는 붙지 않는다
+  server.chat = () => ({ status: 200, body: { kind: "none", near: [], worried: false } });
+  for (const question of ["총학생회장 누구야", "안녕", "죽고 싶어"]) {
+    await type(page, question);
+    assert.equal(await has("틀렸어요"), false, question);
+  }
+});
+
+test("총괄은 틀렸다는 답을 원문과 함께 보고, 학생에게 숨기거나 확인했다고 닫는다", async () => {
+  const page = await (await browser.device()).open("/dev", "owner-2");
+  await page.until("button('챗봇')");
+  await page.run("button('챗봇').click()");
+  await page.until("T(document.querySelector('#chat-flags-title')).includes('2가지')");
+  const cards = (): Promise<string[]> => page.run("return [...document.querySelectorAll('[aria-labelledby=chat-flags-title] article')].map((e) => T(e).replace(/\\u2060/g, ''))");
+  const [food = "", transfer = ""] = await cards();
+  assert.match(food, /3번.*날짜·시간 2.*금액 1.*학생식당 시간과 메뉴 › 수원 식당.*07:30~20:30.*편의시설 안내.*그중 1번은 AI가/s);
+  assert.match(transfer, /1번.*날짜·시간.*전과 신청.*물은 것: 날짜/s);
+  assert.doesNotMatch(transfer, /숨기기/);
+  const act = (at: number, label: string): Promise<void> => page.run(`[...document.querySelectorAll('[aria-labelledby=chat-flags-title] article')][${at}].querySelectorAll('button').forEach((e) => T(e) === ${JSON.stringify(label)} && e.click()); await wait()`);
+  await act(0, "학생에게 숨기기");
+  await page.until("T(document.querySelector('[aria-labelledby=chat-flags-title] article')).includes('학생에게 숨김')");
+  await act(0, "다시 보이기");
+  await page.until("!T(document.querySelector('[aria-labelledby=chat-flags-title] article')).includes('학생에게 숨김')");
+  await act(0, "확인했어요");
+  await page.until("T(document.querySelector('#chat-flags-title')).includes('1가지')");
+  assert.match((await cards())[0] ?? "", /전과 신청/);
 });
 
 test("민감한 말과 위급한 말은 동의했어도 나가지 않고, 위급할 때는 캐릭터를 거둔다", async () => {

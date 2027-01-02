@@ -1,6 +1,7 @@
 import {
   adminSummarySchema,
   backupListSchema,
+  chatFlagListSchema,
   crawlSourceSummarySchema,
   crawlSummarySchema,
   feedStatusListSchema,
@@ -12,6 +13,8 @@ import {
   youthSyncSchema,
   type AdminSummary,
   type BackupDay,
+  type ChatFlagAction,
+  type ChatFlagItem,
   type CrawlSourceSummary,
   type CrawlSummary,
   type FeedStatus,
@@ -87,6 +90,11 @@ export function createDevApi(
 
     /** 챗봇에 물어본다. 검수 전 글까지 읽으므로 총괄만 부를 수 있다 */
     askWiki: (question: string): Promise<AdminResult<WikiChatReply>> => call(wikiChatReplySchema, "POST", "/api/owner/chat", { question }),
+
+    /** 학생이 "틀렸어요"를 누른 답. 처리하면 남은 것을 돌려준다 */
+    chatFlags: (): Promise<AdminResult<ChatFlagItem[]>> => callIn("flags", chatFlagListSchema.shape.flags, "GET", "/api/owner/chat-flags"),
+    actOnChatFlag: (target: string, action: ChatFlagAction): Promise<AdminResult<ChatFlagItem[]>> =>
+      callIn("flags", chatFlagListSchema.shape.flags, "PATCH", "/api/owner/chat-flags", { target, action }),
 
     addStaff: (email: string, label: string): Promise<AdminResult<AdminSummary>> =>
       callIn("admin", adminSummarySchema, "POST", "/api/owner/admins", {

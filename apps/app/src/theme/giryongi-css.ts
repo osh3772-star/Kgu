@@ -121,6 +121,16 @@ ol.gr-steps{list-style:decimal}
 .gr-for{margin-bottom:-4px;font-size:13px;font-weight:700;color:#215292}
 .gr-for.all{color:#3B516A}
 .gr-made{font-size:13.5px;color:#3B516A}
+/* 답이 틀렸다고 알리는 단추. 눈에 띄지 않게 두되 누르기는 쉽게 */
+.gr-flag{min-height:44px;margin:-8px 0 -6px;padding:0 4px;border:0;background:none;font-size:14px;color:#3B516A;text-decoration:underline;text-decoration-color:#9CCBE3;text-underline-offset:4px}
+.gr-flag:hover{color:#215292;text-decoration-color:currentColor}
+.gr-wrong{display:grid;gap:8px;width:100%;padding:11px 14px;border:1.5px solid #9CCBE3;border-radius:16px;background:#fff}
+.gr-wrong>p:first-child{font-size:15px;font-weight:700}
+.gr-wrong>div{display:flex;flex-wrap:wrap;gap:8px}
+.gr-wrong>div>button:not(.gr-flag){min-height:44px;padding:6px 13px;border:2px solid #215292;border-radius:13px;background:#fff;color:#215292;font-size:15px;font-weight:700}
+.gr-wrong>div>button:not(.gr-flag):hover{background:#EFF6FC}
+.gr-wrong>div>.gr-flag{margin:0}
+.gr-wrong button:disabled{opacity:.6;cursor:default}
 .gr-more{width:100%;border:1.5px solid #9CCBE3;border-radius:16px;background:#fff}
 .gr-more summary{min-height:44px;padding:10px 15px;font-size:15px;font-weight:700;cursor:pointer}
 .gr-more section{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px 15px;border-top:1px solid #D6E6F2;font-size:15px}

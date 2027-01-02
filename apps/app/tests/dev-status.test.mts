@@ -45,6 +45,7 @@ test("학생이 못 쓰는 것을 먼저, 사람이 처리할 것을 그다음�
     ...calm,
     counts: { ...calm.counts, draft: 1, pendingReports: 3 },
     newInquiries: 2,
+    newChatFlags: 3,
     jobs: { draft: 4, verified: 0 },
     aiUsage: { ...calm.aiUsage!, today: 300 },
     configuredKeys: calm.configuredKeys.filter((name) => name !== "RESEND_API_KEY"),
@@ -54,13 +55,14 @@ test("학생이 못 쓰는 것을 먼저, 사람이 처리할 것을 그다음�
     "no:alio",
     "no:ai",
     "warn:inquiries",
+    "warn:chat-flags",
     "warn:reports",
     "warn:drafts",
     "warn:jobs",
     "warn:RESEND_API_KEY",
   ]);
   const go = Object.fromEntries(buildDevTodos(busy, list, NOW).map((todo) => [todo.id, todo.go]));
-  assert.deepEqual([go["inquiries"], go["reports"], go["drafts"], go["jobs"]], ["inquiries", "admin", "admin", "admin"]);
+  assert.deepEqual([go["inquiries"], go["chat-flags"], go["reports"], go["drafts"], go["jobs"]], ["inquiries", "chat", "admin", "admin", "admin"]);
 });
 
 test("AI 사용량은 한도의 80%부터 알리고, 다 쓰면 멈춤으로 바꾼다", () => {
@@ -72,6 +74,9 @@ test("읽지 못한 현황은 0건으로 보이지 않게 따로 알린다", () 
   const [todo] = buildDevTodos({ ...calm, newInquiries: null, aiUsage: null }, feeds, NOW);
   assert.equal(todo?.tone, "no");
   assert.match(todo?.detail ?? "", /문의함, AI 사용량/);
+  assert.match(buildDevTodos({ ...calm, newChatFlags: null }, feeds, NOW)[0]?.detail ?? "", /챗봇 표시/);
+  // 이 칸이 없던 서버의 답은 문제로 보지 않는다
+  assert.ok(!buildDevTodos(calm, feeds, NOW).some((one) => one.id === "db" || one.id === "chat-flags"));
 });
 
 test("늦은 자료는 학생에게 언제 것이 보이는지 알려 준다", () => {

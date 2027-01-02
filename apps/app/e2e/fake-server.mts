@@ -2,6 +2,8 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join } from "node:path";
 
+import type { ChatFlagItem } from "@kgu/shared";
+
 /**
  * 화면 시험용 서버: 정적 화면과 가짜 계정 저장소(Supabase의 manager_states와 마감 알림 표 흉내). 바깥으로는 아무것도 보내지 않는다.
  * 저장할 때마다 updated_at이 바뀌고, 옛 updated_at으로 고치려 하면 0줄이 돌아온다. 진짜 저장소와 같은 점은 이것뿐이다.
@@ -47,6 +49,21 @@ const CHAT_REPLY = {
   trace: { topics: [{ slug: "campus/dorm-life", title: "기숙사 생활", p: 0.98 }], picker: "jev", rejected: [], ms: 1500 },
 };
 
+/** 학생이 "틀렸어요"를 누른 답. 글 하나와 사이트 자료 하나 */
+const CHAT_FLAGS: readonly ChatFlagItem[] = [
+  {
+    target: "11111111-1111-4111-8111-111111111111",
+    kind: "block",
+    reasons: [{ reason: "date", count: 2 }, { reason: "amount", count: 1 }],
+    count: 3,
+    written: 1,
+    asks: [],
+    lastAt: "2027-01-02T09:00:00Z",
+    block: { title: "학생식당 시간과 메뉴", heading: "수원 식당", body: "| 식당 | 시간 |\n| --- | --- |\n| 이스퀘어 1층 | 07:30~20:30 |", status: "verified", sources: [{ title: "편의시설 안내", url: "https://notice.example/food" }] },
+  },
+  { target: "day:transfer", kind: "answer", reasons: [{ reason: "date", count: 1 }], count: 1, written: 0, asks: ["when"], lastAt: "2027-01-02T08:00:00Z", block: null },
+];
+
 type ChatAnswer = { readonly status: number; readonly body: object };
 
 export type FakeServer = {
@@ -57,6 +74,8 @@ export type FakeServer = {
   /** 기룡이 챗봇이 AI에 보낸 것(글자 그대로)과, 무엇이라고 답할지 */
   readonly chats: string[];
   chat: (body: string, userId: string) => ChatAnswer | Promise<ChatAnswer>;
+  /** 챗봇의 "틀렸어요"로 받은 것(글자 그대로)과 로그인 열쇠가 함께 왔는지 */
+  readonly flags: { readonly body: string; readonly signed: boolean }[];
   /** 화면이 부른 Workers API 주소. 공고(빈 목록), 재단 장학금, 알림 열쇠만 답하고 나머지는 404다 */
   readonly asked: string[];
   readonly profileOf: (userId: string) => Record<string, unknown> | null;
@@ -83,12 +102,14 @@ export async function startFakeServer(dist: string): Promise<FakeServer> {
   const devices: { user: string; endpoint: string }[] = [];
   const reminders = new Map<string, readonly Reminder[]>();
   let saves = 0;
+  let flagged = CHAT_FLAGS;
   const stamp = (): string => new Date(Date.UTC(2026, 11, 30) + (saves += 1) * 1000).toISOString().replace("Z", "456+00:00");
   const fake: FakeServer = {
     down: false,
     schedules: [],
     chats: [],
     chat: () => ({ status: 200, body: { kind: "none", near: [], worried: false } }),
+    flags: [],
     asked: [],
     profileOf: (userId) => (rows.get(userId)?.["profile"] as Record<string, unknown> | undefined) ?? null,
     put: (userId, patch) => void rows.set(userId, { ...rows.get(userId), ...patch, updated_at: stamp() }),
@@ -142,6 +163,18 @@ export async function startFakeServer(dist: string): Promise<FakeServer> {
         fake.chats.push(body);
         const reply = await fake.chat(body, userOf(request));
         return json(response, reply.status, reply.body);
+      }
+      if (url.pathname === "/api/chat/flag") {
+        fake.flags.push({ body, signed: request.headers.authorization !== undefined });
+        return fake.down ? json(response, 502, { error: "store_unavailable", message: "" }) : json(response, 201, { ok: true });
+      }
+      if (url.pathname === "/api/owner/chat-flags") {
+        if (!userOf(request).startsWith("owner-")) return json(response, 403, { error: "forbidden", message: "" });
+        if (request.method === "PATCH") {
+          const { target, action } = JSON.parse(body) as { target: string; action: string };
+          flagged = flagged.flatMap((flag) => (flag.target !== target ? [flag] : action === "close" ? [] : [{ ...flag, block: flag.block && { ...flag.block, status: action === "hide" ? "hidden" : "verified" } }]));
+        }
+        return json(response, 200, { flags: flagged });
       }
       if (url.pathname === "/api/push/key") return json(response, 200, { key: PUSH_KEY });
       // 이름이 "owner-"로 시작하는 사람은 총괄이다

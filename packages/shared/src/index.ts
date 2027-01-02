@@ -29,3 +29,4 @@ export * from "./owner.ts";
 export * from "./visits.ts";
 export * from "./wiki-chat.ts";
 export * from "./chat.ts";
+export * from "./chat-flag.ts";
