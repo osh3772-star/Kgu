@@ -84,7 +84,7 @@ function toCalendarEvent(item: CalendarScheduleItem): CalendarEvent {
   };
 }
 
-/** 판정형 AI(Jev)가 초안을 공고문과 다시 대조한 결과. 원문과 다를 수 있는 값은 빨갛게 보여 준다. */
+/** 판정 AI가 초안을 공고문과 다시 대조한 결과. 원문과 다를 수 있는 값은 빨갛게 보여 준다. */
 function AiCheckBox({ check }: { readonly check: AiCheck }) {
   return (
     <View style={[styles.aiCheckBox, check.flagged && styles.aiCheckFlagged]}>
@@ -109,7 +109,7 @@ function AiCheckBox({ check }: { readonly check: AiCheck }) {
         );
       })}
       <Text style={styles.metaSmall}>
-        {check.model} · Jev가 답한 확률이라 틀릴 수 있어요. 최종 판단은 원문 대조로 해요.
+        {check.model} · AI가 답한 확률이라 틀릴 수 있어요. 최종 판단은 원문 대조로 해요.
       </Text>
     </View>
   );

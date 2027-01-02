@@ -1,19 +1,16 @@
 import { z } from "zod";
 
+import { DEFAULT_DECISION_MODEL } from "./decision.ts";
 import { AI_CHECK_LOW, percent, type AiCheck, type AiCheckFact } from "./ai-check.ts";
 import { hasUnknowns, isUnjudged, type ExplainRequest } from "./ai-explain.ts";
 import type { JobCategory } from "./enums.ts";
 
 /**
- * TypeSafe Jev(판정형 AI, System One) 요청을 만들고 응답을 검사하는 순수 함수.
- * 공식 문서: https://docs.typesafe.ai/api/system-one.md (POST https://api.typesafe.ai/v1/systemone,
- * Authorization: Bearer 키, body { model, state, questions }, 질문 type은 noul(예/아니오)·choice·score).
- * Jev는 글만 받으므로 텍스트 판정만 맡긴다. 조건 추출(JSON 쓰기)은 제미나이가 한다.
+ * 판정 모델에 물을 질문을 만들고 답을 검사하는 순수 함수. 모델과 주고받는 모양은 decision.ts에 있다.
+ * 2027-01-02까지 TypeSafe Jev를 써서 이름에 Jev가 남아 있다. 저장된 판정의 engine 값도 "jev" 그대로 읽는다.
+ * 글을 쓰지 못하므로 판정만 맡긴다.
  */
 
-export const JEV_API_URL = "https://api.typesafe.ai/v1/systemone";
-/** 확률 기준을 쓰므로 별칭(jev-latest) 대신 버전을 고정한다(문서 권장). LTSafe 24개월. */
-export const DEFAULT_JEV_MODEL = "jev-1.16.0";
 /** 기본 문맥은 질문당 32k 토큰. 한글은 글자당 토큰이 많을 수 있어 공고문을 넉넉히 줄인다. */
 export const JEV_STATE_MAX_CHARS = 12_000;
 
@@ -129,7 +126,7 @@ function factQuestion(fact: JevFactPlan): string {
 export function buildJevRequest(
   draft: JevDraftInput,
   rawText: string,
-  model: string = DEFAULT_JEV_MODEL,
+  model: string = DEFAULT_DECISION_MODEL,
 ): { readonly request: JevRequest; readonly facts: JevFactPlan[] } {
   const facts = planJevFacts(draft);
   const questions: Record<string, NoulQuestion | ChoiceQuestion> = {
@@ -239,7 +236,7 @@ const EXPLAIN_TONE_LABELS: Readonly<Record<ExplainRequest["checks"][number]["ton
 /** 학생용 Jev 요청. 개인 식별 정보 없이 공고 정보와 규칙 확인 결과만 담는다. */
 export function buildStudentJevRequest(
   input: ExplainRequest,
-  model: string = DEFAULT_JEV_MODEL,
+  model: string = DEFAULT_DECISION_MODEL,
 ): JevRequest {
   const { scholarship } = input;
   const lines = [

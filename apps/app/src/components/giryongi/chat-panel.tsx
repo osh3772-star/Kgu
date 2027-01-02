@@ -480,7 +480,7 @@ export default function ChatPanel({ open, onClose }: { readonly open: boolean; r
                 ) : turn.said === "consent" ? (
                   <>
                     <p className="gr-say">
-                      이 질문은 AI가 읽어야 알아들을 수 있어요. 질문 글만 보내고, 내 정보와 서류는 보내지 않아요. 질문과 답은 저장하지 않아요.
+                      이 질문은 AI가 읽어야 알아들을 수 있어요. 질문 글만 보내고, 내 정보와 서류는 보내지 않아요. 구글(Gemini)과 업스테이지(Solar)로 보내고, 구글은 질문 글을 서비스 개선에 쓸 수 있어요. 이름이나 개인적인 이야기는 적지 마세요.
                     </p>
                     <div className="gr-links">
                       <button type="button" className="gr-btn fill" onClick={() => agree(turn)}>

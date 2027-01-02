@@ -43,8 +43,10 @@ export async function requestChat(
 
 // ── 동의 ─────────────────────────────────────────────────────────────────────
 
+/** v2부터 구글로도 보낸다. 보내는 곳이 달라져 전에 받은 동의는 쓰지 않고 다시 묻는다 */
+const OLD_CONSENT_KEY = "kgu-chat-ai-v1";
 /** "AI에 보내도 된다"고 한 것. 이 브라우저에만 적고, 내 정보를 모두 지울 때 같이 지운다 */
-const CONSENT_KEY = "kgu-chat-ai-v1";
+const CONSENT_KEY = "kgu-chat-ai-v2";
 
 export function readChatConsent(): boolean {
   try {
@@ -58,6 +60,7 @@ export function writeChatConsent(agreed: boolean): void {
   try {
     if (agreed) globalThis.localStorage?.setItem(CONSENT_KEY, "yes");
     else globalThis.localStorage?.removeItem(CONSENT_KEY);
+    globalThis.localStorage?.removeItem(OLD_CONSENT_KEY);
   } catch {
     // 저장할 수 없는 브라우저에서는 창을 닫을 때까지만 기억한다
   }

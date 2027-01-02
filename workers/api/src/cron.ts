@@ -2,7 +2,8 @@ import { crawlSourceRowsSchema, noticeHashRowsSchema, noticeUrlRowsSchema, type 
 
 import { extractWithGeminiOrFallback } from "./extract.ts";
 import { isRobotsBlockedHost, isSafePublicHttpUrl, sha256Hex } from "./guard.ts";
-import { checkDraftWithJev, readJevConfig } from "./jev.ts";
+import { readDecisionConfig } from "./decision.ts";
+import { checkDraftWithJev } from "./jev.ts";
 import { fetchKosaf } from "./kosaf.ts";
 import { logError, reasonOf } from "./log.ts";
 import { createScheduleStore, extractHashOf, readSupabaseRestConfig, type StoreEnv } from "./store.ts";
@@ -23,8 +24,9 @@ export type CronEnv = StoreEnv & {
   AI_MODEL_ID?: string;
   AI_FALLBACK_MODEL_ID?: string;
   AI_REASONING_EFFORT?: string;
-  JEV_API_KEY?: string;
-  JEV_MODEL_ID?: string;
+  DECISION_API_KEY?: string;
+  DECISION_MODEL_ID?: string;
+  DECISION_DAILY_TOKENS?: string;
 };
 
 export type CrawlSummary = {
@@ -203,7 +205,7 @@ export async function runScheduledCrawl(
         eligibility: draft.eligibility,
       },
       markdown,
-      readJevConfig(env),
+      readDecisionConfig(env, "public"),
       fetchFn,
     );
     await store.addDraft(jev.status === "ok" ? { ...draft, aiCheck: jev.check } : draft, extractHash, noticeId);

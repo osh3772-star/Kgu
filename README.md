@@ -22,10 +22,10 @@
 | --- | --- |
 | 규칙 코드 | 장학금 상·중·하, 공고 적합도 점수와 지원 대상(장애인 제한경쟁 등), 남은 학점, 마감까지 남은 날 계산, 시간표 캡처에서 수업 칸의 요일·시간 재기 |
 | Upstage Solar (`solar-mini-4-5`) | 공고를 쉬운 말로 풀기, 인턴·취업 추천 글 쓰기, 장학팀이 넣은 공지에서 초안과 학생 안내 글 만들기 |
-| TypeSafe Jev (`jev-1.16.0`) | Solar가 쓴 추천이 뻔하거나 없는 사실을 지어냈는지 검사, 초안을 원문과 대조, 공고 직무 분류, 시간표 칸 그림을 보고 강의실·갈린 글자 확인 |
+| Gemini Decision 2 (`gemini-decision-2`) | 장학팀 공지 초안을 원문과 대조, 공고 직무 분류, 동의한 챗봇 질문이 무엇을 묻는지 고르기. 하루 100만 토큰을 넘으면 멈춥니다. 2027-01-02까지는 TypeSafe Jev를 썼습니다 |
 | DeepSeek V4.1 Flash | 학생이 동의하고 올린 시간표 캡처에서 강의명·강의실 읽기([순서와 시험 결과](docs/timetable.md)) |
 
-Jev 검사에 걸린 추천은 Solar가 한 번 다시 쓰고, 그래도 걸리면 코드가 계산한 사실로 만든 문장으로 바꿉니다. AI가 쓴 글에는 "AI로 생성됨"을 붙입니다.
+추천 글을 판정 AI가 검사하고 다시 쓰게 하는 코드는 있지만, 학생의 조건이 들어가서 지금은 꺼 두었습니다(`DECISION_STUDENT_DATA`). AI가 쓴 글에는 "AI로 생성됨"을 붙입니다.
 
 **가상 데이터로 시연합니다.** 데모 학생과 그 학생이 보는 인턴 공고, 장학팀 체험 공지는 모두 지어낸 예시이고, 실제 학생의 이름·학번·연락처는 AI로 보내지 않습니다. 사이트의 스티커·지갑·휴대폰 그림도 AI(Gemini)로 생성했고 화면 아래에 밝힙니다.
 
@@ -70,12 +70,12 @@ pnpm dev:api      # Workers → http://127.0.0.1:8787/health
 | 대학생zip | 첫 화면(`/`)·빠른 시작(`/start`)·내 대학생활(`/my`)·인턴 및 취업(`/jobs`)을 한 디자인 톤으로 통합. 경기대 학과·학번별 졸업요건·전공필수·교양표(`packages/scholarship-data`)와 실시간 공고·청년정책을 하나의 프로필(`ManagerProfile.plan`)로 연결 |
 | 추천·서류·준비함 | 대표 장학금 18종 + 서버 검수 공고 + 온통청년 청년정책 API(시군구·연령·신청기간 기준) 병합. 적합도는 **규칙 엔진**(`manager-engine.ts`)이 계산(KST 날짜 기준 D-day, 마감 경과 시 `마감 지남`, 조건 미정 공고 `적합도 중` 제한) |
 | 미래잡끼 전용 도구 | 유형Ⅰ 자격증 227개·학번별 어학 등급표 금액 추정 + 클라이언트 전용 PDF 합치기(`pdf-lib`)·메일 제목/본문 준비, 유형Ⅱ KGU+ 포인트 등급 및 다음 등급까지 남은 점수 계산 (`packages/scholarship-data`) |
-| AI 추천·쉽게 보기 | **Upstage Solar Mini 4.5**(`solar-mini-4-5`, `reasoning_effort: "max"`) + **TypeSafe Jev** 품질 검증 하네스. `/jobs` 인턴·취업 맞춤 추천(비로그인은 브라우저마다 1회 체험, 서버는 IP마다 하루 5회까지 / 로그인 하루 20회, AI가 실패하면 횟수를 돌려줌, Solar 생성 → Jev 채점 → 재작성/사실 문장 대체). 데모 학생에게는 예시 공고로 미리 받아 둔 결과(`apps/app/src/content/demo-job-ai.ts`)를 보여 줌, `/recommend` 비카탈로그 공고 온디맨드 쉬운 설명(대표 18종은 0원 정적 설명, 데모 학생에게는 `apps/app/src/content/demo-explain-ai.ts`에 받아 둔 결과). 앱이 대상인지 판정하지 않은 공공데이터 공고에는 AI가 "신청 가능"이라고 쓰지 못하게 막음 |
+| AI 추천·쉽게 보기 | **Upstage Solar Mini 4.5**(`solar-mini-4-5`, `reasoning_effort: "max"`). `/jobs` 인턴·취업 맞춤 추천(비로그인은 브라우저마다 1회 체험, 서버는 IP마다 하루 5회까지 / 로그인 하루 20회, AI가 실패하면 횟수를 돌려줌, Solar 생성 → 공고가 요구한 항목과 코드로 대조). 데모 학생에게는 예시 공고로 미리 받아 둔 결과(`apps/app/src/content/demo-job-ai.ts`)를 보여 줌, `/recommend` 비카탈로그 공고 온디맨드 쉬운 설명(대표 18종은 0원 정적 설명, 데모 학생에게는 `apps/app/src/content/demo-explain-ai.ts`에 받아 둔 결과). 앱이 대상인지 판정하지 않은 공공데이터 공고에는 AI가 "신청 가능"이라고 쓰지 못하게 막음 |
 | 일정·연동 | 검수 완료 일정 월간 캘린더, 내 일정·메모(알림 일수), Google Calendar OAuth(`calendar.events`) 추가·수정·삭제 동기화, 공식 일정 구독 링크(`/api/calendar.ics`), 한국장학재단 공공데이터(`/api/kosaf`) 모집 목록 |
 | 관리자 화면 `/admin`·`/dev` | 역할 2단계: `staff`(학교 장학팀) / `owner`(개발자). `/admin` 공고 관리는 둘 다 쓰며 탭 5개: 새 공고 등록(공지 도우미/직접), 검수 대기(원문 대조·조건/제출서류 수정·승인·반려), 공개·숨김, 학생 익명 제보함(`reporter_user_id` 미노출), 인턴·취업 공고. `/dev` 개발자 대시보드는 `owner`만: 확인할 것, 방문 통계(Google Analytics 4 합계), 자동 수집 상태, AI 사용량, 서버 키, 문의함, 장학팀 계정, 공지 수집 출처, 변경 기록. 사람 검수와 자동 공개를 나누는 기준은 [docs/admin.md](docs/admin.md) |
 | API `workers/api` | Cloudflare Workers + Wrangler (`placement: gcp:us-central1`). 공개: `/health`, `/api/schedules`, `/api/kosaf`, `/api/calendar.ics` / 학생: `/api/explain`, `/api/reports`, `/api/timetable/read`(시간표 캡처 읽기), `/api/chat`([기룡이 챗봇](docs/giryongi.md)) / 관리자: `/api/extract`, `/api/admin/me`, `/api/admin/schedules`, `/api/admin/drafts/*`, `/api/admin/reports/*` / 개발자: `/api/owner/*`(현황·방문 통계·자동 수집 상태·문의함·계정·출처) / 크론 `0 22 * * *`(07:00 KST, 경기대·사설 IP 차단) |
 | DB `supabase/migrations` | 전체 테이블 RLS 활성화. 공개 일정(`schedules`, `sources`, `notices`, `scholarship_rules`), 학생 개인 상태·서류(`manager_states`, `vault_files`, 비공개 `vault` 버킷), 관리자 권한(`admins` `owner`/`staff`), 익명 제보(`schedule_reports` — `service_role` 전용). 졸업요건 테이블(`graduation_requirements`, `graduation_checks`)은 추후 기능 조사를 위해 유지 |
-| 공유 패키지 `packages/shared` | zod 스키마(`scheduleTargetSchema`, `aiNoticeDraftSchema`, `draftPatchSchema`, `manualScheduleCreateSchema` 등), Gemini/Jev 프롬프트·파서, KOSAF 파서, ICS 빌더, 매칭 규칙 |
+| 공유 패키지 `packages/shared` | zod 스키마(`scheduleTargetSchema`, `aiNoticeDraftSchema`, `draftPatchSchema`, `manualScheduleCreateSchema` 등), 글 쓰는 AI와 판정 AI의 프롬프트·파서, KOSAF 파서, ICS 빌더, 매칭 규칙 |
 | 데이터 패키지 `packages/scholarship-data` | 미래잡끼 자격증·어학·KGU+ 포인트 정적 데이터와 추정 계산 순수 함수 |
 
 ## 프로젝트 구조
@@ -92,7 +92,7 @@ apps/app/
   scripts/            after-export-web.mts, serve-web.mts
   tests/              engine·explain·live-data·admin·repo-hygiene·content·theme 테스트
 workers/api/          Cloudflare Workers (wrangler.jsonc, src/index.ts, extract.ts, gemini.ts, jev.ts, store.ts, admin-ops.ts, owner-ops.ts, visits.ts, cron.ts, kosaf.ts)
-packages/shared/      공유 zod 스키마·Jev·ICS·KOSAF 파서
+packages/shared/      공유 zod 스키마·판정 AI·ICS·KOSAF 파서
 packages/scholarship-data/  미래잡끼 유형Ⅰ·Ⅱ 정적 등급표 및 계산 로직
 supabase/migrations/  SQL 마이그레이션 및 RLS 정책
 supabase/tests/       check-migration.mts (PGlite)

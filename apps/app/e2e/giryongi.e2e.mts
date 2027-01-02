@@ -65,8 +65,10 @@ test("못 알아들은 질문은 동의해야 나가고, 전화번호와 내 정
   const user = "chat-1";
   server.put(user, { profile: { major: "컴퓨터공학전공", year: "3", gpa: "3.91", bracket: "5", name: "홍길동", studentId: "202012345" } });
   const page = await openPanel("/recommend", [1213, 700], user);
+  // 보내는 곳이 바뀌기 전에 받은 동의로는 보내지 않는다
+  await page.run("localStorage.setItem('kgu-chat-ai-v1', 'yes')");
   await type(page, "나 이번에 쉬는데 돈 나오는 거 있음? 010-1234-5678");
-  assert.match(await said(page), /질문 글만 보내고, 내 정보와 서류는 보내지 않아요/);
+  assert.match(await said(page), /질문 글만 보내고, 내 정보와 서류는 보내지 않아요.*구글은 질문 글을 서비스 개선에 쓸 수 있어요/s);
   assert.equal(await page.run("return T([...document.querySelectorAll('.gr-q')].at(-1)).includes('1234')"), false);
   await page.run("button('보내지 않기').click()");
   await page.until(`/찾지 못했어요|자료에 없어요/.test(T(${LAST}))`);

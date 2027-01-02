@@ -30,7 +30,7 @@ pnpm dev:api                    # GET http://127.0.0.1:8787/health
 ```
 
 - 배포 시 `wrangler.jsonc`의 cron 네 개(04:00 백업, 07:00 공지, 07:30 청년정책, 09:00~10:55 마감 알림, 모두 한국 시간)가 함께 등록됩니다. 뜻은 `workers/api/src/crons.ts`에 있습니다.
-- 시크릿은 `pnpm --filter @kgu/api exec wrangler secret put "<이름>"`으로 넣습니다. 이름은 루트 `.env.example`의 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `FIRECRAWL_API_KEY`, `META_ACCESS_TOKEN`, `META_APP_SECRET`, `INSTAGRAM_BUSINESS_ACCOUNT_ID`, `AI_API_KEY`, `AI_MODEL_ID`, `AI_FALLBACK_MODEL_ID`, `ADMIN_API_TOKEN`, `DATA_GO_KR_KEY`(공공데이터포털 일반 인증키, `GET /api/kosaf`용), `JEV_API_KEY`(TypeSafe Jev 판정형 AI, 추출 초안 재확인용), `JEV_MODEL_ID`(선택, 기본 `jev-1.16.0`)입니다.
+- 시크릿은 `pnpm --filter @kgu/api exec wrangler secret put "<이름>"`으로 넣습니다. 이름은 루트 `.env.example`의 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `FIRECRAWL_API_KEY`, `META_ACCESS_TOKEN`, `META_APP_SECRET`, `INSTAGRAM_BUSINESS_ACCOUNT_ID`, `AI_API_KEY`, `AI_MODEL_ID`, `AI_FALLBACK_MODEL_ID`, `ADMIN_API_TOKEN`, `DATA_GO_KR_KEY`(공공데이터포털 일반 인증키, `GET /api/kosaf`용), `DECISION_API_KEY`(Gemini Decision 2 판정 AI, 추출 초안 재확인용), `DECISION_MODEL_ID`(선택, 기본 `jev-1.16.0`)입니다.
 - TODO(확인 필요): Cloudflare 계정 로그인, 실제 배포, 커스텀 도메인, Workers 유료 플랜 한도는 이 환경에서 확인하지 못했습니다.
 
 ### 백업 저장소와 마감 알림 열쇠 (처음 한 번)
@@ -61,7 +61,7 @@ pnpm dev:api                    # GET http://127.0.0.1:8787/health
 pnpm --filter @kgu/api exec wrangler secret put AI_API_KEY        # Gemini 키 (필수)
 pnpm --filter @kgu/api exec wrangler secret put ADMIN_API_TOKEN   # 관리자 추출 API 키 (없으면 /api/extract가 503)
 pnpm --filter @kgu/api exec wrangler secret put DATA_GO_KR_KEY    # 공공데이터포털 일반 인증키 (없으면 /api/kosaf가 503)
-pnpm --filter @kgu/api exec wrangler secret put JEV_API_KEY       # TypeSafe Jev 키 (없으면 판정 AI 재확인을 건너뜀)
+pnpm --filter @kgu/api exec wrangler secret put DECISION_API_KEY  # Gemini Decision 2 열쇠 (없으면 판정 AI 재확인을 건너뜀)
 pnpm --filter @kgu/api exec wrangler secret put TIMETABLE_AI_API_KEY  # 시간표 캡처를 읽는 이미지 AI 키 (없으면 시간표는 직접 넣기만 됨, docs/timetable.md)
 pnpm --filter @kgu/api exec wrangler secret put AI_MODEL_ID       # 선택: 기본 gemini-helium (보통 넣지 않음)
 ```

@@ -1,8 +1,8 @@
 /**
  * 데모 학생의 인턴·취업 AI 결과를 한 번 받아 파일로 남긴다. /jobs는 이 파일만 읽는다(데모를 볼 때 AI를 부르지 않는다).
- * 서버와 같은 코드(recommendJobsWithGemini: Solar가 쓰고 Jev가 검사)를 쓴다. 데모 학생이나 예시 공고를 바꾸면 다시 돌린다.
+ * 서버와 같은 코드(recommendJobsWithGemini: Solar가 쓰고 판정 AI가 검사)를 쓴다. 데모 학생이나 예시 공고를 바꾸면 다시 돌린다.
  *
- *   node scripts/demo-job-ai.mts --key-file <Upstage 키 파일> --jev-key-file <Jev 키 파일>
+ *   node scripts/demo-job-ai.mts --key-file <Upstage 키 파일>   (판정 AI 열쇠는 이 PC의 것을 쓴다)
  *
  * 키는 출력하지 않는다. 보내는 것은 가상 학생과 예시 공고뿐이다.
  */
@@ -10,9 +10,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { createFileMeter, readDecisionKey } from "../../../packages/collector/src/decision.ts";
+import { DEFAULT_DECISION_MODEL } from "../../../packages/shared/src/decision.ts";
 import { rankJobPostings } from "../../../packages/shared/src/job-matching.ts";
 import { readGeminiConfig } from "../../../workers/api/src/gemini.ts";
-import { readJevConfig } from "../../../workers/api/src/jev.ts";
 import { recommendJobsWithGemini } from "../../../workers/api/src/job-ai.ts";
 import { createDemoStudentProfile } from "../src/content/demo-student.ts";
 import { getDemoJobPostings } from "../src/content/job-catalog.ts";
@@ -38,8 +39,8 @@ const config = readGeminiConfig({
   AI_FALLBACK_MODEL_ID: "none",
   AI_REASONING_EFFORT: "max",
 });
-const jev = readJevConfig({ JEV_API_KEY: readKey("--jev-key-file", "Jev") });
-if (!config || !jev) throw new Error("AI 설정을 읽지 못했습니다.");
+const jev = { apiKey: readDecisionKey(), model: DEFAULT_DECISION_MODEL, meter: createFileMeter() };
+if (!config) throw new Error("AI 설정을 읽지 못했습니다.");
 
 const nowMs = Date.now();
 const profile = buildCareerProfilePayload(createDemoStudentProfile());
@@ -64,7 +65,7 @@ for (let attempt = 1; attempt <= TRIES; attempt += 1) {
     continue;
   }
   const problems = [
-    ...(outcome.quality?.reviewed ? [] : ["Jev가 검사하지 못함"]),
+    ...(outcome.quality?.reviewed ? [] : ["판정 AI가 검사하지 못함"]),
     ...(outcome.quality?.replacedByFacts ? ["AI 글 대신 코드 문장이 들어감"] : []),
     ...(outcome.recommendation.recommendations.length === candidates.length ? [] : ["빠진 공고가 있음"]),
     ...badDemoText(outcome.recommendation).map((text) => `날짜가 있거나 잘린 글: ${text}`),

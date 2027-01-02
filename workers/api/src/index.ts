@@ -84,7 +84,8 @@ import {
   sha256Hex,
   writeEdgeCache,
 } from "./guard.ts";
-import { checkDraftWithJev, checkStudentExplainWithJev, readJevConfig } from "./jev.ts";
+import { readDecisionConfig } from "./decision.ts";
+import { checkDraftWithJev, checkStudentExplainWithJev } from "./jev.ts";
 import { extractJobPostingWithGemini, recommendJobsWithGemini } from "./job-ai.ts";
 import { fetchJobAlio, type RunLater } from "./job-alio.ts";
 import { fetchSaraminJobs } from "./job-saramin.ts";
@@ -165,10 +166,14 @@ export interface Env {
   ADMIN_API_TOKEN?: string;
   /** 공공데이터포털 일반 인증키(한국장학재단 학자금지원정보). 없으면 GET /api/kosaf는 503. */
   DATA_GO_KR_KEY?: string;
-  /** TypeSafe Jev(판정형 AI) 키. 없으면 추출 초안 재확인(판정)을 건너뛴다. wrangler secret으로만 넣는다. */
-  JEV_API_KEY?: string;
-  /** Jev 모델 버전(기본 jev-1.16.0). jev-로 시작해야 한다. */
-  JEV_MODEL_ID?: string;
+  /** 판정 AI(Gemini Decision 2) 열쇠. 없으면 초안 재확인과 직무 나누기를 건너뛴다. wrangler secret으로만 넣는다. */
+  DECISION_API_KEY?: string;
+  /** 판정 모델(기본 gemini-decision-2). gemini-decision-으로 시작해야 한다. */
+  DECISION_MODEL_ID?: string;
+  /** 챗봇 질문 말고 다른 학생 것도 보낼지. "on"일 때만 보낸다(까닭은 decision.ts) */
+  DECISION_STUDENT_DATA?: string;
+  /** 하루에 쓸 입력 토큰(비우면 100만) */
+  DECISION_DAILY_TOKENS?: string;
   /** 선택: 사람인 Open API 키. 없으면 사람인 연동을 건너뛴다. */
   SARAMIN_API_KEY?: string;
   /** 온통청년 청년정책API 키(wrangler secret). 없으면 청년정책 동기화를 건너뛴다. */
@@ -508,8 +513,8 @@ async function loadPublicJobPool(
   const jobStore = first ? createJobStore(env, fetchFn) : null;
   const [dbRes, alioRes, saraminRes] = await Promise.allSettled([
     jobStore ? jobStore.list("verified") : Promise.resolve<JobPosting[]>([]),
-    fetchJobAlio(env.DATA_GO_KR_KEY, fetchFn, nowMs, readJevConfig(env), page, runLater),
-    fetchSaraminJobs(first ? env.SARAMIN_API_KEY : undefined, fetchFn, nowMs, readJevConfig(env)),
+    fetchJobAlio(env.DATA_GO_KR_KEY, fetchFn, nowMs, readDecisionConfig(env, "public"), page, runLater),
+    fetchSaraminJobs(first ? env.SARAMIN_API_KEY : undefined, fetchFn, nowMs, readDecisionConfig(env, "public")),
   ]);
 
   const dbJobs = dbRes.status === "fulfilled" ? dbRes.value : [];
@@ -817,7 +822,7 @@ async function handleJobRecommend(
     ranked,
     config,
     fetchFn,
-    readJevConfig(env),
+    readDecisionConfig(env, "student"),
     Date.now,
     onStage,
   );
@@ -925,7 +930,7 @@ async function handleTimetableRead(
     );
   }
 
-  const outcome = await readTimetable(parsed.data, config, readJevConfig(env), fetchFn);
+  const outcome = await readTimetable(parsed.data, config, readDecisionConfig(env, "student"), fetchFn);
   if (outcome.status === "failed") {
     await refundAiDailyBudget(env, { userId: actorId, feature: "timetable", userCount: budget.userCount, nowMs }, fetchFn);
     if (outcome.code === "daily_limit") {
@@ -955,7 +960,7 @@ async function handleChat(request: Request, env: Env, cors: Record<string, strin
   const parsed = chatRequestSchema.safeParse(await readJsonBody(request));
   if (!parsed.success) return fail(400, "invalid_request", parsed.error.issues[0]?.message ?? "질문을 확인해 주세요.");
   const nowMs = Date.now();
-  const tools = { ai: readGeminiConfig(env), jev: readJevConfig(env), nowMs };
+  const tools = { ai: readGeminiConfig(env), jev: readDecisionConfig(env, "chat"), nowMs };
 
   // 총괄은 검수 전 글까지 읽고, 학생이 나눠 쓰는 횟수에서 빼지 않는다
   if (parsed.data.drafts) {
@@ -1089,7 +1094,7 @@ async function handleExplain(
 
   const [result, jevOutcome] = await Promise.all([
     explainScholarshipWithGemini(parsed.data, config, fetchFn),
-    checkStudentExplainWithJev(parsed.data, readJevConfig(env), fetchFn),
+    checkStudentExplainWithJev(parsed.data, readDecisionConfig(env, "student"), fetchFn),
   ]);
   if (result.status === "failed") {
     // 받지 못한 설명 때문에 오늘 남은 횟수가 줄지 않게 한다
@@ -1261,7 +1266,7 @@ const app = {
           eligibility: result.draft.eligibility,
         },
         validated.data.rawText,
-        readJevConfig(env),
+        readDecisionConfig(env, "public"),
       );
       const draftToSave =
         jev.status === "ok" ? { ...result.draft, aiCheck: jev.check } : result.draft;
@@ -2117,7 +2122,8 @@ const app = {
             eligibility: result.draft.eligibility,
           },
           rawText,
-          readJevConfig(env),
+          // 제보는 학생이 쓴 글이다
+          readDecisionConfig(env, "student"),
         );
         const draftToSave =
           jev.status === "ok" ? { ...result.draft, aiCheck: jev.check } : result.draft;
@@ -2230,7 +2236,7 @@ const app = {
       const nowMs = Date.now();
       const topics = await loadWikiDrafts(env, nowMs, fetch);
       if (!topics) return jsonResponse({ error: "wiki_unavailable", message: "위키 자료를 읽지 못했어요. 잠시 뒤 다시 해 주세요." }, 502, cors);
-      return jsonResponse(await answerFromWiki(parsed.data.question, topics, { ai: readGeminiConfig(env), jev: readJevConfig(env), nowMs }, fetch), 200, cors);
+      return jsonResponse(await answerFromWiki(parsed.data.question, topics, { ai: readGeminiConfig(env), jev: readDecisionConfig(env, "chat"), nowMs }, fetch), 200, cors);
     }
 
     if (pathname === "/api/owner/backups") {

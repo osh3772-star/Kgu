@@ -1,19 +1,21 @@
 /**
  * 미래잡끼 자격증 목록표의 자격증과 경기대 학과를 같은 분야로 나눠, 학과마다 가까운 자격증을 고를 수 있게 한다.
- * TypeSafe Jev(판정형 AI)의 choice 질문으로 한 번 판단해 파일로 남긴다. 사이트는 이 파일만 읽는다(화면이 열릴 때 AI를 부르지 않는다).
+ * 판정 AI(Gemini Decision 2)의 choice 질문으로 한 번 판단해 파일로 남긴다. 사이트는 이 파일만 읽는다(화면이 열릴 때 AI를 부르지 않는다).
  * 목록표나 학과가 바뀌면 다시 돌린다.
  *
- *   node scripts/jev-cert-fields.mts --key-file <키 파일>   (또는 환경 변수 JEV_API_KEY)
+ *   node scripts/jev-cert-fields.mts   (열쇠는 DECISION_API_KEY, DECISION_KEY_FILE, 이 PC의 열쇠 순서로 찾는다)
+ * 이 PC에서 하루 100만 토큰까지만 쓴다. 넘으면 그날은 멈추고 파일을 바꾸지 않는다.
  *
  * 키는 출력하지 않는다. 보내는 것은 자격증 이름과 학과 이름뿐이다(학생 정보 없음).
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { KGU_DEPARTMENTS } from "../../../packages/scholarship-data/src/kgu-departments.ts";
 import { miraeJobkkiCertificates } from "../../../packages/scholarship-data/src/mirae-jobkki-certificates.ts";
-import { DEFAULT_JEV_MODEL, JEV_API_URL } from "../../../packages/shared/src/jev.ts";
+import { createDecision, readDecisionKey } from "../../../packages/collector/src/decision.ts";
+import { DEFAULT_DECISION_MODEL } from "../../../packages/shared/src/decision.ts";
 
 const FIELD_CRITERIA = {
   accounting: "회계·세무: 회계사, 세무사, 전산회계, 전산세무, 회계관리, 원가",
@@ -51,40 +53,15 @@ const FULL_NAMES: Readonly<Record<string, string>> = {
   "CS leaders관리사": "고객 만족(Customer Satisfaction) 서비스 관리",
 };
 
-function readKey(): string {
-  const at = process.argv.indexOf("--key-file");
-  const raw = at > 0 ? readFileSync(process.argv[at + 1] ?? "", "utf8") : (process.env["JEV_API_KEY"] ?? "");
-  const value = raw.includes("=") ? raw.slice(raw.indexOf("=") + 1) : raw;
-  const key = value.trim().replace(/^["']|["']$/g, "");
-  if (!key) throw new Error("Jev 키가 없습니다(--key-file 또는 JEV_API_KEY).");
-  return key;
-}
-
 type Probabilities = Record<Field, number>;
 
-async function ask(key: string, name: string, state: string, instructions: string): Promise<Probabilities> {
-  const body = { model: DEFAULT_JEV_MODEL, state, questions: { field: { type: "choice", instructions, criteria: FIELD_CRITERIA } } };
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    const response = await fetch(JEV_API_URL, {
-      method: "POST",
-      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (response.status === 429 || response.status >= 500) {
-      await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
-      continue;
-    }
-    if (!response.ok) throw new Error(`${name}: http_${response.status}`);
-    const json = (await response.json()) as { answers?: { field?: { probabilities?: Record<string, unknown> } } };
-    const raw = json.answers?.field?.probabilities ?? {};
-    const out = {} as Probabilities;
-    for (const field of FIELDS) {
-      const value = raw[field];
-      out[field] = typeof value === "number" && Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
-    }
-    return out;
-  }
-  throw new Error(`${name}: 요청이 계속 밀림`);
+const ai = createDecision(readDecisionKey(), Number.POSITIVE_INFINITY);
+
+async function ask(name: string, state: string, instructions: string): Promise<Probabilities> {
+  const answers = await ai.ask(state, { field: { type: "choice", instructions, criteria: FIELD_CRITERIA } });
+  if (!answers) throw new Error(`${name}: ${ai.stats.off ?? "답을 못 받음"}`);
+  const raw = answers["field"]?.probabilities ?? {};
+  return Object.fromEntries(FIELDS.map((field) => [field, Math.round((raw[field] ?? 0) * 100) / 100])) as Probabilities;
 }
 
 /** 확률 높은 순. 1순위는 늘 두고, 나머지는 min 이상만 */
@@ -95,19 +72,17 @@ function pick(probabilities: Probabilities, min: number, max: number): Field[] {
     .slice(0, max);
 }
 
-const key = readKey();
 const names = [...new Set(miraeJobkkiCertificates.entries.map((entry) => entry.name))];
 const departments = KGU_DEPARTMENTS.filter((dept) => !dept.name.startsWith("자유전공"));
 const certFields: Record<string, Field[]> = {};
 const majorFields: Record<string, Field[]> = {};
 const tasks: (() => Promise<void>)[] = [
   ...names.map((name) => async () => {
-    const result = await ask(key, name, `자격증: ${name}${FULL_NAMES[name] ? ` (${FULL_NAMES[name]})` : ""}`, "이 자격증은 어느 분야의 자격증인가? 이름만 보고 하나를 고른다.");
+    const result = await ask(name, `자격증: ${name}${FULL_NAMES[name] ? ` (${FULL_NAMES[name]})` : ""}`, "이 자격증은 어느 분야의 자격증인가? 이름만 보고 하나를 고른다.");
     certFields[name] = pick(result, 0.3, 2);
   }),
   ...departments.map((dept) => async () => {
     const result = await ask(
-      key,
       dept.name,
       `경기대학교 학과: ${dept.name}\n단과대학: ${dept.college || "-"}\n계열: ${dept.field || "-"}`,
       "이 학과 학생이 전공과 관련해 따는 자격증은 어느 분야인가? 학과 이름만 보고 가장 가까운 것을 고른다.",
@@ -130,7 +105,7 @@ writeFileSync(
   out,
   [
     "// 이 파일은 scripts/jev-cert-fields.mts가 만든다. 손으로 고치지 말고 스크립트를 다시 돌린다.",
-    `// Jev ${DEFAULT_JEV_MODEL} · ${new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)} · 자격증 ${names.length}개, 경기대 학과 ${departments.length}개(자유전공 제외)`,
+    `// ${DEFAULT_DECISION_MODEL} · ${new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)} · 자격증 ${names.length}개, 경기대 학과 ${departments.length}개(자유전공 제외)`,
     `export type CertField = ${FIELDS.filter((field) => field !== "other").map((field) => JSON.stringify(field)).join(" | ")};`,
     "",
     "/** 목록표 자격증 → 분야(가까운 순). 맞는 분야가 없으면 빈 목록 */",

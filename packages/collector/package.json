@@ -1,0 +1,19 @@
+{
+  "name": "@kgu/collector",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "학교 홈페이지를 읽어 기준표 52칸을 채우는 수집기. PC에서만 돌고 앱과 서버에는 들어가지 않는다",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/*.test.ts",
+    "collect": "node src/cli.ts"
+  },
+  "dependencies": {
+    "@kgu/shared": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}

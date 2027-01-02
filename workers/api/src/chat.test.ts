@@ -5,12 +5,13 @@ import { chatReplySchema, type ChatReply, type WikiTopic } from "@kgu/shared";
 
 import { DEFAULT_GUEST_LIMIT_CHAT, DEFAULT_USER_LIMIT_CHAT, resetAiBudgetForTests } from "./ai-budget.ts";
 import { answerChat } from "./chat.ts";
+import { decisionReply, FAKE_DECISION, fakeKv } from "./decision-fake.ts";
 import { resetRateLimitsForTests } from "./guard.ts";
 import worker, { type Env } from "./index.ts";
 
 const SITE = "https://kgu-calendar.pages.dev";
 const BASE = "https://proj.supabase.test";
-const JEV = { apiKey: "jev-test", model: "jev-1.16.0" };
+const JEV = FAKE_DECISION;
 const CHOICES = [
   { id: "date:nat1", about: "국가장학금을 언제까지 신청하는지" },
   { id: "card:natwork", about: "국가근로장학금의 금액과 대상" },
@@ -32,9 +33,9 @@ function jev({ choice = [0, 0, 1], urgent = 0, topic = 0, pick = 1, down, write,
   const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
     const body = String(init?.body ?? "");
     sent.push(`${String(input)} ${body}`);
-    if (pickedBySolar !== undefined && !String(input).includes("typesafe")) return Response.json({ choices: [{ message: { role: "assistant", content: JSON.stringify(pickedBySolar) }, finish_reason: "stop" }] });
-    if (down) return new Response("{}", { status: pickedBySolar === undefined ? 529 : 402 });
-    if (!String(input).includes("typesafe")) {
+    if (pickedBySolar !== undefined && !String(input).includes("/decisions")) return Response.json({ choices: [{ message: { role: "assistant", content: JSON.stringify(pickedBySolar) }, finish_reason: "stop" }] });
+    if (down) return new Response("{}", { status: pickedBySolar === undefined ? 503 : 402 });
+    if (!String(input).includes("/decisions")) {
       if (write === undefined) return new Response("{}", { status: 500 });
       return Response.json({ choices: [{ message: { role: "assistant", content: JSON.stringify({ evidence: [{ piece: 1, quote: "뽑히면 학교가 일할 곳을 정해 알려 준다." }], missing: "", answer: write }) }, finish_reason: "stop" }] });
     }
@@ -43,7 +44,7 @@ function jev({ choice = [0, 0, 1], urgent = 0, topic = 0, pick = 1, down, write,
     const answers = body.includes('"urgent"')
       ? { choice: pickOne({ c1: choice[0], c2: choice[1], none: choice[2] }), urgent: noul(urgent), topic: pickOne({ scholarship__work: topic, none: 1 - topic }) }
       : { piece: pickOne({ p1: pick, none: 1 - pick }), near: pickOne({ p1: 1 }), grounded: noul(1), fits: noul(1), clash: noul(0) };
-    return Response.json({ model: JEV.model, answers });
+    return decisionReply(answers);
   }) as typeof fetch;
   return { fetchFn, sent };
 }
@@ -113,7 +114,7 @@ test("Jev가 답하지 않으면 글 쓰는 AI가 고르기만 하고, 그 AI가
   const piece = await ask({ pick: "p1", danger: false });
   assert.ok(piece.reply?.kind === "wiki" && !piece.reply.written && piece.reply.pieces[0]?.body === WIKI[0]?.pieces[0]?.body, JSON.stringify(piece.reply));
   // 크레딧이 떨어진 것(402)은 다시 물어도 같으니 한 번만 묻고 넘어간다
-  assert.deepEqual(piece.sent.map((one) => one.includes("typesafe")), [true, false]);
+  assert.deepEqual(piece.sent.map((one) => one.includes("/decisions")), [true, false]);
   assert.deepEqual((await ask({ pick: "c2", danger: false })).reply, { kind: "choice", id: "card:natwork", worried: false });
   assert.deepEqual((await ask({ pick: "none", danger: false })).reply, { kind: "none", near: [], worried: false });
   assert.deepEqual((await ask({ pick: "none", danger: true })).reply, { kind: "urgent" });
@@ -130,7 +131,7 @@ test("Jev가 답하지 않으면 글 쓰는 AI가 고르기만 하고, 그 AI가
 // ── 주소 ─────────────────────────────────────────────────────────────────────
 
 const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as ExecutionContext;
-const ENV: Env = { ALLOW_DEMO_STORE: "true", ALLOWED_ORIGIN: SITE, JEV_API_KEY: "jev-secret", ADMIN_API_TOKEN: "owner-token-for-tests" };
+const ENV: Env = { ALLOW_DEMO_STORE: "true", ALLOWED_ORIGIN: SITE, DECISION_API_KEY: "jev-secret", KV: fakeKv().kv, ADMIN_API_TOKEN: "owner-token-for-tests" };
 const post = (body: unknown, headers: Record<string, string> = {}) =>
   new Request("https://api.test/api/chat", { method: "POST", headers: { "content-type": "application/json", origin: SITE, "cf-connecting-ip": "203.0.113.7", ...headers }, body: JSON.stringify(body) });
 const QUESTION = { question: "국장 신청 언제 끝나더라", choices: CHOICES };
@@ -182,7 +183,7 @@ test("모양이 틀린 것, 다른 사이트, 너무 큰 것은 AI를 부르기 
   assert.equal(await status(post(QUESTION, { origin: "https://evil.example" })), 403);
   assert.equal(await status(post(QUESTION, { "content-length": "99999" })), 413);
   assert.equal(await status(new Request("https://api.test/api/chat", { headers: { origin: SITE } })), 405);
-  assert.equal(await status(post(QUESTION), { ...ENV, JEV_API_KEY: "" }), 503);
+  assert.equal(await status(post(QUESTION), { ...ENV, DECISION_API_KEY: "" }), 503);
   assert.equal(fake.sent.length, 0);
 });
 

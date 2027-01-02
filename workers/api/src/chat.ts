@@ -32,6 +32,9 @@ const TOPIC_SURE = 0.4;
 /** Jev는 보통 0.2초면 답한다. 가끔 혼자 늦는 것이 있어 일찍 끊고 한 번 더 묻는다. 브라우저는 8초까지 기다린다 */
 const SORT_WAITS = [2_000, 4_000];
 
+/** 주제를 모두 보내면 질문 하나에 1만 토큰이 든다. 글자로 먼저 추린다. 시험 질문 265개 중 263개는 넷 안에 맞는 주제가 있었다 */
+const SORT_TOPICS = 10;
+
 /** 브라우저가 20초를 기다린다. Jev를 기다린 시간(최대 6초)까지 그 안에 끝나야 한다 */
 const PICK_TIMEOUT_MS = 6_000;
 
@@ -67,7 +70,9 @@ export async function answerChat(
   const asked = explainShortWords(maskPersonal(question));
   if (soundsUrgent(asked)) return { kind: "urgent" };
   const { jev, ai } = tools;
-  const sorted = jev ? readChatSort(await askJev(buildChatSort(asked, choices, topics, jev.model), jev, fetchFn, SORT_WAITS), choices, topics) : null;
+  const bySlug = new Map(topics.map((topic) => [topic.slug, topic]));
+  const likely = jev ? rankTopicsByText(asked, topics, SORT_TOPICS).flatMap(({ slug }) => bySlug.get(slug) ?? []) : [];
+  const sorted = jev ? readChatSort(await askJev(buildChatSort(asked, choices, likely, jev.model), jev, fetchFn, SORT_WAITS), choices, likely) : null;
   if (!sorted) return mayBeUrgent(asked) ? { kind: "urgent" } : ai ? pickWithoutJev(asked, choices, topics, ai, fetchFn) : null;
   const { choice, sure, near, urgent, worried } = sorted;
   if (urgent) return { kind: "urgent" };

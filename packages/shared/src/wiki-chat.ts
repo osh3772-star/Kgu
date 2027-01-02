@@ -382,10 +382,10 @@ function searchText(topic: WikiTopic): readonly string[] {
 }
 
 /**
- * Jev가 멈췄을 때만 쓴다. 두 글자씩 잘라 제목·질문·글과 견준다. "답이 없다"는 가려내지 못하므로 그 판단은 글 쓰는 AI가 한다.
+ * 판정 AI에 보낼 주제를 추릴 때와, 그 AI가 멈췄을 때 쓴다. 두 글자씩 잘라 제목·질문·글과 견준다. "답이 없다"는 가려내지 못하므로 그 판단은 글 쓰는 AI가 한다.
  * 서버는 요청 하나에 10ms만 계산할 수 있다. 글 전체를 잘라 두고 견주면 100ms가 넘어 끊기므로, 질문에 나온 두 글자만 글에서 센다.
  */
-export function rankTopicsByText(question: string, topics: readonly WikiTopic[]): ChatTriage["topics"] {
+export function rankTopicsByText(question: string, topics: readonly WikiTopic[], max: number = TOPIC_MAX): ChatTriage["topics"] {
   const asked = lettersOf(question);
   const wanted = new Set(Array.from({ length: Math.max(0, asked.length - 1) }, (_, at) => asked.slice(at, at + 2)));
   const fields = topics.map(searchText);
@@ -407,7 +407,7 @@ export function rankTopicsByText(question: string, topics: readonly WikiTopic[])
     .map(({ slug }, index) => ({ slug, p: scores[index] ?? 0 }))
     .filter(({ p }) => p > 0)
     .sort((a, b) => b.p - a.p)
-    .slice(0, TOPIC_MAX)
+    .slice(0, max)
     .map(({ slug, p }) => ({ slug, p: p / total }));
 }
 
