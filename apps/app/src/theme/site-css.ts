@@ -70,7 +70,7 @@ body { overflow-x: clip; }
 html body, html body * { font-family: var(--font) !important; font-synthesis: none; }
 /* 제목(h1~h3)과 위 메뉴만 배스킨라빈스로 두고, 작은 글씨는 첫 화면과 같은 본문 글꼴로 그린다 */
 html body .site :not(h1, h2, h3, h1 *, h2 *, h3 *, .tmenu, .tmenu *) { font-family: var(--font-body) !important; }
-.site { font-weight: 500; position: relative; min-height: 100vh; min-height: 100dvh; overflow-x: clip; color: var(--ink); font-size: 16px; line-height: 1.6; background: var(--bg); }
+.site { font-weight: 500; word-break: keep-all; overflow-wrap: anywhere; position: relative; min-height: 100vh; min-height: 100dvh; overflow-x: clip; color: var(--ink); font-size: 16px; line-height: 1.6; background: var(--bg); }
 .site *, .site *::before, .site *::after { box-sizing: border-box; }
 :where(.site) a { color: var(--brand); text-underline-offset: 3px; }
 :where(.site) :is(h1, h2, h3, h4) { font-weight: 400; margin: 0; color: var(--brand); line-height: 1.3; }

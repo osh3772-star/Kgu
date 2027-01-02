@@ -18,13 +18,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { say } from "~/components/toast";
 import { Button, Icon, Pill, Press, Txt, type IconName } from "~/components/ui";
 import { hasApplied, markApplied, togglePrepared } from "~/lib/actions";
+import { keyOf } from "~/lib/calendar-plan";
 import { applyLink, cardOf, cardsOf, formOf, type Card } from "~/lib/cards";
 import { fillsBy, useFillDoc } from "~/lib/fill-doc";
 import { useGo } from "~/lib/open";
 import { addToPhoneCalendar, buzz, openLink, shareText } from "~/lib/phone";
 import { useStore } from "~/lib/store";
 import { useOverview } from "~/overview";
-import { documents, foundations, makeId, manager } from "~/state";
+import { documents, foundations, makeId, manager, phoneCalendar } from "~/state";
 import { c, card, sheet } from "~/theme";
 
 function Part({ title, children }: { readonly title: string; readonly children: ReactNode }) {
@@ -137,6 +138,7 @@ export function ScholarshipDetail({ id, onClose, inTab = false }: { readonly id:
   const { catalog, nowMs, state, todos } = overview;
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { made } = useStore(phoneCalendar);
   // 탭 안에서는 안드로이드의 라우터가 아래를 이미 비워 준다(screen.tsx의 useTabScroll)
   const bottom = inTab && Platform.OS !== "ios" ? 0 : insets.bottom;
   /** 신청하러 다녀온 다음이다. 끝냈는지 물어보고 "신청했어요"를 앞세운다 */
@@ -164,6 +166,7 @@ export function ScholarshipDetail({ id, onClose, inTab = false }: { readonly id:
   const link = applyLink(form.main, todos);
   const boxed = state.prepared.some(({ sid }) => sid === item.id);
   const applied = found.place === "now" && hasApplied(state, form.main);
+  const inApp = item.deadline !== null && made[keyOf(item.id, "", item.deadline)] !== undefined;
   const until = item.deadline && found.dday ? withDate(item.deadline, untilText(item.deadlineTime ? `${item.deadline}T${item.deadlineTime}:00+09:00` : null)) : found.place === "next" && item.period ? `지난 신청: ${periodText(item.period)}` : periodText(item.period);
 
   const apply = (): void => {
@@ -184,6 +187,8 @@ export function ScholarshipDetail({ id, onClose, inTab = false }: { readonly id:
 
   return (
     <View style={{ flex: 1, backgroundColor: c.paper }}>
+      {/* 아이폰의 시트는 맨 앞에서 찾은 스크롤 칸을 제 크기로 억지로 맞춘다. 아래에 단추가 있는 이 화면에서는 내용이 엉뚱한 자리로 밀려 텅 비어 보인다. 빈 칸을 앞에 두어 찾지 못하게 한다 */}
+      <View collapsable={false} style={{ height: 0 }} />
       <ScrollView {...(inTab ? { contentInsetAdjustmentBehavior: "automatic" } : {})} contentContainerStyle={[sheet, { paddingTop: inTab && Platform.OS !== "ios" ? insets.top + 28 : 28, paddingBottom: 28, gap: 20 }]}>
         <View style={{ gap: 6 }}>
           <Txt bold color={c.muted}>
@@ -209,8 +214,9 @@ export function ScholarshipDetail({ id, onClose, inTab = false }: { readonly id:
           {item.deadline && found.dday ? (
             <Tool
               icon={{ ios: "calendar.badge.plus", android: "event", web: "event" }}
-              label="캘린더"
-              onPress={() => void addToPhoneCalendar({ title: `${found.name} 마감`, day: item.deadline ?? "", url: item.sourceUrl, notes: `${until}\n${found.amount}` })}
+              label={inApp ? "들어 있어요" : "캘린더"}
+              on={inApp}
+              onPress={() => inApp ? say("캘린더 앱에 저절로 들어가 있어요") : void addToPhoneCalendar({ title: `${found.name} 마감`, day: item.deadline ?? "", url: item.sourceUrl, notes: `${until}\n${found.amount}` })}
             />
           ) : null}
           <Tool icon={{ ios: "square.and.arrow.up", android: "share", web: "share" }} label="보내기" onPress={() => void shareText(forFriend ? `${forFriend.text}\n${forFriend.url}` : [found.name, until, item.sourceUrl].filter(Boolean).join("\n"))} />

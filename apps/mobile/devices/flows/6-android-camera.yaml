@@ -1,0 +1,21 @@
+# 가상 카메라로 찍어 PDF로 저장한다
+appId: com.daehaksaengzip.app
+---
+- pressKey: home
+- launchApp
+- extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
+- tapOn: "서류함"
+- tapOn: "서류 찍기"
+- extendedWaitUntil: { visible: { id: ".*shutter_button" }, timeout: 40000 }
+- takeScreenshot: 61-카메라
+- tapOn: { id: ".*shutter_button" }
+- extendedWaitUntil: { visible: { id: ".*done_button" }, timeout: 30000 }
+- tapOn: { id: ".*done_button" }
+- extendedWaitUntil: { visible: ".*문질러.*", timeout: 40000 }
+- swipe: { start: "30%,30%", end: "65%,36%", duration: 700 }
+- extendedWaitUntil: { visible: ".*아예 지워져요.*", timeout: 10000 }
+- takeScreenshot: 62-가리기
+- tapOn: "재학증명서|가족관계증명서|성적증명서"
+- tapOn: "PDF로 저장"
+- extendedWaitUntil: { visible: "모은 서류 1개", timeout: 40000 }
+- takeScreenshot: 63-저장됨

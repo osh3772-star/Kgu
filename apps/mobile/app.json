@@ -4,6 +4,14 @@
     "slug": "daehaksaeng-zip-mobile",
     "description": "장학금 마감과 필요한 서류를 챙겨 주는 앱. 경기대학교가 만든 앱이 아니에요.",
     "version": "0.1.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://daehaksaeng-zip-updates.team03click.workers.dev/manifest",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "scheme": "daehaksaengzip",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -69,8 +77,6 @@
         "backgroundColor": "#F2A136"
       },
       "blockedPermissions": [
-        "android.permission.READ_CALENDAR",
-        "android.permission.WRITE_CALENDAR",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.ACCESS_WIFI_STATE"
@@ -128,7 +134,7 @@
       [
         "expo-calendar",
         {
-          "calendarPermission": "장학금 마감일을 캘린더 앱에 넣을 때 써요.",
+          "calendarPermission": "장학금 마감일과 내 일정을 캘린더 앱에 넣고, 바뀌면 고치고, 신청을 마치면 지울 때 써요.",
           "remindersPermission": false
         }
       ]

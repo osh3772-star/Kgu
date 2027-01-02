@@ -1,0 +1,13 @@
+# 신청했다고 하면 캘린더에서도 빠진다
+appId: com.daehaksaengzip.app
+---
+- pressKey: home
+- launchApp
+- extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
+- openLink: daehaksaengzip://scholarship/nat1
+- tapOn: { text: "Open|열기", optional: true }
+- extendedWaitUntil: { visible: "내 조건과 맞춰 봤어요", timeout: 60000 }
+- takeScreenshot: 92-들어있음
+- tapOn: "신청했어요"
+- extendedWaitUntil: { visible: "아직 안 했어요", timeout: 10000 }
+- extendedWaitUntil: { visible: "없는 글", timeout: 4000, optional: true }

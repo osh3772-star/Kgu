@@ -1,0 +1,11 @@
+# 끄면 넣은 것이 모두 지워진다
+appId: com.daehaksaengzip.app
+---
+- pressKey: home
+- launchApp
+- extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
+- tapOn: "캘린더"
+- scrollUntilVisible: { element: "캘린더 앱에 저절로 넣기", timeout: 20000, centerElement: true }
+- tapOn: { text: "캘린더 앱에 저절로 넣기", index: 1 }
+- extendedWaitUntil: { visible: ".*캘린더에 바로 들어가고.*", timeout: 30000 }
+- takeScreenshot: 95-끔

@@ -1,0 +1,37 @@
+# 다섯 탭의 맨 위와 맨 아래. 상태 표시줄이나 탭에 가리거나 두 번 비는 곳이 없는지 그림으로 본다
+appId: com.daehaksaengzip.app
+---
+- launchApp
+- extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
+- repeat: { times: 6, commands: [scroll] }
+- takeScreenshot: 21-할일-끝
+- tapOn: "장학금"
+- extendedWaitUntil: { visible: "국가장학금 1유형.*", timeout: 30000 }
+- takeScreenshot: 22-장학금
+- repeat: { times: 12, commands: [scroll] }
+- takeScreenshot: 23-장학금-끝
+- tapOn: "캘린더"
+- extendedWaitUntil: { visible: "이날에 내 일정 넣기", timeout: 20000 }
+- takeScreenshot: 24-캘린더
+- repeat: { times: 4, commands: [scroll] }
+- takeScreenshot: 25-캘린더-끝
+- tapOn: "나"
+- extendedWaitUntil: { visible: "내 정보 고치기.*", timeout: 20000 }
+- takeScreenshot: 27-나
+- repeat: { times: 3, commands: [scroll] }
+- takeScreenshot: 28-나-끝
+# 서류함은 마지막에 본다. 아이폰 시뮬레이터는 암호를 묻는데 아무 글이나 통한다. 암호 창을 스스로 취소하는 일이 있어, 그러면 단추로 다시 연다
+- tapOn: "서류함"
+- extendedWaitUntil: { visible: "서류 찍기", timeout: 8000, optional: true }
+- repeat:
+    times: 3
+    while: { notVisible: "서류 찍기" }
+    commands:
+      - tapOn: { text: "지문·얼굴로 열기", optional: true }
+      - extendedWaitUntil: { visible: "없는 글", timeout: 3000, optional: true }
+      - takeScreenshot: 26-암호
+      - inputText: "1"
+      - pressKey: Enter
+      - extendedWaitUntil: { visible: "서류 찍기", timeout: 8000, optional: true }
+- assertVisible: "서류 찍기"
+- takeScreenshot: 26-서류함

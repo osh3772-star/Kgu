@@ -8,6 +8,7 @@ import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 
 import { allowed } from "~/components/alarm-keeper";
 import { Columns, Screen } from "~/components/screen";
+import { useSwipeGuard } from "~/components/swipe-guard";
 import { say } from "~/components/toast";
 import { Button, Icon, Pill, Press, Txt, type IconName } from "~/components/ui";
 import { finishTodo } from "~/lib/actions";
@@ -172,6 +173,7 @@ function Week({ overview }: { readonly overview: Overview }) {
 
 function TodoRow({ todo, amount, onAct, onDone }: { readonly todo: Todo; readonly amount: string | undefined; readonly onAct: () => void; readonly onDone: (done: boolean) => void }) {
   const done = todo.group === "done";
+  const { swiping, press } = useSwipeGuard();
   const words = (
     <>
       <Txt bold color={done ? c.muted : c.ink} style={done ? { textDecorationLine: "line-through" } : undefined}>
@@ -189,6 +191,7 @@ function TodoRow({ todo, amount, onAct, onDone }: { readonly todo: Todo; readonl
   );
   return (
     <Swipeable
+      {...swiping}
       enabled={!done}
       friction={1.6}
       rightThreshold={70}
@@ -204,13 +207,13 @@ function TodoRow({ todo, amount, onAct, onDone }: { readonly todo: Todo; readonl
       <View style={[card, { flexDirection: "row", alignItems: "center", gap: 14, padding: 15, borderRadius: 20 }]}>
         <Press
           label={`${todo.title}, ${done ? "아직 안 했어요로 되돌리기" : "다 했어요"}`}
-          onPress={() => onDone(!done)}
+          onPress={press(() => onDone(!done))}
           style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: 16, borderWidth: 2, borderColor: done ? c.ok : c.lineStrong, backgroundColor: done ? c.ok : "transparent" }}
         >
           {done ? <Icon name={{ ios: "checkmark", android: "check", web: "check" }} size={17} color="#FFFFFF" /> : null}
         </Press>
         {todo.action && !done ? (
-          <Press label={`${todo.title}, ${todo.sub}, ${todo.action.label}`} onPress={onAct} style={{ flex: 1 }}>
+          <Press label={`${todo.title}, ${todo.sub}, ${todo.action.label}`} onPress={press(onAct)} style={{ flex: 1 }}>
             {words}
           </Press>
         ) : (

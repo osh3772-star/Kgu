@@ -1,0 +1,18 @@
+# 앱 안에 넣은 웹 화면이 뜨고, 맨 아래가 탭에 가리지 않는지. 안드로이드는 웹 화면의 글을 시험 도구에 알려 주지 않아 시간을 두고 그림으로 본다
+appId: com.daehaksaengzip.app
+---
+- pressKey: home
+- launchApp
+- extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
+- tapOn: "나"
+- tapOn: "내 정보 고치기.*"
+- extendedWaitUntil: { visible: "없는 글", timeout: 8000, optional: true }
+- takeScreenshot: 41-내정보
+- repeat: { times: 12, commands: [scroll] }
+- takeScreenshot: 42-내정보-끝
+- tapOn: "뒤로"
+- tapOn: "인턴.취업.*"
+- extendedWaitUntil: { visible: "없는 글", timeout: 8000, optional: true }
+- takeScreenshot: 43-채용
+- tapOn: "뒤로"
+- extendedWaitUntil: { visible: "내 정보 고치기.*", timeout: 10000 }

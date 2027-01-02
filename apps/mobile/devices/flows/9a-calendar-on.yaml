@@ -1,0 +1,12 @@
+# 캘린더 앱에 저절로 넣기를 켠다. 끝나면 walk.sh가 캘린더 안을 들여다본다
+appId: com.daehaksaengzip.app
+---
+- pressKey: home
+- launchApp
+- extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
+- tapOn: "캘린더"
+- scrollUntilVisible: { element: "캘린더 앱에 저절로 넣기", timeout: 20000, centerElement: true }
+- tapOn: { text: "캘린더 앱에 저절로 넣기", index: 1 }
+- tapOn: { text: "Allow Full Access|Allow|허용|전체 접근 허용", optional: true }
+- extendedWaitUntil: { visible: ".*개가 들어 있어요.*", timeout: 30000 }
+- takeScreenshot: 91-켬

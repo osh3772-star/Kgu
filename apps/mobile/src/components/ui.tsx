@@ -1,8 +1,9 @@
-import { plainNumerals } from "@/lib/sentences";
+import { MONEY_GAP, plainNumerals } from "@/lib/sentences";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import type { ReactNode } from "react";
-import { Pressable, Switch, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from "react-native";
+import { Platform, Pressable, Switch, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from "react-native";
 
+import { keepWords } from "~/lib/keep-words";
 import { buzz } from "~/lib/phone";
 import { useSize } from "~/size";
 import { c, DISPLAY } from "~/theme";
@@ -24,6 +25,16 @@ const BIGGER: Readonly<Record<Size, TextStyle>> = {
   xxl: { fontSize: 34, lineHeight: 43 },
 };
 
+/** 이어 붙인 글자는 화면을 읽어 주는 기능이 더듬을 수 있어, 읽을 말은 원래 글로 따로 준다. 복사하는 글(copied)에는 섞이면 안 된다 */
+function wordsOf(children: ReactNode, copied: boolean): { readonly children: ReactNode; readonly accessibilityLabel?: string } {
+  const parts = [children].flat().filter((part) => part !== null && part !== undefined && typeof part !== "boolean");
+  if (!parts.every((part) => typeof part === "string" || typeof part === "number")) return { children };
+  const text = plainNumerals(parts.join(""));
+  if (copied) return { children: text };
+  const shown = text.replace(MONEY_GAP, "$1\u00a0");
+  return Platform.OS === "android" && /[가-힣]/.test(text) ? { children: keepWords(shown), accessibilityLabel: text } : { children: shown };
+}
+
 /** 글자. title은 브랜드 글꼴이라 제목과 숫자에만 쓴다 */
 export function Txt({
   size = "m",
@@ -37,17 +48,19 @@ export function Txt({
   const { two } = useSize();
   const weight: TextStyle = title ? { fontFamily: DISPLAY } : { fontWeight: bold ? "700" : "500" };
   return (
-    <Text accessibilityRole={title ? "header" : undefined} lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.5} {...rest} style={[(two ? BIGGER : SIZE)[size], weight, { color }, style]}>
-      {typeof children === "string" ? plainNumerals(children) : children}
-    </Text>
+    <Text accessibilityRole={title ? "header" : undefined} lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.5} {...wordsOf(children, rest.selectable === true)} {...rest} style={[(two ? BIGGER : SIZE)[size], weight, { color }, style]} />
   );
 }
 
 export type IconName = Extract<SymbolViewProps["name"], object>;
 
-/** 아이폰은 애플 아이콘, 안드로이드는 구글 아이콘으로 나온다 */
+/** 아이폰은 애플 아이콘, 안드로이드는 구글 아이콘으로 나온다. 화면을 읽어 주는 기능이 "벨"처럼 그림 이름까지 읽지 않게 숨긴다 */
 export function Icon({ name, size = 22, color = c.primary }: { readonly name: IconName; readonly size?: number; readonly color?: string }) {
-  return <SymbolView name={name} size={size} tintColor={color} style={{ width: size, height: size }} />;
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <SymbolView name={name} size={size} tintColor={color} style={{ width: size, height: size }} />
+    </View>
+  );
 }
 
 /** 누를 수 있는 것. 누르면 살짝 줄고 짧게 떨린다 */

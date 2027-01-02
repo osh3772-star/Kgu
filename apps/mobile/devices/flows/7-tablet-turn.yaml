@@ -1,0 +1,30 @@
+# 태블릿을 돌린다. 기기마다 바로 선 방향이 달라, 두 방향을 모두 찍어 둔다
+appId: com.daehaksaengzip.app
+---
+- pressKey: home
+- launchApp
+- extendedWaitUntil: { visible: "지금 할 일.*", timeout: 60000 }
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd: { timeout: 6000 }
+- tapOn: "할 일.*"
+- takeScreenshot: 711-할일
+- tapOn: "장학금"
+- extendedWaitUntil: { visible: "국가장학금 1유형.*", timeout: 30000 }
+- takeScreenshot: 712-장학금
+# 상세에도 "캘린더" 단추가 있어 할 일을 거쳐 간다
+- tapOn: "할 일.*"
+- tapOn: "캘린더"
+- extendedWaitUntil: { visible: "이날에 내 일정 넣기", timeout: 20000 }
+- takeScreenshot: 713-캘린더
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd: { timeout: 6000 }
+- tapOn: "할 일.*"
+- takeScreenshot: 721-할일
+- tapOn: "장학금"
+- extendedWaitUntil: { visible: "국가장학금 1유형.*", timeout: 30000 }
+- takeScreenshot: 722-장학금
+# 상세에도 "캘린더" 단추가 있어 할 일을 거쳐 간다
+- tapOn: "할 일.*"
+- tapOn: "캘린더"
+- extendedWaitUntil: { visible: "이날에 내 일정 넣기", timeout: 20000 }
+- takeScreenshot: 723-캘린더

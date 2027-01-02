@@ -63,7 +63,7 @@ export default function AlertsSheet() {
           <Chips options={HOURS} value={hour} onChange={(value) => settings.set((now) => ({ ...now, hour: value }))} />
           {first ? (
             <Button tone="quiet" icon={{ ios: "bell.badge", android: "notifications_active", web: "notifications_active" }} onPress={() => void previewAlarm(first)}>
-              3초 뒤에 하나 받아 보기
+              잠시 뒤에 하나 받아 보기
             </Button>
           ) : null}
         </>

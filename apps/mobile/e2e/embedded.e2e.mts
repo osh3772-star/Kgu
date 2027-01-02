@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -13,6 +13,7 @@ import "../tests/setup.mts";
  * 휴대폰에 들어갈 묶음(dist) 속의 웹 화면을 크롬에서 열고, 이 파일이 앱인 척 대답하며 눌러 본다.
  * 안드로이드 웹뷰처럼 저장소를 끄고, 링크로 화면이 넘어가면 실패로 본다.
  * 쓰는 법: pnpm export:check 뒤에 node --test e2e/embedded.e2e.mts   (DIST=폴더, SHOTS=그림 폴더, SLOW=CPU를 늦출 배수)
+ * UPDATE=1이면 깔 때 들어 있던 것 대신, 올릴 업데이트(workers/updates/site)를 받은 휴대폰의 폴더에서 연다.
  */
 const { DEFAULT_STATE } = await import("../../app/src/lib/manager-engine.ts");
 const { getDemoJobPostings } = await import("../../app/src/content/job-catalog.ts");
@@ -111,12 +112,28 @@ const shot = async (name: string): Promise<void> => {
   writeFileSync(join(process.env["SHOTS"], `${name}.png`), Buffer.from(data, "base64"));
 };
 
+/** 깔 때 들어 있던 웹 화면. 앱을 만들 때는 public 폴더가 바로 옆에 놓인다. expo export는 한 칸 위에 두므로 앱과 같게 맞춘다 */
+function installed(): string {
+  const folder = join(dist, "www.bundle");
+  cpSync(join(import.meta.dirname, "../public"), folder, { recursive: true });
+  return folder;
+}
+/** 업데이트로 받은 웹 화면. 휴대폰은 모든 파일을 한 폴더에 "key.확장자"로 내려받는다 */
+function downloaded(): string {
+  const site = join(import.meta.dirname, "../../../workers/updates/site");
+  const { version } = (JSON.parse(readFileSync(join(import.meta.dirname, "../app.json"), "utf8")) as { expo: { version: string } }).expo;
+  const { assets } = JSON.parse(readFileSync(join(site, "manifests", version, "android.json"), "utf8")) as { assets: { key: string; fileExtension: string; url: string }[] };
+  const folder = join(mkdtempSync(join(tmpdir(), "kgu-update-")), ".expo-internal");
+  mkdirSync(folder);
+  for (const { key, fileExtension, url } of assets) copyFileSync(join(site, "files", basename(url)), join(folder, `${key}${fileExtension}`));
+  return folder;
+}
+
 before(async () => {
   assert.ok(CHROME, "크롬을 찾지 못했어요. CHROME_PATH에 실행 파일 위치를 적어 주세요.");
-  const page = readdirSync(join(dist, "www.bundle")).find((name) => name.endsWith(".html"));
+  const folder = process.env["UPDATE"] ? downloaded() : installed();
+  const page = readdirSync(folder).find((name) => name.endsWith(".html"));
   assert.ok(page, "앱 묶음이 없어요. pnpm export:check를 먼저 해 주세요.");
-  // 앱을 만들 때는 public 폴더가 웹 화면 바로 옆에 놓인다. expo export는 한 칸 위에 두므로 앱과 같게 맞춘다
-  cpSync(join(import.meta.dirname, "../public"), join(dist, "www.bundle"), { recursive: true });
   const dir = mkdtempSync(join(tmpdir(), "kgu-dom-"));
   const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--no-sandbox", "--allow-file-access-from-files", "about:blank"], { stdio: "ignore" });
   const portFile = join(dir, "DevToolsActivePort");
@@ -140,7 +157,7 @@ before(async () => {
     if (method === "Runtime.consoleAPICalled" && params["type"] === "error") {
       problems.push(`콘솔 ${(params["args"] as { value?: unknown; description?: string }[]).map(({ value, description }) => String(value ?? description)).join(" ").slice(0, 300)}`);
     }
-    if (method === "Page.frameNavigated" && !JSON.stringify(params).includes("www.bundle") && !JSON.stringify(params).includes("about:blank")) problems.push(`웹뷰가 다른 곳으로 넘어감 ${JSON.stringify(params).slice(0, 200)}`);
+    if (method === "Page.frameNavigated" && !JSON.stringify(params).includes(basename(folder)) && !JSON.stringify(params).includes("about:blank")) problems.push(`웹뷰가 다른 곳으로 넘어감 ${JSON.stringify(params).slice(0, 200)}`);
     if (method === "Network.requestWillBeSent") {
       const { url } = params["request"] as { url: string };
       urls.set(String(params["requestId"]), url.slice(-90));
@@ -175,7 +192,7 @@ before(async () => {
       for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { get: () => null });`,
   });
   const from = Date.now();
-  await send("Page.navigate", { url: pathToFileURL(join(dist, "www.bundle", page)).href });
+  await send("Page.navigate", { url: pathToFileURL(join(folder, page)).href });
   await until("미리 뜸", async () => problems.length > 0 || Boolean(await run("return document.querySelector('.in-app') !== null").catch(() => false)), 40_000);
   await sleep(300);
   if (problems.length > 0) {

@@ -17,8 +17,9 @@ const withType = (path: string): string => (/\.\w+$/.test(path) ? path : `${path
 
 registerHooks({
   resolve: (name, context, next) => {
-    // 알림은 PC 미리보기용(예약한 것을 적어만 두는 것)을 쓴다
+    // 알림과 캘린더는 PC 미리보기용(적어만 두는 것)을 쓴다
     if (name === "~/lib/notify") return next(new URL("../src/lib/notify.web.ts", import.meta.url).href, context);
+    if (name === "~/lib/calendar-port") return next(new URL("../src/lib/calendar-port.web.ts", import.meta.url).href, context);
     if (name === "~/lib/storage") return { url: memory, format: "module", shortCircuit: true };
     if (name.startsWith("@/")) return next(new URL(`../../app/src/${withType(name.slice(2))}`, import.meta.url).href, context);
     if (name.startsWith("~/")) return next(new URL(`../src/${withType(name.slice(2))}`, import.meta.url).href, context);

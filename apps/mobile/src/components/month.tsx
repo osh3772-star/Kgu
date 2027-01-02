@@ -1,8 +1,8 @@
 import { buildMonth, monthOf, shiftMonth, WEEKDAYS } from "@/lib/month-grid";
 import { View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, { FadeIn } from "react-native-reanimated";
 
+import { Appear } from "~/components/appear";
 import { Icon, Press, Txt } from "~/components/ui";
 import { buzz } from "~/lib/phone";
 import { dayTitle } from "~/lib/today";
@@ -91,7 +91,7 @@ export function MonthGrid({
             </Txt>
           ))}
         </View>
-        <Animated.View key={`${month.year}-${month.month}`} entering={FadeIn.duration(160)}>
+        <Appear key={`${month.year}-${month.month}`} y={6}>
           {buildMonth(month.year, month.month).map((week) => (
             <View key={week[0]?.date} style={{ flexDirection: "row" }}>
               {week.map(({ date, day, weekday, inMonth }) => {
@@ -118,7 +118,7 @@ export function MonthGrid({
               })}
             </View>
           ))}
-        </Animated.View>
+        </Appear>
       </View>
     </GestureDetector>
   );

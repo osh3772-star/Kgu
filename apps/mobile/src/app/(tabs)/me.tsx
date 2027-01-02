@@ -15,6 +15,7 @@ import { account } from "~/lib/account";
 import { createHandoff } from "~/lib/handoff";
 import { useOpen } from "~/lib/open";
 import { useStore } from "~/lib/store";
+import { updatedOn, webScreenUri } from "~/lib/updates";
 import { askApi, pickImages } from "~/lib/web-bridge";
 import { isWebScreen, WEB_SCREENS, type OpenSpot, type WebScreen, type WebSpot } from "~/lib/web-routes";
 import { useSize } from "~/size";
@@ -25,6 +26,9 @@ import { c, card } from "~/theme";
 const WARM_UP_MS = 1500;
 const SLIDE_MS = 220;
 const HEADER = 52;
+const WEB_URI = webScreenUri();
+/** 저절로 업데이트된 앱이면 그 버전의 날짜. 학생이 문의할 때 무엇을 쓰고 있는지 알 수 있다 */
+const UPDATED = updatedOn()?.toLocaleDateString("ko-KR", { month: "long", day: "numeric" }).concat(" 업데이트");
 
 type Row = { readonly icon: IconName; readonly name: string; readonly value?: string; readonly onPress: () => void };
 
@@ -125,7 +129,7 @@ function MeList({ show }: { readonly show: (spot: WebSpot) => void }) {
             ]}
           />
           <Txt size="s" color={c.muted} style={{ textAlign: "center" }}>
-            {`대학생zip ${Constants.expoConfig?.version ?? ""} · 경기대학교가 만든 앱이 아니에요`}
+            {`대학생zip ${[Constants.expoConfig?.version, UPDATED].filter(Boolean).join(" · ")} · 경기대학교가 만든 앱이 아니에요`}
           </Txt>
         </>
       </Columns>
@@ -164,7 +168,7 @@ function WebLayer({ spot, onLeave, handle, drawnRef }: { readonly spot: OpenSpot
         pick={pickImages}
         leave={async () => onLeave()}
         shown={async (screen) => setDrawn(screen)}
-        dom={{ style: { flex: 1, backgroundColor: c.paper }, overScrollMode: "never" }}
+        dom={{ style: { flex: 1, backgroundColor: c.paper }, overScrollMode: "never", ...(WEB_URI ? { overrideUri: WEB_URI } : {}) }}
       />
       {spot && drawn !== spot.screen ? (
         <View style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", gap: 12, backgroundColor: c.paper }}>

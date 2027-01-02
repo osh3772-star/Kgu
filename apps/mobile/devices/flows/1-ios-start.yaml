@@ -1,0 +1,29 @@
+# 처음 켠 학생: 네 가지에 답한다. 허락 창을 누르면 그 아래까지 눌리는 일이 있어, 알림은 할 일로 온 다음에 켠다
+appId: com.daehaksaengzip.app
+---
+- launchApp: { clearState: true, permissions: { all: allow } }
+- extendedWaitUntil: { visible: "시작하기", timeout: 120000 }
+- takeScreenshot: 11-처음
+- tapOn: "시작하기"
+- extendedWaitUntil: { visible: "전공이 뭐예요.*", timeout: 20000 }
+- tapOn: { text: "전공" }
+- inputText: "AI"
+- tapOn: "AI컴퓨터공학부.*"
+- tapOn: "3학년"
+- tapOn: "지난 학기 평점"
+- inputText: "3.7"
+- takeScreenshot: 12-평점
+- tapOn: "다음"
+- tapOn: "5구간"
+- extendedWaitUntil: { visible: ".*찾았어요.*", timeout: 20000 }
+- takeScreenshot: 13-결과
+- tapOn: "나중에 할게요"
+- extendedWaitUntil: { visible: "지금 할 일.*", timeout: 20000 }
+# 서류함을 열지 않았는데 암호를 묻지 않는지
+- extendedWaitUntil: { visible: "없는 글", timeout: 5000, optional: true }
+- assertVisible: "지금 할 일.*"
+- takeScreenshot: 14-할일
+- tapOn: "마감 전에 알려 드릴까요.*"
+- tapOn: { text: "마감 알림", index: 1 }
+- tapOn: { text: "Allow|허용", optional: true }
+- extendedWaitUntil: { visible: "잠시 뒤에 하나 받아 보기", timeout: 20000 }
