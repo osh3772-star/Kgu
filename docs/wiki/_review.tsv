@@ -1,0 +1,305 @@
+# 조각마다 원문과 맞춰 본 기록. 2027-01-02에 사장님이 맡겨 Claude가 봤다. 방법은 README.md의 "검수"에 있다
+글	조각	결과	지문	본 날	까닭
+campus/certificates	(짧은 답)	연다	11975207f9e809e02f39fc82d211cbe6	2027-01-02	공식 원문과 맞음
+campus/certificates	증명서 떼는 법	연다	7a4d30acfd05803f4257ab639c021d7f	2027-01-02	공식 원문과 맞음
+campus/certificates	자동발급기가 있는 곳	연다	f20cde67fa7d7a49dfcbeb1859de24aa	2027-01-02	공식 원문과 맞음
+campus/certificates	앱에서 증명서가 안 보일 때	닫는다	4892796f9d8f327bb53f8ac6e6be1b42	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+campus/certificates	놓치기 쉬운 것	연다	68dbb610efa0fc968da8e8a935fe3835	2027-01-02	공식 원문과 맞음
+campus/clubs	(짧은 답)	연다	be858d77926ccb4e002256175ac168ad	2027-01-02	공식 원문과 맞음
+campus/clubs	수원	연다	92dac4ac774bd1fe3a882d1b5f36736c	2027-01-02	공식 원문과 맞음
+campus/clubs	서울	연다	11602d081da2ca153be50e847de5a853	2027-01-02	공식 원문과 맞음
+campus/commute	(짧은 답)	닫는다	fe026ff3b5b9777d0057331d10d2238d	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+campus/commute	할 일	연다	1263e78e4f3423083196c7ac1d1a8318	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+campus/commute	시간표를 짤 때	닫는다	ac8d06a935ce5ba23b5d5e55ea2543c3	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+campus/commute	학교로 들어오는 시내버스	닫는다	a0930598d74f569f487d8c5de3258e99	2027-01-02	2022년 기사의 버스 번호라 지금과 다를 수 있음. 공식 안내를 못 찾음
+campus/computers	(짧은 답)	연다	ad2ab3af7f4cffb0ec5ea8e2849e9aed	2027-01-02	공식 원문과 맞음
+campus/computers	PC실 여는 시간	연다	2138fe997437a26f087d7102458c62d9	2027-01-02	공식 원문과 맞음
+campus/computers	노트북 빌리기	연다	0e916fa4128ebf8774aa526eeab9e744	2027-01-02	공식 원문과 맞음
+campus/computers	와이파이	연다	ed6cfc81688eccbab8d40a0a4cc7aef3	2027-01-02	공식 원문과 맞음
+campus/computers	강의실 PC나 음향이 고장 났을 때	연다	74e506dbec6d3ecc693669bf5c512742	2027-01-02	공식 원문과 맞음
+campus/contacts	(짧은 답)	연다	8e5a0b584ea8f09c4f90f00cd797cd2c	2027-01-02	공식 원문과 맞음
+campus/contacts	수업과 취업	연다	8d91af35bd397602f77887a03d73eb83	2027-01-02	공식 원문과 맞음
+campus/contacts	단과대학 교학팀	연다	d85eb274f8a8d9e7cec34cedb76b866d	2027-01-02	공식 원문과 맞음
+campus/contacts	생활	연다	d75130ab90fa7be0fdd1e1bc59b8ecb9	2027-01-02	공식 원문과 맞음
+campus/contacts	학교 밖	연다	608b8cd2d25c5ece67a944d1cc269a7e	2027-01-02	공식 원문과 맞음
+campus/contacts	놓치기 쉬운 것	연다	6438b1b45d4c52809f3c96d3bf4f68ab	2027-01-02	공식 원문과 맞음
+campus/dorm-apply	(짧은 답)	연다	5e8b97435c02783c470cb77d65a45bf0	2027-01-02	공식 원문과 맞음
+campus/dorm-apply	일정	연다	c990bd14601306d49f222e7c686dab26	2027-01-02	공식 원문과 맞음
+campus/dorm-apply	비용	연다	fcbcd31525286270d2ccbb0264168488	2027-01-02	공식 원문과 맞음
+campus/dorm-apply	할 일	연다	aaa3b6569ba6e92bd8b926c4a499b08b	2027-01-02	공식 원문과 맞음
+campus/dorm-apply	먼저 뽑는 학생	연다	4115e4ecb1f34015537405c015951ed5	2027-01-02	공식 원문과 맞음
+campus/dorm-apply	놓치기 쉬운 것	연다	c015939737790ae4911689e6edbc5148	2027-01-02	공식 원문과 맞음
+campus/dorm-life	(짧은 답)	연다	ae662839fff8886d7961d705753937d5	2027-01-02	공식 원문과 맞음
+campus/dorm-life	통금과 외박	연다	da4e1283886da4f5bb84b994b0a33ea5	2027-01-02	공식 원문과 맞음
+campus/dorm-life	벌점	연다	c236ad727f4380f961e76033a4bb6a67	2027-01-02	공식 원문과 기사에 맞음. 기사는 언제 것인지 적혀 있음
+campus/dorm-life	택배와 우편	연다	1aa21551e3bb68b3a0ad168f03255a95	2027-01-02	공식 원문과 맞음
+campus/dorm-life	빨래	연다	5e9e3dd2bbe3edf5a6dd8d1a2fbc84c3	2027-01-02	공식 원문과 맞음
+campus/dorm-life	먼저 살아 본 학생의 팁	닫는다	0b2df4f65bc20313eaa082e1e204f235	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+campus/dorm-life	쓸 수 있는 시설	연다	af13776d4a74aed3c3c94e8860a7f3da	2027-01-02	공식 원문과 맞음
+campus/dorm-life	놓치기 쉬운 것	연다	2f5141062ed9aba4336a92dbb70f349a	2027-01-02	공식 원문과 기사에 맞음. 기사는 언제 것인지 적혀 있음
+campus/food	(짧은 답)	연다	3160cd5c73b151656d299d124bd7d26a	2027-01-02	공식 원문과 맞음
+campus/food	수원 식당	연다	f6a3fa6af648f343e968be8525a7d417	2027-01-02	공식 원문과 맞음
+campus/food	서울 식당	연다	fb008c29dbb4ef3606035d04d23e8c63	2027-01-02	공식 원문과 맞음
+campus/food	주말과 방학에	연다	36947436ec2d77c0a1cc7354e76e5d21	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+campus/food	놓치기 쉬운 것	연다	5de5665e1f5660657faef075fdc8f576	2027-01-02	공식 원문과 맞음
+campus/health-and-counseling	(짧은 답)	연다	eb153954eef82145127dbf8fd531b16e	2027-01-02	공식 원문과 맞음
+campus/health-and-counseling	건강증진센터	연다	c1a4bf3f2ebc42b0846d5f86d3052d35	2027-01-02	공식 원문과 맞음
+campus/health-and-counseling	학생상담센터	연다	ece652e861e765f34392520ada8b72b3	2027-01-02	공식 원문과 맞음
+campus/housing	(짧은 답)	연다	61f521466d41e7af051b8fc7456276ed	2027-01-02	기사와 맞음. 언제 것인지 적혀 있음
+campus/housing	자취방 월세	연다	6d4237fa140c3e2ad889483be209ab9e	2027-01-02	공식 원문과 기사에 맞음. 기사는 언제 것인지 적혀 있음
+campus/housing	방을 볼 때 확인할 것	연다	1501f1ec08e53827a4aab9bbbf42fa25	2027-01-02	기사와 맞음. 언제 것인지 적혀 있음
+campus/library-books	(짧은 답)	연다	f4e2177c5313a3451c3d998da5642329	2027-01-02	공식 원문과 맞음
+campus/library-books	할 일	연다	9975696e5b39aabb143240da16c27d60	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+campus/library-books	연장하기	연다	8eb712a3c73e7646bbd5512b6fd01c2b	2027-01-02	공식 원문과 맞음
+campus/library-books	늦었거나 잃어버렸을 때	연다	16d72c3b54b286b458341c30ff905c01	2027-01-02	공식 원문과 맞음
+campus/library-books	스마트도서관(무인 기계)	연다	8af2202b3754aa6d028c939e4df1259a	2027-01-02	공식 원문과 맞음
+campus/library-books	도서관에 없는 책	연다	2c623837a9ede96bbf61f6d601c282eb	2027-01-02	공식 원문과 맞음
+campus/lost-and-lockers	(짧은 답)	연다	709aa8809c3a1319a435e853622b4914	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+campus/lost-and-lockers	도서관에서 잃어버렸을 때	연다	4431f5ca9755464ad400f74ad42a9948	2027-01-02	공식 원문과 맞음
+campus/lost-and-lockers	사물함	닫는다	136926a5cb37a1937da0904f403c9c95	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+campus/lost-and-lockers	보조배터리와 충전기	연다	2395e2aa4ca8dea36d913960c5b40bc6	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+campus/parking	(짧은 답)	연다	23f3b0e43789e4d5fd72a64f6441f551	2027-01-02	공식 원문과 맞음
+campus/parking	요금	연다	59752628f409e83669318b200039b6ba	2027-01-02	공식 원문과 맞음
+campus/parking	정기주차권 만드는 법	연다	e1fc965947174402ef7cb7446551107a	2027-01-02	공식 원문과 맞음
+campus/printing	(짧은 답)	연다	86e22f3d6ea1881ac030dfe2759badde	2027-01-02	공식 원문과 맞음
+campus/printing	돈을 내고 뽑는 곳	연다	df3c682133fc9ff9ec5006f51fdf0824	2027-01-02	공식 원문과 맞음
+campus/printing	스캔	연다	d468a7399ac883ad1a5e40946cb564e0	2027-01-02	공식 원문과 맞음
+campus/printing	프린터에 "대기 문서 없음"이 뜰 때	닫는다	c50ccb273d73398c8c5dd1b13ab1bcc7	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+campus/printing	놓치기 쉬운 것	연다	29c037867d8cc574175ba4f2f061e1d8	2027-01-02	공식 원문과 기사에 맞음. 기사는 언제 것인지 적혀 있음
+campus/reserve-forces	(짧은 답)	연다	3ed40c6cd8545fa6ce456e82edbd6ecb	2027-01-02	공식 원문과 맞음
+campus/reserve-forces	훈련	연다	3177f106ecb4a8bf4e13d47ece3d3c5f	2027-01-02	공식 원문과 맞음
+campus/reserve-forces	놓치기 쉬운 것	연다	566dcb4d13938886dcb1dd75fbf6e26c	2027-01-02	공식 원문과 맞음
+campus/school-bus	(짧은 답)	연다	c391ce31932cc6358e7e5af3f13f7a55	2027-01-02	공식 원문과 맞음
+campus/school-bus	수원역에서 올 때	연다	08d69556b51021791f9ba6f68cdd065e	2027-01-02	공식 원문과 맞음
+campus/school-bus	다른 노선	연다	f55b06550ed92f5911a929d93cbee11c	2027-01-02	공식 원문과 맞음
+campus/school-bus	놓치기 쉬운 것	연다	d122db054cebd82305035dd617dbe10b	2027-01-02	공식 원문과 맞음
+campus/shops	(짧은 답)	연다	b7bd96ec25f834f37c18d2d75afb8481	2027-01-02	공식 원문과 맞음
+campus/shops	수원 편의점·서점·은행·우체국	연다	1bec99c9c93a591a8d8b087b72b25e63	2027-01-02	공식 원문과 맞음
+campus/shops	수원 카페	연다	81f9b1169a2249d4c95ead253e55cfca	2027-01-02	공식 원문과 맞음
+campus/shops	서울캠퍼스	연다	0e5b76aac90a34d058b7d4804cc365dd	2027-01-02	공식 원문과 맞음
+campus/sports-facilities	(짧은 답)	연다	50e3e995d00d3e266a29262dd2c53db4	2027-01-02	공식 원문과 맞음
+campus/sports-facilities	학생회관 풋살장	연다	2bcab63c8b64100f6af6ee1da85a9c21	2027-01-02	공식 원문과 맞음
+campus/sports-facilities	체육대학 시설	연다	6520921ad4616a4593747b65179013be	2027-01-02	공식 원문과 맞음
+campus/sports-facilities	놓치기 쉬운 것	연다	d68110003bf208732c3ed19254fd13fc	2027-01-02	공식 원문과 맞음
+campus/student-id	(짧은 답)	연다	dff05b55fce5ebffd1302e86e60786ba	2027-01-02	공식 원문과 맞음
+campus/student-id	모바일 학생증	연다	2097789c5160c052d642651f17db2c87	2027-01-02	공식 원문과 맞음
+campus/student-id	실물 학생증	연다	d9273d1b58116b1bb721954f52eae1c0	2027-01-02	공식 원문과 맞음
+campus/student-id	잃어버렸을 때	연다	1e871ebe81f9059f6a6a74dd49f4b874	2027-01-02	공식 원문과 맞음
+campus/student-id	도서관에 들어갈 때	연다	fc36b04ccf75d407d2b10a8c0add0ca4	2027-01-02	공식 원문과 맞음
+campus/study-and-rest	(짧은 답)	연다	6f06908a643cdc18b63d1bb7e051aa3d	2027-01-02	공식 원문과 맞음
+campus/study-and-rest	도서관 여는 시간	연다	45a3ac287eae019d598a2a46be24e51f	2027-01-02	공식 원문과 맞음
+campus/study-and-rest	자리 잡는 법	연다	3d43d9334c7dabebbd987a9b9848f41a	2027-01-02	공식 원문과 맞음
+campus/study-and-rest	수원 열람실 고르기	연다	565bb817a625b44bbab18ca70f68c843	2027-01-02	공식 원문과 맞음
+campus/study-and-rest	공강에 쉴 곳	연다	c29da5148422b8b54c36bee63d2e9997	2027-01-02	공식 원문과 기사에 맞음. 기사는 언제 것인지 적혀 있음
+campus/study-and-rest	자리가 없을 때	연다	98ef6deceb653793d7f55c50a3f406dd	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+campus/study-and-rest	놓치기 쉬운 것	연다	54105148e377c2c5dd6987b8ec094029	2027-01-02	공식 원문과 맞음
+campus/study-rooms	(짧은 답)	연다	ff6068ed8463ea86aff558dffd099214	2027-01-02	공식 원문과 맞음
+campus/study-rooms	수원	연다	8a82fcd529667a175455962c635773f6	2027-01-02	공식 원문과 맞음
+campus/study-rooms	서울	연다	35f635a2aa1795619408e6b82931b633	2027-01-02	공식 원문과 맞음
+campus/study-rooms	놓치기 쉬운 것	연다	ebc5a821217e942ecf5c8e448e2a962d	2027-01-02	공식 원문과 맞음
+career/exam-prep	(짧은 답)	연다	3d470ac03331b3bd581f5b2a2b2c2d11	2027-01-02	공식 원문과 맞음
+career/exam-prep	KATEC(회계사·세무사)	연다	89cf92af083cac579003064518a82b7f	2027-01-02	공식 원문과 맞음
+career/exam-prep	관세사반	연다	7aad4f72e03852e853c770bc84d2ab5f	2027-01-02	공식 원문과 맞음
+career/exam-prep	고시 장학금	연다	1b485f6663c3ea3c0173f0c7ba5c7e8f	2027-01-02	공식 원문과 맞음
+career/extracurricular	(짧은 답)	연다	a34fe615667d08efdae830a9c31602f8	2027-01-02	공식 원문과 기사에 맞음. 기사는 언제 것인지 적혀 있음
+career/extracurricular	얼마나 주나	연다	8395de826b989d3d5900104002e6671d	2027-01-02	공식 원문과 기사에 맞음. 기사는 언제 것인지 적혀 있음
+career/extracurricular	할 일	연다	93306cb9eaf679dda4623f44df3e1ea3	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+career/extracurricular	고르는 법	연다	4c4a3be7f2a8a329158d241f3dd0fba3	2027-01-02	공식 원문과 맞음
+career/extracurricular	놓치기 쉬운 것	연다	9a2a25ab801dd256f1e911d5c72956dc	2027-01-02	기사와 맞음. 언제 것인지 적혀 있음
+career/field-practice	(짧은 답)	연다	b2d273732121595b26d101a4107a372e	2027-01-02	공식 원문과 맞음
+career/field-practice	할 일	연다	ffc22f3d9774d81612ca02f39ca664ba	2027-01-02	공식 원문과 맞음
+career/field-practice	놓치기 쉬운 것	연다	dcbe53516f2e8448ab3d7e2f4f819a1b	2027-01-02	공식 원문과 맞음
+career/field-practice	마감이 서로 다르게 보일 때	닫는다	85b6f98d165d75d5935967f013e6633c	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+career/job-support	(짧은 답)	연다	adf065411fe355e48733cde57b65a922	2027-01-02	공식 원문과 맞음
+career/job-support	상담과 첨삭	연다	5adff91fab7683d56242a507d42f28e3	2027-01-02	공식 원문과 맞음
+career/job-support	면접 정장 빌리기(상상옷장)	연다	1f388ca458ac6226606cc848051740cd	2027-01-02	공식 원문과 맞음
+career/job-support	면접 영상과 연습 공간	연다	600e3b241ed3ccbe640e7b70cc482a81	2027-01-02	공식 원문과 맞음
+career/job-support	학교가 이어 주는 인턴	연다	00a7141b8a4f70d2f702d6f364697889	2027-01-02	공식 원문과 맞음
+career/job-support	놓치기 쉬운 것	연다	c476c42eed8c98c4c312ef30f3ef0666	2027-01-02	공식 원문과 맞음
+course/academic-calendar	(짧은 답)	연다	6aeb634f72ce50767301ed1fcad3d004	2027-01-02	공식 원문과 맞음
+course/academic-calendar	1학기	연다	d39687816f792b931db30e13dacc43f7	2027-01-02	공식 원문과 맞음
+course/academic-calendar	2학기	연다	10daef1e972ed5ffba19ce861688904f	2027-01-02	공식 원문과 맞음
+course/academic-calendar	놓치기 쉬운 것	연다	76c9382cf1260c48d2f5ae186749ebb9	2027-01-02	공식 원문과 맞음
+course/attendance-and-class	(짧은 답)	연다	617f33cacda77795d1bcd10924ce4a0f	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+course/attendance-and-class	결석이 많으면 F	연다	da78209ea5079b345673e68ed2c898ab	2027-01-02	공식 원문과 맞음
+course/attendance-and-class	출석을 인정해 주는 사유와 서류	연다	a7deb34dad9af3d7d6aaa8d78a220eff	2027-01-02	공식 원문과 맞음
+course/attendance-and-class	할 일	연다	e03c1091f293cefdd21b1193bd9b34fd	2027-01-02	공식 원문과 맞음
+course/attendance-and-class	출결이 안 보일 때	닫는다	b7a3c328af813d0ccf7c85d37697eee4	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+course/attendance-and-class	강의실 문이 잠겨 있을 때	닫는다	672190479394253a8dc7ec59db4fcc1e	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+course/attendance-and-class	온라인 강의가 끊길 때	닫는다	af656cd5e311906cde039241f3b8cd46	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+course/attendance-and-class	놓치기 쉬운 것	연다	1ee76f16061bbbb7a0815e73037bcf30	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+course/class-hours	(짧은 답)	연다	f8e2dd3e7583987c023d4380ad04cd76	2027-01-02	공식 원문과 맞음
+course/class-hours	90분 수업(수원)	연다	ad8d95b1b14bf6590e04690a910356c2	2027-01-02	공식 원문과 맞음
+course/class-hours	야간 수업	연다	6b890dad631a678b88db4ed053767aef	2027-01-02	공식 원문과 맞음
+course/class-hours	다른 캠퍼스 수업 듣기	연다	8f091086151e6c10728c003d5cd7aa1c	2027-01-02	공식 원문과 맞음
+course/class-hours	이러닝	연다	cb921cfb0f0b2693b059fb43e3c96a20	2027-01-02	공식 원문과 맞음
+course/grade-and-retake-tips	(짧은 답)	연다	c56a4039dd4b15c1618f2bd327196db5	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+course/grade-and-retake-tips	성적을 물어볼 때	연다	33ceca396be15048cd07881170eed5b4	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+course/grade-and-retake-tips	재수강을 고민할 때	연다	3090919edbf3fefbb12be38ebbc91d19	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+course/grade-and-retake-tips	놓치기 쉬운 것	연다	49b716e36d4cb60fac7acfb231fc9c5c	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+course/rank-and-grades	(짧은 답)	연다	e0a07ba67b4a374468cf76bc8145c78b	2027-01-02	공식 원문과 맞음
+course/rank-and-grades	할 일	연다	29c7cc7269627bc68d9436ed2e1cb613	2027-01-02	공식 원문과 맞음
+course/rank-and-grades	석차	연다	98590c8f7a689f1cedd0ecd694c773f2	2027-01-02	공식 원문과 맞음
+course/rank-and-grades	상대평가 비율	연다	b3d1f6920130da1fb3e9e64786139fe5	2027-01-02	공식 원문과 맞음
+course/rank-and-grades	놓치기 쉬운 것	연다	034ccf27998362910e1ed55a5c95d8b8	2027-01-02	공식 원문과 맞음
+course/registration-and-grades	(짧은 답)	연다	627874743616518b11c6c1194b6c332c	2027-01-02	공식 원문과 맞음
+course/registration-and-grades	수강신청 날짜	연다	265bd6c324fa0647f5958048af0eeea1	2027-01-02	공식 원문과 맞음
+course/registration-and-grades	2026학년도 2학기 성적	연다	f191c5ef2ecdd7ef985fea4a0dbf63c9	2027-01-02	공식 원문과 맞음
+course/registration-and-grades	2027학년도 1학기 성적	연다	912792404936e374de85beb9f911fcaf	2027-01-02	공식 원문과 맞음
+course/registration-and-grades	한 학기에 몇 학점까지	연다	0a5982207341ee6281a6b8a048e34603	2027-01-02	공식 원문과 맞음
+course/registration-tips	(짧은 답)	연다	173084a93ab0e137e87d55e0854226a6	2027-01-02	기사와 맞음. 언제 것인지 적혀 있음
+course/registration-tips	할 일	연다	4cf5aae22f0bed8896b05cf4b10db49c	2027-01-02	기사와 맞음. 언제 것인지 적혀 있음
+course/registration-tips	놓쳤을 때	연다	cd07c37aa3964273417ccc4526e75058	2027-01-02	기사와 맞음. 언제 것인지 적혀 있음
+course/registration-tips	교양은 날마다 신청할 수 있는 학년이 다르다	연다	7084fd7531246528a3e015687a5226d0	2027-01-02	공식 원문과 맞음
+course/registration-tips	놓치기 쉬운 것	연다	97987b4ca4b8509621419dca428ba1a0	2027-01-02	기사와 맞음. 언제 것인지 적혀 있음
+course/retake-and-warning	(짧은 답)	연다	022d92df33a6ef7dc7ee52755fe20e70	2027-01-02	공식 원문과 맞음
+course/retake-and-warning	재수강	연다	037747a38a69c409e89a656b2c9e53c8	2027-01-02	공식 원문과 맞음
+course/retake-and-warning	학점포기	연다	0452a5d17bb17c988a53c46fa5db4ed4	2027-01-02	공식 원문과 맞음
+course/retake-and-warning	학사경고를 받았을 때	연다	5bcb322f583bc24574001ec3ed50c157	2027-01-02	공식 원문과 맞음
+course/retake-and-warning	유급	연다	039b39d34a970d89f9c782ff9e2149b8	2027-01-02	공식 원문과 맞음
+course/retake-and-warning	2027학년도 1학기 신청 날짜	연다	fc44e874c2be537a61c3d9513541f3d6	2027-01-02	공식 원문과 맞음
+course/retake-and-warning	놓치기 쉬운 것	연다	f340cd4e6c3a5ef039f60418acf896c9	2027-01-02	공식 원문과 맞음
+course/season-semester	(짧은 답)	연다	14717f77d17d6e255065a93c01f4a680	2027-01-02	공식 원문과 맞음
+course/season-semester	수강료	연다	e87b9011da1a3922859640ae1149812b	2027-01-02	공식 원문과 맞음
+course/season-semester	겨울 계절학기	연다	b426d0befe5a6b1c894540f0739366e8	2027-01-02	공식 원문과 맞음
+course/season-semester	놓치기 쉬운 것	연다	45ca42a7260e954955e07396261eaa52	2027-01-02	공식 원문과 맞음
+course/team-project	(짧은 답)	닫는다	2e8c55bddafa69816753333074a7faca	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+course/team-project	할 일	닫는다	36a3c931ddb47ce5a4e942e1a17e4aa2	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+course/team-project	놓치기 쉬운 것	닫는다	e31d42707846a9a4413b20bfa4c98da1	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+course/textbooks	(짧은 답)	닫는다	71d493f99d2e84d681ab81a418fe7710	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+course/textbooks	중고로 살 때	닫는다	88f326d03265663e74a299416a621e1c	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+course/volunteer-class	(짧은 답)	연다	2b35cfec2af51a17a9123375b9f4791c	2027-01-02	공식 원문과 맞음
+course/volunteer-class	할 일	연다	b028bdf3cc1237fc9d304542d5919660	2027-01-02	공식 원문과 맞음
+course/volunteer-class	시간을 세는 법	연다	a2b9e48d77a3a98e2a1d5244aa65606a	2027-01-02	공식 원문과 맞음
+course/volunteer-class	놓치기 쉬운 것	연다	16f51ab58cf76ecd0c62da3b39daea35	2027-01-02	공식 원문과 맞음
+course/waitlist-and-closed	(짧은 답)	연다	917f0eccc74840fe6d90852f6e1344c4	2027-01-02	공식 원문과 맞음
+course/waitlist-and-closed	수강 대기 규칙	연다	fdd9ea2d30feaeb05bb39b0738cdbae4	2027-01-02	공식 원문과 맞음
+course/waitlist-and-closed	폐강됐을 때	연다	468d0c144fbbf9d9655a8e4e56715570	2027-01-02	공식 원문과 맞음
+course/waitlist-and-closed	놓치기 쉬운 것	연다	b3458548c6f10964a439f682ff511e8b	2027-01-02	공식 원문과 맞음
+freshman/before-first-semester	(짧은 답)	연다	6677102977472cbc17bbc32923b54562	2027-01-02	공식 원문과 맞음
+freshman/before-first-semester	할 일	연다	2216cfb7aecc07aeabb814aa8caa6cf4	2027-01-02	공식 원문과 맞음
+freshman/before-first-semester	입학하고 챙길 것	연다	7e1602b64f29590c78529c2e4d558865	2027-01-02	공식 원문과 맞음
+freshman/before-first-semester	놓치기 쉬운 것	연다	70bdbe41502244127f731b1dea217b4b	2027-01-02	공식 원문과 맞음
+freshman/first-timetable	(짧은 답)	연다	334ce4084f1523f02ef0cddb452af54a	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+freshman/first-timetable	할 일	연다	d92fdce2a79f7001e055901d05e8fc22	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+freshman/first-timetable	놓치기 쉬운 것	닫는다	783d1c918a326d64983bd6664cf3ffe6	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+freshman/suwon-campus	(짧은 답)	연다	074219bf82d2412d58ab6c7b5b210f7a	2027-01-02	기사와 맞음. 언제 것인지 적혀 있음
+freshman/suwon-campus	강의동 찾기	연다	88bb247fc5400bcf7992188d9612e5f0	2027-01-02	공식 원문과 기사에 맞음. 기사는 언제 것인지 적혀 있음
+freshman/suwon-campus	다른 건물 찾기	연다	533cb3af323da4f2914ed82d2d202662	2027-01-02	공식 원문과 기사에 맞음. 기사는 언제 것인지 적혀 있음
+freshman/suwon-campus	지름길	연다	c600bd9f3a230de987a4eea5dd57d7c9	2027-01-02	기사와 맞음. 언제 것인지 적혀 있음
+freshman/suwon-campus	놓치기 쉬운 것	연다	5eb829f0d6a69b0c09b0b61ad37d5332	2027-01-02	기사와 맞음. 언제 것인지 적혀 있음
+graduation/before-graduation-tips	(짧은 답)	연다	e7453eeea1307a0acdffe33752a76c36	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+graduation/before-graduation-tips	두 줄로 나눠 확인한다	연다	763d363f2cc99ada0b43f87af19b5a24	2027-01-02	공식 원문과 맞음
+graduation/before-graduation-tips	어학 점수가 헷갈리는 까닭	연다	2ad326cbbeb4f883bf839f8376db86dc	2027-01-02	공식 원문과 맞음
+graduation/before-graduation-tips	3학년 때 미리 볼 것	연다	39ea78e1bd83263bae3f36b91f69dfa7	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+graduation/before-graduation-tips	놓치기 쉬운 것	연다	ceedb7c6c08a8bda945f56a2983c606e	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+graduation/ceremony	(짧은 답)	연다	a3c68010e09f10c2591865fcf828f300	2027-01-02	공식 원문과 맞음
+graduation/ceremony	학위복 빌리기	연다	905b1361a82b5d2324e86bf40c216133	2027-01-02	공식 원문과 맞음
+graduation/ceremony	졸업장 받기	연다	29677bc13bac992fafb1630c38ae9d34	2027-01-02	공식 원문과 맞음
+graduation/ceremony	놓치기 쉬운 것	연다	ec9688a366e4e2e31c442bd7e3544baf	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+graduation/certification	(짧은 답)	연다	0b749e6caf5e627099a398f926b6588b	2027-01-02	공식 원문과 맞음
+graduation/certification	영어 점수	연다	4a7e54eeb6498674e0cbd0630b302f38	2027-01-02	공식 원문과 맞음
+graduation/certification	다른 외국어 점수	연다	efa1653ff673f5db8fc474f950fe2eb3	2027-01-02	공식 원문과 맞음
+graduation/certification	놓치기 쉬운 것	연다	9f9faee0f17f89c07ecd6405e8dad112	2027-01-02	공식 원문과 맞음
+graduation/common-requirements	(짧은 답)	연다	eb4618e63959e1eaeeaa588479ac9ef0	2027-01-02	공식 원문과 맞음
+graduation/common-requirements	놓치기 쉬운 것	연다	83105bd9dad5eaca5beae3cc664410b7	2027-01-02	공식 원문과 맞음
+graduation/completed-status	(짧은 답)	연다	7a6d7336cac76a3b76c1e94465881123	2027-01-02	공식 원문과 맞음
+graduation/completed-status	할 일	연다	33bf934c6c8f2907ecff2f07d98ff0be	2027-01-02	공식 원문과 맞음
+graduation/completed-status	놓치기 쉬운 것	연다	78810a55e41bbd7d3b0c76de575d06dd	2027-01-02	공식 원문과 맞음
+graduation/deferral	(짧은 답)	연다	f483ab426b1161fc356671e25a609a0b	2027-01-02	공식 원문과 맞음
+graduation/deferral	할 일	연다	a513ff7574d00983b68116625877c4ee	2027-01-02	공식 원문과 맞음
+graduation/deferral	지난 신청 기간	연다	cb9b81dc7572f392e8f32b86a2a57aab	2027-01-02	공식 원문과 맞음
+graduation/deferral	놓치기 쉬운 것	연다	0c0c645c44d896a40749ded6498f3d9b	2027-01-02	공식 원문과 맞음
+graduation/double-major-early	(짧은 답)	연다	8afe9bee912d54eceac7b64e6f2d7cd6	2027-01-02	공식 원문과 맞음
+graduation/double-major-early	복수전공·부전공	연다	5c5fb5ee8f7618ab826b1f1203e96e65	2027-01-02	공식 원문과 맞음
+graduation/double-major-early	채워야 하는 전공 학점	연다	f23f5d20855970a438f3d74f72ff6607	2027-01-02	공식 원문과 맞음
+graduation/double-major-early	신청하는 때	연다	0efc88f90e6da4b80ba5a9c2bf17a63f	2027-01-02	공식 원문과 맞음
+graduation/double-major-early	할 일	연다	3d58f8f7b5b1c6b2a25f265c78926ad8	2027-01-02	공식 원문과 맞음
+graduation/double-major-early	취소할 때	연다	d335be662adce1ecfe16a71a1b2a1aa6	2027-01-02	공식 원문과 맞음
+graduation/double-major-early	조기졸업	연다	e04798c8f10d73bb7c4f7d29db9c4da7	2027-01-02	공식 원문과 맞음
+graduation/double-major-early	놓치기 쉬운 것	연다	2b432b56f358771dd5054b251581ec23	2027-01-02	공식 원문과 맞음
+graduation/general-education	(짧은 답)	연다	d11aa8af1948916ed761058aa34946d2	2027-01-02	공식 원문과 맞음
+graduation/general-education	놓치기 쉬운 것	연다	341a260103f06e404e375d08720b1eba	2027-01-02	공식 원문과 맞음
+graduation/human-rights-education	(짧은 답)	연다	403cd04a28aeba6b45dd0007018bdc0a	2027-01-02	공식 원문과 맞음
+graduation/human-rights-education	할 일	연다	281433b0b5581eacaf791c81b780c860	2027-01-02	공식 원문과 맞음
+graduation/human-rights-education	놓친 학년이 있을 때	연다	88a055a49aea411a6769da205eb5df59	2027-01-02	공식 원문과 맞음
+graduation/human-rights-education	2027년 2월 졸업예정자	연다	fab3dbcf0bba095f60350ba4a8fe13c0	2027-01-02	공식 원문과 맞음
+record/before-you-apply	(짧은 답)	닫는다	30842149d2c2b68bdbd87f432f1fe87d	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+record/before-you-apply	복수전공	연다	70cac2a5e34ae8e9e39f89665049f31b	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+record/before-you-apply	휴학과 복학	연다	8d281841c1c6fe18bb96bbfae3132fd8	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+record/before-you-apply	전과	연다	971624cd0bddb1239055b62f3ff9b288	2027-01-02	공식 원문과 맞음
+record/change-major	(짧은 답)	연다	a3114ff97498d15aef749053148d1086	2027-01-02	공식 원문과 맞음
+record/change-major	전과 조건	연다	772e7909b5c44a100aeb9f2018951384	2027-01-02	공식 원문과 맞음
+record/change-major	놓치기 쉬운 것	연다	76c9077f4cc31ac9cd1b5d806663876a	2027-01-02	공식 원문과 맞음
+record/change-major	전공선택유연화	연다	71fea89f48f8ffcd9a1e91d8a32acc2d	2027-01-02	공식 원문과 맞음
+record/change-major	재입학	연다	3f9f1ec2abb97a97bb273241072f8907	2027-01-02	공식 원문과 맞음
+record/exchange-student	(짧은 답)	연다	b487888f3fe3a3cc1a62b737bc961b1b	2027-01-02	공식 원문과 맞음
+record/exchange-student	교환학생과 해외유학 프로그램 견주기	연다	122d7af7ecc88c9a3cc5b0c5eb7740a6	2027-01-02	공식 원문과 맞음
+record/exchange-student	학점 인정	연다	591b8d9c941464dfb5e61215d731060d	2027-01-02	공식 원문과 맞음
+record/exchange-student	놓치기 쉬운 것	연다	a5ed964e30b3f9aba5276215bad0fda3	2027-01-02	공식 원문과 맞음
+record/leave-and-return	(짧은 답)	연다	c90f1a33eeab648d8a50cf999683f204	2027-01-02	공식 원문과 맞음
+record/leave-and-return	할 일	연다	37764e762f726aabed7709b2c58d1415	2027-01-02	공식 원문과 맞음
+record/leave-and-return	휴학 조건	연다	ce13c996db32ffb24537f0e96352378e	2027-01-02	공식 원문과 맞음
+record/leave-and-return	군대 갈 때	연다	053089227987040501cceee7f1bbde81	2027-01-02	공식 원문과 맞음
+record/leave-and-return	복학할 때	연다	6c456b74c9b9c7529f071ddb72647050	2027-01-02	공식 원문과 맞음
+record/leave-and-return	등록금을 내고 휴학하면	연다	7a3853455f9aad8d536a50047e7eb42a	2027-01-02	공식 원문과 맞음
+record/leave-and-return	놓치기 쉬운 것	연다	3946f24e76c1c33bcd0e635a8bd55091	2027-01-02	공식 원문과 맞음
+record/tuition	(짧은 답)	연다	6c3a1e63fee11571794ca50b5a440491	2027-01-02	공식 원문과 맞음
+record/tuition	할 일	연다	f8a63b6147002d32731bd93622014e40	2027-01-02	공식 원문과 맞음
+record/tuition	나눠 내기(분할납부)	연다	1725e3a49aa00c40d63c75b51039dcc1	2027-01-02	공식 원문과 맞음
+record/tuition	나눠 낼 수 없는 학생	연다	e2ea068c6900d6ee3d4338d234aa6848	2027-01-02	공식 원문과 맞음
+record/tuition	기간을 놓쳤을 때	연다	e64896e1f06741eea776bc621ec1514c	2027-01-02	공식 원문과 맞음
+record/tuition	초과학기 등록금	연다	5cc2d5b32730806b3a5a2365517dff4d	2027-01-02	공식 원문과 맞음
+record/tuition	놓치기 쉬운 것	연다	52e959a8457ad24e82e6a164f39beda1	2027-01-02	공식 원문과 맞음
+record/withdraw	(짧은 답)	연다	cd4d0e6a066c11fbd949f5bd8d415be2	2027-01-02	공식 원문과 맞음
+record/withdraw	등록금을 얼마나 돌려주나	연다	f262495f15cc512783fac5334c07c04c	2027-01-02	공식 원문과 맞음
+record/withdraw	할 일	연다	4191355a9184b162caae515bff3cc521	2027-01-02	공식 원문과 맞음
+record/withdraw	놓치기 쉬운 것	연다	e98ed8697b5c718a200baf99a7c80a3d	2027-01-02	공식 원문과 맞음
+scholarship/application-tips	(짧은 답)	연다	659630bdf5adbcaf74314b3c0b20da95	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+scholarship/application-tips	국가근로는 1차에 신청한다	연다	291b1fddee1b6277f8da157e7b26bba5	2027-01-02	공식 원문과 맞음
+scholarship/application-tips	미래잡끼 상태가 바뀌지 않을 때	연다	058b49bd4b489816693769b2d023a1f8	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+scholarship/application-tips	자격증은 장학금과 포인트가 따로다	연다	b6a98b1c69d95889e0af4f3d4446ae61	2027-01-02	공식 원문과 맞음
+scholarship/application-tips	서류는 전체 쪽을 낸다	연다	f8a070a75736712eb3580d17c1e554a3	2027-01-02	공식 원문과 맞음. 학생 경험은 경험이라고 적혀 있음
+scholarship/application-tips	놓치기 쉬운 것	닫는다	e4f01d834ae56c5ed6130d8312e84029	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+scholarship/earned-income-credit	(짧은 답)	연다	f6b859871ac1f84a389d367d7ffb50e9	2027-01-02	공식 원문과 맞음
+scholarship/earned-income-credit	할 일	연다	31cea5d9397ce8434d7d9471aeb3ce0c	2027-01-02	공식 원문과 맞음
+scholarship/earned-income-credit	놓치기 쉬운 것	연다	57208880f6147767a763f2728ce654db	2027-01-02	공식 원문과 맞음
+scholarship/kgu-plus	(짧은 답)	연다	1c38f6cfe1d78aba072f12d3ab1fa106	2027-01-02	공식 원문과 맞음
+scholarship/kgu-plus	할 일	연다	f452e7657cbf3b3ed2a663c72a8247f9	2027-01-02	공식 원문과 맞음
+scholarship/kgu-plus	포인트 쌓기	연다	e851dcfd7257c3e942504b173eaf415b	2027-01-02	공식 원문과 맞음
+scholarship/kgu-plus	놓치기 쉬운 것	연다	61d7fb5b169b7e359deee2cc06e53cf3	2027-01-02	공식 원문과 맞음
+scholarship/mirae-jobkki-type1	(짧은 답)	연다	b8450dc566bafc7a3d3f4a93dc910aa6	2027-01-02	공식 원문과 맞음
+scholarship/mirae-jobkki-type1	금액 (2026학년도 2학기 공고)	연다	a1ca71be38a1ecf6303d616650f725a2	2027-01-02	공식 원문과 맞음
+scholarship/mirae-jobkki-type1	할 일	연다	1c30539ef7058265269caa149baaf4c5	2027-01-02	공식 원문과 맞음
+scholarship/mirae-jobkki-type1	언제 들어오나	연다	6f83f44e252fb40e2c7c6e16c7bb7bac	2027-01-02	공식 원문과 맞음
+scholarship/mirae-jobkki-type1	놓치기 쉬운 것	연다	13d77321a1243796cda9d22aab94e97a	2027-01-02	공식 원문과 맞음
+scholarship/multiple-scholarships	(짧은 답)	연다	de0c45a03fa9e58a2c3aa75e3e3f8586	2027-01-02	공식 원문과 맞음
+scholarship/multiple-scholarships	등록금에 넣어 세지 않는 돈	연다	4762faff4c217fac4b843693b5c527af	2027-01-02	공식 원문과 맞음
+scholarship/multiple-scholarships	놓치기 쉬운 것	연다	ad1c3a1c512a61e2d0eb73ef286b660e	2027-01-02	공식 원문과 맞음
+scholarship/national-scholarship	(짧은 답)	연다	1afed5401998a0e847a024ee727f28c7	2027-01-02	공식 원문과 맞음
+scholarship/national-scholarship	할 일	연다	a5fb42559676d559006858b1470cc9c7	2027-01-02	공식 원문과 맞음
+scholarship/national-scholarship	기준	연다	8c1d2a22c8f37128c1f8129dfe79c37e	2027-01-02	공식 원문과 맞음
+scholarship/national-scholarship	놓치기 쉬운 것	연다	af759d57af48102e5dcad05831e452ba	2027-01-02	공식 원문과 맞음
+scholarship/national-trouble	(짧은 답)	연다	413e2bab989562e6bafa52cac32256b1	2027-01-02	공식 원문과 맞음
+scholarship/national-trouble	떨어졌을 때 볼 것	연다	428a0e275148b8d533bc28a2e1076e4f	2027-01-02	공식 원문과 맞음
+scholarship/national-trouble	심사가 오래 걸릴 때	연다	2fb056714f02a81034d68739a480957d	2027-01-02	공식 원문과 맞음
+scholarship/national-trouble	잘못 적었을 때	연다	7b8bcf7bb38a379cc730a812c9c9ef20	2027-01-02	공식 원문과 맞음
+scholarship/national-trouble	놓치기 쉬운 것	연다	67e9bed6b6591b3262f3705e7b8037b1	2027-01-02	공식 원문과 맞음
+scholarship/other-national	(짧은 답)	연다	52bac2e1280acffdee0dda020f72b08a	2027-01-02	공식 원문과 맞음
+scholarship/other-national	놓치기 쉬운 것	연다	cc37ff26f82cd7e2fbe4da034685b630	2027-01-02	공식 원문과 맞음
+scholarship/school-apply	(짧은 답)	연다	6fe564e2f48fd59850b5688c350871be	2027-01-02	공식 원문과 맞음
+scholarship/school-apply	가족·문화예술·챌린지·고시 신청하기	연다	93173663696b0d9eb2d9c6699c2c949e	2027-01-02	공식 원문과 맞음
+scholarship/school-apply	국가장학금을 못 받았거나 갑자기 어려워졌을 때	연다	83b418c932ed18d3ef4e14545cbd1c32	2027-01-02	공식 원문과 맞음
+scholarship/school-apply	KGU추천장학금	연다	cdbecee7cfb7e8c23b3389a95798e66b	2027-01-02	공식 원문과 맞음
+scholarship/school-apply	행정근로	연다	80ff27869bd36b1d21b3380be61c1104	2027-01-02	공식 원문과 맞음
+scholarship/school-apply	놓치기 쉬운 것	연다	c7b4bd5a2b6ea4c7b25a5bb3c6981a40	2027-01-02	공식 원문과 맞음
+scholarship/school-scholarships	(짧은 답)	연다	df2df095929c9732e56fe344bc731b8e	2027-01-02	공식 원문과 맞음
+scholarship/school-scholarships	성적우수장학금	연다	5867fbafd5170079be23badbdefb2665	2027-01-02	공식 원문과 맞음
+scholarship/school-scholarships	성적향상장학금	연다	10a2f31e0d10a38f2591553e64af80d1	2027-01-02	공식 원문과 맞음
+scholarship/school-scholarships	그 밖의 조건	연다	aad39294d4b83a710117ebe89f8be065	2027-01-02	공식 원문과 맞음
+scholarship/school-scholarships	놓치기 쉬운 것	연다	09d8363e05d079f2babec57e4791733c	2027-01-02	공식 원문과 맞음
+scholarship/work-study	(짧은 답)	연다	98170c4777af8e4ec3d4c5d1b983175c	2027-01-02	공식 원문과 맞음
+scholarship/work-study	기준	연다	a0fcde910d32eead4ea736aa96f1aa7c	2027-01-02	공식 원문과 맞음
+scholarship/work-study	놓치기 쉬운 것	연다	e954397c68fe1268af5dfe9de5de2dc3	2027-01-02	공식 원문과 맞음
+scholarship/work-study	신청한 뒤에	닫는다	70accbf439cfb22c1dee46866e7a8a20	2027-01-02	학생 메모만 근거라 공식 원문으로 확인할 수 없음
+scholarship/work-study	일하는 동안	연다	9482ed8fbaece47a708d3ed2c55cae74	2027-01-02	공식 원문과 맞음

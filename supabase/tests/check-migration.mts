@@ -18,6 +18,7 @@ import {
   scholarshipRuleSchema,
   sourceSchema,
 } from "../../packages/shared/src/schemas.ts";
+import { blockPrint, docsSql, EXPORT_SQL, needsReview, notesSql, parseDoc, parseMemo, parseReview, readDocs, renderDoc, REVIEW_HEAD, reviewLine, reviewSql, type WikiDoc, type WikiReview } from "../scripts/wiki.mts";
 
 /**
  * Docker 없이 인메모리 PostgreSQL(PGlite)에서 마이그레이션·RLS·제약·트리거를 검사한다.
@@ -432,6 +433,12 @@ const expectedTables = [
   "scholarship_rules",
   "sources",
   "vault_files",
+  // 20270101000000_wiki.sql: 챗봇이 읽는 위키 주제·조각과 그 원문, 총괄만 보는 메모
+  "source_docs",
+  "wiki_block_sources",
+  "wiki_blocks",
+  "wiki_docs",
+  "wiki_notes",
   // 20261224000000_youth_policies.sql: 온통청년 청년정책API 공개 캐시(service_role 쓰기 전용)
   "youth_policies",
 ];
@@ -1846,6 +1853,33 @@ await as("service_role", null, async () => {
   check("DB에 저장된 bob 카운트는 그대로 1이다", row0(bobRow.rows).count === 1);
 });
 
+// 20270102000000_chat_budget.sql: 챗봇은 사람별 횟수도 전체 횟수도 따로 센다
+await as("service_role", null, async () => {
+  const use = async (day: string, user: string, feature: string, limits: string) => {
+    const row = row0((await runQuery<{ reason: string; user_count: number; global_count: number }>(`select * from public.consume_ai_daily_budget('${day}', '${user}', '${feature}', ${limits})`)).rows);
+    return `${row.reason} ${row.user_count} ${row.global_count}`;
+  };
+  await use("2027-01-02", "s1", "explain", "20, 300");
+  const first = await use("2027-01-02", "s1", "chat", "2, 3");
+  check("챗봇의 첫 질문은 장학금 설명 횟수와 섞이지 않는다", first === "ok 1 1", first);
+  await use("2027-01-02", "s1", "chat", "2, 3");
+  const person = await use("2027-01-02", "s1", "chat", "2, 3");
+  check("챗봇은 사람마다 한도까지만 묻는다", person === "user_limit_exceeded 2 2", person);
+  await use("2027-01-02", "s2", "chat", "2, 3");
+  const all = await use("2027-01-02", "s3", "chat", "2, 3");
+  check("챗봇 전체 한도를 넘으면 새 사람도 막는다", all === "global_limit_exceeded 0 3", all);
+  const others = await use("2027-01-02", "s3", "explain", "20, 300");
+  check("챗봇이 막혀도 장학금 설명은 계속 쓴다", others === "ok 1 2", others);
+  const jobs = await use("2027-01-02", "s3", "jobs_recommend", "20, 300");
+  check("다른 기능은 전처럼 전체 횟수를 같이 센다", jobs === "ok 1 3", jobs);
+});
+await expectDenied("모르는 기능 이름으로는 셀 수 없다", () =>
+  as("service_role", null, () => runQuery("select * from public.consume_ai_daily_budget('2027-01-02', 's1', 'chatbot', 2, 3)")),
+);
+await expectDenied("학생은 챗봇 횟수를 직접 셀 수 없다", () =>
+  as("authenticated", USERS.alice, () => runQuery("select * from public.consume_ai_daily_budget('2027-01-02', 's1', 'chat', 2, 3)")),
+);
+
 // ── 12. youth_policies (온통청년 청년정책API 캐시) ────────────────────────────
 console.log("\n[12] youth_policies (온통청년 청년정책API)");
 await as("service_role", null, async () => {
@@ -1912,6 +1946,262 @@ await expectDenied("authenticated는 youth_policies를 지울 수 없다", () =>
     runQuery("delete from public.youth_policies where plcy_no = 'R202612210001'"),
   ),
 );
+
+// ── 위키: 재료는 총괄만, 조각은 검수된 것만 학생에게 ─────────────────────────
+console.log("\n[위키] source_docs · wiki_docs · wiki_blocks · wiki_notes");
+const wikiMd = `---
+title: "[시험] 위키 '문서'"
+category: course
+school: 경기대학교
+applies_to: 재학생
+questions:
+  - 재수강 몇 점부터 돼?
+sources:
+  - title: 재수강 안내
+    kind: official
+    url: https://example.test/retake
+    seen: original
+    checked_on: 2027-01-01
+  - title: 직접 정리한 메모
+    kind: memo
+    checked_on: 2026-12-31
+    note: 글 주소는 남기지 않는다
+---
+
+# [시험] 위키 '문서'
+
+<!-- 출처 1 -->
+
+C+ 이하만 된다. \\ 역슬래시와 "따옴표"도 그대로여야 한다.
+
+## 할 일
+
+<!-- 출처 1 · 2020-01-01까지 -->
+
+1. 지난 일이다.
+
+## 놓치기 쉬운 것
+
+<!-- 출처 1, 2 -->
+
+- 같은 과목이 열려야 한다.
+
+## 확인하지 못한 것
+
+<!-- 출처 1 -->
+
+- 횟수 제한
+`;
+const wikiDoc = parseDoc("course/wiki-test", wikiMd);
+const wikiNotes = parseMemo(
+  "test",
+  "## 1. 수강신청\n\n확인 범위: 글 2개.\n\n- **메뉴를 확인한다.** 헷갈린 글이 있었다. 근거: 글 2개. **확실성: 애매.**\n\n## 추가 공식 확인 대기\n\n1. 정정 기간\n",
+).map((note) => (note.kind === "fact" ? { ...note, doc_slug: "course/wiki-test" } : note));
+check(
+  "메모를 요지·근거·확실성과 확인 대기로 나눈다",
+  wikiNotes.length === 2 &&
+    wikiNotes[0]?.content === "메뉴를 확인한다. 헷갈린 글이 있었다." &&
+    wikiNotes[0].evidence === "글 2개." &&
+    wikiNotes[0].certainty === "애매" &&
+    wikiNotes[1]?.kind === "to_check" &&
+    wikiNotes[1].content === "정정 기간",
+  JSON.stringify(wikiNotes),
+);
+for (const [name, broken] of [
+  ["출처 줄이 없는 조각", wikiMd.replace("<!-- 출처 1, 2 -->\n\n", "")],
+  ["없는 출처 번호", wikiMd.replace("출처 1, 2", "출처 1, 3")],
+  ["주소 없는 학교 안내", wikiMd.replace("    url: https://example.test/retake\n", "")],
+] as const) {
+  let message = "";
+  try {
+    parseDoc("course/wiki-test", broken);
+  } catch (error) {
+    message = String(error);
+  }
+  check(`${name}: 읽다가 멈춘다`, message !== "");
+}
+// 넣는 SQL은 한 거래로 돌린다(임시 표를 쓴다)
+const loadWiki = async (sql: string): Promise<void> => {
+  try {
+    await db.exec(`begin;\n${sql}commit;`);
+  } catch (error) {
+    await db.exec("rollback");
+    throw error;
+  }
+};
+await as("service_role", null, async () => {
+  await loadWiki(docsSql([wikiDoc]));
+  await loadWiki(notesSql("직접 정리한 메모", wikiNotes));
+  await loadWiki(notesSql("직접 정리한 메모", wikiNotes));
+});
+const wikiRow = async (): Promise<WikiDoc> => row0<WikiDoc>((await runQuery<WikiDoc & DbRow>(EXPORT_SQL)).rows);
+check("DB에 넣은 문서를 MD로 꺼내면 처음과 같다", renderDoc(await wikiRow()) === wikiMd, renderDoc(await wikiRow()));
+const noteRows = await runQuery<{ kind: string; status: string; linked: boolean }>(
+  "select kind, status, doc_id is not null and source_id is not null as linked from public.wiki_notes order by kind",
+);
+check(
+  "메모는 두 번 넣어도 한 줄이고 문서와 이어진다",
+  JSON.stringify(noteRows.rows) ===
+    JSON.stringify([
+      { kind: "fact", status: "used", linked: true },
+      { kind: "to_check", status: "new", linked: false },
+    ]),
+  JSON.stringify(noteRows.rows),
+);
+
+const wikiTables = ["source_docs", "wiki_docs", "wiki_blocks", "wiki_block_sources"] as const;
+const visible = async (): Promise<string> =>
+  (await Promise.all(wikiTables.map(async (name) => (await runQuery(`select 1 from public.${name}`)).rows.length))).join();
+const ready = async (): Promise<readonly { role: string; kind: string; sources: readonly { title: string }[] }[]> =>
+  (await runQuery<DbRow & { role: string; kind: string; sources: readonly { title: string }[] }>(
+    "select role, kind, sources from public.wiki_ready order by position",
+  )).rows;
+const statuses = async (): Promise<string> =>
+  (await runQuery<{ status: string }>("select status from public.wiki_blocks order by position")).rows.map((row) => row.status).join();
+const verifyWiki = () => runQuery("update public.wiki_blocks set status = 'verified', verified_at = clock_timestamp()");
+
+await as("anon", null, async () => check("검수 전에는 학생에게 아무것도 안 보인다", (await visible()) === "0,0,0,0", await visible()));
+await as("authenticated", USERS.staff, async () => {
+  check("학교 담당자는 검수 전 조각을 본다", (await visible()) === "2,1,4,5", await visible());
+  check("학교 담당자는 메모를 못 본다", (await runQuery("select 1 from public.wiki_notes")).rows.length === 0);
+});
+await as("authenticated", USERS.admin, async () =>
+  check("총괄은 메모를 본다", (await runQuery("select 1 from public.wiki_notes")).rows.length === 2),
+);
+await as("authenticated", USERS.alice, async () =>
+  check("학생은 메모를 못 본다", (await runQuery("select 1 from public.wiki_notes")).rows.length === 0),
+);
+await expectDenied("anon은 메모 표를 읽을 수 없다", () => as("anon", null, () => runQuery("select 1 from public.wiki_notes")));
+await expectDenied("anon은 조각을 고칠 수 없다", () => as("anon", null, () => runQuery("update public.wiki_blocks set body_md = '변조'")));
+const studentInserts = (table: string, columns: string, values: string) => () =>
+  as("authenticated", USERS.alice, () => runQuery(`insert into public.${table} (${columns}) values (${values})`));
+await expectDenied(
+  "학생은 주제를 넣을 수 없다",
+  studentInserts("wiki_docs", "slug, category, title, applies_to, questions", `'course/fake', 'course', '가짜', '재학생', '["물음"]'`),
+);
+await expectDenied(
+  "학생은 메모를 넣을 수 없다",
+  studentInserts("wiki_notes", "school, note_key, kind, origin, topic, content", "'경기대학교', 'x/1', 'fact', 'student', '주제', '내용'"),
+);
+await expectDenied("학교 안내는 주소 없이 넣을 수 없다", () =>
+  runQuery("insert into public.source_docs (kind, title, seen, checked_on) values ('official', '주소 없음', 'original', '2027-01-01')"),
+);
+await expectDenied("검수한 때 없이 verified로 바꿀 수 없다", () => runQuery("update public.wiki_blocks set status = 'verified'"));
+
+await verifyWiki();
+await as("anon", null, async () => {
+  check("검수하면 끝난 조각과 확인 못 한 것만 빼고 보인다", (await visible()) === "2,1,2,3", await visible());
+  const rows = await ready();
+  check(
+    "창구는 조각마다 자기 출처만 준다",
+    rows.map((row) => `${row.role}/${row.kind}/${row.sources.length}`).join() === "answer/official/1,caution/tip/2",
+    JSON.stringify(rows),
+  );
+});
+await as("service_role", null, async () => check("서버 키로 읽어도 창구는 쓸 수 있는 조각만 준다", (await ready()).length === 2));
+
+await loadWiki(docsSql([wikiDoc]));
+check("같은 내용을 다시 넣으면 검수 상태가 그대로다", (await statuses()) === "verified,verified,verified,verified");
+const changed = (body: string): WikiDoc => ({
+  ...wikiDoc,
+  blocks: wikiDoc.blocks.map((block) => (block.role === "caution" ? { ...block, body_md: body } : block)),
+});
+await loadWiki(docsSql([changed("- 바뀐 글")]));
+check("글이 바뀐 조각만 검수 전이 된다", (await statuses()) === "verified,verified,draft,verified", await statuses());
+await verifyWiki();
+
+await runQuery("update public.source_docs set content_hash = 'a' where kind = 'official'");
+check("원문 지문을 처음 적을 때는 그대로다", !(await statuses()).includes("draft"));
+await runQuery(
+  `insert into public.wiki_docs (slug, category, title, applies_to, questions) values ('course/wiki-other', 'course', '다른 주제', '재학생', '["물음"]')`,
+);
+await runQuery(
+  `insert into public.wiki_blocks (doc_id, position, role, body_md, status, verified_at)
+   select id, 0, 'answer', '다른 원문을 쓰는 조각', 'verified', now() from public.wiki_docs where slug = 'course/wiki-other'`,
+);
+check("출처가 없는 조각은 검수돼도 창구에 안 나온다", !(await ready()).some((row) => row.sources.length === 0) && (await ready()).length === 2);
+await runQuery("update public.source_docs set content_hash = 'b' where kind = 'official'");
+const after = await runQuery<{ slug: string; status: string }>(
+  "select distinct d.slug, b.status from public.wiki_blocks b join public.wiki_docs d on d.id = b.doc_id order by d.slug",
+);
+check(
+  "원문이 바뀌면 그 원문을 쓰는 조각만 검수 전이 된다",
+  JSON.stringify(after.rows) ===
+    JSON.stringify([
+      { slug: "course/wiki-other", status: "verified" },
+      { slug: "course/wiki-test", status: "draft" },
+    ]),
+  JSON.stringify(after.rows),
+);
+await runQuery("delete from public.wiki_docs where slug = 'course/wiki-other'");
+await verifyWiki();
+const anySource = row0(
+  (await runQuery<{ id: string }>("select id from public.sources limit 1")).rows,
+  "수집 출처",
+).id;
+await runQuery(
+  "insert into public.notices (source_id, url, title, content_hash) values ($1, 'https://example.test/retake', '재수강 안내', 'c')",
+  [anySource],
+);
+check("공지 수집이 같은 주소를 새로 읽어도 검수 전이 된다", (await statuses()) === "draft,draft,draft,draft", await statuses());
+
+await verifyWiki();
+await as("authenticated", USERS.staff, () => runQuery("update public.wiki_blocks set body_md = '- 담당자가 고친 글' where role = 'caution'"));
+check("DB에서 글만 고치면 검수 전이 된다", (await statuses()) === "verified,verified,draft,verified", await statuses());
+await as("authenticated", USERS.staff, () =>
+  runQuery("update public.wiki_blocks set body_md = '- 담당자가 고치고 확인한 글', status = 'verified', verified_at = clock_timestamp() where role = 'caution'"),
+);
+check("고치면서 검수하면 그대로 보인다", (await statuses()) === "verified,verified,verified,verified", await statuses());
+await expectDenied("담당자가 고친 조각을 파일이 덮어쓰지 못한다", () => loadWiki(docsSql([changed("- 파일의 옛 글")])));
+check("막힌 뒤에도 담당자의 글이 남아 있다", (await wikiRow()).blocks[2]?.body_md === "- 담당자가 고치고 확인한 글");
+
+// 파일에서 글을 나누거나 없앤 경우
+const fromFile = (slug: string): WikiDoc => ({
+  ...wikiDoc,
+  slug,
+  blocks: wikiDoc.blocks.slice(0, 1).map((block) => ({
+    ...block,
+    sources: block.sources.map((source) => ({ ...source, url: `https://example.test/${slug}` })),
+  })),
+});
+const wikiLeft = async (): Promise<string> =>
+  (
+    await runQuery<{ name: string }>(
+      "select slug as name from public.wiki_docs union all select url from public.source_docs where url like '%/course/%' order by name",
+    )
+  ).rows.map(({ name }) => name).join();
+await loadWiki(docsSql([fromFile("course/wiki-old")]));
+await loadWiki(docsSql([fromFile("course/wiki-new")]));
+check(
+  "파일에서 없앤 글은 그 글만 쓰던 원문과 함께 지워지고, 담당자가 고친 글은 남는다",
+  (await wikiLeft()) === "course/wiki-new,course/wiki-test,https://example.test/course/wiki-new",
+  await wikiLeft(),
+);
+
+// 검수 기록(docs/wiki/_review.tsv)대로만 열린다
+const reviewDoc = fromFile("course/wiki-review");
+const reviewed = (body: string, open = true): WikiReview => ({ slug: reviewDoc.slug, heading: null, open, print: blockPrint(body), checkedOn: "2027-01-02", why: "공식 원문과 맞음" });
+const seenBody = reviewDoc.blocks[0]?.body_md ?? "";
+const reviewState = async (): Promise<string> =>
+  (await runQuery<{ status: string }>("select b.status from public.wiki_blocks b join public.wiki_docs d on d.id = b.doc_id where d.slug = 'course/wiki-review'")).rows.map((row) => row.status).join();
+const review = (one: WikiReview) => loadWiki(reviewSql([one]));
+check("검수 기록은 적은 대로 다시 읽힌다", JSON.stringify(parseReview(`# 설명\n${REVIEW_HEAD}\n${reviewLine(reviewed(seenBody))}\n`)) === JSON.stringify([reviewed(seenBody)]));
+check("검수한 뒤 글이 바뀌면 다시 볼 것으로 나온다", needsReview([reviewDoc], [reviewed(seenBody)]).length === 0 && needsReview([reviewDoc], [reviewed("다른 글")]).length === 1);
+await loadWiki(docsSql([fromFile("course/wiki-new"), reviewDoc]));
+await review(reviewed(seenBody));
+check("원문과 맞춰 본 글은 열린다", (await reviewState()) === "verified", await reviewState());
+await expectDenied("본 글과 DB의 글이 다르면 멈춘다", () => review(reviewed("본 적 없는 글")));
+check("멈춘 뒤에는 그 앞의 상태가 남는다", (await reviewState()) === "verified", await reviewState());
+await loadWiki(reviewSql([{ ...reviewed(row0((await runQuery<{ body_md: string }>("select b.body_md from public.wiki_blocks b join public.wiki_docs d on d.id = b.doc_id where d.slug = 'course/wiki-new'")).rows, "새 글").body_md), slug: "course/wiki-new" }]));
+check("기록에서 뺀 글은 닫힌다", (await reviewState()) === "draft", await reviewState());
+check("담당자가 직접 검수한 글은 기록이 닫지 못한다", (await statuses()).includes("verified"));
+
+const wikiFolder = fileURLToPath(new URL("../../docs/wiki", import.meta.url));
+const realDocs = readDocs(wikiFolder);
+const realReviews = parseReview(fs.readFileSync(`${wikiFolder}/_review.tsv`, "utf8"));
+check("저장소의 위키 글은 모두 원문과 맞춰 본 기록이 있다", needsReview(realDocs, realReviews).length === 0, needsReview(realDocs, realReviews).join(", "));
+const memoOnly = new Set(realDocs.flatMap((doc) => doc.blocks.filter((block) => block.sources.every((source) => source.kind === "memo")).map((block) => `${doc.slug}/${block.heading}`)));
+check("학생 메모만 근거인 글은 열지 않는다", !realReviews.some((one) => one.open && memoOnly.has(`${one.slug}/${one.heading}`)));
 
 await db.close();
 

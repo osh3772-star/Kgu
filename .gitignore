@@ -36,6 +36,10 @@ coverage/
 .turbo/
 .cache/
 
+# 위키 재료: 저장한 학교 화면과 학생 글 메모는 공개하지 않는다
+*.wacz
+*-student-tips.md
+
 # editors / OS
 .DS_Store
 Thumbs.db
