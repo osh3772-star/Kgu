@@ -16,7 +16,7 @@
   "dependencies": {
     "@kgu/scholarship-data": "workspace:*",
     "@kgu/shared": "workspace:*",
-    "@supabase/supabase-js": "^2.120.1",
+    "@supabase/supabase-js": "^2.121.0",
     "expo": "~58.1.4",
     "expo-constants": "~58.0.16",
     "expo-linking": "~58.0.17",
