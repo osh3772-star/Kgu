@@ -42,7 +42,7 @@ let cacheOwner: string | null = null;
 
 /**
  * 신규 DB 공고 · 직접 추가 장학금 · 한국장학재단 공공데이터 공고용
- * 온디맨드 "AI 쉽게 보기(Gemini) + 내 조건 재확인(Jev)" 패널.
+ * 온디맨드 "AI 쉽게 보기(Gemini) + 내 조건 재확인(판정 AI)" 패널.
  * - 정적 설명이 있는 대표 카탈로그 18종은 이 컴포넌트 대신 0원 정적 설명을 보여 준다.
  * - 버튼을 눌러야만 API를 호출하며, 개인 식별 정보(이름·학번·연락처·캠퍼스)는 보내지 않는다.
  * - 최초 1회 외부 전송 고지 확인을 받고, 내 비식별 조건 요약 전송 여부를 선택할 수 있다.
@@ -164,7 +164,7 @@ export function AiExplainPanel({
   return (
     <section className="ai-box" aria-label="AI 쉽게 보기 및 내 조건 재확인">
       <div className="ai-title">
-        <Shape kind="c" /> <b>AI 쉽게 보기 · Jev 재확인</b>
+        <Shape kind="c" /> <b>AI 쉽게 보기</b>
       </div>
 
       {shown ? (
@@ -172,7 +172,7 @@ export function AiExplainPanel({
           {shown.jevCheck ? (
             <div
               className={`ai-jev${shown.jevCheck.cautionNote ? " warn" : ""}`}
-              aria-label="Jev 판정 요약"
+              aria-label="AI 판정 요약"
             >
               <div className="ai-jev-head">
                 <span className={`tag ${!unjudged && shown.jevCheck.worthApplying >= 0.7 ? "ok" : "warn"}`}>
@@ -214,7 +214,7 @@ export function AiExplainPanel({
       ) : (
         <>
           <p className="meta small">
-            미리 써 둔 정적 설명이 없는 신규·외부 공고예요. AI(Upstage Solar·Jev)가 공고 내용을 바탕으로 쉬운 요약과
+            미리 써 둔 정적 설명이 없는 신규·외부 공고예요. AI(Upstage Solar)가 공고 내용을 바탕으로 쉬운 요약과
             지원 포인트를 정리해 드려요.
           </p>
           <p className="meta small ai-privacy">
@@ -251,7 +251,7 @@ export function AiExplainPanel({
                       if (event.target.checked) setError(null);
                     }}
                   />
-                  공고 내용을 외부 AI(Upstage Solar·TypeSafe Jev)로 보내는 내용을 확인했어요
+                  공고 내용을 외부 AI(Upstage Solar)로 보내는 내용을 확인했어요
                 </label>
               ) : null}
             </div>

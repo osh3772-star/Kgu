@@ -52,7 +52,7 @@ export type CalendarScheduleItem = {
   verifiedAt: string | null;
   confidenceNote?: string;
   recurringLabel?: string | null;
-  /** 판정형 AI(Jev)가 원문과 다시 대조한 결과(관리자 검수 화면에만 보임) */
+  /** 판정 AI가 원문과 다시 대조한 결과(관리자 검수 화면에만 보임) */
   aiCheck?: AiCheck | null;
   /** 대표 카탈로그 ID(예: nat1, mj1). 중복 카드 방지 매칭용 */
   catalogKey?: string | null;

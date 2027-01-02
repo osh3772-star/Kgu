@@ -392,7 +392,7 @@ export function ImportPanel({
               <dl className="z-sendfacts">
                 <div>
                   <dt>보내는 곳</dt>
-                  <dd>글자는 DeepSeek V4.1 Flash(중개 Vaaya, 미국), 확인은 TypeSafe Jev(미국)</dd>
+                  <dd>DeepSeek V4.1 Flash(중개 Vaaya, 미국)</dd>
                 </div>
                 <div>
                   <dt>보내는 것</dt>
@@ -840,7 +840,7 @@ function ReviewCard({
         ) : null}
         <p className="z-jhint z-jmade">
           <b>AI로 읽음</b>
-          <span>{sample ? `예시 캡처를 ${SAMPLE_READ_AT.replaceAll("-", ".")}에 미리 읽어 둔 결과예요` : "글자: DeepSeek V4.1 Flash · 확인: Jev · 시간: 캡처에서 잰 값"}</span>
+          <span>{sample ? `예시 캡처를 ${SAMPLE_READ_AT.replaceAll("-", ".")}에 미리 읽어 둔 결과예요` : "글자: DeepSeek V4.1 Flash · 시간: 캡처에서 잰 값"}</span>
         </p>
       </div>
     </>

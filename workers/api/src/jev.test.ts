@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { JEV_API_URL } from "@kgu/shared";
+import { DECISION_API_URL } from "@kgu/shared";
 
-import { checkDraftWithJev, checkStudentExplainWithJev, classifyJobsWithJev, readJevConfig } from "./jev.ts";
+import { FAKE_DECISION, fakeKv } from "./decision-fake.ts";
+import { checkDraftWithJev, checkStudentExplainWithJev, classifyJobsWithJev } from "./jev.ts";
 import worker, { resetCachesForTests, resetRateLimitsForTests, type Env } from "./index.ts";
 import { rowToSchedule } from "./store.ts";
 
@@ -15,7 +16,6 @@ const draft = {
 };
 
 const goodBody = {
-  model: "jev-1.16.0",
   answers: {
     notice: { type: "noul", noul: 0.96 },
     scope: { type: "choice", choice: "교외", confidence: 0.82 },
@@ -24,7 +24,7 @@ const goodBody = {
     fact_endsAt: { type: "noul", noul: 0.31 },
     fact_amount: { type: "noul", noul: 0.9 },
   },
-  usage: { input_tokens: 500, output_tokens: 10 },
+  usage: { total_input_tokens: 500 },
 };
 
 type Call = { url: string; init: RequestInit | undefined };
@@ -41,15 +41,7 @@ function fakeFetch(responses: Response[], calls: Call[]): typeof fetch {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-const config = { apiKey: "test-key", model: "jev-1.16.0" };
-
-test("readJevConfig는 키가 없으면 null, 모델은 jev-로 시작할 때만 받는다", () => {
-  assert.equal(readJevConfig({}), null);
-  assert.equal(readJevConfig({ JEV_API_KEY: "  " }), null);
-  assert.deepEqual(readJevConfig({ JEV_API_KEY: "k" }), { apiKey: "k", model: "jev-1.16.0" });
-  assert.equal(readJevConfig({ JEV_API_KEY: "k", JEV_MODEL_ID: "jev-1.14.0" })?.model, "jev-1.14.0");
-  assert.equal(readJevConfig({ JEV_API_KEY: "k", JEV_MODEL_ID: "gpt-x" })?.model, "jev-1.16.0");
-});
+const config = FAKE_DECISION;
 
 test("키가 없으면 부르지 않는다", async () => {
   const calls: Call[] = [];
@@ -58,7 +50,7 @@ test("키가 없으면 부르지 않는다", async () => {
   assert.equal(calls.length, 0);
 });
 
-test("공식 주소에 Bearer 키로 보내고, 낮은 확률은 빨간 표시가 된다", async () => {
+test("공식 주소에 열쇠와 함께 보내고, 낮은 확률은 빨간 표시가 된다", async () => {
   const calls: Call[] = [];
   const outcome = await checkDraftWithJev(
     draft,
@@ -67,10 +59,10 @@ test("공식 주소에 Bearer 키로 보내고, 낮은 확률은 빨간 표시�
     fakeFetch([json(goodBody)], calls),
     () => new Date("2026-12-19T09:00:00Z"),
   );
-  assert.equal(calls[0]?.url, JEV_API_URL);
-  assert.equal(new Headers(calls[0]?.init?.headers).get("authorization"), "Bearer test-key");
+  assert.equal(calls[0]?.url, DECISION_API_URL);
+  assert.equal(new Headers(calls[0]?.init?.headers).get("x-goog-api-key"), "decision-test");
   const sent = JSON.parse(String(calls[0]?.init?.body)) as { model: string; questions: Record<string, unknown> };
-  assert.equal(sent.model, "jev-1.16.0");
+  assert.equal(sent.model, "gemini-decision-2");
   assert.ok(sent.questions["fact_endsAt"]);
   assert.equal(outcome.status, "ok");
   if (outcome.status === "ok") {
@@ -98,7 +90,7 @@ test("키가 틀리거나 응답 형식이 다르면 실패로 돌려주고 본�
   const bad = await checkDraftWithJev(draft, "본문", config, fakeFetch([json({ detail: "secret" }, 401)], []));
   assert.deepEqual(bad, { status: "failed", reason: "http_401" });
   const odd = await checkDraftWithJev(draft, "본문", config, fakeFetch([json({ hello: 1 })], []));
-  assert.deepEqual(odd, { status: "failed", reason: "bad_response" });
+  assert.deepEqual(odd, { status: "failed", reason: "http_502" });
   const broken = await checkDraftWithJev(draft, "본문", config, (async () => {
     throw new TypeError("network down");
   }) as typeof fetch);
@@ -119,7 +111,7 @@ test("rowToSchedule은 target.review.aiCheck를 읽고, 모양이 틀리면 null
   });
   const check = {
     engine: "jev",
-    model: "jev-1.16.0",
+    model: "gemini-decision-2",
     checkedAt: "2026-12-19T09:00:00Z",
     notice: 0.9,
     scope: { choice: "교외", confidence: 0.8 },
@@ -158,7 +150,7 @@ test("checkStudentExplainWithJev는 키 없으면 off, 성공/실패를 안전�
     fakeFetch(
       [
         json({
-          model: "jev-1.16.0",
+          usage: { total_input_tokens: 100 },
           answers: {
             worth_applying: { type: "noul", noul: 0.91 },
             needs_extra_check: { type: "noul", noul: 0.25 },
@@ -195,7 +187,9 @@ test("POST /api/explain은 Gemini와 Jev를 병렬 호출하고 24시간 캐시�
     SUPABASE_URL: "https://proj.supabase.test",
     SUPABASE_SERVICE_ROLE_KEY: "service-key",
     AI_API_KEY: "ai-key",
-    JEV_API_KEY: "jev-key",
+    DECISION_API_KEY: "jev-key",
+    DECISION_STUDENT_DATA: "on",
+    KV: fakeKv().kv,
   };
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input);
@@ -206,10 +200,10 @@ test("POST /api/explain은 Gemini와 Jev를 병렬 호출하고 24시간 캐시�
       budgetCalls += 1;
       return json([{ allowed: true, reason: "ok", user_count: budgetCalls, global_count: budgetCalls }]);
     }
-    if (url === JEV_API_URL) {
+    if (url === DECISION_API_URL) {
       jevCalls += 1;
       return json({
-        model: "jev-1.16.0",
+        usage: { total_input_tokens: 100 },
         answers: {
           worth_applying: { type: "noul", noul: 0.84 },
           needs_extra_check: { type: "noul", noul: 0.65 },
@@ -305,7 +299,7 @@ test("공고 직무: Jev 확률로 1~2개 고르고, 실패하면 원래 값을 
   const fake = (async () =>
     new Response(
       JSON.stringify({
-        model: "jev-1.16.0",
+        usage: { total_input_tokens: 100 },
         answers: {
           job_0: { type: "choice", choice: "business_finance", confidence: 0.9, probabilities: { business_finance: 0.7, public_admin: 0.28 } },
           job_1: { type: "noul", noul: 0.5 },
@@ -313,12 +307,12 @@ test("공고 직무: Jev 확률로 1~2개 고르고, 실패하면 원래 값을 
       }),
       { status: 200 },
     )) as unknown as typeof fetch;
-  const out = await classifyJobsWithJev(jobs, { apiKey: "test", model: "jev-1.16.0" }, fake);
+  const out = await classifyJobsWithJev(jobs, FAKE_DECISION, fake);
   assert.deepEqual(out[0]?.jobCategories, ["business_finance", "public_admin"]);
   assert.deepEqual(out[1]?.jobCategories, ["public_admin"]);
   const off = await classifyJobsWithJev(jobs, null, fake);
   assert.deepEqual(off[0]?.jobCategories, ["public_admin"]);
   const broken = (async () => new Response("nope", { status: 500 })) as unknown as typeof fetch;
-  const kept = await classifyJobsWithJev(jobs, { apiKey: "test", model: "jev-1.16.0" }, broken);
+  const kept = await classifyJobsWithJev(jobs, FAKE_DECISION, broken);
   assert.deepEqual(kept[0]?.jobCategories, ["public_admin"]);
 });

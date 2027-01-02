@@ -19,6 +19,7 @@
     "dev:api": "pnpm --filter @kgu/api dev",
     "export:web": "pnpm --filter @kgu/app export:web",
     "preview:web": "pnpm --filter @kgu/app preview:web",
+    "collect": "node packages/collector/src/cli.ts",
     "gen:types": "pnpm --filter @kgu/shared gen:types",
     "gen:types:remote": "pnpm --filter @kgu/shared gen:types:remote"
   },

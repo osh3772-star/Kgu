@@ -17,7 +17,7 @@ import {
 
 import { notConfigured, unavailable, UUID_PATTERN, type OpsResult } from "./admin-ops.ts";
 import { kstDateStr, NOTICE_COPY_BUCKET_PREFIX, readAiBudgetLimits, TIMETABLE_BUCKET_PREFIX, type AiBudgetEnv } from "./ai-budget.ts";
-import { readJevConfig } from "./jev.ts";
+import { readDecisionConfig, type DecisionEnv } from "./decision.ts";
 import { fetchJobAlio, JOB_ALIO_SHOW_FIRST_MS, type RunLater } from "./job-alio.ts";
 import { fetchSaraminJobs } from "./job-saramin.ts";
 import { createJobStore } from "./job-store.ts";
@@ -32,7 +32,7 @@ import { readSupabaseRestConfig } from "./store.ts";
  * - 서버 키는 들어 있는지만 알려 주고 값은 내보내지 않는다.
  */
 
-export type OwnerOpsEnv = AiBudgetEnv & { readonly [Key in ServerKey]?: string } & { readonly JEV_MODEL_ID?: string };
+export type OwnerOpsEnv = AiBudgetEnv & { readonly [Key in ServerKey]?: string } & Pick<DecisionEnv, "DECISION_MODEL_ID" | "DECISION_DAILY_TOKENS" | "KV">;
 
 const REQUEST_TIMEOUT_MS = 8_000;
 const HOUR_MS = 3_600_000;
@@ -227,7 +227,7 @@ async function youthFeed(env: OwnerOpsEnv, fetchFn: typeof fetch, nowMs: number)
 async function alioFeed(env: OwnerOpsEnv, fetchFn: typeof fetch, nowMs: number, runLater: RunLater): Promise<FeedStatus> {
   const pages = await Promise.all(
     Array.from({ length: JOBS_PAGE_COUNT }, (_, i) =>
-      fetchJobAlio(env.DATA_GO_KR_KEY, fetchFn, nowMs, readJevConfig(env), i + 1, runLater),
+      fetchJobAlio(env.DATA_GO_KR_KEY, fetchFn, nowMs, readDecisionConfig(env, "public"), i + 1, runLater),
     ),
   );
   if (pages.some((page) => page.status === "not_configured")) return feed("alio", "off");
@@ -247,7 +247,7 @@ async function kosafFeed(env: OwnerOpsEnv, fetchFn: typeof fetch, nowMs: number)
 }
 
 async function saraminFeed(env: OwnerOpsEnv, fetchFn: typeof fetch, nowMs: number): Promise<FeedStatus> {
-  const outcome = await fetchSaraminJobs(env.SARAMIN_API_KEY, fetchFn, nowMs, readJevConfig(env));
+  const outcome = await fetchSaraminJobs(env.SARAMIN_API_KEY, fetchFn, nowMs, readDecisionConfig(env, "public"));
   if (outcome.status !== "ok") return feed("saramin", outcome.status === "not_configured" ? "off" : "failed");
   return feed("saramin", "ok", outcome.items.length);
 }
