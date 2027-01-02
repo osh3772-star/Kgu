@@ -58,6 +58,11 @@ test("문서 안 상대 링크가 실제 파일을 가리킨다", () => {
   }
 });
 
+test("운영 DB에 적용했다고 적은 것은 진짜 있는 변경이다", () => {
+  const applied = readRootFile("supabase/applied.txt").trim();
+  assert.ok(readdirSync(join(root, "supabase/migrations")).includes(applied), `supabase/applied.txt: ${applied}`);
+});
+
 test(".env.example에는 키 이름만 있고 값은 비어 있다", () => {
   const lines = readRootFile(".env.example")
     .split(/\r?\n/)

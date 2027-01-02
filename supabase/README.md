@@ -24,6 +24,8 @@ pnpm exec supabase link --project-ref "<project-ref>"
 pnpm exec supabase db push
 ```
 
+**운영 DB에 적용했으면 `supabase/applied.txt`에 마지막 파일 이름을 적는다.** 자동 배포가 이것을 보고, 적용하지 않은 변경이 있으면 서버를 올리지 않는다.
+
 `pnpm exec supabase init --yes`는 `supabase/config.jsonc`를 만듭니다(한글 경로에서는 `project_id`를 영문으로 바꿔 주세요). `.temp/`는 `.gitignore`에 포함됩니다. CLI는 루트 devDependency입니다.
 
 ## 접근 권한 한눈에

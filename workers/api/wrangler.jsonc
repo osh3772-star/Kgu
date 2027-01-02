@@ -8,6 +8,8 @@
   "placement": {
     "region": "aws:ap-northeast-2"
   },
+  // Cloudflare 화면에서 넣은 값(예: MIN_APP_VERSION)을 자동 배포가 지우지 않게 한다
+  "keep_vars": true,
   // 비밀이 아닌 설정. 여기 적어 두어야 배포할 때 빠지지 않는다.
   "vars": {
     "SUPABASE_URL": "https://uhzohngjekjalqamzodv.supabase.co",
