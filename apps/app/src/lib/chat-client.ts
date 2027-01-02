@@ -1,4 +1,4 @@
-import { chatReplySchema, maskPersonal, type ChatChoice, type ChatReply } from "@kgu/shared";
+import { chatReplySchema, maskPersonal, type ChatChoice, type ChatFlagRequest, type ChatReply } from "@kgu/shared";
 
 /**
  * 낱말로 못 알아들은 질문만 서버(POST /api/chat)에 묻는다. 학생이 동의한 뒤에만 부른다.
@@ -7,6 +7,7 @@ import { chatReplySchema, maskPersonal, type ChatChoice, type ChatReply } from "
 
 /** 데이터에서 고르기만 하면 1초 안에, 위키 글로 답을 쓰면 보통 2초에 끝난다. 이보다 늦으면 고장으로 보고 질문 단추를 다시 보여 준다 */
 const TIMEOUT_MS = 20_000;
+const FLAG_TIMEOUT_MS = 10_000;
 
 export type ChatResult =
   | { readonly ok: true; readonly reply: ChatReply }
@@ -38,6 +39,23 @@ export async function requestChat(
     return { ok: false, limited: response.status === 429, message };
   } catch {
     return FAILED;
+  }
+}
+
+/** 답이 틀렸다고 알린다. 어떤 안내였는지와 고른 까닭만 보내고, 질문과 로그인 정보는 보내지 않는다. 보냈으면 true */
+export async function sendChatFlag(flag: ChatFlagRequest, baseUrl: string | undefined, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  const base = baseUrl?.trim().replace(/\/+$/, "");
+  if (!base) return false;
+  try {
+    const response = await fetchImpl(`${base}/api/chat/flag`, {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify(flag),
+      signal: AbortSignal.timeout(FLAG_TIMEOUT_MS),
+    });
+    return response.ok;
+  } catch {
+    return false;
   }
 }
 

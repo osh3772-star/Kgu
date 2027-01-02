@@ -7,7 +7,8 @@
  * 날짜·금액·자격·학점은 다른 화면이 쓰는 데이터와 함수에서만 꺼낸다. 그래서 챗봇만 다른 말을 하지 않고,
  * AI는 무엇을 묻는지만 고르므로 숫자를 지어낼 자리가 없다. 설계와 시험 질문은 docs/giryongi.md에 있다.
  */
-import type { ChatChoice } from "@kgu/shared";
+import { languageTestInfo } from "@kgu/scholarship-data/language-match";
+import { CHAT_ANSWER_ID, type ChatChoice, type ChatFlagRequest } from "@kgu/shared";
 
 import { easyExplanationFor } from "../content/easy-explanations.ts";
 import { FIXED_DATES, GRADUATION_SOURCE_URL, HOMETAX_URL, type FixedDate } from "../content/zip.ts";
@@ -30,8 +31,8 @@ import {
   withDate,
   type CampusDate,
 } from "./campus.ts";
-import { certificatesForAnyone, pickCertificates, type GuideCert } from "./cert-guide.ts";
-import { CERTIFICATE_SOURCE_URL, findCertificate } from "./certificates.ts";
+import { certificatesForAnyone, certificatesNamed, pickCertificates, type GuideCert } from "./cert-guide.ts";
+import { CERTIFICATE_SOURCE_URL, findCertificate, kindOf } from "./certificates.ts";
 import {
   analyze,
   daysUntil,
@@ -47,9 +48,9 @@ import {
   type ManagerState,
   type Scholarship,
 } from "./manager-engine.ts";
-import { estimateLanguage, estimateType2, man, type1WindowState, TYPE2_GUIDE, TYPE2_TIERS } from "./mirae-jobkki.ts";
+import { estimateLanguage, estimateType1, estimateType2, langGroupOptions, languageNeeds, man, type1WindowState, TYPE2_GUIDE, TYPE2_TIERS } from "./mirae-jobkki.ts";
 import { formatDayTitle, kstDay, todayKst } from "./month-grid.ts";
-import { withTopic } from "./particle.ts";
+import { withObject, withTopic } from "./particle.ts";
 import { isIncoming } from "./profile-rules.ts";
 import { splitSentences } from "./sentences.ts";
 
@@ -74,9 +75,9 @@ export type GrPage = keyof typeof PAGES;
 type Plain = "hello" | "who" | "thanks" | "deadlines" | "scholarships" | "credits" | "certs" | "academic" | "plus" | "mirae";
 /**
  * 챗봇이 답할 수 있는 것 하나.
- * date 장학금 마감일 · card 장학금 설명 · day 학사일정(zip.ts의 id 앞부분) · tax 근로장려금 · cert 자격증 · score 어학 점수(시험:점수) · page 화면 안내
+ * date 장학금 마감일 · card 장학금 설명 · day 학사일정(zip.ts의 id 앞부분) · tax 근로장려금 · cert 자격증 · lang 어학 시험 · score 어학 점수(시험:점수) · page 화면 안내
  */
-export type GrId = Plain | "tax" | `${"date" | "card" | "day" | "cert" | "score" | "page"}:${string}`;
+export type GrId = Plain | "tax" | `${"date" | "card" | "day" | "cert" | "lang" | "score" | "page"}:${string}`;
 /** 같은 장학금이라도 물은 것을 첫 문장에서 답한다 */
 export type GrAsk = "when" | "amount" | "can" | "how" | "where" | "docs" | "what";
 
@@ -345,7 +346,7 @@ function certs(ctx: GrContext): GrAnswer {
   return {
     mood: "found",
     mine,
-    text: `자격증을 따면 등급에 따라 장학금(미래잡끼 유형Ⅰ)을 줘요.${mine ? ` ${ctx.profile.major} 학생이 많이 보는 것부터 골랐어요.` : ""} 자격증 이름을 적으면 금액을 바로 찾아요.`,
+    text: `자격증을 따면 등급에 따라 장학금(미래잡끼 유형Ⅰ)을 줘요.${mine ? ` ${ctx.profile.major} 학생이 많이 보는 것부터 골랐어요.` : ""} 이름을 정확히 적으면 금액을 바로 찾아요. 예: 컴활 1급`,
     rows,
     check: typeOneNote(ctx),
     links: [{ label: "받는 방법 보기", href: "/recommend?open=mj1" }, ...source(CERTIFICATE_SOURCE_URL, "자격증 표 원문")],
@@ -353,27 +354,51 @@ function certs(ctx: GrContext): GrAnswer {
   };
 }
 
+/** 재학 중에 최종 합격하면 수업료 100%를 4년 받는 시험(교내장학금 안내의 고시 장학금). 미래잡끼 금액만 말하면 더 큰 것을 놓친다 */
+const EXAM_AWARD = new Set(["공인회계사", "세무사", "공인노무사", "관세사", "감정평가사"]);
+
+/** "컴활은 돈 줘?". 급수를 안 적었으면 그 이름의 급수를 모두 보여 주고, 목록표에 없는 급수를 물었으면 없다는 말부터 한다 */
 function certificate(name: string, ctx: GrContext): GrAnswer | null {
-  const names = name.split("|").flatMap((one) => findCertificate(one) ?? []);
-  const [first] = names;
+  const asked = name.split("|");
+  const found = certificatesNamed(asked.flatMap((one) => findCertificate(one) ?? []), ctx.profile);
+  const [first] = found;
   if (!first) return null;
-  const notes = [first.needsCheck ? "표의 글자가 흐려서 등급을 원문에서 꼭 확인해야 해요." : "", first.condition ? `조건이 있어요: ${first.condition}.` : "", typeOneNote(ctx)].filter(Boolean);
-  const links = [{ label: "받는 방법 보기", href: "/recommend?open=mj1" }, ...source(CERTIFICATE_SOURCE_URL, "자격증 표 원문")];
-  if (names.length === 1) {
-    // 같은 자격증으로는 한 번만 받는다
-    if (ctx.profile.type1Used.includes(first.label)) {
-      return { mood: "found", mine: true, text: `${withTopic(first.label)} 이미 받았다고 내 정보에 적혀 있어요. 같은 자격증으로는 다시 받을 수 없어요.`, links, next: ["certs", "plus"] };
-    }
-    return { mood: "found", text: `${withTopic(first.label)} ${first.grade}등급이라 미래잡끼 유형Ⅰ로 ${man(first.amount)}이에요.`, check: notes.join(" "), links, next: ["certs", "plus"] };
-  }
-  return {
+  const missing = asked.find((one) => !findCertificate(one));
+  const kinds = new Set(found.map(({ label }) => kindOf(label)));
+  const sameKind = found.length > 1 && kinds.size === 1;
+  const notes = [
+    found.some(({ label }) => EXAM_AWARD.has(label)) ? "재학 중에 최종 합격하면 고시 장학금(수업료 100%, 4년)도 신청할 수 있어요." : "",
+    first.needsCheck ? "표의 글자가 흐려서 등급을 원문에서 꼭 확인해야 해요." : "",
+    first.condition ? `조건이 있어요: ${first.condition}.` : "",
+    sameKind ? "급수를 올려서 또 따면 차액만 받아요." : "",
+    "입학한 뒤에 딴 것만 인정해요.",
+    typeOneNote(ctx),
+  ];
+  const shared = {
     mood: "found",
-    text: "급수나 종류마다 금액이 달라요.",
-    rows: names.slice(0, ROW_MAX).map((cert) => ({ id: cert.label, title: cert.label, sub: `${cert.grade}등급`, right: man(cert.amount), href: null })),
-    check: notes.join(" "),
-    links,
+    check: notes.filter(Boolean).join(" "),
+    links: [{ label: "받는 방법 보기", href: "/recommend?open=mj1" }, ...source(CERTIFICATE_SOURCE_URL, "자격증 표 원문")],
     next: ["certs", "plus"],
-  };
+  } as const;
+  const rows = found.slice(0, ROW_MAX).map(certRow);
+
+  if (missing) return { ...shared, text: `${withTopic(missing)} 장학금 목록표에 없어요. 목록표에 있는 것만 보여 드려요.`, rows };
+  if (found.length > 1) {
+    const text = !sameKind
+      ? "비슷한 이름이 여러 개예요. 딴 것의 금액을 확인하세요."
+      : new Set(found.map(({ amount }) => amount)).size === 1
+        ? `${withObject(kindOf(first.label))} 따면 급수와 상관없이 장학금 ${man(first.amount)}을 줘요(미래잡끼 유형Ⅰ).`
+        : `${withObject(kindOf(first.label))} 따면 장학금을 줘요(미래잡끼 유형Ⅰ). 급수마다 금액이 달라요.`;
+    return { ...shared, text, rows };
+  }
+  // 같은 자격증으로는 한 번만 받는다. 낮은 급수로 이미 받았으면 차액만 남는다
+  if (ctx.profile.type1Used.includes(first.label)) {
+    return { ...shared, mine: true, text: `${withTopic(first.label)} 이미 받았다고 내 정보에 적혀 있어요. 같은 자격증으로는 다시 받을 수 없어요.`, check: "" };
+  }
+  const pay = estimateType1({ ...ctx.profile, hasCert: true, certs: [first.label], hasLang: false }).certs[0]?.pay ?? first.amount;
+  const text = `${withObject(first.label)} 따면 장학금 ${man(first.amount)}을 줘요(미래잡끼 유형Ⅰ ${first.grade}등급). KGU+ 포인트도 ${first.points}점이에요.`;
+  if (pay === first.amount) return { ...shared, text };
+  return { ...shared, mine: true, text: `${text} 같은 자격증으로 이미 받은 것이 있어서 ${pay > 0 ? `차액 ${man(pay)}만 더 받아요` : "더 받을 금액은 없어요"}.` };
 }
 
 /** "토익 820이면 얼마야?". 표는 입학년도와 계열마다 달라서 내 정보가 있어야 계산한다 */
@@ -406,6 +431,56 @@ function languageScore(rest: string, ctx: GrContext): GrAnswer | null {
     default:
       return null;
   }
+}
+
+/** 학생이 부르는 이름과, 점수를 같이 적는 보기 */
+const LANGUAGES: Readonly<Record<string, { readonly name: string; readonly example?: string }>> = {
+  toeic: { name: "토익", example: "토익 820" },
+  toeic_speaking_after_2022_06_04: { name: "토익스피킹", example: "토스 IH" },
+  opic: { name: "오픽", example: "오픽 IH" },
+  toefl_ibt: { name: "토플", example: "토플 100" },
+  new_teps: { name: "텝스", example: "텝스 426" },
+  hsk: { name: "HSK", example: "HSK 5급" },
+  jpt: { name: "JPT" },
+  jlpt: { name: "JLPT" },
+  hanja: { name: "한자 급수" },
+};
+
+/** "토익은 돈 줘?". 점수를 안 적었으면 내 학번과 계열에서 몇 점부터 얼마인지 보여 준다 */
+function language(test: string, ctx: GrContext): GrAnswer | null {
+  const [info, called] = [languageTestInfo(test), LANGUAGES[test]];
+  if (!info || !called) return null;
+  const { admissionYear, major, langGroup } = ctx.profile;
+  const needs = languageNeeds(ctx.profile, test);
+  const pays = `${withTopic(called.name)} 등급에 따라 장학금(미래잡끼 유형Ⅰ)을 줘요. A등급 60만원, B등급 40만원, C등급 20만원이에요.`;
+  const give = called.example ? ` 점수를 같이 적으면 금액을 바로 찾아요. 예: ${called.example}` : "";
+  const shared = {
+    mood: "found",
+    // 졸업인증에 쓰는 점수는 이 표와 다르다
+    check: `${needs.some((need) => need.needsCheck) ? "표의 글자가 흐린 칸이 있어 원문을 꼭 확인해야 해요. " : ""}졸업인증에 쓰는 점수는 기준이 따로예요. ${typeOneNote(ctx)}`,
+    next: ["certs", "scholarships"],
+  } as const;
+  const links: readonly GrLink[] = [{ label: "받는 방법 보기", href: "/recommend?open=mj1" }, ...source(CERTIFICATE_SOURCE_URL, "어학 표 원문")];
+  if (needs.length > 0) {
+    const cell = (text: string): string => (info.kind === "number" ? `${text}점 이상` : info.kind === "level" ? `${text} 이상` : text);
+    return {
+      ...shared,
+      mine: true,
+      text: `${withTopic(called.name)} 등급에 따라 장학금(미래잡끼 유형Ⅰ)을 줘요. ${admissionYear}학번 ${major} 기준이에요.`,
+      rows: needs.map((need) => ({ id: need.grade, title: cell(need.cell), sub: `${need.grade}등급`, right: man(need.amount), href: null })),
+      links,
+    };
+  }
+  if (!admissionYear || !major.trim()) {
+    return { ...shared, text: `${pays} 필요한 점수는 입학년도와 계열마다 달라요. 학과와 입학년도를 넣으면 내 기준을 보여 드려요.`, links: [{ label: "내 정보 넣기", href: ctx.known ? infoHref(CORE_TARGET.major) : "/start" }, ...links] };
+  }
+  const why = !langGroupOptions(admissionYear)
+    ? ` ${admissionYear}학번의 점수표는 제 자료에 없어요.`
+    : langGroup === ""
+      ? " 필요한 점수는 계열마다 달라요. 내 정보에서 계열을 고르면 내 기준을 보여 드려요."
+      : ` ${admissionYear}학번 표에는 이 시험의 기준이 없어요. 원문에서 확인하세요.`;
+  const choose: GrLink[] = langGroupOptions(admissionYear) && langGroup === "" ? [{ label: "계열 고르기", href: infoHref({ tab: "grades", field: "certs" }) }] : [];
+  return { ...shared, mine: true, text: `${pays}${why}${langGroup !== "" ? give : ""}`, links: [...choose, ...links] };
 }
 
 const GRADUATION_POINTS = "졸업인증에 쓰는 기준은 따로예요. 140점(편입생 70점)이에요.";
@@ -697,13 +772,14 @@ export function answerOf(id: GrId, ctx: GrContext, ask: GrAsk = "what"): GrAnswe
   if (kind === "card") return scholarship(rest, ask === "when" ? "what" : ask, ctx);
   if (kind === "day") return academicDay(rest, ctx);
   if (kind === "cert") return certificate(rest, ctx);
+  if (kind === "lang") return language(rest, ctx);
   if (kind === "score") return languageScore(rest, ctx);
   const page = kind === "page" ? PAGES[rest as GrPage] : undefined;
   return page ? { mood: "found", text: page.says, links: [{ label: `${page.label} 열기`, href: page.path }], next: ["deadlines", "scholarships"] } : null;
 }
 
 /** AI가 "자격증 장학금"까지만 골랐어도 자격증 이름이 적혀 있었으면 그 자격증으로 답한다 */
-export const sharpen = (id: GrId, near: readonly GrId[]): GrId => (id === "certs" ? (near.find((one) => one.startsWith("cert:")) ?? id) : id);
+export const sharpen = (id: GrId, near: readonly GrId[]): GrId => (id === "certs" || id === "mirae" || id === "card:mj1" ? (near.find((one) => /^(?:cert|lang):/.test(one)) ?? id) : id);
 
 /** 질문 단추에 붙이는 이름 */
 export function labelOf(id: GrId, ctx: GrContext): string {
@@ -718,7 +794,19 @@ export function labelOf(id: GrId, ctx: GrContext): string {
   if (kind === "day") return FIXED_DATES.find((item) => item.id.startsWith(`${rest}-`) && forMe(item, ctx))?.title ?? "학사일정";
   if (kind === "page") return PAGES[rest as GrPage]?.label ?? "화면 안내";
   if (kind === "score") return "어학 점수 장학금";
+  if (kind === "lang") return `${LANGUAGES[rest]?.name ?? "어학"} 장학금`;
   return rest.split("|")[0] ?? "자격증";
+}
+
+/**
+ * "틀렸어요"를 눌렀을 때 보낼 이름. 학생이 적은 것(어학 점수, 직접 더한 장학금)은 빼고, 인사처럼 틀릴 것이 없는 답은 null이다.
+ */
+export function flagTarget(id: GrId, ask: GrAsk, ctx: GrContext): Pick<ChatFlagRequest, "answer" | "ask"> | null {
+  if (id === "hello" || id === "who" || id === "thanks") return null;
+  const [kind = "", rest = ""] = id.split(/:(.*)/s);
+  if (kind === "card" || kind === "date") return ctx.catalog.some((card) => card.id === rest && !card.custom) ? { answer: id, ask: kind === "date" ? "when" : ask } : null;
+  if (kind === "score") return { answer: `score:${rest.split(":")[0]}` };
+  return CHAT_ANSWER_ID.test(id) ? { answer: id } : kind === "cert" ? { answer: "certs" } : null;
 }
 
 /** 첫 화면의 질문 옆에 미리 보여 주는 값. 모르면 빈칸 */

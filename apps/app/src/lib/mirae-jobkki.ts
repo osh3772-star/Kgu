@@ -1,13 +1,15 @@
 import { kguPlusPointRules, kguPlusScholarship, kguPlusType2Guide } from "@kgu/scholarship-data/kgu-plus";
 import {
+  languageGradeNeeds,
   languageGroupsFor,
   languageTestInfo,
   matchLanguageScore,
+  type LanguageGradeNeed,
   type LanguageMatch,
 } from "@kgu/scholarship-data/language-match";
 import { miraeJobkkiType1Guide } from "@kgu/scholarship-data/type1";
 
-import { findCertificate, type CertificateMatch } from "./certificates.ts";
+import { findCertificate, kindOf, type CertificateMatch } from "./certificates.ts";
 import type { LangScore, ManagerProfile } from "./manager-engine.ts";
 
 /** 미래잡끼 상세 창을 바로 여는 주소. 목록만 열면 이번 신청이 끝난 미래잡끼는 보이지 않는다 */
@@ -78,6 +80,11 @@ export function estimateLanguage(profile: ManagerProfile, score: LangScore): Lan
   };
 }
 
+/** 내 학번과 계열에서 등급마다 몇 점이 필요한지. 학번이나 계열을 모르거나 표에 없으면 빈 목록 */
+export function languageNeeds(profile: ManagerProfile, test: string): readonly LanguageGradeNeed[] {
+  return languageGradeNeeds(admissionYearOf(profile), groupIndexOf(profile), test);
+}
+
 /** 계산에 넣을 내 자격증·어학 점수. "자격증이 있어요"를 끄면 적어 둔 이름도 세지 않는다 */
 export function activeCerts(profile: ManagerProfile): readonly string[] {
   return profile.hasCert ? profile.certs : [];
@@ -86,8 +93,6 @@ export function activeLangs(profile: ManagerProfile): readonly LangScore[] {
   return profile.hasLang ? profile.langScores : [];
 }
 
-/** 급수만 다른 같은 자격증을 묶는 이름. "한국사능력검정시험 1급" → "한국사능력검정시험" */
-const certKind = (label: string): string => label.replace(/\s*(\d\+?급|S급|최우수|우수)$/, "");
 /** 이미 받은 어학 성적을 적어 두는 이름 */
 const langKey = (score: LangScore): string => `${score.test} ${score.score}`;
 const langAmount = (lang: LangEstimate): number => (lang.result.status === "ok" ? lang.result.amount : 0);
@@ -111,7 +116,7 @@ function settle(items: readonly Payable[], before: readonly Payable[]): Map<stri
 function usedPayables(profile: ManagerProfile): Payable[] {
   return profile.type1Used.flatMap((key) => {
     const cert = findCertificate(key);
-    if (cert) return [{ key, kind: certKind(cert.label), amount: cert.amount }];
+    if (cert) return [{ key, kind: kindOf(cert.label), amount: cert.amount }];
     const [test = "", ...score] = key.split(" ");
     return [{ key, kind: test, amount: langAmount(estimateLanguage(profile, { test, score: score.join(" ") })) }];
   });
@@ -136,7 +141,7 @@ export function estimateType1(profile: ManagerProfile): Type1Estimate {
   const scores = activeLangs(profile).map((score) => ({ ...estimateLanguage(profile, score), key: langKey(score) }));
   const pay = settle(
     [
-      ...found.map((hit) => ({ key: hit.label, kind: certKind(hit.label), amount: hit.amount })),
+      ...found.map((hit) => ({ key: hit.label, kind: kindOf(hit.label), amount: hit.amount })),
       ...scores.map((lang) => ({ key: lang.key, kind: lang.test, amount: langAmount(lang) })),
     ],
     usedPayables(profile),

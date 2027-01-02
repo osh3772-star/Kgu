@@ -363,7 +363,9 @@ $$;
 insert into public.wiki_blocks (doc_id, position, role, heading, body_md, expires_on)
 select doc_id, position, role, heading, body_md, expires_on from in_keyed
 on conflict on constraint wiki_blocks_doc_heading_key do update set position = excluded.position,
-  role = excluded.role, body_md = excluded.body_md, expires_on = excluded.expires_on;
+  role = excluded.role, body_md = excluded.body_md, expires_on = excluded.expires_on,
+  -- 총괄이 숨긴 글은 고쳐서 다시 넣을 때만 검수 전으로 돌아간다
+  status = case when wiki_blocks.status = 'hidden' and wiki_blocks.body_md <> excluded.body_md then 'draft' else wiki_blocks.status end;
 
 -- 파일에서 빠진 조각을 지운다. DB에서 더하거나 고친 것은 남긴다
 delete from public.wiki_blocks b
@@ -465,8 +467,13 @@ update public.wiki_blocks b set status = 'verified', verified_at = clock_timesta
   from in_review r, public.wiki_docs d
  where ${match} and b.status = 'draft';
 do $$
-declare v_open integer;
+declare
+  v_open integer;
+  v_hidden text;
 begin
+  select string_agg(d.slug || ' · ' || coalesce(b.heading, '짧은 답'), ', ') into v_hidden
+    from in_review r, public.wiki_docs d, public.wiki_blocks b where ${match} and b.status = 'hidden';
+  if v_hidden is not null then raise exception '총괄이 숨긴 글이라 열지 않았다. 글을 고치거나 검수 기록에 "닫는다"로 적는다: %', v_hidden; end if;
   select count(*) into v_open from in_review r, public.wiki_docs d, public.wiki_blocks b where ${match} and b.status = 'verified';
   if v_open <> ${open.length} then raise exception '검수한 글과 DB의 글이 다르다: ${open.length}개 가운데 %개만 열렸다', v_open; end if;
 end $$;

@@ -195,6 +195,13 @@ test("새 문의 수는 문의 내용을 읽지 않고 센다", async () => {
   assert.equal(await count([], "*/0"), 0);
 });
 
+test("챗봇의 틀렸어요도 내용을 읽지 않고 세고, 읽지 못하면 0이라고 하지 않는다", async () => {
+  const count = async (flags: Reply) => (await getSystemStatus(env, upstream({ "/rest/v1/chat_flags": flags }, []), NOW)).newChatFlags;
+  assert.equal(await count(() => Response.json([{ id: INQUIRY_ID }], { headers: { "content-range": "0-0/3" } })), 3);
+  assert.equal(await count(() => Response.json([], { headers: { "content-range": "*/0" } })), 0);
+  assert.equal(await count(broken), null);
+});
+
 test("현황은 표 하나를 읽지 못해도 나머지를 보여 주고, 서버 키는 이름만 알려 준다", async () => {
   globalThis.fetch = upstream({
     "/rest/v1/inquiries": broken,

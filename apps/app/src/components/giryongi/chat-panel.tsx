@@ -1,10 +1,21 @@
-import { maskPersonal, mayBeUrgent, soundsUrgent, URGENT_TEXT, WORRIED_TEXT, type ChatPiece, type ChatReply } from "@kgu/shared";
+import {
+  CHAT_FLAG_REASONS,
+  maskPersonal,
+  mayBeUrgent,
+  soundsUrgent,
+  URGENT_TEXT,
+  WORRIED_TEXT,
+  type ChatFlagReason,
+  type ChatFlagRequest,
+  type ChatPiece,
+  type ChatReply,
+} from "@kgu/shared";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { WikiText } from "@/components/site/wiki-text";
 import { useAdminAccess } from "@/hooks/use-admin-access";
-import { readChatConsent, requestChat, writeChatConsent } from "@/lib/chat-client";
+import { readChatConsent, requestChat, sendChatFlag, writeChatConsent } from "@/lib/chat-client";
 import {
   answerOf,
   askBack,
@@ -12,6 +23,7 @@ import {
   factsForMe,
   failed,
   FIRST_QUESTIONS,
+  flagTarget,
   grContext,
   labelOf,
   limited,
@@ -216,6 +228,46 @@ function WikiAnswer({ reply, drafts, mine }: { readonly reply: Wiki; readonly dr
   );
 }
 
+const REASON_LABEL: Readonly<Record<ChatFlagReason, string>> = { date: "날짜나 시간", amount: "금액", off: "물은 것과 달라요", other: "다른 내용" };
+
+/** 답마다 붙는 "틀렸어요". 잘못 눌렀을 때 바로 나가지 않게 무엇이 틀렸는지 한 번 더 고른다 */
+function Flag({ about }: { readonly about: Omit<ChatFlagRequest, "reason"> }) {
+  const [step, setStep] = useState<"idle" | "choosing" | "sending" | "sent" | "failed">("idle");
+  const boxRef = useRef<HTMLDivElement>(null);
+  // 마지막 답이면 고르는 칸이 창 아래로 잘린다
+  useEffect(() => {
+    if (step === "choosing") boxRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [step]);
+  const send = async (reason: ChatFlagReason): Promise<void> => {
+    setStep("sending");
+    setStep((await sendChatFlag({ ...about, reason }, process.env.EXPO_PUBLIC_API_URL)) ? "sent" : "failed");
+  };
+  if (step === "sent") return <p className="gr-made">알려 줘서 고마워요. 확인하고 고칠게요.</p>;
+  if (step === "idle") {
+    return (
+      <button type="button" className="gr-flag" onClick={() => setStep("choosing")}>
+        틀렸어요
+      </button>
+    );
+  }
+  return (
+    <div ref={boxRef} className="gr-wrong" role="group" aria-label="무엇이 틀렸는지 고르기">
+      <p>무엇이 틀렸어요?</p>
+      <div>
+        {CHAT_FLAG_REASONS.map((reason) => (
+          <button key={reason} type="button" disabled={step === "sending"} onClick={() => void send(reason)}>
+            {REASON_LABEL[reason]}
+          </button>
+        ))}
+        <button type="button" className="gr-flag" disabled={step === "sending"} onClick={() => setStep("idle")}>
+          취소
+        </button>
+      </div>
+      <p className="gr-made">{step === "failed" ? "보내지 못했어요. 한 번 더 눌러 주세요." : "어떤 안내였는지만 보내요. 적은 질문은 보내지 않아요."}</p>
+    </div>
+  );
+}
+
 /** 위급할 때. 캐릭터 그림과 말투를 쓰지 않는다 */
 function Urgent() {
   return (
@@ -389,6 +441,13 @@ export default function ChatPanel({ open, onClose }: { readonly open: boolean; r
     void send(turn);
   };
 
+  /** 이 답이 틀렸다고 알릴 때 보낼 것. 모른다고 한 답이나 인사에는 단추를 붙이지 않는다 */
+  const flagOf = ({ said, about, ask }: Turn): Omit<ChatFlagRequest, "reason"> | null => {
+    if (typeof said !== "object" || said.kind === "urgent" || !api) return null;
+    if (said.kind === "wiki") return { blocks: said.reply.pieces.slice(0, 4).map((piece) => piece.id), written: said.reply.written };
+    return about && said.answer.mood !== "none" ? flagTarget(about, ask, ctx) : null;
+  };
+
   const close = (): void => dialogRef.current?.close();
   /** 휴대폰에서는 창이 화면을 덮으니 다른 화면으로 갈 때 닫는다 */
   const onGo = (): void => {
@@ -468,7 +527,7 @@ export default function ChatPanel({ open, onClose }: { readonly open: boolean; r
             </ul>
           </div>
 
-          {turns.map((turn) => (
+          {turns.map((turn) => ({ turn, flag: flagOf(turn) })).map(({ turn, flag }) => (
             <div key={turn.id} style={{ display: "contents" }}>
               <p className="gr-q">{turn.question}</p>
               <div className="gr-a">
@@ -501,6 +560,7 @@ export default function ChatPanel({ open, onClose }: { readonly open: boolean; r
                 ) : (
                   <Answer answer={turn.said.answer} worried={turn.said.worried} onGo={onGo} />
                 )}
+                {flag ? <Flag about={flag} /> : null}
               </div>
             </div>
           ))}

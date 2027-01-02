@@ -412,6 +412,8 @@ const expectedTables = [
   "admins",
   // 20261223000000_ai_daily_usage.sql: DB 기반 AI 일일 예산 상한(service_role 전용)
   "ai_daily_usage",
+  // 20270102010000_chat_flags.sql: 챗봇 답의 "틀렸어요"(service_role 전용)
+  "chat_flags",
   "graduation_checks",
   "graduation_requirements",
   // 20261225000000_inquiries.sql: 사이트 문의(service_role 전용)
@@ -442,7 +444,7 @@ const expectedTables = [
   // 20261224000000_youth_policies.sql: 온통청년 청년정책API 공개 캐시(service_role 쓰기 전용)
   "youth_policies",
 ];
-const serverOnlyTables = new Set(["ai_daily_usage", "inquiries", "schedule_reports"]);
+const serverOnlyTables = new Set(["ai_daily_usage", "chat_flags", "inquiries", "schedule_reports"]);
 check(
   `테이블 ${expectedTables.length}개가 모두 있다`,
   tables.rows.length === expectedTables.length &&
@@ -2195,6 +2197,42 @@ check("멈춘 뒤에는 그 앞의 상태가 남는다", (await reviewState()) =
 await loadWiki(reviewSql([{ ...reviewed(row0((await runQuery<{ body_md: string }>("select b.body_md from public.wiki_blocks b join public.wiki_docs d on d.id = b.doc_id where d.slug = 'course/wiki-new'")).rows, "새 글").body_md), slug: "course/wiki-new" }]));
 check("기록에서 뺀 글은 닫힌다", (await reviewState()) === "draft", await reviewState());
 check("담당자가 직접 검수한 글은 기록이 닫지 못한다", (await statuses()).includes("verified"));
+
+// 총괄이 숨긴 글
+await loadWiki(docsSql([fromFile("course/wiki-new"), reviewDoc]));
+await review(reviewed(seenBody));
+await runQuery("update public.wiki_blocks b set status = 'hidden' from public.wiki_docs d where d.id = b.doc_id and d.slug = 'course/wiki-review'");
+await loadWiki(docsSql([fromFile("course/wiki-new"), reviewDoc]));
+check("숨긴 글은 같은 글을 다시 넣어도 숨긴 채로 있다", (await reviewState()) === "hidden", await reviewState());
+await expectDenied("숨긴 글을 그대로 다시 열지 못한다", () => review(reviewed(seenBody)));
+const fixedDoc: WikiDoc = { ...reviewDoc, blocks: reviewDoc.blocks.map((block) => ({ ...block, body_md: "고친 글이다." })) };
+await loadWiki(docsSql([fromFile("course/wiki-new"), fixedDoc]));
+await review(reviewed("고친 글이다."));
+check("숨긴 글을 고쳐서 다시 검수하면 열린다", (await reviewState()) === "verified", await reviewState());
+
+// 20270102010000_chat_flags.sql
+console.log("\n[챗봇의 틀렸어요] chat_flags");
+const flaggedBlock = row0((await runQuery<{ id: string }>("select b.id from public.wiki_blocks b join public.wiki_docs d on d.id = b.doc_id where d.slug = 'course/wiki-review'")).rows, "신고할 조각").id;
+const flag = (columns: string, values: string) => runQuery(`insert into public.chat_flags (${columns}) values (${values})`);
+await as("service_role", null, async () => {
+  await flag("block_id, reason, written", `'${flaggedBlock}', 'date', true`);
+  await flag("answer_id, ask, reason", "'day:transfer', 'when', 'date'");
+  await flag("answer_id, reason", "'cert:컴퓨터활용능력 1급|컴퓨터활용능력 2급', 'amount'");
+  await flag("answer_id, reason", "'credits', 'off'");
+});
+for (const [name, columns, values] of [
+  ["무엇이 틀렸는지 없는 것", "reason", "'date'"],
+  ["글과 자료를 둘 다 적은 것", "block_id, answer_id, reason", `'${flaggedBlock}', 'credits', 'date'`],
+  ["정해 두지 않은 까닭", "answer_id, reason", "'credits', '직접 쓴 글'"],
+  ["학생이 쓴 글처럼 생긴 것", "answer_id, reason", "'제가 기초수급자인데 이 답이 틀렸어요', 'other'"],
+] as const) {
+  await expectDenied(`${name}은 넣을 수 없다`, () => as("service_role", null, () => flag(columns, values)));
+}
+for (const [role, user] of [["anon", null], ["authenticated", USERS.alice], ["authenticated", USERS.staff]] as const) {
+  await expectDenied(`${role}(${user ? "로그인" : "손님"})은 직접 읽지 못한다`, () => as(role, user, () => runQuery("select 1 from public.chat_flags")));
+}
+await runQuery("delete from public.wiki_docs where slug = 'course/wiki-review'");
+check("글을 지우면 그 글에 달린 것만 같이 지워진다", (await runQuery("select 1 from public.chat_flags")).rows.length === 3);
 
 const wikiFolder = fileURLToPath(new URL("../../docs/wiki", import.meta.url));
 const realDocs = readDocs(wikiFolder);

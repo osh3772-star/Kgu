@@ -101,12 +101,13 @@ test("안 읽은 글이 많으면 날마다 다른 글부터 읽어 모두 차�
 
 // ── 보관 기간 ───────────────────────────────────────────────────────────────
 
-test("보관 기간이 지난 AI 사용 횟수와 답을 마친 문의만 지운다", async () => {
+test("보관 기간이 지난 AI 사용 횟수, 답을 마친 문의, 확인을 마친 챗봇 표시만 지운다", async () => {
   const { fetchFn, calls } = fakeFetch(({ url }) => new Response(null, { status: url.pathname.endsWith("/inquiries") ? 500 : 204 }));
   const result = await deleteOldRecords(ENV, fetchFn, NOW);
-  assert.deepEqual(result, { deleted: ["ai_daily_usage"], failed: ["inquiries"] });
+  assert.deepEqual(result, { deleted: ["ai_daily_usage", "chat_flags"], failed: ["inquiries"] });
   assert.ok(calls.every((call) => call.method === "DELETE"));
-  const [usage, inquiries] = calls.map((call) => call.url.searchParams);
+  const [usage, inquiries, flags] = calls.map((call) => call.url.searchParams);
+  assert.deepEqual([flags?.get("status"), flags?.get("created_at")], ["neq.new", "lt.2026-10-01"]);
   assert.equal(usage?.get("usage_date"), "lt.2026-12-16");
   assert.equal(inquiries?.get("created_at"), "lt.2025-12-30");
   assert.equal(inquiries?.get("status"), "neq.new", "아직 답하지 않은 문의는 지우지 않는다");

@@ -1,6 +1,8 @@
 import type { WikiChatReply } from "@kgu/shared";
 import { useId, useRef, useState, type FormEvent } from "react";
 
+import type { Notice } from "@/components/site/admin-parts";
+import { DevChatFlags } from "@/components/site/dev-chat-flags";
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { WikiText } from "@/components/site/wiki-text";
 import type { DevApi } from "@/lib/dev-api";
@@ -86,8 +88,8 @@ function Reply({ reply }: { readonly reply: WikiChatReply }) {
   );
 }
 
-/** 학생에게 열기 전에 총괄이 써 보는 챗봇. 검수 전 글까지 읽는다. 질문과 답은 이 화면을 떠나면 사라진다. */
-export function DevChat({ api }: { readonly api: DevApi }) {
+/** 학생이 틀렸다고 한 답을 모아 보고, 검수 전 글까지 읽는 챗봇을 시험해 본다. 여기서 물은 질문과 답은 이 화면을 떠나면 사라진다. */
+export function DevChat({ api, onNotice, onChanged }: { readonly api: DevApi; readonly onNotice: (notice: Notice) => void; readonly onChanged: () => void }) {
   const id = useId();
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<readonly Turn[]>([]);
@@ -111,10 +113,11 @@ export function DevChat({ api }: { readonly api: DevApi }) {
   };
 
   return (
-    <section className="seg-panel admin-list" role="tabpanel" aria-label="챗봇 시험">
+    <section className="seg-panel admin-list" role="tabpanel" aria-label="챗봇">
+      <DevChatFlags api={api} onNotice={onNotice} onChanged={onChanged} />
       <div className="card">
         <h2>챗봇 시험</h2>
-        <p className="card-sub">학생에게는 아직 열지 않았어요. 검수 전 글까지 읽고 답해요. 질문과 답은 저장하지 않아요.</p>
+        <p className="card-sub">학생이 쓰는 기룡이와 달리 검수 전 글까지 읽고 답해요. 질문과 답은 저장하지 않아요.</p>
         <form className="wc-form" onSubmit={submit}>
           <label className="field" htmlFor={`${id}-question`}>
             <span>학생처럼 물어보세요</span>

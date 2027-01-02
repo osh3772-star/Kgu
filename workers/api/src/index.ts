@@ -28,6 +28,8 @@ import {
   TIMETABLE_IMAGE_MAX,
   timetableReadRequestSchema,
   uniqueJobPostings,
+  chatFlagActionSchema,
+  chatFlagRequestSchema,
   chatRequestSchema,
   wikiChatRequestSchema,
   type ExportEvent,
@@ -102,6 +104,7 @@ import { sendDueReminders } from "./reminders.ts";
 import { deleteOldRecords } from "./retention.ts";
 import { fetchVisitStats } from "./visits.ts";
 import { answerChat } from "./chat.ts";
+import { actOnChatFlag, createChatFlag, listChatFlags } from "./chat-flags.ts";
 import { answerFromWiki, loadWikiDrafts, loadWikiReady } from "./wiki-chat.ts";
 import {
   listYouthPolicies,
@@ -2219,6 +2222,42 @@ const app = {
         failed: "구글에서 방문 통계를 받지 못했어요. 잠시 뒤 다시 시도해 주세요.",
       }[visits.status];
       return jsonResponse({ error: `visits_${visits.status}`, message }, 502, cors);
+    }
+
+    // 챗봇 답의 "틀렸어요". 로그인하지 않아도 누를 수 있고, 누가 눌렀는지는 적지 않는다
+    if (pathname === "/api/chat/flag") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "POST" });
+      }
+      if (!isAllowedOrigin(request, env)) {
+        return jsonResponse({ error: "forbidden_origin", message: "허용되지 않은 사이트에서의 요청이에요." }, 403, cors);
+      }
+      const limit = checkRateLimit(`chat-flag:${readClientIp(request)}`, 20, 600_000);
+      if (!limit.ok) return rateLimitedResponse(limit.retryAfterSec, cors);
+      const globalLimit = checkRateLimit("chat-flag:global", 300, 3_600_000);
+      if (!globalLimit.ok) return rateLimitedResponse(globalLimit.retryAfterSec, cors);
+      const parsed = chatFlagRequestSchema.safeParse(await readJsonBody(request));
+      if (!parsed.success) return jsonResponse({ error: "invalid_request", message: "보낸 내용이 올바르지 않아요." }, 400, cors);
+      const saved = await createChatFlag(env, parsed.data, fetch);
+      return saved.ok ? jsonResponse({ ok: true }, 201, cors) : opsFailure(saved, cors);
+    }
+
+    if (pathname === "/api/owner/chat-flags") {
+      if (request.method !== "GET" && request.method !== "PATCH") {
+        return jsonResponse({ error: "method_not_allowed" }, 405, { ...cors, allow: "GET, PATCH" });
+      }
+      const owner = await requireOwner(request, env, cors);
+      if (!owner.ok) return owner.response;
+      if (request.method === "PATCH") {
+        const parsed = chatFlagActionSchema.safeParse(await readJsonBody(request));
+        if (!parsed.success) return jsonResponse({ error: "invalid_request", message: "할 일의 형식이 올바르지 않아요." }, 400, cors);
+        const done = await actOnChatFlag(env, parsed.data.target, parsed.data.action, fetch);
+        if (!done.ok) return opsFailure(done, cors);
+        // 숨긴 글로 계속 답하지 않게 기억해 둔 것을 버린다. 다른 서버에서도 5분이면 바뀐다
+        wikiReady = null;
+      }
+      const flags = await listChatFlags(env, fetch);
+      return flags.ok ? jsonResponse({ flags: flags.value }, 200, cors) : opsFailure(flags, cors);
     }
 
     // 챗봇 시험. 검수 전 자료까지 읽으므로 총괄만 쓴다. 학생이 나눠 쓰는 하루 AI 횟수에서는 빼지 않는다

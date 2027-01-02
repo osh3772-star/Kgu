@@ -73,7 +73,7 @@ export type DevTodo = {
   readonly title: string;
   readonly detail: string;
   /** 처리하러 갈 곳 */
-  readonly go?: "inquiries" | "admin";
+  readonly go?: "inquiries" | "chat" | "admin";
 };
 
 /** 하루 AI 한도의 이만큼을 쓰면 미리 알린다. */
@@ -94,9 +94,9 @@ function feedTodos(feeds: readonly FeedStatus[]): DevTodo[] {
 
 function overviewTodos(overview: OwnerOverview): DevTodo[] {
   const todos: DevTodo[] = [];
-  const { counts, newInquiries, jobs, aiUsage, configuredKeys } = overview;
+  const { counts, newInquiries, newChatFlags, jobs, aiUsage, configuredKeys } = overview;
 
-  const unread = [newInquiries === null && "문의함", aiUsage === null && "AI 사용량", jobs === null && "인턴·취업 공고"].filter(Boolean);
+  const unread = [newInquiries === null && "문의함", newChatFlags === null && "챗봇 표시", aiUsage === null && "AI 사용량", jobs === null && "인턴·취업 공고"].filter(Boolean);
   if (unread.length > 0) {
     todos.push({ id: "db", tone: "no", title: "데이터베이스 일부를 읽지 못했어요", detail: `읽지 못한 것: ${unread.join(", ")}. 잠시 뒤 새로고침해 보세요.` });
   }
@@ -107,6 +107,9 @@ function overviewTodos(overview: OwnerOverview): DevTodo[] {
   }
   if (newInquiries) {
     todos.push({ id: "inquiries", tone: "warn", title: `답하지 않은 문의 ${newInquiries}건`, detail: "학생이 문의하기로 보낸 글이에요.", go: "inquiries" });
+  }
+  if (newChatFlags) {
+    todos.push({ id: "chat-flags", tone: "warn", title: `챗봇 답이 틀렸다는 표시 ${newChatFlags}번`, detail: "원문과 맞춰 보고, 틀린 글은 학생에게 숨겨 주세요.", go: "chat" });
   }
   if (counts.pendingReports > 0) {
     todos.push({ id: "reports", tone: "warn", title: `처리하지 않은 제보 ${counts.pendingReports}건`, detail: "학생이 틀린 정보나 빠진 공고를 알려 줬어요.", go: "admin" });

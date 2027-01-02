@@ -37,6 +37,7 @@ export const BACKUP_TABLES: Readonly<Record<string, string>> = {
   schedule_reports: "id",
   job_postings: "id",
   inquiries: "id",
+  chat_flags: "id",
   source_docs: "id",
   wiki_docs: "id",
   wiki_blocks: "id",
