@@ -1,0 +1,13 @@
+# 받아 둔 새 버전을 "나" 탭의 단추로 바로 바꾼다. 98-update.yaml과 같이 손으로 돌릴 때만 누른다
+appId: com.daehaksaengzip.app
+---
+- launchApp: { clearState: true, permissions: { all: allow } }
+- extendedWaitUntil: { visible: "새 버전을 받았어요", timeout: 180000 }
+- tapOn: "나"
+- scrollUntilVisible: { element: "새 버전으로 바꾸기", timeout: 40000 }
+- takeScreenshot: 991-단추
+- tapOn: "새 버전으로 바꾸기"
+- extendedWaitUntil: { visible: "시작하기", timeout: 120000 }
+- tapOn: "나"
+- scrollUntilVisible: { element: ".*월 .*일 업데이트.*", timeout: 40000 }
+- takeScreenshot: 992-바뀜

@@ -118,4 +118,18 @@ describe("나 탭", { concurrency: 3 }, () => {
       await phone.until("all('내 정보 고치기').length > 0");
     }
   });
+
+  it("새 버전을 받아 두면 나 탭에 단추가 있고, 못 바꾸면 그렇게 말한다", async (t) => {
+    const phone = await open(t, "/me");
+    assert.equal(await phone.run("return text().includes('새 버전으로 바꾸기')"), false, "새 버전이 없으면 보이지 않는다");
+    await phone.run("globalThis.newVersion = true; globalThis.failUpdate = true;");
+    await phone.tab("할 일");
+    await phone.tab("나");
+    await phone.tap("새 버전으로 바꾸기");
+    await phone.until("text().includes('앱을 껐다가 켜면 바뀌어요')");
+    await phone.run("globalThis.failUpdate = false;");
+    await phone.tap("새 버전으로 바꾸기");
+    await phone.until("globalThis.applied === true");
+    assert.deepEqual(phone.problems(), []);
+  });
 });

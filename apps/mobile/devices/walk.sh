@@ -28,7 +28,7 @@ fi
 PICKED=()
 for FLOW in "$ROOT"/apps/mobile/devices/flows/*.yaml; do
   # 업데이트로 바뀌는지는 올려 둔 것이 있어야 볼 수 있어 따로 돌린다
-  if [[ "$FLOW" == *-update.yaml ]]; then [ -n "${UPDATE_ONLY:-}" ] && PICKED+=("$FLOW"); continue; fi
+  if [[ "$FLOW" == *-update*.yaml ]]; then [ -n "${UPDATE_ONLY:-}" ] && PICKED+=("$FLOW"); continue; fi
   [ -n "${UPDATE_ONLY:-}" ] && continue
   case "$(basename "$FLOW")" in
     *tablet*) [[ "$2" == *tablet ]] || continue ;;
