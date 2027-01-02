@@ -79,6 +79,10 @@ html:has(.gr-panel:modal){overflow:hidden}
 .gr-a{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:9px;animation:gr-in .2s ease-out}
 @keyframes gr-in{from{opacity:0;transform:translateY(6px)}}
 .gr-say{max-width:100%;padding:12px 15px;border-radius:5px 18px 18px 18px;background:#CAE3F6;white-space:pre-line}
+/* 안내 글에서 고른 부분 */
+.gr-found{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;white-space:normal}
+.gr-found :is(h3,h4){margin:0;font-size:14px;font-weight:700;line-height:1.45;color:#215292}
+.gr-found h4{margin-top:5px;color:inherit}
 .gr-wait{display:flex;align-items:center;gap:10px;padding:8px 16px 8px 10px;font-weight:650}
 .gr-wait i{width:42px;height:40px;background:url(/giryongi/think.webp) 0 0/200% 100% no-repeat;animation:gr-think 1s steps(2,jump-none) 8}
 @keyframes gr-think{from{background-position:0 0}to{background-position:100% 0}}
@@ -136,6 +140,8 @@ ol.gr-steps{list-style:decimal}
 .gr-more section{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px 15px;border-top:1px solid #D6E6F2;font-size:15px}
 .gr-more h3{margin:0;font-size:15px;font-weight:750;line-height:1.4}
 html body .gr-panel .wiki-text{font-size:15px}
+html body .gr-panel .gr-found .wiki-text{font-size:1em;line-height:inherit}
+.gr-found th{white-space:nowrap}
 html body .gr-panel .wiki-text :is(ul,ol){padding-left:20px;list-style:revert}
 /* 적는 칸 */
 .gr-form{border-radius:0 0 19px 19px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:11px 12px calc(11px + env(safe-area-inset-bottom,0px));border-top:1.5px solid #D6E6F2;background:#fff}

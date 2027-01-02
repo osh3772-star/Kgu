@@ -25,15 +25,19 @@ const WIKI: readonly WikiTopic[] = [
   },
 ];
 
-type Plan = { readonly choice?: readonly [number, number, number]; readonly urgent?: number; readonly topic?: number; readonly pick?: number; readonly down?: boolean; /** 글 쓰는 AI의 답 */ readonly write?: string; /** Jev가 멈췄을 때 글 쓰는 AI가 고른 것 */ readonly pickedBySolar?: unknown };
+type Plan = { readonly choice?: readonly [number, number, number]; readonly urgent?: number; readonly topic?: number; readonly pick?: number; readonly down?: boolean; /** 글 쓰는 AI의 답 */ readonly write?: string; /** Jev가 멈췄을 때 글 쓰는 AI가 고른 것 */ readonly pickedBySolar?: unknown; /** 같은 때 베껴 적은 줄. "never"면 답이 오지 않는다 */ readonly copied?: unknown };
 const SOLAR = { apiKey: "up_test", modelId: "solar-mini-4-5", fallbackModelId: null };
 /** Jev를 흉내 낸다. 보낸 것을 모두 적어 둔다 */
-function jev({ choice = [0, 0, 1], urgent = 0, topic = 0, pick = 1, down, write, pickedBySolar }: Plan) {
+function jev({ choice = [0, 0, 1], urgent = 0, topic = 0, pick = 1, down, write, pickedBySolar, copied = { lines: [] } }: Plan) {
   const sent: string[] = [];
   const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
     const body = String(init?.body ?? "");
     sent.push(`${String(input)} ${body}`);
-    if (pickedBySolar !== undefined && !String(input).includes("/decisions")) return Response.json({ choices: [{ message: { role: "assistant", content: JSON.stringify(pickedBySolar) }, finish_reason: "stop" }] });
+    if (pickedBySolar !== undefined && !String(input).includes("/decisions")) {
+      const copying = body.includes("옮겨 적는다");
+      if (copying && copied === "never") return new Promise<Response>(() => undefined);
+      return Response.json({ choices: [{ message: { role: "assistant", content: JSON.stringify(copying ? copied : pickedBySolar) }, finish_reason: "stop" }] });
+    }
     if (down) return new Response("{}", { status: pickedBySolar === undefined ? 503 : 402 });
     if (!String(input).includes("/decisions")) {
       if (write === undefined) return new Response("{}", { status: 500 });
@@ -109,23 +113,37 @@ test("날짜를 고른 것이 확실하지 않으면 검수한 글에서 먼저 
   assert.equal((await answer({ ...unsure, topic: 0.2 }, "안 뽑히면 국장도 못 받아?", WIKI)).sent.length, 1);
 });
 
-test("Jev가 답하지 않으면 글 쓰는 AI가 고르기만 하고, 그 AI가 쓴 글은 내보내지 않는다", async () => {
-  const ask = async (pickedBySolar: unknown, topics: readonly WikiTopic[] = WIKI, config: typeof JEV | null = JEV) => answer({ down: true, pickedBySolar }, "근로 뽑히면 어디서 일해", topics, config);
-  const piece = await ask({ pick: "p1", danger: false });
-  assert.ok(piece.reply?.kind === "wiki" && !piece.reply.written && piece.reply.pieces[0]?.body === WIKI[0]?.pieces[0]?.body, JSON.stringify(piece.reply));
-  // 크레딧이 떨어진 것(402)은 다시 물어도 같으니 한 번만 묻고 넘어간다
-  assert.deepEqual(piece.sent.map((one) => one.includes("/decisions")), [true, false]);
-  assert.deepEqual((await ask({ pick: "c2", danger: false })).reply, { kind: "choice", id: "card:natwork", worried: false });
-  assert.deepEqual((await ask({ pick: "none", danger: false })).reply, { kind: "none", near: [], worried: false });
-  assert.deepEqual((await ask({ pick: "none", danger: true })).reply, { kind: "urgent" });
+test("Jev가 답하지 않으면 글 쓰는 AI가 고르기만 하고, 검수한 글에서 답이 적힌 줄만 보여 준다", async () => {
+  const ask = async (pickedBySolar: unknown, copied?: unknown, config: typeof JEV | null = JEV) => answer({ down: true, pickedBySolar, ...(copied === undefined ? {} : { copied }) }, "근로 뽑히면 어디서 일해", WIKI, config);
+  const body = WIKI[0]?.pieces[0]?.body ?? "";
+  const shown = ({ reply }: Awaited<ReturnType<typeof ask>>) => (reply?.kind === "wiki" && !reply.written ? [reply.pieces.map((piece) => [piece.body, piece.lines]), /확실하지 않아서/.test(reply.text)] : reply);
+
+  const found = await ask({ pick: "p1", danger: false }, { lines: [body] });
+  assert.deepEqual(shown(found), [[[body, [1]]], false]);
+  // 한도에 걸린 것(402)은 다시 물어도 같으니 한 번만 묻고, 고르기와 줄 찾기를 같이 묻는다
+  assert.deepEqual(found.sent.map((one) => one.includes("/decisions")), [true, false, false]);
+  // 답이 적힌 줄이 없거나 지어낸 말만 적었으면, 고른 글을 통째로 보여 주고 확실하지 않다고 말한다
+  for (const copied of [{ lines: [] }, { lines: ["국가근로는 집에서 일한다."] }]) assert.deepEqual(shown(await ask({ pick: "p1", danger: false }, copied)), [[[body, undefined]], true]);
+  // 기능으로 답할 것은 줄을 기다리지 않는다
+  assert.deepEqual((await ask({ pick: "c2", danger: false }, "never")).reply, { kind: "choice", id: "card:natwork", worried: false });
+  assert.deepEqual((await ask({ pick: "none", danger: false }, { lines: [body] })).reply, { kind: "none", near: [], worried: false });
+  assert.deepEqual((await ask({ pick: "none", danger: true }, "never")).reply, { kind: "urgent" });
+  // 열쇠가 없을 때도 같다
+  assert.deepEqual((await ask({ pick: "c1", danger: false }, "never", null)).reply, { kind: "choice", id: "date:nat1", worried: false });
   // 돌려 말한 위급한 말은 AI에 묻기 전에 잡는다
   const worried = await answer({ down: true, pickedBySolar: { pick: "none", danger: false } }, "요즘 다 끝내고 싶다는 생각만 들어", WIKI);
   assert.deepEqual([worried.reply, worried.sent.length], [{ kind: "urgent" }, 1]);
-  // 열쇠가 없을 때도 같다
-  assert.deepEqual((await ask({ pick: "c1", danger: false }, WIKI, null)).reply, { kind: "choice", id: "date:nat1", worried: false });
-  // 목록에 없는 번호를 지어내면 쓰지 않고 한 번 더 묻는다
-  const made = await ask({ pick: "p9", danger: false });
-  assert.deepEqual([made.reply, made.sent.length], [null, 3]);
+});
+
+test("목록에 없는 번호를 지어내면 쓰지 않고 한 번 더 묻고, 그래도 안 되면 찾은 줄이나 뚜렷하게 맞는 글만 보여 준다", async () => {
+  const other: WikiTopic = { slug: "campus/food", title: "학생식당", questions: ["학식 몇 시까지 해?"], pieces: [{ ...WIKI[0]!.pieces[0]!, id: "2", slug: "campus/food", title: "학생식당", body: "이스퀘어 1층은 20시 30분까지 연다." }] };
+  const ask = (question: string, copied: unknown) => answer({ down: true, pickedBySolar: { pick: "p99", danger: false }, copied }, question, [...WIKI, other]);
+  const lines = await ask("밥 언제까지", { lines: ["이스퀘어 1층은 20시 30분까지 연다."] });
+  assert.ok(lines.reply?.kind === "wiki" && lines.reply.pieces[0]?.slug === "campus/food" && lines.reply.pieces[0].lines?.length === 1);
+  assert.equal(lines.sent.length, 4);
+  const clear = await ask("국가근로 어디서 일해", { lines: [] });
+  assert.ok(clear.reply?.kind === "wiki" && clear.reply.pieces[0]?.slug === "scholarship/work" && /확실하지 않아서/.test(clear.reply.text));
+  assert.equal((await ask("zzzz", { lines: [] })).reply, null);
 });
 
 // ── 주소 ─────────────────────────────────────────────────────────────────────

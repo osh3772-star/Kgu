@@ -121,6 +121,33 @@ test("학교생활은 모두에게 같은 안내로, 장학금은 내 조건과 
   assert.match(await said(page), /내 정보에 맞춘 답.*연 440만원/s);
 });
 
+test("답이 적힌 줄을 골라 왔으면 그 줄만 먼저 보이고, 글 전체는 접어 둔다", async () => {
+  const page = await openPanel("/recommend");
+  const body = "| 식당 | 시간 |\n| --- | --- |\n| 이스퀘어 1층 | 20시 30분까지 |\n| 홍보관 오아시스 | 주말에도 연다 |\n\n방학에는 시간이 다르다. 자세한 것은 안내를 본다.";
+  const reply = (text: string, lines?: number[]) => () => ({
+    status: 200,
+    body: { kind: "wiki", written: false, text, missing: null, choice: null, worried: false, pieces: [{ id: "1", slug: "campus/food", title: "학생식당 시간", appliesTo: "재학생", role: "detail", heading: "수원 식당", body, status: "verified", expiresOn: null, sources: [{ kind: "official", title: "학교 안내", url: "https://notice.example/food", seen: "original", checkedOn: "2027-01-02" }], quotes: [], ...(lines ? { lines } : {}) }] },
+  });
+  const look = (): Promise<[string, string, boolean]> => page.run(`const a = ${LAST}; return [T(a.querySelector('.gr-say')), T(a.querySelector('.gr-more summary')), a.querySelector('.gr-more').open]`);
+
+  server.chat = reply("아래 글에서 확인해 주세요.", [2]);
+  await type(page, "주말에 배고프면 어디로 가");
+  await page.run("button('AI에 보내기').click()");
+  await page.until(`T(${LAST}).includes('오아시스')`);
+  const [answer, more, open] = await look();
+  assert.match(answer, /학생식당 시간, 수원 식당.*홍보관 오아시스.*주말에도 열어요/s);
+  assert.doesNotMatch(answer, /이스퀘어|방학/);
+  assert.deepEqual([more, open], ["글 전체 보기", false]);
+  await page.run(`${LAST}.querySelector('.gr-more summary').click(); await wait()`);
+  assert.match(await said(page), /이스퀘어 1층.*방학에는 시간이 달라요.*AI가 안내 글에서 고른 부분이에요/s);
+  assert.equal(await page.run(`return ${LAST}.querySelector('.gr-links a').href`), "https://notice.example/food");
+
+  // 고른 줄이 없으면 확실하지 않다고 말하고 글을 펴 둔다
+  server.chat = reply("딱 맞는 답인지 확실하지 않아서, 가장 가까운 글을 보여 드려요.");
+  await type(page, "밥 먹고 나서 쉴 데도 있나");
+  assert.deepEqual(await look(), ["딱 맞는 답인지 확실하지 않아서, 가장 가까운 글을 보여 드려요.", "근거가 된 글 보기", true]);
+});
+
 test("틀렸어요를 누르면 어떤 안내였는지와 까닭만 나가고, 질문과 로그인 정보는 나가지 않는다", async () => {
   const page = await openPanel("/recommend", [1213, 700], "chat-3");
   const press = (label: string): Promise<void> => page.run(`[...${LAST}.querySelectorAll('button')].find((e) => T(e) === ${JSON.stringify(label)}).click(); await wait()`);

@@ -1,11 +1,15 @@
 import {
+  buildChatCopyPrompt,
   buildChatPickPrompt,
   buildChatSort,
+  CHAT_COPY_JSON_SCHEMA,
   CHAT_PICK_JSON_SCHEMA,
+  chatArticles,
   explainShortWords,
   maskPersonal,
   mayBeUrgent,
   rankTopicsByText,
+  readChatCopy,
   readChatPick,
   readChatSort,
   soundsUrgent,
@@ -14,7 +18,7 @@ import {
   type WikiTopic,
 } from "@kgu/shared";
 
-import { buildGeminiModelPlan, requestGeminiJson } from "./gemini.ts";
+import { buildGeminiModelPlan, requestGeminiJson, type GeminiConfig } from "./gemini.ts";
 import { answerFromTopics, askJev, FOUND_TEXT, type WikiChatTools } from "./wiki-chat.ts";
 
 /**
@@ -38,25 +42,51 @@ const SORT_TOPICS = 10;
 /** 브라우저가 20초를 기다린다. Jev를 기다린 시간(최대 6초)까지 그 안에 끝나야 한다 */
 const PICK_TIMEOUT_MS = 6_000;
 
-/** Jev가 답하지 않을 때. 글자로 네 주제를 추리고(맞는 주제가 269개 중 263개에서 이 안에 들었다), 글 쓰는 AI가 하나를 고르기만 한다 */
-async function pickWithoutJev(asked: string, choices: ChatRequest["choices"], topics: readonly WikiTopic[], ai: NonNullable<WikiChatTools["ai"]>, fetchFn: typeof fetch): Promise<ChatReply | null> {
-  const bySlug = new Map(topics.map((topic) => [topic.slug, topic]));
-  const pieces = rankTopicsByText(asked, topics).flatMap(({ slug }) => bySlug.get(slug)?.pieces ?? []);
-  const prompt = buildChatPickPrompt(asked, choices, pieces);
+/** 줄을 찾을 안내 글 수. 글자로 견준 순서라 맞는 글이 앞에 없을 때도 있어 고를 때보다 넉넉히 보인다 */
+const COPY_ARTICLES = 6;
+const PICK_ARTICLES = 4;
+
+const CLOSE_TEXT = "딱 맞는 답인지 확실하지 않아서, 가장 가까운 글을 보여 드려요.";
+/** AI가 모두 멈췄을 때. 글자로 견줘 하나가 뚜렷하게 앞서면 그 글을 보여 준다. 질문 403개로 재니 이 선을 넘은 194개 중 엉뚱한 글은 2개였다 */
+const CLOSE_MIN = 0.1;
+const CLOSE_LEAD = 1.6;
+
+/** 안 되면 한 번 더 묻는다. 끝내 쓸 답을 못 받으면 null */
+async function askSolar<T>(ai: GeminiConfig, prompt: string, schema: unknown, read: (raw: unknown) => T | null, fetchFn: typeof fetch): Promise<T | null> {
   for (const model of buildGeminiModelPlan(ai)) {
     try {
-      const pick = readChatPick(await requestGeminiJson(model, ai.apiKey, prompt, CHAT_PICK_JSON_SCHEMA, 0, fetchFn, { timeoutMs: PICK_TIMEOUT_MS, reasoningEffort: "minimal" }), choices.length, pieces.length);
-      if (pick?.kind === "urgent") return { kind: "urgent" };
-      if (pick?.kind === "none") return { kind: "none", near: [], worried: false };
-      const choice = pick?.kind === "choice" ? choices[pick.at] : undefined;
-      if (choice) return { kind: "choice", id: choice.id, worried: false };
-      const piece = pick?.kind === "piece" ? pieces[pick.at] : undefined;
-      if (piece) return { kind: "wiki", written: false, text: FOUND_TEXT, missing: null, pieces: [{ ...piece, quotes: [] }], choice: null, worried: false };
+      const answer = read(await requestGeminiJson(model, ai.apiKey, prompt, schema, 0, fetchFn, { timeoutMs: PICK_TIMEOUT_MS, reasoningEffort: "minimal" }));
+      if (answer !== null) return answer;
     } catch {
       // 한 번 더 묻는다
     }
   }
   return null;
+}
+
+/**
+ * 판정 AI가 답하지 않을 때. 글자로 안내 글을 추리고, 글 쓰는 AI에게 두 가지를 동시에 묻는다: 무엇으로 답할지와, 답이 적힌 줄.
+ * 기능(날짜, 내 장학금)으로 답할 것이면 줄은 기다리지 않는다.
+ */
+async function pickWithoutJev(asked: string, choices: ChatRequest["choices"], topics: readonly WikiTopic[], ai: GeminiConfig, fetchFn: typeof fetch): Promise<ChatReply | null> {
+  const bySlug = new Map(topics.map((topic) => [topic.slug, topic]));
+  const ranked = rankTopicsByText(asked, topics, COPY_ARTICLES);
+  const articles = chatArticles(asked, ranked.flatMap(({ slug }) => bySlug.get(slug) ?? []));
+  const pieces = articles.slice(0, PICK_ARTICLES).flatMap((topic) => topic.pieces);
+  const copying = articles.length > 0 ? askSolar(ai, buildChatCopyPrompt(asked, articles), CHAT_COPY_JSON_SCHEMA, (raw) => readChatCopy(raw, asked, articles), fetchFn) : Promise.resolve(null);
+  const pick = await askSolar(ai, buildChatPickPrompt(asked, choices, pieces), CHAT_PICK_JSON_SCHEMA, (raw) => readChatPick(raw, choices.length, pieces.length), fetchFn);
+  if (pick?.kind === "urgent") return { kind: "urgent" };
+  if (pick?.kind === "none") return { kind: "none", near: [], worried: false };
+  const choice = pick?.kind === "choice" ? choices[pick.at] : undefined;
+  if (choice) return { kind: "choice", id: choice.id, worried: false };
+
+  const wiki = { kind: "wiki", written: false, missing: null, choice: null, worried: false } as const;
+  const copied = await copying;
+  if (copied && copied.length > 0) return { ...wiki, text: FOUND_TEXT, pieces: copied.map(({ piece, lines }) => ({ ...piece, quotes: [], lines: [...lines] })) };
+  const [best, second] = ranked;
+  const clear = best && best.p >= CLOSE_MIN && best.p >= CLOSE_LEAD * (second?.p ?? 0) ? articles.find(({ slug }) => slug === best.slug)?.pieces[0] : undefined;
+  const close = pick?.kind === "piece" ? pieces[pick.at] : clear;
+  return close ? { ...wiki, text: CLOSE_TEXT, pieces: [{ ...close, quotes: [] }] } : null;
 }
 
 /** 질문 하나에 답한다. AI가 모두 멈췄으면 null */
