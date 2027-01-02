@@ -26,7 +26,7 @@ export async function requestChat(
     const response = await fetchImpl(`${base}/api/chat`, {
       method: "POST",
       headers: { accept: "application/json", "content-type": "application/json", ...(userJwt ? { authorization: `Bearer ${userJwt}` } : {}) },
-      body: JSON.stringify({ question: maskPersonal(input.question), choices: input.choices, ...(input.drafts ? { drafts: true } : {}) }),
+      body: JSON.stringify({ question: maskPersonal(input.question), choices: input.choices, google: true, ...(input.drafts ? { drafts: true } : {}) }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const raw: unknown = await response.json().catch(() => null);
@@ -43,7 +43,7 @@ export async function requestChat(
 
 // ── 동의 ─────────────────────────────────────────────────────────────────────
 
-/** v2부터 구글로도 보낸다. 보내는 곳이 달라져 전에 받은 동의는 쓰지 않고 다시 묻는다 */
+/** v2부터 구글로도 보낸다(요청의 google 표시). 보내는 곳이 달라져 전에 받은 동의는 쓰지 않고 다시 묻는다 */
 const OLD_CONSENT_KEY = "kgu-chat-ai-v1";
 /** "AI에 보내도 된다"고 한 것. 이 브라우저에만 적고, 내 정보를 모두 지울 때 같이 지운다 */
 const CONSENT_KEY = "kgu-chat-ai-v2";

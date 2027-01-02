@@ -134,7 +134,7 @@ const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefine
 const ENV: Env = { ALLOW_DEMO_STORE: "true", ALLOWED_ORIGIN: SITE, DECISION_API_KEY: "jev-secret", KV: fakeKv().kv, ADMIN_API_TOKEN: "owner-token-for-tests" };
 const post = (body: unknown, headers: Record<string, string> = {}) =>
   new Request("https://api.test/api/chat", { method: "POST", headers: { "content-type": "application/json", origin: SITE, "cf-connecting-ip": "203.0.113.7", ...headers }, body: JSON.stringify(body) });
-const QUESTION = { question: "국장 신청 언제 끝나더라", choices: CHOICES };
+const QUESTION = { question: "국장 신청 언제 끝나더라", choices: CHOICES, google: true };
 
 afterEach(() => {
   resetAiBudgetForTests();
@@ -156,6 +156,17 @@ test("로그인하지 않아도 주소마다 정한 만큼 묻고, 넘으면 로
   assert.equal(fake.sent.length, DEFAULT_GUEST_LIMIT_CHAT);
   // 다른 곳에서 온 학생은 그대로 쓴다
   assert.equal((await worker.fetch(post(QUESTION, { "cf-connecting-ip": "198.51.100.9" }), ENV, ctx)).status, 200);
+});
+
+test("구글로 보낸다는 문구에 동의한 표시가 없으면 구글로 보내지 않고 Solar가 고른다", async (t) => {
+  const fake = jev({ choice: [0.95, 0.03, 0.02], pickedBySolar: { pick: "c1", danger: false } });
+  t.mock.method(globalThis, "fetch", fake.fetchFn);
+  const env: Env = { ...ENV, AI_API_KEY: "up_test", AI_MODEL_ID: "solar-mini-4-5" };
+  const old = await worker.fetch(post({ question: QUESTION.question, choices: CHOICES }), env, ctx);
+  assert.deepEqual(await old.json(), { kind: "choice", id: "date:nat1", worried: false });
+  assert.ok(fake.sent.length > 0 && fake.sent.every((one) => !one.includes("/decisions")), fake.sent.join("\n").slice(0, 200));
+  await worker.fetch(post(QUESTION), env, ctx);
+  assert.ok(fake.sent.some((one) => one.includes("/decisions")));
 });
 
 test("실패한 질문은 횟수에서 돌려주고, 질문을 로그와 오류에 남기지 않는다", async (t) => {

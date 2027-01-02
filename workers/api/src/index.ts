@@ -960,7 +960,8 @@ async function handleChat(request: Request, env: Env, cors: Record<string, strin
   const parsed = chatRequestSchema.safeParse(await readJsonBody(request));
   if (!parsed.success) return fail(400, "invalid_request", parsed.error.issues[0]?.message ?? "질문을 확인해 주세요.");
   const nowMs = Date.now();
-  const tools = { ai: readGeminiConfig(env), jev: readDecisionConfig(env, "chat"), nowMs };
+  // 예전 화면은 구글 이야기가 없던 문구로 동의를 받았다
+  const tools = { ai: readGeminiConfig(env), jev: parsed.data.google ? readDecisionConfig(env, "chat") : null, nowMs };
 
   // 총괄은 검수 전 글까지 읽고, 학생이 나눠 쓰는 횟수에서 빼지 않는다
   if (parsed.data.drafts) {

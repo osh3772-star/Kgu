@@ -42,6 +42,8 @@ export const chatRequestSchema = z.object({
   choices: z.array(chatChoiceSchema).min(1).max(CHAT_CHOICES_MAX),
   /** 검수 전 글까지 읽는다. 총괄만 된다 */
   drafts: z.boolean().optional(),
+  /** 구글로 보낸다는 문구를 보고 동의했다. 없으면(예전 화면이나 앱) 서버가 구글로 보내지 않는다 */
+  google: z.literal(true).optional(),
 });
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 

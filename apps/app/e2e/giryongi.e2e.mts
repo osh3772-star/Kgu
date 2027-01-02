@@ -81,7 +81,7 @@ test("못 알아들은 질문은 동의해야 나가고, 전화번호와 내 정
   assert.equal(server.chats.length, 1);
   const sent = JSON.parse(server.chats[0] ?? "{}") as { question: string; choices: unknown[] };
   assert.equal(sent.question, "과 바꾸고 싶은데 (전화번호)로 알려줘");
-  assert.deepEqual(Object.keys(sent).sort(), ["choices", "question"]);
+  assert.deepEqual(Object.keys(sent).sort(), ["choices", "google", "question"]);
   for (const secret of ["1234", "홍길동", "202012345", "3.91", "컴퓨터공학전공"]) assert.ok(!(server.chats[0] ?? "").includes(secret), secret);
 
   // 한 번 동의하면 다시 묻지 않고, 거두면 다시 묻는다
