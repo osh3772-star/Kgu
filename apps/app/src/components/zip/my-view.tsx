@@ -737,7 +737,7 @@ export function CreditsPane({ profile, setProfile, setPlan }: PlanPaneProps) {
           </>
         ) : (
           <>
-            {spec ? spec.majorName : profile.major || "기본"}의 공개 졸업학점 기준이 아직 없어{" "}
+            {profile.major ? `${spec ? spec.majorName : profile.major}의 공개 졸업학점 기준이 아직 없어` : "학과를 넣으면 그 학과 기준으로 계산해요. 지금은"}{" "}
             <strong>약 {total}학점(확인 필요)</strong>으로 어림했어요.
           </>
         )}{" "}
