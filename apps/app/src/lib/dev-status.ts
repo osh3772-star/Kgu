@@ -49,7 +49,7 @@ export const KEY_INFO: Readonly<
   Record<ServerKey, { readonly use: string; readonly missing: Pick<DevTodo, "tone" | "detail"> | null }>
 > = {
   AI_API_KEY: { use: "장학금 설명 · 인턴 추천 · 공지 초안", missing: { tone: "no", detail: "학생이 AI 설명과 추천을 쓸 수 없어요." } },
-  JEV_API_KEY: { use: "AI가 쓴 글 다시 확인", missing: { tone: "warn", detail: "AI가 틀리게 쓴 내용을 걸러 내지 못해요." } },
+  DECISION_API_KEY: { use: "챗봇 · 공지 초안 확인 · 채용 직무 나누기", missing: { tone: "warn", detail: "챗봇이 긴 안내 글을 그대로 보여 주고, 공지 초안을 원문과 한 번 더 맞춰 보지 못해요." } },
   TIMETABLE_AI_API_KEY: { use: "시간표 캡처 읽기", missing: { tone: "no", detail: "학생이 시간표 캡처를 올려도 읽지 못해요." } },
   DATA_GO_KR_KEY: {
     use: "공공기관 채용 · 학자금 지원정보",

@@ -42,7 +42,7 @@ export type AuditEntry = z.infer<typeof auditEntrySchema>;
 /** Workers 시크릿 이름. 값은 절대 내보내지 않고, 들어 있는 것의 이름만 알려 준다. */
 export const SERVER_KEYS = [
   "AI_API_KEY",
-  "JEV_API_KEY",
+  "DECISION_API_KEY",
   "TIMETABLE_AI_API_KEY",
   "DATA_GO_KR_KEY",
   "YOUTH_POLICY_API_KEY",

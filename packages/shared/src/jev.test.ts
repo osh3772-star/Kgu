@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { parseAiCheck } from "./ai-check.ts";
+import { DEFAULT_DECISION_MODEL, guessDecisionTokens, readDecisionReply, toDecisionBody } from "./decision.ts";
 import {
   buildJevRequest,
   buildStudentJevRequest,
-  DEFAULT_JEV_MODEL,
   JEV_STATE_MAX_CHARS,
   kstDateText,
   parseStudentJevCheck,
@@ -31,7 +31,7 @@ test("kstDateText는 한국 날짜로 바꾼다", () => {
 
 test("buildJevRequest는 공식 형식(model·state·questions)으로 공고 여부·분류·사실마다 질문을 만든다", () => {
   const { request, facts } = buildJevRequest(draft, `  ${"가".repeat(JEV_STATE_MAX_CHARS + 50)}  `);
-  assert.equal(request.model, DEFAULT_JEV_MODEL);
+  assert.equal(request.model, DEFAULT_DECISION_MODEL);
   assert.equal(request.state.length, JEV_STATE_MAX_CHARS);
   assert.deepEqual(
     facts.map((fact) => fact.key),
@@ -145,7 +145,7 @@ test("buildStudentJevRequest와 summarizeStudentJev는 학생용 판정 요약�
     gaps: [{ tone: "need" as const, text: "지역 제한 여부 확인 필요" }],
   };
   const req = buildStudentJevRequest(explainInput);
-  assert.equal(req.model, DEFAULT_JEV_MODEL);
+  assert.equal(req.model, DEFAULT_DECISION_MODEL);
   assert.match(req.state, /신규 재단 장학금/);
   assert.equal(req.questions["worth_applying"]?.type, "noul");
   assert.equal(req.questions["needs_extra_check"]?.type, "noul");
@@ -187,4 +187,13 @@ test("buildStudentJevRequest와 summarizeStudentJev는 학생용 판정 요약�
 
   assert.equal(summarizeStudentJev({ model: "jev-1.16.0", answers: {} }, "t"), null);
   assert.equal(parseStudentJevCheck({ engine: "gemini" }), null);
+});
+
+test("디시전 2로 보낼 모양을 만들고, 쓴 양이 없는 답은 쓰지 않는다", () => {
+  const request = { model: DEFAULT_DECISION_MODEL, state: "글", questions: { q: { type: "noul", instructions: "?" } } };
+  assert.deepEqual(JSON.parse(toDecisionBody(request)), { model: "gemini-decision-2", input: "글", questions: request.questions });
+  assert.ok(guessDecisionTokens(request, { data: "A".repeat(1_000_000), mimeType: "image/jpeg" }) < 10_000);
+  const answers = { q: { type: "noul", noul: 0.8 } };
+  assert.deepEqual(readDecisionReply({ answers, usage: { total_input_tokens: 9 } }, "m"), { model: "m", answers, tokens: 9 });
+  for (const odd of [null, {}, { answers }, { answers, usage: { total_input_tokens: -1 } }]) assert.equal(readDecisionReply(odd, "m"), null);
 });

@@ -7,7 +7,6 @@ import {
   CHAT_SCREENS,
   checkChatAnswer,
   explainShortWords,
-  JEV_API_URL,
   koreanDate,
   maskPersonal,
   rankTopicsByText,
@@ -28,6 +27,7 @@ import {
 
 import { kstDateStr } from "./ai-budget.ts";
 import { asData, AttemptError, buildGeminiModelPlan, requestGeminiJson, summarizeIssues, type GeminiConfig } from "./gemini.ts";
+import { postDecision } from "./decision.ts";
 import type { JevConfig } from "./jev.ts";
 import { readSupabaseRestConfig, type StoreEnv } from "./store.ts";
 
@@ -80,12 +80,7 @@ async function loadTopics(env: StoreEnv, nowMs: number, only: string, fetchFn: t
 export async function askJev(request: JevRequest, config: JevConfig, fetchFn: typeof fetch, waits: readonly number[] = [JEV_TIMEOUT_MS]): Promise<unknown> {
   for (const wait of waits) {
     try {
-      const response = await fetchFn(JEV_API_URL, {
-        method: "POST",
-        headers: { authorization: `Bearer ${config.apiKey}`, "content-type": "application/json" },
-        body: JSON.stringify(request),
-        signal: AbortSignal.timeout(wait),
-      });
+      const response = await postDecision(request, config, fetchFn, { waitMs: wait });
       if (response.ok) return await response.json();
       // 질문이나 열쇠가 잘못됐으면 다시 물어도 같다
       if (response.status < 500) return null;

@@ -11,6 +11,7 @@ import worker, {
   resetRateLimitsForTests,
   type Env,
 } from "./index.ts";
+import { FAKE_DECISION } from "./decision-fake.ts";
 import { recommendJobsWithGemini } from "./job-ai.ts";
 import { fetchJobAlio } from "./job-alio.ts";
 
@@ -1236,11 +1237,11 @@ test("AI 추천 하네스: Jev가 뻔하다고 하면 한 번 다시 쓰게 하�
     });
   const fakeFetch: typeof fetch = async (input, init) => {
     const url = String(input);
-    if (url.includes("typesafe.ai")) {
+    if (url.includes("/decisions")) {
       jevCalls += 1;
       // 첫 채점·다시 쓴 뒤 채점 모두 "뻔함"
       return Response.json({
-        model: "jev-1.16.0",
+        usage: { total_input_tokens: 100 },
         answers: {
           rec_0_specific: { type: "choice", choice: "generic", confidence: 0.9, probabilities: { specific: 0.05, partial: 0.15, generic: 0.8 } },
           rec_0_invented: { type: "noul", noul: 0.1 },
@@ -1269,7 +1270,7 @@ test("AI 추천 하네스: Jev가 뻔하다고 하면 한 번 다시 쓰게 하�
     ],
     { apiKey: "key", modelId: "gemini-4-hydrogen", fallbackModelId: null },
     fakeFetch,
-    { apiKey: "jev", model: "jev-1.16.0" },
+    FAKE_DECISION,
   );
   assert.equal(outcome.status, "ok");
   if (outcome.status !== "ok") return;
@@ -1287,9 +1288,9 @@ test("AI 추천 하네스: Jev가 뻔하다고 하면 한 번 다시 쓰게 하�
 test("AI 추천 하네스: Jev가 통과시키면 다시 부르지 않고, Jev가 없으면 글은 그대로 둔다", async () => {
   let geminiCalls = 0;
   const fakeFetch: typeof fetch = async (input) => {
-    if (String(input).includes("typesafe.ai")) {
+    if (String(input).includes("/decisions")) {
       return Response.json({
-        model: "jev-1.16.0",
+        usage: { total_input_tokens: 100 },
         answers: {
           rec_0_specific: { type: "choice", choice: "specific", confidence: 0.9, probabilities: { specific: 0.9, partial: 0.08, generic: 0.02 } },
           rec_0_invented: { type: "noul", noul: 0.05 },
@@ -1304,7 +1305,7 @@ test("AI 추천 하네스: Jev가 통과시키면 다시 부르지 않고, Jev�
   const profile: CareerProfile = { major: "컴퓨터공학", major2: "", field: "이공·자연", year: 3, status: "재학", gpa: 3.5, gpaMax: "4.5", certs: [], langScores: [], specs: [], targetRoles: [], employmentTypes: [], preferredRegions: [], skills: [], availability: null, bio: "" };
   const candidates: EvaluatedJob[] = [{ job: DEMO_CANDIDATE, score: 80, eligible: true, phase: "open", daysLeft: 5, matched: [], missingSpecs: [], missingSkills: [], missingCerts: [], checkItems: [], ineligibleReasons: [] }];
   const config = { apiKey: "key", modelId: "gemini-4-hydrogen", fallbackModelId: null };
-  const withJev = await recommendJobsWithGemini(profile, candidates, config, fakeFetch, { apiKey: "jev", model: "jev-1.16.0" });
+  const withJev = await recommendJobsWithGemini(profile, candidates, config, fakeFetch, FAKE_DECISION);
   assert.equal(geminiCalls, 1);
   assert.equal(withJev.status === "ok" ? withJev.recommendation.recommendations[0]?.headlineReason : "", "React 경험이 맞아요");
   const noJev = await recommendJobsWithGemini(profile, candidates, config, fakeFetch, null);

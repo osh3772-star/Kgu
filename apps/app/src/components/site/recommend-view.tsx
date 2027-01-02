@@ -158,7 +158,7 @@ function fitTag(evaluation: Evaluation, nowMs: number) {
 
 /**
  * 고정 카탈로그 18종은 0원 정적 설명(easy-explanations.ts)을 보여 주고,
- * 정적 설명이 없는 신규 DB 공고·직접 추가 장학금은 온디맨드 AI(Gemini+Jev) 패널을 띄운다.
+ * 정적 설명이 없는 신규 DB 공고·직접 추가 장학금은 온디맨드 AI(Solar) 패널을 띄운다.
  */
 function ScholarshipExplainSection({
   evaluation,

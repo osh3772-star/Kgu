@@ -959,7 +959,7 @@ export function JobsView() {
                     가능 시기, 보유 기술·경험 메모
                   </li>
                   <li>
-                    <b>보내는 곳</b> 외부 AI(Upstage Solar·TypeSafe Jev)
+                    <b>보내는 곳</b> 외부 AI(Upstage Solar)
                   </li>
                   <li>
                     <b>가리는 것</b> 메모 속 이메일·전화번호는 자동으로 가려요.

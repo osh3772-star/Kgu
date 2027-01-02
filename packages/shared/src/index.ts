@@ -13,6 +13,7 @@ export * from "./ai-explain.ts";
 export * from "./kosaf.ts";
 export * from "./ics.ts";
 export * from "./ai-check.ts";
+export * from "./decision.ts";
 export * from "./jev.ts";
 export * from "./jobs.ts";
 export * from "./major-roles.ts";

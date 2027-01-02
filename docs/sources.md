@@ -264,7 +264,7 @@ Graph API Business Discovery는 대상이 비즈니스·크리에이터 계정�
 - 성적우수(진·성·애): 평점 3.0, 17학점(4학년 11학점) 이상, 단과대학장 추천·석차 순, 수업료 100·60·30%
 - 성적향상(A·B·C): 두 학기 모두 17학점(4학년 11학점) 이상, 평점 기준 없음, 100만·70만·50만원
 - 가족장학금: 가족 2명 이상 동시 재학, 평점 2.5, 17학점(4학년 11학점) 이상, 100만원
-- 사회봉사: 평점 2.5, 17학점(4학년 11학점) 이상, 재학 중 1회, 300만원 이내
+- 사회봉사: 평점 2.5, 17학점(4학년 11학점) 이상, 재학 중 1회, 300만원 이내(2026학년도 공지는 개인 70만원, 14절)
 - 행정근로: 소득 9구간 이하, 120만원 내외
 - 보훈(자녀): 직전학기 백분율 70점(평균평점 1.81점) 이상 → 앱의 평점 환산 기준으로 씀
 - 앱에 아직 없는 것: 장학사정관, KGU추천, 챌린지(중증 장애인), 문화예술(공모전 3위 이내), 고시, 공로장학금 등
@@ -313,6 +313,64 @@ Graph API Business Discovery는 대상이 비즈니스·크리에이터 계정�
 - **공학인증 대상자(C묶음):** 2024학번 안내와 2025 책자에 따르면 영역 2개를 채우는 대신 공학윤리와 특허와기술개발 6학점을 듣습니다([2024학번 안내](https://www.kyonggi.ac.kr/ge/contents.do?key=9588)). 두 과목은 모두 과학기술 영역이라 영역으로만 세면 1개가 모자라 보입니다. 앱은 대상자인지 모르므로 "대상자면 다 채운 것"이라고 알려 줍니다. 2026 표에는 이 문구가 없어 대지 않습니다.
 - TODO(확인 필요): 책자를 내려받은 공지의 주소. 지금은 교육과정 페이지로 연결합니다.
 
+### 13. 2027학년도 모집요강의 장학금 (2027-01-01)
+
+경기대 교내장학금 초안을 만들 때 읽었다. 자료는 `packages/scholarship-data/src/kgu-school-scholarships.ts`, 칸마다의 출처는 [확인표](kgu-scholarships-review.md)에 있다.
+
+| 원문 | 쪽 | 읽은 것 |
+| --- | --- | --- |
+| [2027학년도 정시 모집요강](https://enter.kyonggi.ac.kr/ajaxfile/CMN_SVC/FileView.do?GBN=X12&SITE_NO=2&MENU_NO=140&CONTENTS_NO=1&TYPE_CODE=C0601) | 37~38 | 신입생 장학제도와 계속장학생 자격기준 |
+| 같은 요강 | 47~50 | 미래잡끼 유형Ⅰ 금액, KCCP+, 국제교류 장학금 |
+| [2027학년도 편입학 모집요강](https://enter.kyonggi.ac.kr/ajaxfile/CMN_SVC/FileView.do?GBN=X12&SITE_NO=2&MENU_NO=160&CONTENTS_NO=1&TYPE_CODE=C0601) | 36 | 미래잡끼 유형Ⅱ 포인트와 금액 |
+
+- **읽은 방법:** PDF의 글자를 뽑고, 장학금 표가 있는 쪽은 그림으로 바꿔 눈으로 맞춰 봤다. PDF는 저장소에 넣지 않는다.
+- **입학처(enter.kyonggi.ac.kr)의 robots.txt**는 `/admin/`만 막고 나머지를 허용한다.
+- 수시 모집요강은 파일이 10MB를 넘어 읽지 못했다. 수시우수 장학금은 정시 요강의 표에도 있어 그것을 썼다.
+
+### 14. 교내장학금 원문 (2027-01-01)
+
+경기대 교내장학금 초안을 원문으로 채우려고 읽었다. 칸마다의 값과 근거 문장은 [확인표](kgu-scholarships-review.md)에 있다.
+
+**읽은 방법.** 경기대는 자동 수집을 막고 있어(9절) 서버로 모으지 않는다. 사용자가 시킨 대로 이 PC의 브라우저(ego-browser)로 필요한 쪽만 한 쪽씩 열어 읽었다. 공지는 대부분 그림이라 눈으로 옮긴 뒤, 윈도우 글자 인식으로 따로 읽어 숫자를 견주고 날짜와 요일이 맞는지 코드로 확인했다. 원문 글과 그림은 저장소에 넣지 않는다.
+
+| 원문 | 읽은 것 |
+| --- | --- |
+| 장학지원팀 [교내장학금 안내](https://www.kyonggi.ac.kr/scholarship/contents.do?key=3067), [주요안내](https://www.kyonggi.ac.kr/scholarship/contents.do?key=3066), [교외장학금 안내](https://www.kyonggi.ac.kr/scholarship/contents.do?key=3068), [팀 소개](https://www.kyonggi.ac.kr/scholarship/contents.do?key=3064), [자주 묻는 질문](https://www.kyonggi.ac.kr/scholarship/selectBbsNttList.do?key=3081&bbsNo=904) 34건 | 조건, 금액, 공통 기준, 지급 방법, 전화번호 |
+| 2026학년도 신청 공지: 1학기 [1차](https://www.kyonggi.ac.kr/scholarship/selectBbsNttView.do?key=3078&bbsNo=518&nttNo=621638)·[2차](https://www.kyonggi.ac.kr/scholarship/selectBbsNttView.do?key=8862&bbsNo=1073&nttNo=623594), 2학기 [1차](https://www.kyonggi.ac.kr/scholarship/selectBbsNttView.do?key=8862&bbsNo=1073&nttNo=625019)·[2차](https://www.kyonggi.ac.kr/scholarship/selectBbsNttView.do?key=8862&bbsNo=1073&nttNo=626253) | 신청 기간, 서류, 내는 방법 |
+| 성적향상 [1학기](https://www.kyonggi.ac.kr/scholarship/selectBbsNttView.do?key=8862&bbsNo=1073&nttNo=622419)·[2학기](https://www.kyonggi.ac.kr/scholarship/selectBbsNttView.do?key=8862&bbsNo=1073&nttNo=625492), [장학사정관](https://www.kyonggi.ac.kr/scholarship/selectBbsNttView.do?key=8862&bbsNo=1073&nttNo=627311) | 기간, 조건, 서류 |
+| 사회봉사 [공지](https://www.kyonggi.ac.kr/www/selectBbsNttView.do?key=7520&bbsNo=1073&nttNo=626367)와 [센터 안내](https://www.kyonggi.ac.kr/voluntaryCenter/contents.do?key=7811) | 금액, 봉사 시간, 서류 |
+| KGU추천 [학생용 시행안내](https://www.kyonggi.ac.kr/www/selectBbsNttView.do?key=7520&bbsNo=1073&nttNo=627930)와 학과 공지 2건 | 유형과 기준, 학과별 마감 |
+| 행정근로 공고 [교수회](https://www.kyonggi.ac.kr/www/selectBbsNttView.do?key=7520&bbsNo=1073&nttNo=625335), [국제교류팀](https://www.kyonggi.ac.kr/www/selectBbsNttView.do?key=7520&bbsNo=1073&nttNo=627347) | 시간, 금액, 서류 |
+| 국제교류팀 [외국인 장학금](https://www.kyonggi.ac.kr/international_kgu/contents.do?key=7550), [파견 학생 장학금](https://www.kyonggi.ac.kr/international_kgu/contents.do?key=7571) | 금액과 조건 |
+| [장학금 지급 규정 제8조](https://www.kyonggi.ac.kr/www/selectBbsNttView.do?key=9810&bbsNo=684&nttNo=618544)(2025-02-05 개정, 대외협력팀 공지에 실림) | 장학금을 줄 수 없는 경우 |
+
+**읽지 못한 것**
+
+- 장학금 지급 규정과 시행세칙의 지금 판: 규정관리시스템(rule.kyonggi.ac.kr)이 이 PC에서 응답하지 않았다. 대신 웹 아카이브가 2025-04-28에 저장한 [지급 규정](https://web.archive.org/web/20250428152315/http://rule.kyonggi.ac.kr/lmxsrv/law/lawFullContent.do?SEQ=160&SEQ_HISTORY=300)(2022-08-30 개정)과 [시행세칙](https://web.archive.org/web/20250428155840/http://rule.kyonggi.ac.kr/lmxsrv/law/lawFullContent.do?SEQ=161&SEQ_HISTORY=142)(2020-06-24 개정)을 읽었다. 그 뒤에 바뀌었을 수 있다. 공로 장학금의 역할별 금액은 여기에도 없다.
+- 2022학년도 대학생활안내: "권한이 없습니다"라고 나와 더 열지 않았다.
+- 사회봉사 선발 결과 공지의 명단 그림: 학생 이름이 있어 열지 않았다.
+
+**앱에서 고친 것** (`scholarship-catalog.ts`, `easy-explanations.ts`, `zip.ts`)
+
+| 장학금 | 전에는 | 원문 |
+| --- | --- | --- |
+| 성적향상 | 성적증명서와 신청서를 내라고 했다 | 낼 서류가 없다. 1차에 뽑히면 인재개발처 취업 프로그램을 하나 마쳐야 하고, 안 마치면 취소된다 |
+| 행정근로 | 재학증명서, 통장 사본, 신청서. 주 20시간까지 | 지원서, 학자금 지원구간 통지서, 서약서. 주 20시간과 학기 520시간은 국가근로의 한도였다 |
+| 사회봉사 | 300만원 이내. 자기소개서를 내라고 했다 | 2026학년도는 개인 70만원, 단체 100만원. 봉사활동 확인서, 활동내역서 등. 등록금을 넘어서도 받는다 |
+| 가족 | 가족관계증명서와 재학증명서 | KUTIS 신청서, 성적증명서, 통장 사본, 가족관계증명서, 가족의 재학증명서 |
+| 성적우수 | 성적증명서를 챙기라고 했다 | 학교가 뽑아 고지서에서 깎아 준다. 낼 서류가 없다 |
+| 다솜 | 학기마다 공지를 보라고 했다 | 국가장학금을 신청해 확정되면 함께 나온다 |
+
+- **백분위 80점 = 평균평점 2.71.** 교외장학금 안내에 "본교 기준 최초 확인 평균평점 2.71점 이상"이라고 적혀 있다. 앱은 3.0부터만 확실하다고 봤는데 2.71로 고쳤다.
+- 성적향상, 행정근로, 사회봉사, 가족, 성적우수는 정규학기 안에서만 받는다. 초과학기생에게는 안 된다고 알린다.
+
+**서로 다르게 적힌 것**
+
+- 국가장학금 이수학점: 경기대 안내는 11학점, 한국장학재단은 12학점이다. 앱은 재단 기준을 쓴다.
+- 미래잡끼 유형Ⅱ의 2학기 지급: 대학일자리플러스센터(2026-12-03 수정)는 1월, 전공설계융합지원센터(2025-02-07 수정)는 2월이다.
+- 장학사정관 메일: 공지는 janghak@kgu.ac.kr, 신청서 양식은 janghak@kyonggi.ac.kr이다.
+- 경제학전공과 문헌정보학과의 KGU추천 마감은 2026년 1월로 적혀 있지만, 요일이 맞는 해는 2027년이다.
+
 ## 관리자 등록에 쓰는 방법
 
 - `sources`: 위 공식 사이트를 `school`, `name`, `list_url`, `kind`로 등록합니다. 경기대·한국장학재단 공지 목록은 `notice_board`, 국세청 세금 안내는 `tax_authority`, 인스타그램은 `instagram`입니다.
@@ -323,8 +381,9 @@ Graph API Business Discovery는 대상이 비즈니스·크리에이터 계정�
 
 ## 확인하지 못한 것 · TODO(확인 필요)
 
-- TODO(확인 필요): 경기대 교내장학금의 2026·2027학년도 기준. 공개 안내가 2023학년도 지급 기준입니다.
-- TODO(확인 필요): 국가장학금 백분위 80점에 해당하는 경기대 평점. 학교 안내에는 70점(평점 1.81)만 있어, 앱은 평점 3.0(B0) 이상만 확실하다고 봅니다.
+- TODO(확인 필요): 경기대 교내장학금의 2027학년도 기준. 조건과 금액의 공개 안내가 2023학년도 지급 기준입니다. 신청 시기와 서류는 2026학년도 공지로 확인했습니다(14절).
+- TODO(확인 필요): 2027학년도 1학기 교내장학금 1차 신청 기간. 1차 공지는 2019~2026년 모두 1월 15일~2월 2일 사이에 올라왔습니다.
+- TODO(확인 필요): 경기대 장학금 지급 규정과 시행세칙의 지금 판. 웹 아카이브의 2025-04-28 저장본만 읽었습니다(14절).
 - TODO(확인 필요): 2027학년도 1학기 국가장학금 2차 신청 기간. 1차 공지에 날짜가 없습니다.
 - TODO(확인 필요): 미래잡끼 유형Ⅱ 2학기 지급 시기(안내 페이지 "차년도 2월 중" vs 대학일자리플러스센터 "1월 중")와 2026-2 실제 지급일.
 - TODO(확인 필요): 2027-1 미래잡끼 유형Ⅰ 공지와 2026-2 유형Ⅰ 첨부 PDF(자격증·어학 등급표, 신청 매뉴얼) 내용. 또한 2026-2 공지의 신청 자격 문구와 대학일자리플러스센터 연간 안내(졸업예정자 신청 가능 등)가 2027년에도 같은지 확인해야 합니다.

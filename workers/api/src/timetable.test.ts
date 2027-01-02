@@ -1,22 +1,25 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import type { TimetableReadResponse } from "@kgu/shared";
+import { DECISION_API_URL, type TimetableReadResponse } from "@kgu/shared";
 
+import { fakeKv } from "./decision-fake.ts";
 import worker, { resetAiBudgetForTests, resetRateLimitsForTests, type Env } from "./index.ts";
 import { readTimetableAiConfig } from "./timetable-ai.ts";
 
 const ctx = { waitUntil: () => undefined } as unknown as ExecutionContext;
 const SITE = "https://kgu-calendar.pages.dev";
 const AI_URL = "https://vision.example/v1/chat/completions";
-const JEV_URL = "https://api.typesafe.ai/v1/systemone";
+const JEV_URL = DECISION_API_URL;
 const env: Env = {
   ALLOW_DEMO_STORE: "true",
   ALLOWED_ORIGIN: SITE,
   TIMETABLE_AI_API_KEY: "vision-secret",
   TIMETABLE_AI_URL: AI_URL,
   TIMETABLE_AI_MODEL_ID: "vision-model",
-  JEV_API_KEY: "jev-secret",
+  DECISION_API_KEY: "jev-secret",
+  DECISION_STUDENT_DATA: "on",
+  KV: fakeKv().kv,
 };
 const TABLE = `data:image/jpeg;base64,/9j/${"T".repeat(40)}`;
 const SHEET = `data:image/jpeg;base64,/9j/${"S".repeat(40)}`;
@@ -52,7 +55,7 @@ afterEach(() => {
 type Call = { readonly url: string; readonly image: "table" | "sheet" | null; readonly body: string; readonly headers: Headers };
 
 /** AI·Jev 대신 정해 둔 답을 돌려주고, 보낸 요청을 적어 둔다. 답이 여럿이면 부를 때마다 다음 것을 쓴다. */
-function fakeServices(answers: { readonly table: readonly unknown[]; readonly sheet?: readonly unknown[]; readonly jev?: unknown }): Call[] {
+function fakeServices(answers: { readonly table: readonly unknown[]; readonly sheet?: readonly unknown[]; readonly jev?: object }): Call[] {
   const calls: Call[] = [];
   const next = (list: readonly unknown[], used: number): Response => {
     const answer = list[Math.min(used, list.length - 1)];
@@ -64,7 +67,7 @@ function fakeServices(answers: { readonly table: readonly unknown[]; readonly sh
     const image = url !== AI_URL ? null : body.includes(TABLE) ? "table" : "sheet";
     const used = calls.filter((call) => call.url === url && call.image === image).length;
     calls.push({ url, image, body, headers: new Headers(init?.headers) });
-    if (url === JEV_URL) return Response.json(answers.jev ?? { answers: {} });
+    if (url === JEV_URL) return Response.json({ answers: {}, usage: { total_input_tokens: 100 }, ...(answers.jev ?? {}) });
     assert.equal(url, AI_URL);
     return next(image === "table" ? answers.table : (answers.sheet ?? [SHEET_ANSWER]), used);
   }) as typeof fetch;
@@ -100,7 +103,7 @@ test("잰 시각과 두 번 읽은 글자를 합치고, 갈린 강의명은 Jev�
   assert.deepEqual(calls.map((call) => call.image), ["table", "sheet", null]);
   assert.equal(calls[0]?.headers.get("authorization"), "Bearer vision-secret");
   const jev = calls[2];
-  assert.equal(jev?.headers.get("TypeSafe-Danger-Zone-Images"), "true");
+  assert.equal(jev?.headers.get("x-goog-api-key"), "jev-secret");
   assert.ok(jev?.body.includes("/9j/SSSS") && !jev.body.includes("data:image"));
 });
 
@@ -117,7 +120,7 @@ test("Jev가 고친 강의명으로 다시 견줘, 같은 강의인데 길이가
 
 test("Jev가 없거나 답하지 않아도 읽기는 되고, 갈린 글자는 두 후보로 남긴다", async () => {
   fakeServices({ table: [TABLE_ANSWER], jev: { error: "busy" } });
-  for (const overrides of [{}, { JEV_API_KEY: "" }]) {
+  for (const overrides of [{}, { DECISION_API_KEY: "" }]) {
     const { body } = await read(REQUEST, overrides);
     assert.ok(body.status === "ok");
     assert.deepEqual([body.classes[0]?.name, body.classes[0]?.otherName, body.classes[0]?.check], ["중급회계2", "증급회계2", ["name"]]);

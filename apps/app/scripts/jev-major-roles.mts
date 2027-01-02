@@ -1,17 +1,19 @@
 /**
- * 경기대 학과마다 가까운 직무를 TypeSafe Jev(판정형 AI)의 choice 질문으로 한 번 판단해 파일로 남긴다.
+ * 경기대 학과마다 가까운 직무를 판정 AI(Gemini Decision 2)의 choice 질문으로 한 번 판단해 파일로 남긴다.
  * 사이트는 이 파일만 읽는다(화면이 열릴 때 AI를 부르지 않는다). 학과가 바뀌면 다시 돌린다.
  *
- *   node scripts/jev-major-roles.mts --key-file <키 파일>   (또는 환경 변수 JEV_API_KEY)
+ *   node scripts/jev-major-roles.mts   (열쇠는 DECISION_API_KEY, DECISION_KEY_FILE, 이 PC의 열쇠 순서로 찾는다)
+ * 이 PC에서 하루 100만 토큰까지만 쓴다. 넘으면 그날은 멈추고 파일을 바꾸지 않는다.
  *
  * 키는 출력하지 않는다. 보내는 것은 학과 이름·단과대·계열과 직무 설명뿐이다(학생 정보 없음).
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { KGU_DEPARTMENTS } from "../../../packages/scholarship-data/src/kgu-departments.ts";
-import { DEFAULT_JEV_MODEL, JEV_API_URL } from "../../../packages/shared/src/jev.ts";
+import { createDecision, readDecisionKey } from "../../../packages/collector/src/decision.ts";
+import { DEFAULT_DECISION_MODEL } from "../../../packages/shared/src/decision.ts";
 
 const ROLE_CRITERIA = {
   it_dev: "IT·개발: 소프트웨어·웹·앱·보안 개발",
@@ -34,54 +36,23 @@ const ROLE_CRITERIA = {
 type Role = keyof typeof ROLE_CRITERIA;
 const ROLES = Object.keys(ROLE_CRITERIA) as Role[];
 
-function readKey(): string {
-  const at = process.argv.indexOf("--key-file");
-  const raw = at > 0 ? readFileSync(process.argv[at + 1] ?? "", "utf8") : (process.env["JEV_API_KEY"] ?? "");
-  const value = raw.includes("=") ? raw.slice(raw.indexOf("=") + 1) : raw;
-  const key = value.trim().replace(/^["']|["']$/g, "");
-  if (!key) throw new Error("Jev 키가 없습니다(--key-file 또는 JEV_API_KEY).");
-  return key;
-}
-
 type Probabilities = Record<Role, number>;
 
-async function ask(key: string, name: string, college: string, field: string): Promise<Probabilities> {
-  const body = {
-    model: DEFAULT_JEV_MODEL,
-    state: `경기대학교 학과: ${name}\n단과대학: ${college || "-"}\n계열: ${field || "-"}`,
-    questions: {
-      role: {
-        type: "choice",
-        instructions:
-          "이 학과 학생이 인턴·취업을 준비할 때, 전공과 가장 가까운 직무 분야는 무엇인가? 학과 이름과 계열만 보고 고른다.",
-        criteria: ROLE_CRITERIA,
-      },
+const ai = createDecision(readDecisionKey(), Number.POSITIVE_INFINITY);
+
+async function ask(name: string, college: string, field: string): Promise<Probabilities> {
+  const answers = await ai.ask(`경기대학교 학과: ${name}\n단과대학: ${college || "-"}\n계열: ${field || "-"}`, {
+    role: {
+      type: "choice",
+      instructions: "이 학과 학생이 인턴·취업을 준비할 때, 전공과 가장 가까운 직무 분야는 무엇인가? 학과 이름과 계열만 보고 고른다.",
+      criteria: ROLE_CRITERIA,
     },
-  };
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const response = await fetch(JEV_API_URL, {
-      method: "POST",
-      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (response.status === 429 || response.status === 529) {
-      await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
-      continue;
-    }
-    if (!response.ok) throw new Error(`${name}: http_${response.status}`);
-    const json = (await response.json()) as { answers?: { role?: { probabilities?: Record<string, unknown> } } };
-    const raw = json.answers?.role?.probabilities ?? {};
-    const out = {} as Probabilities;
-    for (const role of ROLES) {
-      const value = raw[role];
-      out[role] = typeof value === "number" && Number.isFinite(value) ? Math.round(value * 1000) / 1000 : 0;
-    }
-    return out;
-  }
-  throw new Error(`${name}: 요청이 계속 밀림`);
+  });
+  if (!answers) throw new Error(`${name}: ${ai.stats.off ?? "답을 못 받음"}`);
+  const raw = answers["role"]?.probabilities ?? {};
+  return Object.fromEntries(ROLES.map((role) => [role, Math.round((raw[role] ?? 0) * 1000) / 1000])) as Probabilities;
 }
 
-const key = readKey();
 const departments = KGU_DEPARTMENTS.filter((dept) => !dept.name.startsWith("자유전공"));
 const results: Record<string, { roles: Role[]; probabilities: Probabilities }> = {};
 let index = 0;
@@ -89,7 +60,7 @@ const worker = async () => {
   while (index < departments.length) {
     const dept = departments[index++];
     if (!dept) break;
-    const probabilities = await ask(key, dept.name, dept.college, dept.field);
+    const probabilities = await ask(dept.name, dept.college, dept.field);
     // 확률 높은 순으로 최대 3개. 0.08 미만이거나 "기타"는 빼서 억지로 채우지 않는다(최소 1개는 남긴다).
     const ranked = ROLES.filter((role) => role !== "other").sort((a, b) => probabilities[b] - probabilities[a]);
     const roles = ranked.filter((role, i) => i === 0 || probabilities[role] >= 0.08).slice(0, 3);
@@ -110,10 +81,10 @@ writeFileSync(
   out,
   [
     "// 이 파일은 scripts/jev-major-roles.mts가 만든다. 손으로 고치지 말고 스크립트를 다시 돌린다.",
-    `// Jev ${DEFAULT_JEV_MODEL} · ${new Date().toISOString().slice(0, 10)} · 경기대 학과 ${departments.length}개(자유전공 제외)`,
+    `// ${DEFAULT_DECISION_MODEL} · ${new Date().toISOString().slice(0, 10)} · 경기대 학과 ${departments.length}개(자유전공 제외)`,
     'import type { JobCategory } from "./enums.ts";',
     "",
-    "/** 학과 → Jev가 고른 가까운 직무(확률 높은 순)와 1순위 확률 */",
+    "/** 학과 → 판정 AI가 고른 가까운 직무(확률 높은 순)와 1순위 확률 */",
     "export const JEV_MAJOR_ROLES: Readonly<Record<string, { readonly roles: readonly JobCategory[]; readonly top: number }>> = {",
     ...lines,
     "};",

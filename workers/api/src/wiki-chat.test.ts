@@ -5,6 +5,7 @@ import { wikiChatReplySchema, type WikiPiece, type WikiTopic } from "@kgu/shared
 
 import { resetRateLimitsForTests } from "./guard.ts";
 import worker, { type Env } from "./index.ts";
+import { decisionReply, FAKE_DECISION } from "./decision-fake.ts";
 import { answerFromWiki, buildChatPrompt, loadWikiDrafts } from "./wiki-chat.ts";
 
 const NOW = Date.parse("2027-01-01T03:00:00Z");
@@ -26,7 +27,7 @@ const piece = (heading: string | null, body: string): WikiPiece => ({
 const LEAD = piece(null, "새벽 2시부터 5시까지 문을 닫는다.");
 const LAUNDRY = piece("빨래", "각 동 2층에 코인세탁기가 있다. 24시간 쓸 수 있고 기숙사생만 된다.");
 const TOPICS: readonly WikiTopic[] = [{ slug: "campus/dorm-life", title: "기숙사 생활", questions: ["기숙사 통금 몇 시야?"], pieces: [LEAD, LAUNDRY] }];
-const TOOLS = { ai: { apiKey: "up_test", modelId: "solar-mini-4-5", fallbackModelId: null }, jev: { apiKey: "jev-test", model: "jev-1.16.0" }, nowMs: NOW };
+const TOOLS = { ai: { apiKey: "up_test", modelId: "solar-mini-4-5", fallbackModelId: null }, jev: FAKE_DECISION, nowMs: NOW };
 
 type Plan = {
   readonly topic?: number;
@@ -49,7 +50,7 @@ function fakes(plan: Plan) {
     const url = String(input);
     const body = JSON.parse(String(init?.body)) as { questions?: Record<string, unknown>; messages?: { content: string }[]; reasoning_effort?: string };
     bodies.push(String(init?.body));
-    if (url.includes("typesafe")) {
+    if (url.includes("/decisions")) {
       if (plan.jevDown) return new Response("{}", { status: 529 });
       const choice = (probabilities: object) => ({ type: "choice", probabilities });
       const noul = (value: number) => ({ type: "noul", noul: value });
@@ -61,7 +62,7 @@ function fakes(plan: Plan) {
         piece: { piece: choice({ p1: pick[0], p2: pick[1], none: pick[2] }), near: choice({ p1: 0.1, p2: 0.9 }) },
         grounded: { grounded: noul(judge[0]), fits: noul(judge[1]), clash: noul(0) },
       }[name];
-      return Response.json({ model: "jev-1.16.0", answers });
+      return decisionReply(answers ?? {});
     }
     calls.push("write");
     const next = plan.writes?.[wrote] ?? plan.writes?.at(-1) ?? 500;

@@ -13,7 +13,7 @@ import type { PublicScholarship } from "./live-data.ts";
 import { effectiveBracket, type Evaluation, type ManagerProfile } from "./manager-engine.ts";
 
 /**
- * 학생용 "AI 쉽게 보기(Gemini) + 내 조건 재확인(Jev)" 클라이언트.
+ * 학생용 "AI 쉽게 보기(Gemini) + 내 조건 재확인(판정 AI)" 클라이언트.
  *
  * 보안 원칙(AGENTS.md 5장):
  * - 이름(realName)·학번(studentId)·연락처(phone)·캠퍼스(campus)·이메일·서류 파일은 절대 보내지 않는다.
