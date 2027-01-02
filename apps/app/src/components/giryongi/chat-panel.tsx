@@ -4,13 +4,14 @@ import {
   mayBeUrgent,
   soundsUrgent,
   URGENT_TEXT,
+  wikiExcerpt,
   WORRIED_TEXT,
   type ChatFlagReason,
   type ChatFlagRequest,
   type ChatPiece,
   type ChatReply,
 } from "@kgu/shared";
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 
 import { ExternalLink, NavLink } from "@/components/site/nav-link";
 import { WikiText } from "@/components/site/wiki-text";
@@ -42,6 +43,7 @@ import {
   type GrRow,
 } from "@/lib/giryongi";
 import { keptHere, readByWords } from "@/lib/giryongi-words";
+import { polite } from "@/lib/polite";
 import { screenText } from "@/lib/sentences";
 import { readAccessToken } from "@/lib/supabase";
 import { useAppStore } from "@/state/app-store";
@@ -185,26 +187,48 @@ function Answer({ answer, worried, onGo }: { readonly answer: GrAnswer; readonly
   );
 }
 
+const titleOf = ({ title, heading }: ChatPiece): string => screenText(heading ? `${title}, ${heading}` : title);
+
+/** 안내 글 하나. 검수한 글자 그대로이고 끝말만 "~해요"로 바꿔 보여 준다 */
 function Piece({ piece }: { readonly piece: ChatPiece }) {
   return (
     <section>
-      <h3>
-        {screenText(piece.title)}
-        {piece.heading ? `, ${screenText(piece.heading)}` : ""}
-      </h3>
-      <WikiText text={piece.body} />
+      <h3>{titleOf(piece)}</h3>
+      <WikiText text={polite(piece.body)} />
       <p className="gr-made">이 글이 맞는 학생: {screenText(piece.appliesTo)}</p>
     </section>
   );
 }
 
-/** 위키에서 찾은 답. AI가 쓴 글에는 표시를 붙이고, 근거가 된 글과 원문을 늘 같이 둔다 */
+const squash = (text: string): string => text.replace(/\s/g, "");
+
+/** 위키에서 찾은 답. AI는 줄을 고르기만 하고, 읽는 글자는 검수한 그대로다(끝말만 바꾼다). 글 전체와 원문을 늘 같이 둔다 */
 function WikiAnswer({ reply, drafts, mine }: { readonly reply: Wiki; readonly drafts: boolean; readonly mine: readonly GrFact[] }) {
-  const sources = [...new Map(reply.pieces.flatMap((piece) => piece.sources).flatMap((one) => (one.url ? [[one.url, one] as const] : []))).values()];
+  const { pieces } = reply;
+  const picked = pieces.flatMap((piece) => {
+    const text = piece.lines ? wikiExcerpt(piece.body, piece.lines) : null;
+    return text === null ? [] : [{ piece, text }];
+  });
+  const [first, ...others] = picked;
+  // 고른 줄이 글의 전부면 같은 글을 두 번 보여 주지 않는다
+  const whole = picked.length === pieces.length && picked.every(({ piece, text }) => squash(text) === squash(piece.body));
+  const sources = [...new Map(pieces.flatMap((piece) => piece.sources).flatMap((one) => (one.url ? [[one.url, one] as const] : []))).values()];
   return (
     <>
       <p className="gr-for all">모두에게 같은 안내</p>
-      <p className="gr-say">{flow(reply.text)}</p>
+      {first ? (
+        <div className="gr-say gr-found">
+          <h3>{others.length > 0 ? screenText(first.piece.title) : titleOf(first.piece)}</h3>
+          {picked.map(({ piece, text }) => (
+            <Fragment key={piece.id}>
+              {others.length > 0 && piece.heading ? <h4>{screenText(piece.heading)}</h4> : null}
+              <WikiText text={polite(text)} />
+            </Fragment>
+          ))}
+        </div>
+      ) : (
+        <p className="gr-say">{flow(reply.text)}</p>
+      )}
       {reply.missing ? <p className="gr-made">아직 확인하지 못한 것: {reply.missing}</p> : null}
       {mine.length > 0 ? (
         <>
@@ -213,15 +237,17 @@ function WikiAnswer({ reply, drafts, mine }: { readonly reply: Wiki; readonly dr
         </>
       ) : null}
       {reply.worried ? <p className="gr-care">{WORRIED_TEXT}</p> : null}
-      <details className="gr-more" open={!reply.written}>
-        <summary>근거가 된 글 보기</summary>
-        {reply.pieces.map((piece) => (
-          <Piece key={piece.id} piece={piece} />
-        ))}
-      </details>
+      {whole ? null : (
+        <details className="gr-more" open={!reply.written && !first}>
+          <summary>{first ? "글 전체 보기" : "근거가 된 글 보기"}</summary>
+          {pieces.map((piece) => (
+            <Piece key={piece.id} piece={piece} />
+          ))}
+        </details>
+      )}
       <Links links={sources.slice(0, 2).map((one) => ({ label: sources.length === 1 ? "원문 보기" : one.title, href: one.url ?? "" }))} onGo={() => undefined} />
       <p className="gr-made">
-        {reply.written ? "AI로 생성됨. 중요한 것은 원문에서 확인하세요." : ""}
+        {reply.written ? "AI로 생성됨. 중요한 것은 원문에서 확인하세요." : first ? "AI가 안내 글에서 고른 부분이에요. 중요한 것은 원문에서 확인하세요." : ""}
         {drafts ? " 검수 전 글이라 총괄에게만 보여요." : ""}
       </p>
     </>
@@ -381,7 +407,9 @@ export default function ChatPanel({ open, onClose }: { readonly open: boolean; r
     const { reply } = result;
     if (reply.kind === "urgent") answerLast(turn.id, { kind: "urgent" });
     else if (reply.kind === "wiki") {
-      const about = reply.choice && known.has(reply.choice) ? (reply.choice as GrId) : null;
+      // 학생이 장학금 이름을 적었으면 내 조건과 금액도 붙이고, "그럼 언제까지야?"로 이어서 물을 수 있게 한다
+      const named = reply.pieces[0]?.slug.startsWith("scholarship/") ? turn.near.find((one) => /^(?:card|date):/.test(one)) : undefined;
+      const about = [reply.choice, named].find((one): one is GrId => Boolean(one && known.has(one))) ?? null;
       answerLast(turn.id, { kind: "wiki", reply, drafts, mine: about ? factsForMe(about, ctx) : [] }, about);
     }
     else if (reply.kind === "choice" && known.has(reply.id)) {

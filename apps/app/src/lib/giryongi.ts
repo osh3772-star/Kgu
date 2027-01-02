@@ -72,7 +72,7 @@ const PAGES = {
 } as const;
 export type GrPage = keyof typeof PAGES;
 
-type Plain = "hello" | "who" | "thanks" | "deadlines" | "scholarships" | "credits" | "certs" | "academic" | "plus" | "mirae";
+type Plain = "hello" | "who" | "thanks" | "exam" | "deadlines" | "scholarships" | "credits" | "certs" | "academic" | "plus" | "mirae";
 /**
  * 챗봇이 답할 수 있는 것 하나.
  * date 장학금 마감일 · card 장학금 설명 · day 학사일정(zip.ts의 id 앞부분) · tax 근로장려금 · cert 자격증 · lang 어학 시험 · score 어학 점수(시험:점수) · page 화면 안내
@@ -85,6 +85,7 @@ export type GrAsk = "when" | "amount" | "can" | "how" | "where" | "docs" | "what
 export const FIRST_QUESTIONS = ["deadlines", "scholarships", "credits", "certs", "academic"] as const;
 export const QUESTION_LABEL: Readonly<Partial<Record<GrId, string>>> = {
   deadlines: "곧 마감되는 것",
+  exam: "시험 기간",
   scholarships: "나에게 맞는 장학금",
   credits: "남은 학점",
   certs: "자격증 장학금",
@@ -745,6 +746,8 @@ export function answerOf(id: GrId, ctx: GrContext, ask: GrAsk = "what"): GrAnswe
   switch (id) {
     case "hello":
       return hello();
+    case "exam":
+      return { mood: "none", text: "중간고사와 기말고사 날짜는 제 자료에 없어요. 강의계획서나 과목 공지에서 확인하세요.", links: [], next: ["academic", "deadlines"] };
     case "who":
       return who();
     case "thanks":
@@ -887,6 +890,7 @@ export function choicesOf(ctx: GrContext): ChatChoice[] {
     ["mirae", "미래잡끼 장학금 두 가지의 차이와 지금 신청 기간인지"],
     ["academic", `수강신청·등록·휴학 같은 학사일정 날짜를 한꺼번에 모아 보기. ${lastDay}까지만 있다(개강·종강일, 시험 기간, 석차 나오는 날, 다음 학기 일정은 없다)`],
     ...(ctx.taxes.length > 0 ? ([["tax", "근로장려금 신청 기간. 알바나 일을 하는 사람에게 나라가 주는 장려금"]] as [GrId, string][]) : []),
+    ["exam", "중간고사, 기말고사 같은 학교 시험이 언제인지"],
     ["who", "이 챗봇이 누구인지, 사람인지, 학교가 운영하는지"],
   ];
   for (const card of ctx.catalog) {
