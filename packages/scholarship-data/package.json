@@ -17,8 +17,9 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/data.test.ts src/type1.test.ts src/departments.test.ts src/graduation.test.ts",
-    "gen:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/gen-seed.ts"
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/data.test.ts src/type1.test.ts src/departments.test.ts src/graduation.test.ts src/school-scholarship.test.ts",
+    "gen:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/gen-seed.ts",
+    "gen:review": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/gen-review.ts"
   },
   "dependencies": {
     "@kgu/shared": "workspace:*",
