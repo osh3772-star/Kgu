@@ -600,6 +600,7 @@ export type CampusDate = {
   readonly endsAt?: string;
   readonly until: string;
   readonly kind: FixedDate["kind"];
+  readonly label?: FixedDate["label"];
   readonly sourceUrl: string;
   /** 없으면 0(학사일정처럼 누구에게나 확실한 날) */
   readonly sureness?: Sureness;
@@ -705,7 +706,8 @@ export function untilText(iso: string | null): string {
 }
 
 export function withDate(date: string, until: string): string {
-  return until === "까지" ? `${monthDay(date)}까지` : `${monthDay(date)} ${until}`;
+  // "까지 등록금을 내요"는 날짜에 붙여 쓰고, "18시까지"는 띄어 쓴다
+  return until.startsWith("까지") ? `${monthDay(date)}${until}` : `${monthDay(date)} ${until}`;
 }
 
 function fromSchedule(item: CalendarScheduleItem): CampusDate | null {
@@ -759,7 +761,7 @@ export function fixedEvents(profile: ManagerProfile | null, evaluations: readonl
   return buildDates([], profile, evaluations, nowMs).map((date) => ({
     id: date.id,
     title: date.title,
-    label: date.kind === "academic" ? "학사 일정" : KIND_LABELS.national_scholarship,
+    label: date.label ?? (date.kind === "academic" ? "학사 일정" : KIND_LABELS.national_scholarship),
     start: date.from,
     end: date.to,
     endTime: kstTime(date.endsAt ?? null) || null,

@@ -99,7 +99,8 @@ test("공고로 올라오지 않은 장학금의 마감도 달력에 나오고, 
 
 test("직접 넣은 일정은 달력에 나오고, 지운 일정은 나오지 않는다", () => {
   const entry = { id: "e1", date: "2027-01-10", end: null, title: "면접", memo: "", url: null, ref: null };
-  const shown = (deleted: boolean) => itemsOn(dayItems(overview(state({ entries: [{ ...entry, ...(deleted ? { deleted } : {}) }] }))), "2027-01-10").map(({ title }) => title);
+  // 그날에 학교 일정이 있어도 흔들리지 않게, 내가 넣은 것만 본다
+  const shown = (deleted: boolean) => itemsOn(dayItems(overview(state({ entries: [{ ...entry, ...(deleted ? { deleted } : {}) }] }))), "2027-01-10").filter(({ kind }) => kind === "mine").map(({ title }) => title);
   assert.deepEqual([shown(false), shown(true)], [["면접"], []]);
 });
 
