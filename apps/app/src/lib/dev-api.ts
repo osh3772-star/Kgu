@@ -8,6 +8,7 @@ import {
   ownerOverviewSchema,
   restoreResultSchema,
   visitResponseSchema,
+  wikiChatReplySchema,
   youthSyncSchema,
   type AdminSummary,
   type BackupDay,
@@ -21,6 +22,7 @@ import {
   type OwnerSourcePatchInput,
   type RestoreResult,
   type VisitStats,
+  type WikiChatReply,
 } from "@kgu/shared";
 
 import { adminRequest, type AdminResult } from "./live-data.ts";
@@ -82,6 +84,9 @@ export function createDevApi(
       callIn("inquiries", inquirySchema.array(), "GET", `/api/owner/inquiries?status=${filter}`),
     setInquiryStatus: (id: string, status: InquiryStatus): Promise<AdminResult<Inquiry>> =>
       callIn("inquiry", inquirySchema, "PATCH", idPath("/api/owner/inquiries", id), { status }),
+
+    /** 챗봇에 물어본다. 검수 전 글까지 읽으므로 총괄만 부를 수 있다 */
+    askWiki: (question: string): Promise<AdminResult<WikiChatReply>> => call(wikiChatReplySchema, "POST", "/api/owner/chat", { question }),
 
     addStaff: (email: string, label: string): Promise<AdminResult<AdminSummary>> =>
       callIn("admin", adminSummarySchema, "POST", "/api/owner/admins", {

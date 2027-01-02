@@ -244,3 +244,26 @@ test("마감 알림을 켜면 알릴 목록이 적히고, 다른 기기에서 �
   await waitFor(() => server.alertsOf(me).items === null);
   assert.deepEqual(server.alertsOf(me), { devices: [], items: null });
 });
+
+test("총괄은 챗봇에 물어보고 근거가 된 글과 원문을 함께 본다. 학생에게는 안 보인다", async () => {
+  const page = await (await browser.device()).open("/dev", `owner-${me}`);
+  const ask = async (question: string): Promise<void> => {
+    await page.run(`await put('학생처럼 물어보세요', '${question}'); button('물어보기').click()`);
+    await page.until(`[...document.querySelectorAll('.admin-card h3')].some((e) => T(e) === '${question}') && button('물어보기')`);
+  };
+  await page.until("button('챗봇')");
+  await page.run("button('챗봇').click()");
+  await ask("긱사 빨래 24시간 돼?");
+  assert.deepEqual(
+    await page.run("const c = document.querySelector('.admin-card'); return [T(c.querySelector('.wc-answer')), [...c.querySelectorAll('.tag')].map(T), [...c.querySelectorAll('td')].map(T), T(c.querySelector('.wiki-text b')), [...c.querySelectorAll('a')].map((a) => a.getAttribute('href')), T(c).includes('아직 확인하지 못한 것: 세탁기 요금')]"),
+    ["기숙사생만 24시간 쓸 수 있어요.", ["답함", "검수 전", "학교 안내", "원문을 아직 안 열어 봄"], ["세탁기", "24시간"], "코인세탁기", ["/my", "https://dorm.example/a", "https://dorm.example/a"], true],
+  );
+  // 서버가 멈추면 까닭을 말하고, 앞의 답은 그대로 있다
+  server.down = true;
+  await ask("통금 몇 시야?");
+  assert.deepEqual(await page.run("return [T(document.querySelector('.admin-card [role=alert]')), document.querySelectorAll('.admin-card').length]"), ["위키 자료를 읽지 못했어요.", 2]);
+
+  const student = await (await browser.device()).open("/dev", me);
+  await student.until("document.body.innerText.includes('개발자')");
+  assert.equal(await student.run("return Boolean(button('챗봇'))"), false);
+});

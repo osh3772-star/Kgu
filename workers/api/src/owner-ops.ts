@@ -150,9 +150,13 @@ async function readAiUsage(env: OwnerOpsEnv, fetchFn: typeof fetch, nowMs: numbe
   let jobs = 0;
   let timetable = 0;
   let notice = 0;
+  /** 챗봇은 전체 횟수를 따로 센다. today와 limit에는 들어가지 않는다 */
+  let chat = 0;
   for (const row of people.rows) {
     if (row.scope === "user:jobs_recommend") jobs += row.count;
     // 시간표는 explain 칸을 빌려 세고, 열쇠 앞에 표시를 붙여 나눈다(ai-budget.ts)
+    else if (row.scope === "global:chat") chat = row.count;
+    else if (row.scope === "user:chat") continue;
     else if (row.bucket_key.startsWith(TIMETABLE_BUCKET_PREFIX)) timetable += row.count;
     else if (row.bucket_key.startsWith(NOTICE_COPY_BUCKET_PREFIX)) notice += row.count;
     else explain += row.count;
@@ -168,6 +172,7 @@ async function readAiUsage(env: OwnerOpsEnv, fetchFn: typeof fetch, nowMs: numbe
     // 실패하면 사람별 횟수만 1을 빼고 전체 횟수는 그대로 둔다. 그래서 차이가 돌려준 횟수다
     refunded: Math.max(0, total - explain - jobs - timetable - notice),
     days,
+    chat: { today: chat, limit: readAiBudgetLimits(env, "chat").globalLimit },
   };
 }
 

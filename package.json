@@ -11,7 +11,7 @@
     "typecheck": "pnpm -r run typecheck && pnpm run typecheck:db",
     "typecheck:db": "pnpm --filter @kgu/shared exec tsc --noEmit -p ../../supabase/tsconfig.json",
     "test": "pnpm -r --if-present run test",
-    "test:db": "node supabase/tests/check-migration.mts",
+    "test:db": "node supabase/tests/check-migration.mts && node supabase/tests/check-wacz.mts",
     "test:screens": "pnpm --filter @kgu/app test:screens && pnpm --filter @kgu/mobile test:screens",
     "check": "pnpm typecheck && pnpm test && pnpm test:db",
     "dev:app": "pnpm --filter @kgu/app start",

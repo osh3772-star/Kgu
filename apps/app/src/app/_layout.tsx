@@ -1,5 +1,6 @@
 import { Slot } from "expo-router";
 
+import { GiryongiLauncher } from "@/components/giryongi/launcher";
 import { PageAnalytics } from "@/components/page-analytics";
 import { installChunkRetry } from "@/lib/chunk-retry";
 import { installErrorReport } from "@/lib/report-error";
@@ -18,6 +19,7 @@ export default function RootLayout() {
     <AppStoreProvider>
       <ManagerStoreProvider>
         <Slot />
+        <GiryongiLauncher />
         <PageAnalytics />
         <ReminderSync />
       </ManagerStoreProvider>

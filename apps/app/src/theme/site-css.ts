@@ -921,6 +921,20 @@ details.ai-box > .ai-body { margin-top: 12px; }
 
 /* 개발자 대시보드(/dev). 크기를 견주는 막대는 남색 한 가지만 쓰고 숫자를 막대 끝에 붙인다. --v는 0~1 비율 */
 .dv-tabs { margin: 0; }
+.wc-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 14px 0 12px; }
+.wc-form .field { flex: 1 1 260px; min-width: 0; }
+.wc-answer { font-size: 18px; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
+.admin-card > .btn { align-self: flex-start; }
+.wc-pieces { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.wc-piece { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: 12px; }
+.wc-piece h4 { font-size: 16px; }
+.wc-sources { display: grid; gap: 4px; margin: 0; padding-left: 20px; font-size: 15px; overflow-wrap: anywhere; }
+.wiki-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; font-size: 16px; line-height: 1.7; overflow-wrap: anywhere; }
+.wiki-text ul, .wiki-text ol { display: grid; gap: 4px; margin: 0; padding-left: 22px; }
+.wiki-table { overflow-x: auto; }
+.wiki-table table { border-collapse: collapse; min-width: 100%; }
+.wiki-table th, .wiki-table td { padding: 8px 14px 8px 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; }
+.wiki-table th { border-top: 0; color: var(--muted); font-size: 14px; }
 /* 왼쪽: 방문자 → 관심 화면, 오른쪽: 확인할 것 → 어떤 사람들. 좁으면 한 줄로 쌓고 확인할 것을 방문자 바로 뒤로 올린다 */
 .dv-home { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 16px; align-items: start; }
 .dv-todos .admin-simple-list { margin-top: 4px; }

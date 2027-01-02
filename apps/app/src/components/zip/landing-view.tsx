@@ -19,6 +19,7 @@ import {
   DEMO_STUDENT,
   HOW_EXAMPLE,
   MY_CTA,
+  NOT_OFFICIAL,
   START_CTA,
   TIME_AFTER,
   TIME_BEFORE,
@@ -686,7 +687,8 @@ export function LandingView() {
           <NavLink href="/admin">장학팀 화면</NavLink>
           <NavLink href="/making">만든 과정</NavLink>
         </nav>
-        <small className="z-copy">© 2026 대학생zip · 사이트의 그림은 AI로 생성됨(Gemini)</small>
+        <small className="z-copy">{NOT_OFFICIAL}</small>
+        <small className="z-copy">© 2026 대학생zip · 기룡이를 뺀 그림은 AI로 생성됨(Gemini)</small>
       </footer>
       <div className="z-dock">{cta}</div>
     </div>

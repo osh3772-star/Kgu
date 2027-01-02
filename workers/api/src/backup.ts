@@ -37,6 +37,11 @@ export const BACKUP_TABLES: Readonly<Record<string, string>> = {
   schedule_reports: "id",
   job_postings: "id",
   inquiries: "id",
+  source_docs: "id",
+  wiki_docs: "id",
+  wiki_blocks: "id",
+  wiki_block_sources: "block_id,source_id",
+  wiki_notes: "id",
 };
 
 /** 잃어도 저절로 다시 채워지는 표. 알림 목록과 기기는 학생이 다시 들어오면 적힌다 */

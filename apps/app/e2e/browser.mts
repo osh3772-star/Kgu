@@ -35,6 +35,10 @@ export type Page = {
   readonly until: (condition: string) => Promise<void>;
   readonly go: (path: string) => Promise<void>;
   readonly pressEscape: () => Promise<void>;
+  /** 화면 크기를 바꾼다. 휴대폰과 PC에서 자리가 다른 것을 볼 때 쓴다 */
+  readonly size: (width: number, height: number) => Promise<void>;
+  /** 지금 화면을 PNG로 찍는다 */
+  readonly shot: () => Promise<Buffer>;
   readonly close: () => Promise<void>;
 };
 /**
@@ -131,6 +135,10 @@ export async function launchBrowser(): Promise<Browser> {
       pressEscape: async () => {
         await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, sessionId);
       },
+      size: async (width, height) => {
+        await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 }, sessionId);
+      },
+      shot: async () => Buffer.from((await send<{ data: string }>("Page.captureScreenshot", { format: "png" }, sessionId)).data, "base64"),
       close: async () => {
         await send("Target.closeTarget", { targetId });
       },

@@ -154,6 +154,8 @@ test("AI 사용량은 기능별 합계와 돌려준 횟수만 내보내고, 누�
           usage("2026-12-23", "user:explain", "timetable:guest:secret-b", 4),
           usage("2026-12-23", "user:explain", "notice:secret-staff", 1),
           usage("2026-12-23", "user:jobs_recommend", "secret-user-a", 2),
+          usage("2026-12-23", "user:chat", "secret-user-a", 6),
+          usage("2026-12-23", "global:chat", "all", 7),
         ]),
     }),
     NOW,
@@ -175,6 +177,8 @@ test("AI 사용량은 기능별 합계와 돌려준 횟수만 내보내고, 누�
       { date: "2026-12-18", count: 0 },
       { date: "2026-12-17", count: 0 },
     ],
+    // 챗봇은 따로 센다. 위의 숫자에 섞이지 않는다
+    chat: { today: 7, limit: 500 },
   });
   assert.doesNotMatch(JSON.stringify(system), /secret/);
 });

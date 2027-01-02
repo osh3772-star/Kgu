@@ -9,7 +9,7 @@
  * - AI 호출이 실패하면 refundAiDailyBudget으로 그 사용자의 횟수만 돌려준다(전체 횟수는 그대로).
  */
 
-export type AiBudgetFeature = "explain" | "jobs_recommend" | "timetable" | "notice_copy";
+export type AiBudgetFeature = "explain" | "jobs_recommend" | "timetable" | "notice_copy" | "chat";
 
 export type AiBudgetEnv = {
   SUPABASE_URL?: string;
@@ -19,16 +19,19 @@ export type AiBudgetEnv = {
   AI_DAILY_USER_LIMIT_JOBS?: string;
   AI_DAILY_USER_LIMIT_TIMETABLE?: string;
   AI_DAILY_GLOBAL_LIMIT?: string;
+  AI_DAILY_USER_LIMIT_CHAT?: string;
+  AI_DAILY_GLOBAL_LIMIT_CHAT?: string;
 };
 
 /**
- * DB 함수(20261223000000_ai_daily_usage.sql)는 기능 이름을 explain·jobs_recommend만 받는다.
+ * DB 함수(20261223000000_ai_daily_usage.sql, 20270102000000_chat_budget.sql)는 기능 이름을 explain·jobs_recommend·chat만 받는다.
+ * chat은 전체 횟수도 따로 센다. 챗봇을 많이 쓴 날에도 장학금 설명과 시간표 읽기가 멈추지 않게 하려는 것이다.
  * 시간표와 장학팀 안내 글은 explain 칸을 빌리되 사용자 열쇠 앞에 이름을 붙여 설명 횟수와 섞이지 않게 센다.
  */
 export const TIMETABLE_BUCKET_PREFIX = "timetable:";
 export const NOTICE_COPY_BUCKET_PREFIX = "notice:";
 
-function budgetBucket(feature: AiBudgetFeature, userId: string): { readonly feature: "explain" | "jobs_recommend"; readonly userId: string } {
+function budgetBucket(feature: AiBudgetFeature, userId: string): { readonly feature: "explain" | "jobs_recommend" | "chat"; readonly userId: string } {
   if (feature === "timetable") return { feature: "explain", userId: `${TIMETABLE_BUCKET_PREFIX}${userId}` };
   if (feature === "notice_copy") return { feature: "explain", userId: `${NOTICE_COPY_BUCKET_PREFIX}${userId}` };
   return { feature, userId };
@@ -67,6 +70,11 @@ export const DEFAULT_GUEST_LIMIT_TIMETABLE = 20;
 /** 장학팀이 하루에 올리는 공지는 몇 건이다. 고쳐 가며 다시 쓰는 것까지 넉넉히 둔다 */
 export const DEFAULT_USER_LIMIT_NOTICE_COPY = 30;
 export const DEFAULT_GLOBAL_LIMIT = 300;
+/** 챗봇. 단추와 낱말로 바로 답한 것은 세지 않고, AI에 물어본 것만 센다. 일주일 써 보고 고친다(docs/giryongi.md) */
+export const DEFAULT_USER_LIMIT_CHAT = 30;
+/** 비로그인은 주소(IP)로 센다. 학교 와이파이를 쓰는 학생들이 한 주소를 나눠 쓴다 */
+export const DEFAULT_GUEST_LIMIT_CHAT = 20;
+export const DEFAULT_GLOBAL_LIMIT_CHAT = 500;
 
 const KST_OFFSET_MS = 9 * 3_600_000;
 const DAY_MS = 86_400_000;
@@ -89,6 +97,12 @@ export function readAiBudgetLimits(
   env: AiBudgetEnv,
   feature: AiBudgetFeature,
 ): { readonly userLimit: number; readonly globalLimit: number } {
+  if (feature === "chat") {
+    return {
+      userLimit: parsePositiveLimit(env.AI_DAILY_USER_LIMIT_CHAT, DEFAULT_USER_LIMIT_CHAT),
+      globalLimit: parsePositiveLimit(env.AI_DAILY_GLOBAL_LIMIT_CHAT, DEFAULT_GLOBAL_LIMIT_CHAT),
+    };
+  }
   const userLimit =
     feature === "explain"
       ? parsePositiveLimit(env.AI_DAILY_USER_LIMIT_EXPLAIN, DEFAULT_USER_LIMIT_EXPLAIN)
@@ -119,6 +133,17 @@ function userLimitFailure(
   isGuest = false,
   memberDailyLimit = DEFAULT_USER_LIMIT_JOBS,
 ): AiBudgetResult {
+  if (feature === "chat") {
+    return {
+      ok: false,
+      status: 429,
+      error: isGuest ? "guest_trial_limit" : "daily_user_limit",
+      message: isGuest
+        ? `지금 쓰는 인터넷에서 오늘 글로 묻는 횟수(${userLimit}번)를 다 썼어요. 로그인하면 하루 ${memberDailyLimit}번까지 물을 수 있어요.`
+        : `오늘 글로 묻는 횟수(${userLimit}번)를 다 썼어요. 내일 다시 물어보세요.`,
+      retryAfterSec: secondsUntilKstMidnight(nowMs),
+    };
+  }
   if (feature === "timetable") {
     return {
       ok: false,
@@ -170,7 +195,7 @@ function consumeInMemory(
   isGuest: boolean,
   memberDailyLimit: number,
 ): AiBudgetResult {
-  const globalKey = `${usageDate}|global|all`;
+  const globalKey = `${usageDate}|global|${feature === "chat" ? "chat" : "all"}`;
   const userKey = `${usageDate}|user:${feature}|${userId}`;
   const currentGlobal = memoryDailyCounts.get(globalKey) ?? 0;
   const currentUser = memoryDailyCounts.get(userKey) ?? 0;
